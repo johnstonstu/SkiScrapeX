@@ -2,6 +2,16 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.64 (unreleased): Straps and drawstrings on the body, smaller mogul puffs
+
+From Stu's play of 0.9.62: "the hoodie strings and like the backpack straps with certain jackets and clothing combinations just kind of like float in front of the character", and "the puff of snow when u land in moguls is a bit big and makes it hard to see the next ones". No number in `PHYSICS` or `FREESTYLE` changed.
+
+### Fixed
+
+- **Backpack straps lie on every jacket.** The straps were two rigid bars at one depth in front of the chest, so they floated off thin jackets, sank into the puffer and stuck out when the torso bent in a tuck. They are now shaped to each jacket the first time a rider wears it with a pack (rays find the jacket surface along each strap's path), run over the shoulder to the pack, gain a sternum strap, and are skinned with the jacket so they bend with it in every pose (`render/rider/packStraps.ts`, checked for all five jackets in four poses by `tests/packStraps.test.ts`).
+- **Hoodie drawstrings stay on the chest.** They hung straight down with gravity, so any forward lean swung them out in front of the rider. They now lie against the chest: they still swing side to side and lift a little in the air, but never more than 7 degrees off it.
+- **A smaller puff when landing in the moguls.** Every mogul crest counts as a landing, and the full landing bloom hid the next bumps. In a mogul field the landing cloud is now smaller, lower and shorter lived (about 40% of the size, a quarter of the rise). Jumps, drops, crashes and powder plumes are unchanged.
+
 ## 0.9.62 (unreleased): Course markers, clear park landings, softer Sunbowl bumps
 
 From Stu's playtest of the combined 0.9.60 build: "Shoot the Chute works, but it would be nice to have a corridor for where you have to go. The downhill was really tough to figure out where to go." He also hit a building on a park landing and found the Sunbowl moguls a little hard to ride. No number in `PHYSICS` or `FREESTYLE` changed.

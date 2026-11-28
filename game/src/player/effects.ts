@@ -51,6 +51,9 @@ export function createSnowEffects(
 
   let wasAirborne = false
   let descent = 0
+  // Tallest mogul under the rider lately, held a moment so a hop between two
+  // bumps still counts as landing in the moguls (same idea as the follow camera).
+  let bumpPeak = 0
   let wasCrashed = false
   // Reused every frame: two skis, plus the body during a crash.
   const leftInput: SprayInput = { position: left, velocity, skid: 0, carving: 0, lateral }
@@ -84,17 +87,21 @@ export function createSnowEffects(
   }
 
   /** Powder clouds: a landing bloom, a crash burst and a plume behind deep turns. */
-  function updatePuffs(dt: number, state: SkiState, powder: number, skid: number, impact: number, crashStart: boolean, tumble: number) {
+  function updatePuffs(dt: number, state: SkiState, powder: number, skid: number, impact: number, crashStart: boolean, tumble: number, moguls: number) {
     const loose = Math.max(powder, state.surface.depth > 0.05 ? 0.4 : 0)
     if (impact > 0.12) {
+      // In a mogul field every crest is a small landing, and a full bloom would
+      // hide the next bumps: keep a low, short puff at the feet there instead.
+      const keep = 1 - 0.6 * moguls
       puffs.burst(centre, velocity, {
-        count: 3 + impact * (6 + loose * 7),
-        size: 0.35 + impact * 0.35 + loose * 0.25,
-        spread: 1.2 + impact * 2.4 + state.speed * 0.06,
-        rise: 0.8 + impact * 1.4,
-        life: 0.9 + impact * 0.6 + loose * 0.6,
-        opacity: 0.6 + impact * 0.3 + loose * 0.1,
+        count: (3 + impact * (6 + loose * 7)) * (1 - 0.45 * moguls),
+        size: (0.35 + impact * 0.35 + loose * 0.25) * keep,
+        spread: (1.2 + impact * 2.4 + state.speed * 0.06) * (1 - 0.35 * moguls),
+        rise: (0.8 + impact * 1.4) * (1 - 0.75 * moguls),
+        life: (0.9 + impact * 0.6 + loose * 0.6) * (1 - 0.45 * moguls),
+        opacity: (0.6 + impact * 0.3 + loose * 0.1) * (1 - 0.3 * moguls),
         carry: 0.85,
+        grow: 2.2 - 0.9 * moguls,
       })
     }
     if (crashStart) {
@@ -142,6 +149,7 @@ export function createSnowEffects(
     clear() {
       wasAirborne = false
       descent = 0
+      bumpPeak = 0
       wasCrashed = false
       spray.clear()
       puffs.clear()
@@ -199,6 +207,10 @@ export function createSnowEffects(
       const skid = Math.min(1, (state.mode === 'braking' ? Math.max(state.skid, 0.7) : state.skid) * fast)
       const grounded = state.grounded && !state.rail && state.crashed <= 0
       const impact = wasAirborne && state.grounded ? Math.min(1, descent / 9) : 0
+      const bump = ground.mogulHeight ?? 0
+      bumpPeak = Math.max(bumpPeak * Math.exp(-dt / 1.2), state.grounded || impact > 0 ? bump : 0)
+      // 0 off the bumps, 1 in a proper mogul field (crests of 0.35 m or more).
+      const moguls = THREE.MathUtils.smoothstep(bumpPeak, 0.06, 0.35)
       wasAirborne = !state.grounded
       descent = wasAirborne ? Math.max(0, -state.vy) : 0
       // Weight the outside ski in a carve: it throws most of the fan.
@@ -214,7 +226,7 @@ export function createSnowEffects(
       // A crash ploughs the body through the snow.
       setSpray(bodyInput, tumble, 0, true, Math.max(powder, 0.4) * tumble, crashStart ? 1 : 0)
       spray.update(dt, tumble > 0 ? threeContacts : twoContacts)
-      updatePuffs(dt, state, powder, skid, impact, crashStart, tumble)
+      updatePuffs(dt, state, powder, skid, impact, crashStart, tumble, moguls)
       tracks.update(dt, { position: centre, direction: velocity, normal, skid, carving, powder, grounded })
       material?.setTrackMap(tracks.stampTexture, tracks.originX, tracks.originZ, tracks.windowMetres, tracks.resolution)
     },

@@ -29,6 +29,13 @@ export interface DangleSpec {
   upright?: boolean
   /** Ripple added at speed, radians. */
   flutter?: number
+  /**
+   * For something that lies on the body (a drawstring on the chest): the
+   * body's outward normal in the parent's space, and how far it may lift off
+   * it, radians. It never swings into the body and only this far out of it,
+   * however the rider leans.
+   */
+  surface?: { normal: THREE.Vector3; maxLift: number }
 }
 
 const GRAVITY = new THREE.Vector3(0, -9.81, 0)
@@ -89,6 +96,18 @@ export class ClothPhysics {
     }
   }
 
+  /** Clamp `dir` (unit, parent space) to between lying on the surface and `maxLift` off it. */
+  private layOn(dir: THREE.Vector3, rest: THREE.Vector3, normal: THREE.Vector3, maxLift: number) {
+    const out = dir.dot(normal)
+    const lift = THREE.MathUtils.clamp(out, 0, Math.sin(maxLift))
+    if (lift === out) return
+    dir.addScaledVector(normal, -out)
+    const along = Math.sqrt(1 - lift * lift)
+    // Pushed straight through the body: fall back to hanging at rest.
+    if (dir.lengthSq() < 1e-6) dir.copy(rest).addScaledVector(normal, -rest.dot(normal))
+    dir.normalize().multiplyScalar(along).addScaledVector(normal, lift)
+  }
+
   /** Point each bone along its swung direction. The skeleton's world matrices must be current. */
   apply() {
     const wind = Math.min(1, this.speed / 20)
@@ -96,6 +115,7 @@ export class ClothPhysics {
       const { spec } = d
       spec.bone.parent!.getWorldQuaternion(this.parentInverse).invert()
       this.local.copy(d.dir).applyQuaternion(this.parentInverse)
+      if (spec.surface) this.layOn(this.local, spec.axis, spec.surface.normal, spec.surface.maxLift)
       this.swing.setFromUnitVectors(spec.axis, this.local)
       const angle = 2 * Math.acos(Math.min(1, Math.abs(this.swing.w)))
       const limit = angle > spec.maxAngle ? spec.maxAngle / angle : 1
@@ -103,7 +123,8 @@ export class ClothPhysics {
       if (spec.flutter) {
         // Fast, small ripple at speed about a sideways axis.
         const ripple = spec.flutter * wind * (Math.sin(this.time * 19 + spec.axis.y) * 0.6 + Math.sin(this.time * 31) * 0.4)
-        this.swing.multiply(this.ripple.setFromAxisAngle(this.flutterAxis, ripple))
+        // On a surface it ripples along it, not into it.
+        this.swing.multiply(this.ripple.setFromAxisAngle(spec.surface?.normal ?? this.flutterAxis, ripple))
       }
       spec.bone.quaternion.copy(this.swing)
     }

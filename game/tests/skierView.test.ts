@@ -138,7 +138,7 @@ it('pulls the jacket hem back at speed and lets it settle when stopped', () => {
   expect(hem.morphTargetInfluences?.[1]).toBeCloseTo(0, 3)
 })
 
-it('swings drawstrings when the skier stops hard, then lets them hang straight down', () => {
+it('swings drawstrings when the skier stops hard, then lets them settle on the chest', () => {
   const view = createSkierView()
   const state = createSkiState({ x: 0, z: 0, heading: 0 })
   const cord = view.object.getObjectByName('cord_L')!
@@ -164,12 +164,15 @@ it('swings drawstrings when the skier stops hard, then lets them hang straight d
   for (const vz of [9, 6, 3, 0]) run(4, vz)
   expect(run(40, 0)).toBeGreaterThan(0.15)
   run(400, 0)
-  expect(cordTilt()).toBeLessThan(0.12)
-  // In a deep tuck at speed the chest pitches forward, but the cords follow gravity and the
-  // airflow (streaming back), not the chest, and the pom stays up.
+  // At rest it lies on the chest: within the 0.12 rad it may lift off it (the chest itself leans a little).
+  const lift = () => new THREE.Vector3(0, -1, 0).applyQuaternion(cord.quaternion).z
+  expect(lift()).toBeLessThan(Math.sin(0.12) + 0.02)
+  expect(lift()).toBeGreaterThan(-0.02)
+  // In a deep tuck at speed the chest pitches forward; the cords used to follow gravity out in
+  // front of the rider (Stu, 2026-11-28: they "float in front of the character"). They stay on the chest.
   run(420, 12, { ...idle, tuck: true })
-  const airflow = new THREE.Vector3(0, -9.81, -12 * 0.9).normalize()
-  expect(tilt(cord, new THREE.Vector3(0, -1, 0), airflow)).toBeLessThan(0.35)
+  expect(lift()).toBeLessThan(Math.sin(0.12) + 0.02)
+  expect(lift()).toBeGreaterThan(-0.02)
   expect(tilt(pom, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0))).toBeLessThan(1.0)
 })
 

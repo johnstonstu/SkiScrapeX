@@ -467,11 +467,13 @@ export function buildRider() {
   const packLid = rounded(0.26, 0.1, 0.15, 0.04, mat.jacketPanel)
   packLid.position.set(0, 0.22, -0.2)
   backpack.add(packBody, packLid)
-  for (const sx of [-0.11, 0.11]) {
+  // Straps for the code-built body only; the skinned jacket gets straps shaped to it (packStraps.ts).
+  const boxStraps = [-0.11, 0.11].map((sx) => {
     const strap = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.4, 0.02), mat.trim)
     strap.position.set(sx, 0.07, 0.155)
     backpack.add(strap)
-  }
+    return strap
+  })
   backpack.visible = false
   // The pack hangs off its own bone so it can bounce; parts stay in chest space.
   backpack.position.set(0, CHEST_Y - 0.3, 0.17)
@@ -640,12 +642,15 @@ export function buildRider() {
     { bone: hemFront, axis: down, follow: 0.55, maxAngle: 0.75, hz: 1.6, zeta: 0.35, drag: 0.5, flutter: 0.08 },
     { bone: hemBack, axis: down, follow: 0.65, maxAngle: 0.9, hz: 1.5, zeta: 0.3, drag: 0.6, flutter: 0.1 },
     { bone: hoodBone, axis: down, follow: 0.18, maxAngle: 0.35, hz: 1.8, zeta: 0.4, drag: 0.3 },
-    ...cords.map((bone) => ({ bone, axis: down, follow: 0.9, maxAngle: 1.3, hz: 1.2, zeta: 0.18, drag: 0.9, flutter: 0.25 })),
+    // Drawstrings lie on the chest: they swing side to side and lift a little, but never float out in front.
+    ...cords.map((bone) => ({ bone, axis: down, follow: 0.9, maxAngle: 1.0, hz: 1.2, zeta: 0.18, drag: 0.9, flutter: 0.12, surface: { normal: new THREE.Vector3(0, 0, 1), maxLift: 0.12 } })),
     { bone: pomBone, axis: new THREE.Vector3(0, 1, 0), follow: 0.55, maxAngle: 0.8, hz: 2.2, zeta: 0.25, drag: 0.4, upright: true },
   ])
   let lastLook: RiderLook | null = null
   const hideProcedural = () => {
-    if (skin) for (const part of proceduralBody) part.visible = false
+    if (!skin) return
+    for (const part of proceduralBody) part.visible = false
+    for (const strap of boxStraps) strap.visible = false
   }
   const applySkin = (look: RiderLook) => {
     if (!skin) return
@@ -664,6 +669,7 @@ export function buildRider() {
       head_cap: { base: look.helmet, accent, trim: accent },
     }
     skin.apply(lookChoice(look), colours)
+    skin.setPack(Boolean(look.backpack))
     hideProcedural()
   }
 
@@ -713,7 +719,7 @@ export function buildRider() {
     },
     /** Swap in the skinned body from an already loaded rider asset. */
     attachSkin(asset: RiderAsset) {
-      skin = createRiderSkin(asset, root, bones, withRestPose)
+      skin = createRiderSkin(asset, root, bones, withRestPose, mat.trim)
       skin.setFirstPerson(firstPerson)
       if (lastLook) applySkin(lastLook)
       if (lastWeather) rigApi.setWeather(lastWeather.time, lastWeather.wind, lastWeather.snow)
