@@ -2,6 +2,31 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.61 (unreleased): Course markers, clear park landings, softer Sunbowl bumps
+
+From Stu's playtest of the combined 0.9.60 build: "Shoot the Chute works, but it would be nice to have a corridor for where you have to go. The downhill was really tough to figure out where to go." He also hit a building on a park landing and found the Sunbowl moguls a little hard to ride. No number in `PHYSICS` or `FREESTYLE` changed.
+
+### Added
+
+- **Direction flags down every stretch with no gates.** Pairs of small flags every 20 m (10 m through a bend), red on the racer's left and green on the right as on a real speed course, each pennant pointing in at the lane, with a blue dye line on the snow joining them. Shoot the Chute and Match Your Time are flagged top to bottom, the Apex Downhill along the summit trail above its gates and from the bottom of Gunbarrel to the finish fencing, and every timed run down its whole length. A flag steps in from trees and buildings, so the lane narrows on a cat track instead of planting flags in the forest.
+- **Chevron boards on hard bends.** Three yellow boards on the outside of any bend sharper than 28 degrees, facing the racer on the way in: where the Downhill leaves the summit trail for Gunbarrel and where it swings onto the cat track at the bottom, the Chute's turn off the summit, the bend on Maverick.
+- **A marker over the next gate.** The next gate glows on a slow pulse and carries an arrow over its opening in the gate's colour. The arrow shows through rolls and trees and keeps its size on screen, so the next gate can be found from any distance; the gate after it carries a smaller, fainter one. On every gated course: Downhill, Slalom, Giant Slalom and the slalom challenges.
+- **An off-course arrow.** Well outside the flags, a small "Course" pill points the way back. Past the limit it turns red and counts down the four seconds that were always there but never shown.
+- **The course on the minimap** as a white line while a timed run or race is on.
+- **A finish banner for timed runs and slaloms**, which had no finish marker at all.
+
+### Fixed
+
+- **No building on a park landing.** Two mapped buildings stood in park lanes: a cabin 4 m from Claim Jumper's right lane beside the big jumps, and the freestyle shack in the Aerial Site's left lane. Any building within 20 m of a park's drop-in axis now slides sideways until it is clear, so both stand beside their park. Checked for every park and every layout (`tests/parkBuildings.test.ts`).
+
+### Changed
+
+- **Sunbowl's moguls are four fifths the height** (crests about 0.4 to 0.75 m instead of 0.5 to 0.94 m), the rounder bumps of a bowl. Rows and lanes are unchanged. A test rider making linked turns at 43 and 54 km/h is bounced off the snow about half as often (8.8 to 4.7 percent and 22 to 8.9 percent of the time). Gunbarrel, West Bank, Kristi's and the other mogul runs are untouched.
+
+### Known
+
+- The T-Bar's towers stand 3 to 8 m from the Okanagan Park right lane. They are not solid, so they cannot be hit, but they look wrong beside the jumps. Left for a decision on moving that park's line.
+
 ## 0.9.60 (unreleased): Hop 180
 
 From Stu's playtest of the combined 0.9.56 build: riders end up switch (backwards) and hopping a 180 back to forward was too hard. Measured first: on plain snow it could not be done at all (0 of 56 tries in `tuning/switch180.test.ts`), because the landing assist cancelled the spin of any air shorter than its 0.6 second window. No existing feel number changed.

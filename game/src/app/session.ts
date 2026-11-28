@@ -84,6 +84,8 @@ export function createSession(challenge: Challenge) {
   let lastY = NaN
   let maxS = 0
   let offTime = 0
+  let lastS = 0
+  let lastOff = 0
   let nextGate = 0
   // Progress mark for the stall rule: the furthest point reached, and the clock time since it last moved on.
   const stallRule = challenge.kind === 'event' || challenge.kind === 'slalom' || challenge.kind === 'time'
@@ -105,6 +107,14 @@ export function createSession(challenge: Challenge) {
     },
     get nextGate() {
       return nextGate
+    },
+    /**
+     * Where the racer is against the course line, for the off-course cue: metres
+     * along it and off it, the distance off that starts the clock, and the
+     * seconds left on that clock. Null in free ski.
+     */
+    get course(): { s: number; off: number; limit: number; left: number } | null {
+      return line ? { s: lastS, off: lastOff, limit: offLimit, left: Math.max(0, OFF_COURSE_SECONDS - offTime) } : null
     },
     /** GO from the start gate: the clock runs from now. */
     startClock() {
@@ -129,6 +139,8 @@ export function createSession(challenge: Challenge) {
       if (line) {
         const { s, off } = progressAlong(skier.x, skier.z, line)
         maxS = Math.max(maxS, s)
+        lastS = s
+        lastOff = off
         offTime = off > offLimit ? offTime + dt : 0
         if (offTime > OFF_COURSE_SECONDS) {
           finished = true

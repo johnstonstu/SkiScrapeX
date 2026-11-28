@@ -63,6 +63,7 @@ import { createRunout } from './app/runout'
 import { isRaceFormat } from './world/events'
 import { createCompDirector } from './app/compDirector'
 import { createRaceHud } from './ui/raceHud'
+import { offCourseCue } from './app/courseGuide'
 import { createHudPeek } from './ui/hudPeek'
 import { createScreenWake, fullscreenSupported, onFullscreenChange, toggleFullscreen } from './app/screen'
 import { createGoals } from './app/goals'
@@ -144,7 +145,7 @@ const lighting = createLighting()
 const scene = new THREE.Scene()
 if (params.has('perf')) Object.assign(window, { __scene: scene })
 // `?test`: handles for the headless smoke test.
-if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) } } })
+if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
 const sun = addSceneLights(scene, lighting, quality.shadowRange)
 sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
 const sky = createSky(lighting)
@@ -1065,6 +1066,7 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     }
     if (game.skier.mode !== 'crashed') crashShown = false
     for (const event of game.session.step(game.skier, dt)) flow.onSessionEvent(event)
+    raceHud.setCue(offCourseCue(game.challenge, game.session, game.skier, game.goals?.courseLane(game.challenge) ?? 0))
     runout.step(game.skier, dt)
     race.record(game.skier)
     coach.update(game.skier, input, dt)
@@ -1170,6 +1172,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   landingMarker.update(settings.landingRing && rig.mode !== 'first' && game.skier.air && !game.ride ? landingSpot(game.skier, game.skier.air, game.stage.slope.sampleTerrain, PHYSICS.gravity) : null, game.skier.air?.time ?? 0, dt)
   if (!ui.mapPanel.hidden) {
     const focus = rig.focus
+    minimap?.setCourse(game.challenge.kind === 'free' || game.challenge.kind === 'park' ? null : game.challenge.line)
     minimap?.draw(game.skier, game.ride?.lift.name, focus ? { x: camera.position.x, z: camera.position.z, tx: focus.x, tz: focus.z } : undefined)
   }
   hud.update(frameMs, steps)

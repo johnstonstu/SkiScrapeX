@@ -107,7 +107,7 @@ export const RUN_SPLITS: { name: string; at: [number, number]; upper: string; lo
  * `surfaceObserved` and `mogulsObserved`), which are snapshots of single days:
  * grooming at Apex changes day to day, so these are the usual state, not a rule.
  */
-export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; chop?: boolean; packed?: boolean; halfWidth?: number }> = {
+export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mogulScale?: number; chop?: boolean; packed?: boolean; halfWidth?: number }> = {
   // Mogul lanes need room; the LiDAR clearing under Quickdraw is wide (49 m median), and
   // powderhounds.com describes "wide-open bumps such as those under the quad chair".
   'West Bank': { groomed: false, moguls: true, halfWidth: 20 },
@@ -116,7 +116,9 @@ export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; ch
   // Moguls seen in frames. Half widths are the LiDAR median open width halved,
   // less a little for the summer-to-winter edge, so the mogul lanes fit.
   // Sunbowl: "wide open bowl, ungroomed with moguls throughout" (66 m open).
-  Sunbowl: { groomed: false, moguls: true, halfWidth: 26 },
+  // Bowl bumps are rounder and lower than the cut-up steeps: four fifths the height of a full field
+  // (crests about 0.4 to 0.75 m), after Stu found them a little hard to ride (2026-11-28).
+  Sunbowl: { groomed: false, moguls: true, mogulScale: 0.8, halfWidth: 26 },
   // Make My Day: "ungroomed steep slope with soft moguls", one run wide (33 m open).
   'Make My Day': { groomed: false, moguls: true, halfWidth: 14 },
   // Old Mill: ungroomed with moguls in both clips (70 m open).
