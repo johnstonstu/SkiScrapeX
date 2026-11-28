@@ -90,6 +90,11 @@ export interface SkiEnv {
   ski?: { sidecutRadius: number; floatScale: number }
   /** A judged comp (moguls, aerials): every air off a feature is scored, even a short straight one. */
   judgedAirs?: boolean
+  /**
+   * The glide track under a point, if any (world/glide.ts): a flat mapped stretch that carries
+   * the skier at `cruise` while they travel along it, faster inside a booster zone.
+   */
+  glide?: (x: number, z: number) => { dirX: number; dirZ: number; cruise: number; boost: boolean; toX?: number; toZ?: number } | null
 }
 
 export interface SkiState {
@@ -119,6 +124,10 @@ export interface SkiState {
   tuckTime: number
   /** Pushing with both poles this step (a forward tap at moderate speed). */
   poling: boolean
+  /** 0..1: how hard a glide track is carrying the skier this step (0 off a track or at cruising speed). */
+  gliding: number
+  /** Inside a booster zone and being pushed by it this step. */
+  boosting: boolean
   mode: SkiMode
   /** Smoothed snow parameters under the skis. */
   surface: SurfaceParams
@@ -159,6 +168,12 @@ export interface SkiState {
   crashGrace: number
   /** Pitch held off a rail, or off a takeoff without a pop, does not flip until it is let go. */
   flipLock: boolean
+  /**
+   * Radians of a hop 180 still to turn after an early touchdown. The physics already rides the
+   * finished heading (`heading + pivot`); `heading` itself, which is what is drawn, turns the
+   * rest of the way on the snow.
+   */
+  pivot: number
   /** Last trick or rail scored; `seq` increases with each one. */
   trick: TrickEvent | null
   time: number
@@ -191,6 +206,8 @@ export function createSkiState(pose?: { x?: number; y?: number; z?: number; head
     tuck: false,
     tuckTime: 0,
     poling: false,
+    gliding: 0,
+    boosting: false,
     mode: 'still',
     surface: SURFACES.groomed,
     sink: 0,
@@ -214,6 +231,7 @@ export function createSkiState(pose?: { x?: number; y?: number; z?: number; head
     railCooldown: 0,
     crashGrace: 0,
     flipLock: false,
+    pivot: 0,
     trick: null,
     time: 0,
   }
@@ -287,6 +305,7 @@ export function stepSkier(
     return
   }
   if (state.crashed > 0) {
+    state.pivot = 0
     stepCrashed(state, sampleTerrain, dt)
     finish(state, steer, brake)
     return
@@ -304,12 +323,33 @@ export function stepSkier(
     finish(state, steer, brake)
     return
   }
+  // A hop 180 finishing on the snow: steer and grip from where it will end up.
+  const pivot = state.pivot
+  if (pivot !== 0) state.heading = wrapAngle(state.heading + pivot)
   // Crouch while held; remember the spin direction as pre-wind.
   if (jump) {
     state.popCharge = Math.min(1, state.popCharge + dt / FREESTYLE.chargeTime)
     state.windup = Math.abs(steer) > PHYSICS.steerDeadzone ? steer : state.windup * 0.9
   }
+  // Hands off the steering on a glide track, the skis follow the track round its bends (and ease
+  // back toward its middle), so being carried along a cat track does not run you off its edge.
+  // Any steering or braking from the player takes over at once.
+  if (Math.abs(steer) <= PHYSICS.steerDeadzone && brake <= PHYSICS.brakeEngage && state.speed > PHYSICS.glideStartSpeed) {
+    const track = env.glide?.(state.x, state.z)
+    if (track) {
+      const aimX = track.dirX * PHYSICS.glideLookAhead + (track.toX ?? 0)
+      const aimZ = track.dirZ * PHYSICS.glideLookAhead + (track.toZ ?? 0)
+      const aim = Math.atan2(-aimX, aimZ)
+      // A plain yaw, not a steer: the stick aims at a traverse off the fall line, the track does not.
+      const error = Math.abs(wrapAngle(aim - state.heading))
+      if (error < Math.acos(PHYSICS.glideAlign)) state.heading = moveTowardAngle(state.heading, aim, Math.min(PHYSICS.glideSteerMax, error * PHYSICS.glideSteer) * dt)
+    }
+  }
   stepGround(state, steer, brake, sampleTerrain, dt, env, released, input.directionalSteering)
+  if (pivot !== 0) {
+    state.pivot = state.grounded && !state.offMap ? moveTowardZero(pivot, FREESTYLE.hop180RateMax * dt) : 0
+    state.heading = wrapAngle(state.heading - state.pivot)
+  }
   // Leaving the snow without a pop (a mogul, a lip, a drop): pitch already
   // held, usually the brake, does not flip until it is let go and pressed again.
   if (!state.grounded && !released) state.flipLock = Math.abs(input.pitch ?? 0) > FREESTYLE.pressThreshold
@@ -464,6 +504,24 @@ function stepGround(
     along += PHYSICS.polePushAccel * bogged * (1 - speed / PHYSICS.polePushMaxSpeed) * dt
   }
 
+  // A glide track (a flat cat track or ridge traverse) carries a moving skier up to its
+  // cruising speed, so the flats need no skating; a booster zone pushes harder and faster.
+  // It starts once you are moving or press forward, and brakes or a turn across the track drop it.
+  state.gliding = 0
+  state.boosting = false
+  const track = braking || state.washout > 0 ? null : env.glide?.(state.x, state.z)
+  if (track && (speed > PHYSICS.glideStartSpeed || state.tuck || state.poling)) {
+    const flatLength = Math.hypot(edged.forward.x, edged.forward.z) || 1
+    const align = (edged.forward.x * track.dirX + edged.forward.z * track.dirZ) / flatLength
+    if (align > PHYSICS.glideAlign) {
+      const target = track.boost ? PHYSICS.boostSpeed : track.cruise
+      const want = clamp((target - speed) / PHYSICS.glideEase, 0, 1)
+      along += (track.boost ? PHYSICS.boostAccel : PHYSICS.glideAccel) * want * align * dt
+      state.gliding = want
+      state.boosting = track.boost && want > 0
+    }
+  }
+
   // Attack angle between the skis and the travel direction. The edge's
   // cutting force turns the path by cos(attack) and brakes it by sin(attack)
   // (Komissarov 2021), so skis thrown across the travel scrub speed while a
@@ -583,15 +641,25 @@ function stepGround(
     let px = vx
     let py = vy
     let pz = vz
+    let hop180 = 0
+    let hop180Armed = false
     if (pop) {
       // In deep snow a light pop is a bounce to unweight and open a turn.
       const charge = state.popCharge
-      if (state.sink > 0.1 && charge < 0.7) {
+      // Hop 180: out of switch any pop with a direction; from forward a held crouch, and not
+      // in a mogul field, where the crouch is for soaking up bumps while steering.
+      const armed = state.ridingSwitch || (charge >= FREESTYLE.hop180SwitchCharge && !overMogul)
+      const turn = Math.abs(steer) > PHYSICS.steerDeadzone ? Math.sign(steer) : Math.abs(state.windup) > FREESTYLE.hop180Windup ? Math.sign(state.windup) : 0
+      hop180 = armed ? turn * Math.PI : 0
+      hop180Armed = armed
+      // In deep snow a switch rider's hop round beats the bounce.
+      if (state.sink > 0.1 && charge < 0.7 && !(state.ridingSwitch && hop180 !== 0)) {
         state.unweight = PHYSICS.powderUnweightTime
         state.popCharge = 0
       } else {
         const rampScale = clamp(1 - Math.max(0, vy) / FREESTYLE.popRampSpeed, FREESTYLE.popRampMin, 1)
-        const v = (FREESTYLE.popMin + (FREESTYLE.popMax - FREESTYLE.popMin) * charge) * rampScale
+        const base = FREESTYLE.popMin + (FREESTYLE.popMax - FREESTYLE.popMin) * charge
+        const v = (hop180 !== 0 ? Math.max(base, FREESTYLE.hop180Pop) : base) * rampScale
         px += n.x * v
         py += n.y * v
         pz += n.z * v
@@ -608,6 +676,10 @@ function stepGround(
       state.vy = py
       state.vz = pz
       beginAir(state)
+      if (state.air) {
+        state.air.quick = hop180
+        state.air.quickArmed = hop180Armed
+      }
       return
     }
   }
@@ -648,6 +720,10 @@ function stepAir(
   if (air.time - air.predictedFrom > 0.05 || air.time === 0) {
     air.timeToLand = predictLanding(state, { x: state.vx, y: state.vy, z: state.vz }, sampleTerrain)
     air.predictedFrom = air.time
+  }
+  // Hop 180, a beat late: the direction pressed just after the pop still counts.
+  if (air.quickArmed && !air.quick && air.time <= FREESTYLE.hop180Late && Math.abs(steer) > 0.3 && air.timeToLand <= FREESTYLE.hop180MaxAir) {
+    air.quick = Math.sign(steer) * Math.PI
   }
   const dSpin = stepRotation(
     air,
@@ -696,10 +772,16 @@ function stepAir(
   }
   const n = facingUp(ground.normal)
   const velocity = { x: state.vx, y: state.vy, z: state.vz }
-  const landing = gradeLanding(velocity, n, state.heading, air, Boolean(input.grab))
+  // Hop 180: if the snow met the skis early, land as if round and pivot the rest on the snow.
+  const quick = air.quick ?? 0
+  const hop180 = quick !== 0 && Math.abs(air.flip) < 0.7
+  const short = hop180 ? quick - air.spin : 0
+  const landHeading = wrapAngle(state.heading + short)
+  if (hop180) air.spin = quick
+  const landing = gradeLanding(velocity, n, landHeading, air, Boolean(input.grab))
   const tangent = projectOnPlane(velocity, n)
   // Short hops (bumps, small pops, rail approaches) are not graded harshly.
-  const hop = air.time < 0.55 && Math.abs(air.flip) < 0.7 && Math.abs(air.spin) < 1.15
+  const hop = (air.time < 0.55 && Math.abs(air.flip) < 0.7 && Math.abs(air.spin) < 1.15) || hop180
   // Deep powder cushions imperfect landings — face-shot sink, not a bail.
   const powderCushion =
     state.surface.depth > 0.15 &&
@@ -728,12 +810,13 @@ function stepAir(
   state.sink = Math.min(state.surface.depth, state.sink + Math.min(0.35, landing.efh * 0.28 + (powderCushion ? 0.08 : 0)))
   if (powderCushion && grade !== 'crash') state.unweight = Math.max(state.unweight, 0.18)
   state.ridingSwitch = landing.switchLanding && grade !== 'crash'
+  state.pivot = grade === 'crash' ? 0 : short
   if (grade === 'crash') {
     crash(state)
   }
   // A comp counts every air off its features; free skiing ignores small hops.
   const judged = Boolean(env.judgedAirs) && air.time > JUDGED_AIR_MIN
-  if (!hop || judged) finishAir(state, grade, landing.switchLanding, landing.efh, judged)
+  if (!hop || hop180 || judged) finishAir(state, grade, landing.switchLanding, landing.efh, judged)
   else state.air = null
 }
 
@@ -746,11 +829,12 @@ function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: b
   if (!tricky) return
   const spinDeg = Math.round(Math.abs(air.spin) / Math.PI) * 180
   const flips = Math.round(Math.abs(air.flip) / (Math.PI * 2))
+  const hop = Boolean(air.quick) && spinDeg === 180 && flips === 0 && !judged
   state.trick = {
     seq: (state.trick?.seq ?? 0) + 1,
     kind: 'air',
     name: trickName(air.spin, air.flip, air.grabTime > 0.3 ? air.grab : null, state.switchTakeoff, air.corkTime),
-    points: trickPoints(air, grade),
+    points: hop ? (grade === 'crash' ? 0 : FREESTYLE.hop180Points) : trickPoints(air, grade),
     grade,
     efh,
     airTime: air.time,
@@ -760,6 +844,7 @@ function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: b
     grabTime: air.grabTime,
     switchLanding,
     railMetres: 0,
+    ...(hop ? { hop: true } : {}),
   }
 }
 

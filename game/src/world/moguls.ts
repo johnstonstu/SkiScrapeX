@@ -51,6 +51,8 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
   for (const run of runs) {
     if (!(run.moguls || run.chop) || run.kind !== 'line') continue
     const spec = run.moguls ? BUMPS.mogul : BUMPS.chop
+    // A softer field (a bowl) keeps the rows and lanes of a mogul run with lower crests.
+    const scale = run.moguls ? run.mogulScale ?? 1 : 1
     const lanes = mogulLanes(run)
     const offsets = Array.from({ length: lanes }, (_, i) => i - (lanes - 1) / 2)
     for (const line of run.parts) {
@@ -76,7 +78,7 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
           const bump = {
             x: bx, z: bz, dirX, dirZ,
             // Deeper crests (~0.5–0.94 m) so Gunbarrel-style fields cast readable shade.
-            height: spec.height + spec.heightVary * Math.sin(shape * 0.86),
+            height: (spec.height + spec.heightVary * Math.sin(shape * 0.86)) * scale,
             width: spec.width + 0.24 * Math.cos(shape),
             uphill: spec.uphill + 0.25 * Math.sin(shape),
             downhill: spec.downhill + 0.22 * Math.cos(shape * 0.61),

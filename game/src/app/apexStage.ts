@@ -1,4 +1,6 @@
 import { createSummitFlags } from '../render/scenery/summitFlags'
+import { createBoosterView } from '../render/scenery/boosterView'
+import { buildGlide } from '../world/glide'
 import { createBoundaryView } from '../render/scenery/boundaryView'
 import * as THREE from 'three'
 import type { Slope } from '../sim'
@@ -18,7 +20,7 @@ import { buildApron } from '../world/apron'
 import { indexTrunks, plantApronForest, plantForest } from '../world/forest'
 import { buildBuildings, indexBuildings, type Building } from '../world/buildings'
 import { buildVillage } from '../world/village'
-import { buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
+import { buildingsClearOfParks, buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
 import { pointAlong, runHalfWidth } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
@@ -76,6 +78,8 @@ export function buildApexStage(
         : parkOnRun('Prospector', prospectorRun.parts[0], grid.heightAt),
     )
   }
+  // No cabin on a landing: buildings mapped inside a park's lanes stand beside it instead (before the surface clears their lots).
+  resort.buildings = buildingsClearOfParks(resort.buildings, parkSites)
   const defaultLayouts = new Map(parkSites.map((site) => [site.name, site.layout]))
   const savedLayouts = readJson<Record<string, string>>(KEYS.parkLayouts, {})
   for (const site of parkSites) if (savedLayouts[site.name]) site.layout = savedLayouts[site.name]
@@ -187,6 +191,10 @@ export function buildApexStage(
   scene.add(createBoundaryView(resort.boundary, grid.heightAt, resort.roads).object)
   const summitFlags = createSummitFlags(resort.lifts, grid.heightAt)
   scene.add(summitFlags.object)
+  // Flat stretches of the runs carry the skier (no skating), with booster zones on the long traverses.
+  const glide = buildGlide(resort.runs, grid.heightAt)
+  const boosterView = createBoosterView(glide.boosters, grid.heightAt)
+  scene.add(boosterView.object)
   // Telecom towers on Beaconsfield (in the crop, solid) and on Apex Mountain (horizon only).
   const apexPeak = EXTRA_PEAKS.find((p) => p.name === 'Apex Mountain')
   const localTowers = beaconsfieldTowers(grid.heightAt)
@@ -273,10 +281,11 @@ export function buildApexStage(
     buildings: indexBuildings(solid),
     snow: terrain.material,
     advanceLifts: lifts.update,
+    chairRiders: { near: lifts.ridersNear, seat: lifts.chairSeat, cheer: lifts.cheer },
     ride: (lift) => lifts.ride(lift.id),
     alignChair: (lift, s) => lifts.alignChair(lift.id, s),
     features: () => overlay.features,
-    env: { sampleSurface, rails: overlay.rails, assist: true, ski: options.ski },
+    env: { sampleSurface, rails: overlay.rails, assist: true, ski: options.ski, glide: glide.at },
     snowDeform: { stamper, patch: snowPatch },
     setEventTerrain(layer) {
       eventLayer = layer
@@ -307,6 +316,7 @@ export function buildApexStage(
       lifts.clearView(camera)
       const now = performance.now()
       summitFlags.update(Math.min(0.1, (now - lastFlagTime) / 1000))
+      boosterView.update(now / 1000)
       lastFlagTime = now
     },
     describe: () =>

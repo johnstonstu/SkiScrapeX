@@ -46,6 +46,7 @@ Without `public/data` the game falls back to synthetic test slopes.
 | <kbd>W</kbd> or <kbd>↑</kbd> | Push or skate when slow, tuck at speed, fast-forward lift rides |
 | <kbd>S</kbd> or <kbd>↓</kbd> | Brake (hockey stop) |
 | <kbd>Space</kbd> | Hold to crouch and absorb mogul crests, release to jump. In deep powder a tap unweights the skis |
+| <kbd>Space</kbd> with <kbd>A</kbd> or <kbd>D</kbd> | Hop 180. Riding switch (backwards), a tap hops you round to forward. From forward, hold the crouch a moment first to hop to switch |
 | <kbd>J</kbd> or <kbd>Shift</kbd> | Grab: alone a mute, with <kbd>W</kbd> a japan, <kbd>S</kbd> a tail grab, a direction a safety |
 | <kbd>K</kbd> | Second grab button: alone a critical, with <kbd>W</kbd> a nose grab, with <kbd>S</kbd> a truck driver |
 | In the air | <kbd>A</kbd> <kbd>D</kbd> spin, <kbd>W</kbd> <kbd>S</kbd> flip; during a spin <kbd>W</kbd> <kbd>S</kbd> corks it (let go before landing). Hold a direction while crouched to pre-wind a spin |
@@ -53,9 +54,9 @@ Without `public/data` the game falls back to synthetic test slopes.
 
 **Phone or tablet:** a floating stick on the left (left and right turn, up tuck, down brake; in the air it spins and flips) and **Jump** and **Grab** buttons on the right. Phones get a minimal in-run screen by default (Settings, Screen while skiing). Add the game to the home screen to play it like an app; on Android the pause menu also offers Fullscreen, and the screen stays on while skiing.
 
-**Controller:** Left stick steers, tucks, spins, and flips. LT / L2 brakes. A / × jumps. X / □ or RB / R1 grabs, and Y / △ selects the second grab. Open Pause with Start / Options. Clicking the right stick (R3) opens the music player, and D-pad left and right skip back or forward a song. Restart a run from the pause menu. Use the D-pad or left stick to navigate, A / × to select, and B / ○ to go back. The pause menu shows bindings and terrain park instructions for all three input types.
+**Controller:** Left stick steers, tucks, spins, and flips. LT / L2 brakes. A / × jumps. X / □ or RB / R1 grabs, and Y / △ selects the second grab. Open Pause with Start / Options. Clicking the right stick (R3) opens the music player, and D-pad left and right skip back or forward a song. Restart a run from the pause menu. Hold D-pad up to drop a session marker and tap it to go back there (B on the keyboard, the ⚑ button on touch). Use the D-pad or left stick to navigate, A / × to select, and B / ○ to go back. The pause menu shows bindings and terrain park instructions for all three input types.
 
-The title screen offers Free ski, Challenges (Apex events such as the Downhill, Shoot the Chute, slalom, GS, Kristi's Moguls and Aerials, plus timed runs, park score attacks, the run checklist and gold nuggets), the rider creator and Settings. A first run starts with a short tutorial by the Magic Carpet. Skis or snowboard are chosen in the rider panel (<kbd>O</kbd>).
+The title screen offers Free ski, Challenges (Apex events such as the Downhill, Shoot the Chute, slalom, GS, Kristi's Moguls and Aerials, plus timed runs, park score attacks, the run checklist and gold nuggets), the rider creator and Settings. Free ski first asks for skis or a snowboard and a rider, then opens with a short film of the Quickdraw chair arriving at the top (Enter skips it), and teaches the controls with one-line prompts on the way down. A longer tutorial by the Magic Carpet is on the title menu. The rider panel (<kbd>O</kbd>) changes every part of the look.
 
 In free ski you start at the top of Quickdraw on Grandfather's Trail. Reaching the bottom of any lift records your time, then you ride up and carry on. A green ring shows where you will land when your rotation will line up.
 

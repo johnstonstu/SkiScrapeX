@@ -24,8 +24,11 @@ import { addSceneLights, createLighting, createSky, followSun } from './render/l
 import { applyWeather, weatherGust, weatherPreset, type WeatherPreset } from './render/weather'
 import { createSkyEnvironment, driftClouds, hazeDensity, installAtmosphere, setCloudShadows, setHaze } from './render/atmosphere'
 import { createControls } from './player/input'
-import { createCameraRig } from './player/camera'
+import { CAMERA_LIFT, createCameraRig } from './player/camera'
 import { createSkiAudio } from './player/audio'
+import { cardSound } from './player/sfx/cards'
+import { createSoundScene } from './app/soundScene'
+import { createChairCrowd } from './app/game/chairCrowd'
 import { createMusic } from './player/music'
 import { createHaptics } from './player/haptics'
 import { createGearDrops } from './player/gearDrops'
@@ -60,10 +63,11 @@ import { createRunout } from './app/runout'
 import { isRaceFormat } from './world/events'
 import { createCompDirector } from './app/compDirector'
 import { createRaceHud } from './ui/raceHud'
+import { offCourseCue } from './app/courseGuide'
 import { createHudPeek } from './ui/hudPeek'
 import { createScreenWake, fullscreenSupported, onFullscreenChange, toggleFullscreen } from './app/screen'
 import { createGoals } from './app/goals'
-import { renderChallenges, renderTitle, setTitleStatus } from './ui/goalsPanels'
+import { renderChallenges, renderTitle, setTitleStatus, ticketHtml } from './ui/goalsPanels'
 import { holdRiderAsset } from './render/rider/riderSkin'
 import { createCoach } from './app/tutorial'
 import { createNpcs } from './app/npcs'
@@ -72,13 +76,22 @@ import { createMenuNavigation } from './app/menuNavigation'
 import { createParkHud } from './app/parkHud'
 import { createParkPace } from './app/parkPace'
 import { createPocketPlayer } from './ui/pocketPlayer'
+import { createCinematic } from './ui/cinematic'
+import { createDropIn } from './ui/dropIn'
+import { createHints } from './app/hints'
 import { createGameState } from './app/game/state'
 import { createLiftRides } from './app/game/liftRide'
 import { createChallengeFlow } from './app/game/challengeFlow'
 import { createHud } from './app/game/hud'
 import { startFrameLoop } from './app/game/frameLoop'
+import { loadTelemetry, type Telemetry } from './telemetry'
 import { createRenderer, fitToWindow, nextPaint, recompileMaterials, warmShaders, watchForGpuReset } from './app/game/graphics'
+import { createMarker, dropRefusal, type SessionMarker } from './app/sessionMarker'
+import { createMarkerFlag } from './render/markerFlag'
+import { createMarkerHud } from './ui/markerHud'
+import type { Spawn } from './sim/slopes'
 import './ui/hudMinimal.css'
+import './ui/dropIn.css'
 
 const params = new URLSearchParams(location.search)
 const turnModel = (params.get('turns') ?? params.get('turn')) === 'wide' ? 'wide' : 'classic'
@@ -136,7 +149,7 @@ const lighting = createLighting()
 const scene = new THREE.Scene()
 if (params.has('perf')) Object.assign(window, { __scene: scene })
 // `?test`: handles for the headless smoke test.
-if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) } } })
+if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
 const sun = addSceneLights(scene, lighting, quality.shadowRange)
 sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
 const sky = createSky(lighting)
@@ -152,22 +165,43 @@ const skierView = createSkierView()
 skierView.object.traverse((child) => (child.castShadow = true))
 scene.add(skierView.object)
 const landingMarker = createLandingMarker()
+/** Session marker: in memory only, so a reload starts without one. */
+let sessionMarker: SessionMarker | null = null
+const markerFlag = createMarkerFlag(scene)
+const markerHud = createMarkerHud(document.body)
 scene.add(landingMarker.object)
 const sunFocus = new THREE.Vector3()
 const outfit = readOutfit()
 skierView.setColours(outfit)
+/** Put a changed outfit on the rider, the snow effects and the ski model, and save it. */
+function applyOutfit(next: typeof outfit) {
+  skierView.setColours(next)
+  effects.setBoard(next.model === 'snowboard')
+  writeOutfit(next)
+  if (game.stage) game.stage.env.ski = SKI_MODELS[next.model]
+}
 const stylePanel = createStylePanel(
   ui.style,
   outfit,
   (next) => {
-    skierView.setColours(next)
-    effects.setBoard(next.model === 'snowboard')
-    writeOutfit(next)
-    if (game.stage) game.stage.env.ski = SKI_MODELS[next.model]
+    applyOutfit(next)
+    dropIn.refresh()
   },
   () => game.goals?.unlocked() ?? new Set(),
   (id) => game.goals?.hint(id) ?? '',
 )
+/** Skis or snowboard and the rider, picked on the title screen before the first chair of a visit. */
+const dropIn = createDropIn(ui.titleScreen, outfit, {
+  onChange: (next) => {
+    applyOutfit(next)
+    stylePanel.refresh()
+  },
+  go: () => startFreeSki(),
+  back: () => showTitle(),
+  customise: () => openPanel(ui.style),
+})
+/** The pick has been shown this visit; after that Free ski goes straight to the chair. */
+let riderPicked = false
 /** Side panels open over the game (and the title screen). */
 const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges]
 const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
@@ -181,6 +215,22 @@ const hideOverlays = () => {
 }
 const sound = createSkiAudio($<HTMLButtonElement>('#btn-sound'), { onImpact: (level) => music.duck(level), onMute: (muted) => music.setMuted(muted) })
 const music = createMusic({ enabled: settings.music, source: settings.musicSource, mix: settings.radioMix, volume: settings.musicVolume, muted: sound.muted })
+// Menu sounds: a tick as the focus moves, a chime on a choice. Only while a menu is up, so touch controls stay silent.
+let lastPointerAt = 0
+window.addEventListener('pointerdown', () => (lastPointerAt = performance.now()), { capture: true, passive: true })
+document.addEventListener('click', (event) => {
+  if (!overlaysOpen() || !(event.target instanceof Element)) return
+  const choice = event.target.closest('button, a[href], summary, select, input[type="checkbox"]')
+  if (!choice || choice.id === 'btn-sound') return
+  sound.ui(/resume|close|back|cancel/i.test(choice.id + ' ' + choice.className) ? 'back' : 'select')
+}, true)
+document.addEventListener('input', (event) => {
+  if (event.target instanceof HTMLInputElement && event.target.type === 'range') sound.ui('toggle')
+}, true)
+document.addEventListener('focusin', () => {
+  // A click focuses too; that gets the choice chime, not the move tick.
+  if (overlaysOpen() && performance.now() - lastPointerAt > 250) sound.ui('move')
+})
 // Read-only probe for checking the adaptive music from the console or a test browser.
 ;(window as unknown as { skiMusic: () => unknown }).skiMusic = () => music.status()
 const pocket = createPocketPlayer(music, {
@@ -215,23 +265,61 @@ const haptics = createHaptics((weak, strong, ms) => controls.rumble(weak, strong
 const gearDrops = createGearDrops(scene)
 const effects = createSnowEffects(scene, lighting, pixelRatio, quality)
 effects.setBoard(outfit.model === 'snowboard')
-const tricks = createTrickFeed(ui.trick)
+const tricks = createTrickFeed(ui.trick, {
+  onBank: (points) => game.goals?.onBank(points),
+  onCard: (title, detail, kind) => {
+    const chime = cardSound(title, detail, kind)
+    if (chime) sound.ui(chime)
+  },
+})
 /** Park run-ins: eases the speed toward each jump's sweet spot and reports where jumps land. */
 const parkPace = createParkPace()
-const raceHud = createRaceHud()
+const raceHud = createRaceHud(undefined, (_text, tone) => {
+  if (tone !== 'warn') sound.ui(tone)
+})
 /** Braking after the finish line before the result shows. */
 const runout = createRunout()
 const race = createRaceDirector({ hud: raceHud, show: (title, detail, kind) => tricks.show(title, detail, kind), assistOn: () => settings.raceAssist })
 const comp = createCompDirector({ hud: raceHud, show: (title, detail, kind) => tricks.show(title, detail, kind), onOut: () => flow.endChallenge('Out of the line: three misses in a row') })
+const inputMode = () => (controls.gamepad ? 'pad' : game.mobile ? 'touch' : 'keys')
+/** Free-ski control prompts, one short line at a time. */
+const hints = createHints(ui.help, inputMode)
 const coach = createCoach(ui.coach, () => (controls.gamepad ? 'pad' : game.mobile ? 'touch' : 'keys'), { onExit: () => (game.tutorialLine = null), toTop: (message) => flow.transition(message, 1.1, spawn) })
 // Free-ski bests by run name; renamed runs keep their best.
 const bests = Object.fromEntries(
   Object.entries(readJson<Record<string, number>>(KEYS.bests, {})).map(([name, time]) => [PROGRESS_RENAMES[PROGRESS_RENAMES[name] ?? name] ?? PROGRESS_RENAMES[name] ?? name, time]),
 )
-const lifts = createLiftRides(game, { ui, rig, effects, sound, haptics, coach, controls, setFreeSki: () => flow.setFreeSki(), spawn })
-const flow = createChallengeFlow(game, { ui, controls, tricks, race, comp, runout, coach, stylePanel, bests, hideOverlays, leaveDemoPark, openChallenges, spawn, startRide: (lift) => lifts.startRide(lift) })
+/** The frame around the opening film (bars, place card, Skip); the HUD waits behind it. */
+const cinematic = createCinematic(ui.cine, () => controls.push('skip'))
+const lifts = createLiftRides(game, {
+  ui, rig, effects, sound, haptics, coach, controls, setFreeSki: () => flow.setFreeSki(), spawn,
+  onOpening: (on, lift) => {
+    if (!on) cinematic.end()
+    else cinematic.start(
+      { eyebrow: 'Apex Mountain Resort', title: `Top of ${lift?.name ?? 'the mountain'}`, sub: lift && /quickdraw/i.test(lift.name) ? '2,180 m · Penticton, BC' : '' },
+      game.mobile ? 'Skip ▸▸' : controls.gamepad ? 'Skip <kbd>B</kbd>' : 'Skip <kbd>Enter</kbd>',
+    )
+  },
+})
+const chairCrowd = createChairCrowd(game, sound, camera)
+const flow = createChallengeFlow(game, { ui, controls, tricks, race, comp, runout, coach, stylePanel, bests, hideOverlays, leaveDemoPark, openChallenges, spawn, startRide: (lift) => lifts.startRide(lift), onResult: (improved, failed) => sound.ui(failed ? 'fail' : improved ? 'best' : 'finish') })
 const hud = createHud(game, { ui, renderer, parkHud, hudPeek, quality, qualityReason, hardware })
 let setViewDistance: ((scale: number) => void) | null = null
+/**
+ * Playtest recorder: only in builds made with VITE_TELEMETRY=1 (the private test build).
+ * In the live game `loadTelemetry` resolves to null and its code is not in the bundle.
+ */
+let telemetry: Telemetry | null = null
+/** The run or area at a spot, once the mountain is built. */
+let runNameHere: ((x: number, z: number) => string) | null = null
+/** What the sim was given this frame (null in a menu), for the recorder. */
+let frameInput: ReturnType<typeof controls.read> | null = null
+void loadTelemetry({
+  game, controls, camera, rig, ui, version: VERSION,
+  overlay: () => activeOverlay(),
+  runNameAt: (x, z) => runNameHere?.(x, z) ?? '',
+  describe: () => ({ quality: quality.level, qualityReason, gpu: hardware?.renderer ?? '', settings: { ...settings }, rider: { ...outfit }, touch: game.mobile }),
+}).then((recorder) => (telemetry = recorder))
 /** Apply one setting (or all of them) without a reload. */
 function applySetting(key?: keyof Settings) {
   const all = key === undefined
@@ -255,6 +343,7 @@ function applySetting(key?: keyof Settings) {
     haptics.setEnabled(settings.cameraShake)
   }
   if (all || key === 'cameraStyle') rig.setStyle(settings.cameraStyle)
+  if (all || key === 'cameraHeight') rig.setLift(CAMERA_LIFT[settings.cameraHeight] ?? 0)
   if (all || key === 'weather') {
     weatherLive = applyWeather(settings.weather, lighting, scene, sun, sky)
     scene.environment = skyEnvironment.update(lighting, weatherLive.sunIntensity)
@@ -302,16 +391,11 @@ createSettingsPanel(ui.settings, settings, quality.level, (next, key) => {
   writeSettings(next)
   applySetting(key)
 }, hardwareTier?.reason)
-const TOUCH_HELP = 'Stick: steer · up tuck · down brake · in the air spin and flip. Hold <b>Jump</b> to crouch, release to pop'
-const KEYS_HELP = '<kbd>WASD</kbd> or arrow keys to ski · <kbd>Space</kbd> jump · <kbd>Esc</kbd> pause'
-let defaultHelp = game.mobile ? TOUCH_HELP : KEYS_HELP
 /** Touch or keyboard layout: body class, minimal screen on Auto, hints and the controls guide. */
 function applyInputMode() {
   document.body.classList.toggle('touch', game.mobile)
   hudMin = minimalHud(settings, game.mobile)
   document.body.classList.toggle('hud-min', hudMin)
-  defaultHelp = game.mobile ? TOUCH_HELP : KEYS_HELP
-  if (!controls.gamepad) ui.help.innerHTML = defaultHelp
   guide.select(controls.gamepad ? 'pad' : game.mobile ? 'touch' : 'keys')
   $('#runs .menu-lead').textContent = game.mobile
     ? 'Tap a trail on the map to go there, or pick one from the list.'
@@ -329,9 +413,6 @@ function showPadHelp() {
   padHelpShown = controls.gamepad
   document.body.classList.toggle('pad-navigation', padHelpShown)
   $('#btn-resume kbd').textContent = padHelpShown ? 'B / ○' : 'Esc'
-  ui.help.innerHTML = padHelpShown
-    ? '<kbd>L stick</kbd> ski · <kbd>A</kbd> jump · <kbd>X</kbd>/<kbd>RB</kbd> grab · <kbd>LT</kbd> brake · <kbd>Start</kbd> pause'
-    : defaultHelp
 }
 
 
@@ -349,6 +430,9 @@ function skierForView(): SkiState {
   return smoothMotion ?  blendState(clock.history!, game.skier, renderAlpha(clock), viewState, viewAir) : game.skier
 }
 let menuWasOpen = false
+let soundScene: ReturnType<typeof createSoundScene> | null = null
+let soundSceneFor: unknown = null
+let soundSceneAge = 0
 let titleSpin = 2.4
 let titleWasShown = false
 let minimap: ReturnType<typeof createMinimap> | null = null
@@ -363,6 +447,7 @@ for (const [id, action] of [
   ['#btn-menu', 'pause'],
   ['#btn-resume', 'pause'],
   ['#btn-reset', 'reset'],
+  ['#btn-marker', 'markerBack'],
   ['#btn-camera', 'camera'],
   ['#btn-map', 'map'],
   ['#btn-info', 'debug'],
@@ -409,10 +494,8 @@ boot()
 
 function titleActions() {
   return {
-    play: () => {
-      ui.titleScreen.hidden = true
-      lifts.arriveByChair()
-    },
+    // The first Free ski of a visit stops at the pick (skis or board, and the rider); after that it goes straight in.
+    play: () => (riderPicked ? startFreeSki() : dropIn.show()),
     learn: () => startTutorial(),
     challenges: () => openChallenges(),
     rider: () => openPanel(ui.style),
@@ -420,8 +503,17 @@ function titleActions() {
   }
 }
 
+/** From the title (or the pick) to the chair: the opening film, then skiing. */
+function startFreeSki() {
+  riderPicked = true
+  dropIn.hide()
+  ui.titleScreen.hidden = true
+  lifts.arriveByChair()
+}
+
 function showTitle() {
   hideOverlays()
+  dropIn.hide()
   renderTitle(ui.titleScreen, game.goals?.summary() ?? null, Boolean(game.goals), titleActions(), !coach.done)
   ui.titleScreen.hidden = false
 }
@@ -471,6 +563,7 @@ async function boot() {
   startFrameLoop((dt, smoothedMs, rawMs) => {
     if (frameWatch.sample(rawMs, game.stageReady && !game.ride && !game.pause && ui.titleScreen.hidden && !overlaysOpen())) lightenForSlowFrames()
     tick(dt, smoothedMs)
+    telemetry?.frame(rawMs, frameInput)
   })
 }
 
@@ -483,6 +576,7 @@ function startApex(world: World, scenery?: SceneryAssets) {
   game.stageReady = true
   applySetting('weather')
   setViewDistance = apex.setViewDistance
+  runNameHere = apex.surface.runNameAt
   perf.phase('stage')
   game.goals = createGoals({ world, stage: game.stage, scene: apexRoot, parkSites: apex.parkSites, runNameAt: apex.surface.runNameAt, version: VERSION })
   perf.phase('goals')
@@ -632,15 +726,20 @@ function startPark(site: ParkSite) {
 }
 
 /** `keepCamera`: coming off a lift, ease the camera from its arrival shot instead of cutting. */
-function spawn(keepCamera = false) {
+function spawn(keepCamera = false, at?: Spawn) {
   game.stage.env.turnModel = turnModel
   // Judged comps score every air off their features, even a short straight one.
   game.stage.env.judgedAirs = game.challenge.kind === 'event' && !isRaceFormat(game.challenge.course.def.format)
   game.ride = null
   ui.ride.hidden = true
+  cinematic.end()
   if (game.course) game.stage.slope.spawn = game.course.spawn
+  // A marker return starts there once; the slope keeps its own start for the next restart.
+  const home = game.stage.slope.spawn
+  if (at) game.stage.slope.spawn = at
   if (game.skier) resetSkier(game.skier, game.stage.slope)
   else game.skier = createSkier(game.stage.slope)
+  game.stage.slope.spawn = home
   clock.accumulator = 0
   game.session = createSession(game.challenge)
   runout.cancel()
@@ -649,6 +748,7 @@ function spawn(keepCamera = false) {
   game.goals?.resetGates()
   hudPeek.poke(performance.now())
   tricks.resetTotal()
+  game.goals?.lapReset()
   parkPace.reset()
   // Races are timed, not judged: no trick cards or combos on the course.
   tricks.setMuted(game.challenge.kind === 'event' && isRaceFormat(game.challenge.course.def.format))
@@ -741,7 +841,11 @@ function handleActions() {
         if (!ui.menu.hidden) $('#btn-resume').focus()
         continue
       }
-      if (!ui.titleScreen.hidden) continue
+      if (!ui.titleScreen.hidden) {
+        // Esc on the pick goes back to the title menu.
+        if (dropIn.open) showTitle()
+        continue
+      }
       if (!ui.results.hidden) {
         flow.dismissResults()
         continue
@@ -750,8 +854,12 @@ function handleActions() {
       ui.menu.hidden = closing
       if (!closing) {
         $('#pause-location').textContent = ui.title.textContent
+        const ticket = game.goals?.ticket()
+        $('#pause-ticket').hidden = !ticket
+        if (ticket && game.goals) $('#pause-ticket').innerHTML = ticketHtml(ticket, game.goals.progress.stoke ?? 0)
         ui.menu.classList.remove('show-guide')
         $('#btn-guide').setAttribute('aria-expanded', 'false')
+        $('#btn-marker').hidden = sessionMarker?.stage !== game.stage
         $('#btn-map').hidden = !game.stage.world
         $('#btn-map').setAttribute('aria-pressed', String(!ui.mapPanel.hidden))
         $('#btn-challenges').hidden = !game.goals
@@ -774,6 +882,10 @@ function handleActions() {
       game.pause = null
       ui.fade.classList.remove('on')
       spawn()
+    } else if (action === 'markerSet') {
+      dropMarker()
+    } else if (action === 'markerBack') {
+      backToMarker()
     } else if (action === 'camera') {
       const next = rig.mode === 'follow' ? 'first' : rig.mode === 'first' ? 'orbit' : 'follow'
       rig.setMode(next, game.skier)
@@ -819,8 +931,10 @@ function handleActions() {
  */
 function tick(dt: number, frameMs: number) {
   const menuOpen = syncMenus()
+  frameInput = null
   updateMusic(dt, menuOpen)
   if (menuOpen) {
+    markerHud.update(0)
     drawMenuBackdrop(dt)
     renderer.render(scene, camera)
     return
@@ -831,6 +945,7 @@ function tick(dt: number, frameMs: number) {
   }
   game.elapsed += dt
   const input = readPlayInput()
+  frameInput = input
   const { steps, pose } = stepPlay(dt, input)
   stepWorld(dt)
   present(dt, frameMs, input, pose, steps)
@@ -858,6 +973,7 @@ function syncMenus(): boolean {
     game.skier.windup = 0
     menuWasOpen = menuOpen
     sound.pause(menuOpen)
+    sound.ui(menuOpen ? 'open' : 'close')
     document.body.classList.toggle('paused', menuOpen)
     $('#btn-menu').setAttribute('aria-expanded', String(menuOpen))
     if (!menuOpen) ui.canvas.focus()
@@ -916,9 +1032,10 @@ function readPlayInput() {
 /** Advance play one frame: a lift ride, a fade, the start gate, or the ski sim and what reacts to it. */
 function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps: number; pose: SkierPose } {
   let steps = 0
-  game.stage.advanceLifts?.(dt, game.ride && input.tuck ? game.ride.lift.id : undefined)
+  game.stage.advanceLifts?.(dt, game.ride && input.tuck ? game.ride.lift.id : undefined, game.ride ? { liftId: game.ride.lift.id, s: game.ride.s } : null)
   let pose: SkierPose = 'ski'
   if (game.ride) {
+    hints.clear()
     pose = lifts.stepRide(dt, input.tuck)
     if (game.ride) lifts.arrivalShot(game.ride)
   } else if (game.pause) {
@@ -949,7 +1066,10 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     const landed = parked ? parkPace.takeLanding() : null
     if (landed) parkHud.landed(landed, performance.now())
     perf.lap('sim')
-    if (tricks.onTrick(game.skier.trick, landed?.outcome ?? null) && game.skier.trick?.kind === 'air') {
+    const newTrick = tricks.onTrick(game.skier.trick, landed?.outcome ?? null)
+    if (newTrick && game.skier.trick) game.goals?.onTrick(game.skier.trick)
+    if (newTrick && game.skier.trick) chairCrowd.onTrick(game.skier.trick)
+    if (newTrick && game.skier.trick?.kind === 'air') {
       comp.onTrick(game.skier.trick)
       rig.landingImpulse(game.skier.trick)
       haptics.landing(game.skier.trick)
@@ -965,9 +1085,11 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     }
     if (game.skier.mode !== 'crashed') crashShown = false
     for (const event of game.session.step(game.skier, dt)) flow.onSessionEvent(event)
+    raceHud.setCue(offCourseCue(game.challenge, game.session, game.skier, game.goals?.courseLane(game.challenge) ?? 0))
     runout.step(game.skier, dt)
     race.record(game.skier)
     coach.update(game.skier, input, dt)
+    hints.update(game.skier, input, dt, game.challenge.kind === 'free' && !coach.active && !game.tutorialLine && ui.coach.hidden && Boolean(game.stage.world))
     flow.coachTips()
     flow.checkEvents()
   }
@@ -1031,7 +1153,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
     game.ride ? undefined : cameraBlocked,
     skierView.eye,
     skierView.object,
-    approach ? { x: approach.x, z: approach.z, strength: approach.kind === 'rail' ? 0.2 : 0.14 } : null,
+    approach ? { x: approach.x, z: approach.z, strength: approach.kind === 'rail' ? 0.2 : 0.14, distance: approach.distance, jump: approach.kind === 'jump' } : null,
   )
   sky.position.copy(camera.position)
   // Shadow box sits ahead of the skier along the view.
@@ -1045,9 +1167,21 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   SIGHT_LINE.to.value.set(view.x, view.y + 1.1, view.z)
   game.stage.update(camera.position)
   perf.lap('update')
-  sound.update(game.skier, Boolean(game.ride))
-  if (!game.ride && !game.pause) haptics.update(game.skier, performance.now())
   const gust = weatherGust(weatherLive, performance.now() * 0.001)
+  soundSceneAge += dt
+  if (soundSceneAge > 0.2 && game.stageReady) {
+    if (soundSceneFor !== game.stage) {
+      soundScene = createSoundScene(game.stage)
+      soundSceneFor = game.stage
+    }
+    // Weather wind as one number: a storm gust is about 3.5, a bluebird breeze under 0.2.
+    sound.setScene(soundScene!.sample(game.skier.x, game.skier.y, game.skier.z, Math.hypot(gust.windEast, gust.windSouth) / 3.2, soundSceneAge))
+    sound.setKey(music.key())
+    soundSceneAge = 0
+  }
+  sound.update(game.skier, lifts.rideSound())
+  chairCrowd.update(dt)
+  if (!game.ride && !game.pause) haptics.update(game.skier, performance.now())
   effects.setWeather(weatherLive.snowDensity * (1 + gust.strength * 0.2), gust.windEast, gust.windSouth, lighting)
   setHaze(scene, hazeDensity(gust.visibility))
   driftClouds(dt, gust.windEast, gust.windSouth)
@@ -1057,9 +1191,14 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   landingMarker.update(settings.landingRing && rig.mode !== 'first' && game.skier.air && !game.ride ? landingSpot(game.skier, game.skier.air, game.stage.slope.sampleTerrain, PHYSICS.gravity) : null, game.skier.air?.time ?? 0, dt)
   if (!ui.mapPanel.hidden) {
     const focus = rig.focus
-    minimap?.draw(game.skier, game.ride?.lift.name, focus ? { x: camera.position.x, z: camera.position.z, tx: focus.x, tz: focus.z } : undefined)
+    const pin = sessionMarker?.stage === game.stage ? sessionMarker.at : undefined
+    minimap?.setCourse(game.challenge.kind === 'free' || game.challenge.kind === 'park' ? null : game.challenge.line)
+    minimap?.draw(game.skier, game.ride?.lift.name, focus ? { x: camera.position.x, z: camera.position.z, tx: focus.x, tz: focus.z } : undefined, pin)
   }
   hud.update(frameMs, steps)
+  // The flag belongs to the stage it was dropped on (the demo park and test slopes have their own coordinates).
+  markerFlag.update(dt, game.skier.x, game.skier.z, camera.position, sessionMarker?.stage === game.stage)
+  markerHud.update(game.ride || game.challenge.kind !== 'free' ? 0 : controls.markerProgress())
   updatePocket()
   perf.begin()
   renderer.render(scene, camera)
@@ -1103,15 +1242,66 @@ function cameraBlocked(x: number, z: number): boolean {
 
 function checkTreeContact(fromX: number, fromZ: number) {
   const hit = resolveTreeContact(game.skier, fromX, fromZ, game.stage.trunks!, game.stage.slope.sampleTerrain)
-  if (hit?.kind === 'crash') tricks.show('Tree!', `${Math.round(hit.into * 3.6)} km/h impact`, 'crash')
-  else if (hit?.kind === 'brush') {
-    // Knocked aside, still riding: a thump like a skier bump, no crash.
-    sound.nearMiss(hit.into * 0.8)
+  if (hit?.kind === 'crash') {
+    tricks.show('Tree!', `${Math.round(hit.into * 3.6)} km/h impact`, 'crash')
+    sound.treeHit(hit.into, true)
+  } else if (hit?.kind === 'brush') {
+    // Knocked aside, still riding: wood and branches, no crash.
+    sound.treeHit(hit.into, false)
     haptics.nearMiss(hit.into * 1.2)
   }
 }
 
 
+
+/** The place name for marker notes: the run underfoot, else the stage title. */
+function placeHere(): string {
+  return (game.stage.world && runNameHere?.(game.skier.x, game.skier.z)) || ui.title.textContent || ''
+}
+
+/** Which button the marker notes name, for the input last used. */
+function markerKey(): string {
+  return controls.gamepad ? 'D-pad ↑' : controls.touch ? '⚑' : 'B'
+}
+
+function dropMarker() {
+  if (!ui.titleScreen.hidden) return
+  const refusal = dropRefusal(game.skier, { free: game.challenge.kind === 'free', onLift: Boolean(game.ride) })
+  if (refusal) {
+    markerHud.show('info', refusal)
+    sound.ui('fail')
+    return
+  }
+  const moved = Boolean(sessionMarker)
+  sessionMarker = createMarker(game.skier, game.stage, placeHere())
+  markerFlag.place(sessionMarker.at.x, sessionMarker.y, sessionMarker.at.z, sessionMarker.at.heading)
+  markerHud.show('set', moved ? 'Marker moved' : 'Marker dropped', `${sessionMarker.place ? `${sessionMarker.place} · ` : ''}tap ${markerKey()} to come back`)
+  sound.ui('found')
+  controls.rumble(0.25, 0.1, 60)
+}
+
+function backToMarker() {
+  if (!ui.titleScreen.hidden) return
+  if (!sessionMarker || sessionMarker.stage !== game.stage) {
+    markerHud.show('info', 'No marker yet', `Hold ${markerKey()} to drop one here`)
+    return
+  }
+  if (game.challenge.kind !== 'free') {
+    markerHud.show('info', 'Markers work in free ski', 'Restart or leave the challenge first')
+    return
+  }
+  ui.menu.hidden = ui.results.hidden = true
+  closeSidePanels()
+  game.pause = null
+  ui.fade.classList.remove('on')
+  spawn(false, sessionMarker.at)
+  if (sessionMarker.place) ui.title.textContent = sessionMarker.place
+  markerHud.show('back', 'Back to marker', sessionMarker.place)
+  markerHud.flash()
+  markerFlag.pulse()
+  sound.ui('select')
+  controls.rumble(0.15, 0.25, 90)
+}
 
 /** `?at=x,z[,heading°]` spawns there, titled with the run underfoot. */
 function spawnOverride(start: RunCourse, runs: readonly Run[], runNameAt: (x: number, z: number) => string): RunCourse {

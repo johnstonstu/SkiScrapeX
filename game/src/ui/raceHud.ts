@@ -1,6 +1,7 @@
 /**
- * Competition overlays: the start countdown (3, 2, 1, GO) and the mogul beat
- * strip (the next turns as arrows with a ring closing on the beat). Plain DOM.
+ * Competition overlays: the start countdown (3, 2, 1, GO), the mogul beat
+ * strip (the next turns as arrows with a ring closing on the beat) and the
+ * off-course cue (which way the course is). Plain DOM.
  */
 import { escapeHtml } from '../app/format'
 
@@ -11,7 +12,7 @@ export interface BeatCue {
   inSeconds: number
 }
 
-export function createRaceHud(parent: HTMLElement = document.body) {
+export function createRaceHud(parent: HTMLElement = document.body, onCount?: (text: string, tone: 'count' | 'go' | 'warn') => void) {
   const count = document.createElement('div')
   count.id = 'race-count'
   count.hidden = true
@@ -19,7 +20,12 @@ export function createRaceHud(parent: HTMLElement = document.body) {
   strip.id = 'beat-strip'
   strip.hidden = true
   strip.innerHTML = '<div class="beat-ring"></div><div class="beat-cues"></div><div class="beat-meta"></div>'
-  parent.append(count, strip)
+  const cue = document.createElement('div')
+  cue.id = 'course-cue'
+  cue.hidden = true
+  cue.setAttribute('role', 'status')
+  parent.append(count, strip, cue)
+  let lastCue = ''
   const ring = strip.querySelector<HTMLElement>('.beat-ring')!
   const cues = strip.querySelector<HTMLElement>('.beat-cues')!
   const meta = strip.querySelector<HTMLElement>('.beat-meta')!
@@ -38,6 +44,7 @@ export function createRaceHud(parent: HTMLElement = document.body) {
       }
       if (text === lastCount && !count.hidden) return
       lastCount = text
+      onCount?.(text, tone)
       count.textContent = text
       count.className = tone
       count.hidden = false
@@ -69,9 +76,26 @@ export function createRaceHud(parent: HTMLElement = document.body) {
       ring.classList.toggle('hot', Boolean(next[0]) && next[0].inSeconds <= window)
       meta.innerHTML = escapeHtml(`Streak ${streak} · ${Math.round(speedKmh)} km/h`)
     },
+    /** The off-course cue: an arrow toward the course, and in red the seconds left once the clock is running. */
+    setCue(next: { steer: -1 | 0 | 1; seconds: number | null } | null) {
+      if (!next) {
+        if (!cue.hidden) cue.hidden = true
+        lastCue = ''
+        return
+      }
+      const label = next.seconds === null ? 'Course' : `Off course · ${Math.ceil(next.seconds)}`
+      const text = next.steer < 0 ? `◀ ${label}` : next.steer > 0 ? `${label} ▶` : label
+      if (text !== lastCue) {
+        cue.textContent = text
+        lastCue = text
+      }
+      cue.classList.toggle('urgent', next.seconds !== null)
+      cue.hidden = false
+    },
     hideAll() {
       this.setCount(null)
       this.setBeats(null)
+      this.setCue(null)
     },
   }
 }
