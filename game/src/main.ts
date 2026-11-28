@@ -85,6 +85,10 @@ import { createHud } from './app/game/hud'
 import { startFrameLoop } from './app/game/frameLoop'
 import { loadTelemetry, type Telemetry } from './telemetry'
 import { createRenderer, fitToWindow, nextPaint, recompileMaterials, warmShaders, watchForGpuReset } from './app/game/graphics'
+import { createMarker, dropRefusal, type SessionMarker } from './app/sessionMarker'
+import { createMarkerFlag } from './render/markerFlag'
+import { createMarkerHud } from './ui/markerHud'
+import type { Spawn } from './sim/slopes'
 import './ui/hudMinimal.css'
 import './ui/dropIn.css'
 
@@ -160,6 +164,10 @@ const skierView = createSkierView()
 skierView.object.traverse((child) => (child.castShadow = true))
 scene.add(skierView.object)
 const landingMarker = createLandingMarker()
+/** Session marker: in memory only, so a reload starts without one. */
+let sessionMarker: SessionMarker | null = null
+const markerFlag = createMarkerFlag(scene)
+const markerHud = createMarkerHud(document.body)
 scene.add(landingMarker.object)
 const sunFocus = new THREE.Vector3()
 const outfit = readOutfit()
@@ -438,6 +446,7 @@ for (const [id, action] of [
   ['#btn-menu', 'pause'],
   ['#btn-resume', 'pause'],
   ['#btn-reset', 'reset'],
+  ['#btn-marker', 'markerBack'],
   ['#btn-camera', 'camera'],
   ['#btn-map', 'map'],
   ['#btn-info', 'debug'],
@@ -716,7 +725,7 @@ function startPark(site: ParkSite) {
 }
 
 /** `keepCamera`: coming off a lift, ease the camera from its arrival shot instead of cutting. */
-function spawn(keepCamera = false) {
+function spawn(keepCamera = false, at?: Spawn) {
   game.stage.env.turnModel = turnModel
   // Judged comps score every air off their features, even a short straight one.
   game.stage.env.judgedAirs = game.challenge.kind === 'event' && !isRaceFormat(game.challenge.course.def.format)
@@ -724,8 +733,12 @@ function spawn(keepCamera = false) {
   ui.ride.hidden = true
   cinematic.end()
   if (game.course) game.stage.slope.spawn = game.course.spawn
+  // A marker return starts there once; the slope keeps its own start for the next restart.
+  const home = game.stage.slope.spawn
+  if (at) game.stage.slope.spawn = at
   if (game.skier) resetSkier(game.skier, game.stage.slope)
   else game.skier = createSkier(game.stage.slope)
+  game.stage.slope.spawn = home
   clock.accumulator = 0
   game.session = createSession(game.challenge)
   runout.cancel()
@@ -845,6 +858,7 @@ function handleActions() {
         if (ticket && game.goals) $('#pause-ticket').innerHTML = ticketHtml(ticket, game.goals.progress.stoke ?? 0)
         ui.menu.classList.remove('show-guide')
         $('#btn-guide').setAttribute('aria-expanded', 'false')
+        $('#btn-marker').hidden = sessionMarker?.stage !== game.stage
         $('#btn-map').hidden = !game.stage.world
         $('#btn-map').setAttribute('aria-pressed', String(!ui.mapPanel.hidden))
         $('#btn-challenges').hidden = !game.goals
@@ -867,6 +881,10 @@ function handleActions() {
       game.pause = null
       ui.fade.classList.remove('on')
       spawn()
+    } else if (action === 'markerSet') {
+      dropMarker()
+    } else if (action === 'markerBack') {
+      backToMarker()
     } else if (action === 'camera') {
       const next = rig.mode === 'follow' ? 'first' : rig.mode === 'first' ? 'orbit' : 'follow'
       rig.setMode(next, game.skier)
@@ -915,6 +933,7 @@ function tick(dt: number, frameMs: number) {
   frameInput = null
   updateMusic(dt, menuOpen)
   if (menuOpen) {
+    markerHud.update(0)
     drawMenuBackdrop(dt)
     renderer.render(scene, camera)
     return
@@ -1170,9 +1189,13 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   landingMarker.update(settings.landingRing && rig.mode !== 'first' && game.skier.air && !game.ride ? landingSpot(game.skier, game.skier.air, game.stage.slope.sampleTerrain, PHYSICS.gravity) : null, game.skier.air?.time ?? 0, dt)
   if (!ui.mapPanel.hidden) {
     const focus = rig.focus
-    minimap?.draw(game.skier, game.ride?.lift.name, focus ? { x: camera.position.x, z: camera.position.z, tx: focus.x, tz: focus.z } : undefined)
+    const pin = sessionMarker?.stage === game.stage ? sessionMarker.at : undefined
+    minimap?.draw(game.skier, game.ride?.lift.name, focus ? { x: camera.position.x, z: camera.position.z, tx: focus.x, tz: focus.z } : undefined, pin)
   }
   hud.update(frameMs, steps)
+  // The flag belongs to the stage it was dropped on (the demo park and test slopes have their own coordinates).
+  markerFlag.update(dt, game.skier.x, game.skier.z, camera.position, sessionMarker?.stage === game.stage)
+  markerHud.update(game.ride || game.challenge.kind !== 'free' ? 0 : controls.markerProgress())
   updatePocket()
   perf.begin()
   renderer.render(scene, camera)
@@ -1227,6 +1250,55 @@ function checkTreeContact(fromX: number, fromZ: number) {
 }
 
 
+
+/** The place name for marker notes: the run underfoot, else the stage title. */
+function placeHere(): string {
+  return (game.stage.world && runNameHere?.(game.skier.x, game.skier.z)) || ui.title.textContent || ''
+}
+
+/** Which button the marker notes name, for the input last used. */
+function markerKey(): string {
+  return controls.gamepad ? 'D-pad ↑' : controls.touch ? '⚑' : 'B'
+}
+
+function dropMarker() {
+  if (!ui.titleScreen.hidden) return
+  const refusal = dropRefusal(game.skier, { free: game.challenge.kind === 'free', onLift: Boolean(game.ride) })
+  if (refusal) {
+    markerHud.show('info', refusal)
+    sound.ui('fail')
+    return
+  }
+  const moved = Boolean(sessionMarker)
+  sessionMarker = createMarker(game.skier, game.stage, placeHere())
+  markerFlag.place(sessionMarker.at.x, sessionMarker.y, sessionMarker.at.z, sessionMarker.at.heading)
+  markerHud.show('set', moved ? 'Marker moved' : 'Marker dropped', `${sessionMarker.place ? `${sessionMarker.place} · ` : ''}tap ${markerKey()} to come back`)
+  sound.ui('found')
+  controls.rumble(0.25, 0.1, 60)
+}
+
+function backToMarker() {
+  if (!ui.titleScreen.hidden) return
+  if (!sessionMarker || sessionMarker.stage !== game.stage) {
+    markerHud.show('info', 'No marker yet', `Hold ${markerKey()} to drop one here`)
+    return
+  }
+  if (game.challenge.kind !== 'free') {
+    markerHud.show('info', 'Markers work in free ski', 'Restart or leave the challenge first')
+    return
+  }
+  ui.menu.hidden = ui.results.hidden = true
+  closeSidePanels()
+  game.pause = null
+  ui.fade.classList.remove('on')
+  spawn(false, sessionMarker.at)
+  if (sessionMarker.place) ui.title.textContent = sessionMarker.place
+  markerHud.show('back', 'Back to marker', sessionMarker.place)
+  markerHud.flash()
+  markerFlag.pulse()
+  sound.ui('select')
+  controls.rumble(0.15, 0.25, 90)
+}
 
 /** `?at=x,z[,heading°]` spawns there, titled with the run underfoot. */
 function spawnOverride(start: RunCourse, runs: readonly Run[], runNameAt: (x: number, z: number) => string): RunCourse {

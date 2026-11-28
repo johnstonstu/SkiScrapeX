@@ -419,3 +419,44 @@ body.hud-enter :is(#hud, #buttons, #map-panel, #speedo, #touch) { animation: hud
   #cine::before, #cine::after { transition: none; }
   #cine.on .cine-wash, body.hud-enter :is(#hud, #buttons, #map-panel, #speedo, #touch) { animation: none; }
 }
+
+/* Session marker: note, hold ring, return wash, touch flag. */
+#marker-note {
+  position: fixed; z-index: 4; left: 50%; top: calc(var(--safe-t) + 4.6rem); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 1rem 0.45rem 0.6rem;
+  background: rgba(8, 18, 28, 0.66); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap;
+  pointer-events: none;
+}
+#marker-note[hidden] { display: none; }
+#marker-note.in { animation: marker-in var(--slow) var(--ease); }
+@keyframes marker-in { from { opacity: 0; transform: translateX(-50%) translateY(-8px); } to { opacity: 1; transform: translateX(-50%); } }
+#marker-note .marker-glyph {
+  display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%;
+  background: #ffdc3a; color: #132637; font-size: 0.95rem;
+}
+#marker-note[data-kind='info'] .marker-glyph { background: rgba(255, 255, 255, 0.16); color: var(--text); }
+#marker-note .marker-text { display: grid; line-height: 1.15; }
+#marker-note strong { font-size: 0.9rem; font-weight: 650; }
+#marker-note small { font-size: 0.72rem; opacity: 0.78; }
+#marker-hold {
+  position: fixed; z-index: 4; left: 50%; top: calc(var(--safe-t) + 4.2rem); width: 3.2rem; height: 3.2rem;
+  transform: translateX(-50%) scale(0.85); border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(#ffdc3a calc(var(--hold, 0) * 1turn), rgba(8, 18, 28, 0.45) 0);
+  opacity: 0; transition: opacity 120ms, transform 120ms; pointer-events: none;
+}
+#marker-hold::before { content: ''; position: absolute; inset: 0.3rem; border-radius: 50%; background: rgba(8, 18, 28, 0.8); }
+#marker-hold .marker-glyph { position: relative; color: #ffdc3a; font-size: 1.15rem; }
+#marker-hold.on { opacity: 1; transform: translateX(-50%) scale(1); }
+#marker-wash { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(circle, rgba(255, 244, 200, 0.0), rgba(255, 236, 170, 0.55)); opacity: 0; }
+#marker-wash.on { animation: marker-wash 520ms ease-out; }
+@keyframes marker-wash { 0% { opacity: 1; } 100% { opacity: 0; } }
+#touch .marker {
+  position: absolute; right: calc(max(1rem, env(safe-area-inset-right)) + 0.4rem); bottom: calc(15.6rem + env(safe-area-inset-bottom));
+  width: 2.9rem; height: 2.9rem; border-radius: 50%; pointer-events: auto; touch-action: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.45); color: #ffdc3a; font-size: 1.1rem;
+  background: conic-gradient(rgba(255, 220, 58, 0.6) calc(var(--marker-hold, 0) * 1turn), rgba(8, 18, 28, 0.3) 0);
+}
+#touch .marker.on { border-color: #ffdc3a; }
+body.airborne #touch .marker:not(.on) { opacity: 0; pointer-events: none; }
+/* A coach tip owns the top centre: the marker note and ring drop to just above the control prompt. */
+body:has(#coach:not([hidden])) #marker-note, body:has(#coach:not([hidden])) #marker-hold { top: auto; bottom: calc(var(--safe-b) + 4.6rem); }

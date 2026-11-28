@@ -136,7 +136,7 @@ export function createMinimap(
 
   return {
     /** `view` (orbit camera and its target) names the place being looked at and draws a sight line to it. */
-    draw(state: SkiState, liftName?: string, view?: { x: number; z: number; tx: number; tz: number }) {
+    draw(state: SkiState, liftName?: string, view?: { x: number; z: number; tx: number; tz: number }, pin?: { x: number; z: number }) {
       const location = view ? runNameAt(view.tx, view.tz) : liftName ?? runNameAt(state.x, state.z)
       if (!hover && caption.textContent !== location) caption.textContent = location
       if (hover) caption.textContent = trailLabel(hover)
@@ -164,6 +164,29 @@ export function createMinimap(
         context.restore()
       }
       const r = 5 / scale
+      if (pin) {
+        // Session marker: a small flag on a pole, under the rider arrow.
+        context.save()
+        context.translate(pin.x, pin.z)
+        context.strokeStyle = '#132637'
+        context.fillStyle = '#ffdc3a'
+        context.lineWidth = 1.5 / scale
+        context.beginPath()
+        context.moveTo(0, 0)
+        context.lineTo(0, -r * 2.6)
+        context.stroke()
+        context.beginPath()
+        context.moveTo(0, -r * 2.6)
+        context.lineTo(r * 1.8, -r * 2)
+        context.lineTo(0, -r * 1.4)
+        context.closePath()
+        context.fill()
+        context.stroke()
+        context.beginPath()
+        context.arc(0, 0, 1.6 / scale, 0, Math.PI * 2)
+        context.fill()
+        context.restore()
+      }
       context.save()
       context.translate(state.x, state.z)
       context.rotate(state.heading)

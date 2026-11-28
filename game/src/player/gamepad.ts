@@ -1,8 +1,12 @@
+import { createHoldTap } from './holdTap'
 import type { Action } from './input'
 
 export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back'
 
-const shortcuts: Record<number, Action> = { 9: 'pause', 8: 'runs', 4: 'camera', 1: 'skip', 13: 'map', 12: 'style', 14: 'prevTrack', 15: 'nextTrack', 11: 'player' }
+/** D-pad up: tap to go back to the session marker, hold to drop one here. */
+const MARKER_BUTTON = 12
+
+const shortcuts: Record<number, Action> = { 9: 'pause', 8: 'runs', 4: 'camera', 1: 'skip', 13: 'map', 14: 'prevTrack', 15: 'nextTrack', 11: 'player' }
 
 type VibrationActuator = { playEffect(type: 'dual-rumble', params: {
   startDelay: number
@@ -20,8 +24,13 @@ export function createGamepadInput() {
   let index: number | undefined
   let active: Gamepad | null = null
   const state = { x: 0, y: 0, jump: false, grab: false, second: false, brake: 0 }
+  const marker = createHoldTap()
   return {
     state,
+    /** 0..1 while the marker button is held toward a drop. */
+    markerProgress(now: number) {
+      return marker.progress(now)
+    },
     /** Dual-rumble when the pad supports it; fails silently otherwise. */
     rumble(weak: number, strong: number, durationMs = 80) {
       const actuator = (active as Gamepad & { vibrationActuator?: VibrationActuator } | null)?.vibrationActuator
@@ -46,6 +55,7 @@ export function createGamepadInput() {
         direction = null
         axisBlocked = false
         index = pad?.index
+        marker.cancel()
       }
       active = pad ?? null
       if (!pad) return { commands, used: false }
@@ -70,6 +80,7 @@ export function createGamepadInput() {
         if (pressed(0)) commands.push('accept')
         if (pressed(1)) commands.push('back')
         if (pressed(9)) actions.add('pause')
+        marker.cancel()
       } else {
         direction = null
         const available = (i: number) => down(i) && !menuButtons.has(i)
@@ -83,6 +94,9 @@ export function createGamepadInput() {
           const i = Number(button)
           if (pressed(i) && available(i)) actions.add(action)
         }
+        const press = marker.update(available(MARKER_BUTTON), now)
+        if (press === 'tap') actions.add('markerBack')
+        else if (press === 'hold') actions.add('markerSet')
       }
       let used = x !== 0 || y !== 0
       for (let i = 0; i < pad.buttons.length; i++) {

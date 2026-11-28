@@ -1,5 +1,6 @@
 import type { GrabKind, SkiInput } from '../sim'
 import { createGamepadInput, type MenuCommand } from './gamepad'
+import { createHoldTap } from './holdTap'
 import { rampKeySteer, type KeyChange } from './keySteer'
 import { touchModeAfter } from './touchMode'
 
@@ -19,6 +20,8 @@ export interface Controls {
   rumble(weak: number, strong: number, durationMs?: number): void
   /** Edge-triggered actions, cleared on read. */
   takeActions(): Set<Action>
+  /** 0..1 while a marker button (D-pad up, B, or the touch flag) is held toward a drop. */
+  markerProgress(): number
   push(action: Action): void
   /** On-screen stick and buttons showing; follows the input last used (`touchMode.ts`). */
   readonly touch: boolean
@@ -28,7 +31,7 @@ export interface Controls {
   dispose(): void
 }
 
-export type Action = 'reset' | 'camera' | 'debug' | 'map' | 'runs' | 'skip' | 'style' | 'settings' | 'challenges' | 'title' | 'pause' | 'player' | 'prevTrack' | 'nextTrack' | `slope${number}`
+export type Action = 'reset' | 'camera' | 'debug' | 'map' | 'runs' | 'skip' | 'style' | 'settings' | 'challenges' | 'title' | 'pause' | 'player' | 'prevTrack' | 'nextTrack' | 'markerSet' | 'markerBack' | `slope${number}`
 
 /** Full stick deflection, CSS pixels (position control: offset maps straight to edge). */
 const STICK_RANGE_PX = 60
@@ -95,6 +98,10 @@ export function createControls(root: HTMLElement): Controls {
   let usingPad = false
   let grabKind: GrabKind = 'mute'
   let grabWasHeld = false
+  // B on the keyboard and the touch flag: tap to go back to the marker, hold to drop one.
+  const keyMarker = createHoldTap()
+  const touchMarker = createHoldTap()
+  let touchMarkerDown = false
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.target instanceof HTMLInputElement && event.code !== 'Escape') return
@@ -128,6 +135,9 @@ export function createControls(root: HTMLElement): Controls {
     readWant = 0
     keySteer = 0
     grabWasHeld = false
+    keyMarker.cancel()
+    touchMarker.cancel()
+    touchMarkerDown = false
     stick.pointer = null
     stick.x = stick.y = 0
     base.classList.remove('on')
@@ -150,6 +160,7 @@ export function createControls(root: HTMLElement): Controls {
     <div class="steer-zone" aria-label="Drag to steer; up to tuck, down to brake"><span class="base"></span><span class="thumb"></span></div>
     <button type="button" class="hold jump" data-hold="jump">Jump</button>
     <button type="button" class="hold grab" data-hold="grab">Grab</button>
+    <button type="button" class="marker" aria-label="Session marker: tap to go back, hold to drop one here"><span aria-hidden="true">⚑</span></button>
   `
   root.append(layer)
   const zone = layer.querySelector<HTMLElement>('.steer-zone')!
@@ -205,6 +216,20 @@ export function createControls(root: HTMLElement): Controls {
     button.addEventListener('contextmenu', (event) => event.preventDefault())
   }
 
+  const markerButton = layer.querySelector<HTMLButtonElement>('.marker')!
+  const releaseMarker = () => {
+    touchMarkerDown = false
+    markerButton.classList.remove('on')
+  }
+  markerButton.addEventListener('pointerdown', (event) => {
+    markerButton.setPointerCapture(event.pointerId)
+    touchMarkerDown = true
+    markerButton.classList.add('on')
+  })
+  markerButton.addEventListener('pointerup', releaseMarker)
+  markerButton.addEventListener('pointercancel', releaseMarker)
+  markerButton.addEventListener('contextmenu', (event) => event.preventDefault())
+
   return {
     get touch() {
       return touch
@@ -213,8 +238,18 @@ export function createControls(root: HTMLElement): Controls {
       touchListeners.push(listener)
     },
     pollGamepad(inMenu) {
-      const { commands, used } = gamepad.poll(performance.now(), inMenu, actions)
+      const now = performance.now()
+      const { commands, used } = gamepad.poll(now, inMenu, actions)
       if (used) usingPad = true
+      if (inMenu) {
+        keyMarker.cancel()
+        touchMarker.cancel()
+      } else {
+        for (const press of [keyMarker.update(has('KeyB'), now), touchMarker.update(touchMarkerDown, now)]) {
+          if (press === 'tap') actions.add('markerBack')
+          else if (press === 'hold') actions.add('markerSet')
+        }
+      }
       return commands
     },
     read() {
@@ -277,6 +312,10 @@ export function createControls(root: HTMLElement): Controls {
     },
     push(action) {
       actions.add(action)
+    },
+    markerProgress() {
+      const now = performance.now()
+      return Math.max(gamepad.markerProgress(now), keyMarker.progress(now), touchMarker.progress(now))
     },
     takeActions() {
       const taken = new Set(actions)

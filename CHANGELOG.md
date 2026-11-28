@@ -2,6 +2,20 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.61 (unreleased): Session marker
+
+From Stu's playtest of the combined 0.9.60 build: a way to mark a spot on the mountain (the top of a terrain park, say) and get back to it with a button.
+
+### Added
+
+- **Hold to drop a marker, tap to go back.** On a controller it is D-pad up, on a keyboard B, and on touch a small ⚑ button above Jump. Hold for half a second to drop a marker where you stand; holding again moves it. A tap takes you straight back, facing the way you were going and carrying your speed (up to 54 km/h), so a park line or a jump can be run again with the same entry. Free ski only. It lives for the session and a reload clears it.
+- **Clear on screen.** A ring fills at the top of the screen while you hold. Dropping shows "Marker dropped" with the run name and which button brings you back. In the world a yellow flag on a pole marks the spot, with a faint beam above it so it can be found from down the hill; it ghosts when you or the camera are close so it never covers the rider. The resort map shows it as a small flag. A return washes the screen for a moment, pops a ring at the flag and says "Back to marker". The pause menu gets a "Back to marker" button while one is set, and the controls guide lists the move.
+- A tap with no marker says how to drop one. In a challenge, on the lift, mid-air, on a rail or lying in the snow it says why it cannot drop one instead of doing nothing.
+
+### Changed
+
+- D-pad up no longer opens Rider & gear on a controller (it is in the pause menu).
+
 ## 0.9.60 (unreleased): Hop 180
 
 From Stu's playtest of the combined 0.9.56 build: riders end up switch (backwards) and hopping a 180 back to forward was too hard. Measured first: on plain snow it could not be done at all (0 of 56 tries in `tuning/switch180.test.ts`), because the landing assist cancelled the spin of any air shorter than its 0.6 second window. No existing feel number changed.
