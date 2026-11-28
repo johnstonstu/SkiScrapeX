@@ -39,6 +39,8 @@ A pill at the bottom of the menus says which of the two is happening. It is hidd
 
 The preview artifact needs `capabilities: { db: {}, downloads: true }` when it is published.
 
+**A preview that shows the game in a frame**: the artifact runtime lives on the page around the frame, where the game cannot reach it. Inline `game/scripts/telemetry-bridge.js` in that wrapper page, after the `<iframe>`. The recorder then sends its saves to the wrapper by `postMessage` and the bridge passes them to the database and downloads. Without the bridge nothing is saved to the database (the first real session was lost to the database this way), and a plain download link does nothing inside the frame, so **Download** opens a box with the recording as text to copy out instead.
+
 ## Reading a session
 
 ```

@@ -236,8 +236,50 @@ export function createRecorder(context: TelemetryContext): Telemetry {
   pillSave.style.cssText = 'font:inherit;color:inherit;background:rgba(255,255,255,.14);border:0;border-radius:999px;padding:.15em .7em;cursor:pointer'
   pillSave.addEventListener('click', () => {
     flush()
-    void sink.download()
+    void sink.download().then((text) => {
+      if (text !== null) showCopy(text)
+    })
   })
+  /** Last resort when no file can be saved from here: the recording as text to copy out by hand. */
+  function showCopy(recording: string) {
+    const panel = document.createElement('div')
+    panel.id = 'telemetry-copy'
+    panel.style.cssText = 'position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(8,12,18,.92);color:#dfe8f2;font:500 14px/1.4 system-ui,sans-serif;padding:16px;box-sizing:border-box;text-align:center'
+    const note = document.createElement('p')
+    note.style.cssText = 'max-width:44em;margin:0'
+    note.textContent = 'This page cannot save a file here. Press Copy, then paste into the chat or into a text file (or click in the box, select all and copy).'
+    const box = document.createElement('textarea')
+    box.readOnly = true
+    box.value = recording
+    box.style.cssText = 'width:min(44em,100%);height:9em;font:12px monospace'
+    const row = document.createElement('div')
+    row.style.cssText = 'display:flex;gap:10px'
+    const button = (label: string, act: () => void) => {
+      const made = document.createElement('button')
+      made.type = 'button'
+      made.textContent = label
+      made.style.cssText = 'font:inherit;padding:.4em 1.2em;border-radius:999px;border:0;cursor:pointer'
+      made.addEventListener('click', act)
+      row.append(made)
+      return made
+    }
+    const copy = button('Copy', () => {
+      box.focus()
+      box.select()
+      const done = (ok: boolean) => (copy.textContent = ok ? 'Copied' : 'Select all in the box and copy')
+      // The clipboard API is often refused in a frame; the old command still works on a selection.
+      const viaCommand = () => done(document.execCommand('copy'))
+      if (navigator.clipboard) navigator.clipboard.writeText(recording).then(() => done(true), viaCommand)
+      else viaCommand()
+    })
+    button('Close', () => panel.remove())
+    // Keys typed here are not for the game.
+    for (const type of ['keydown', 'keyup'] as const) panel.addEventListener(type, (keyEvent) => keyEvent.stopPropagation())
+    panel.append(note, box, row)
+    document.body.append(panel)
+    box.focus()
+    box.select()
+  }
   pill.append(pillText, pillSave)
   document.body.append(pill)
   let toastUntil = 0

@@ -60,20 +60,45 @@ export interface SinkStatus {
 }
 
 /**
- * The artifact runtime. The preview runs the game in a frame inside the
- * artifact's page, so the runtime may be on the page around it (same origin).
+ * The artifact runtime. On the artifact's own page it is `window.claude`.
+ * A preview that shows the game in a frame has it on the page around the
+ * frame instead, out of reach, so there the saves go by postMessage to
+ * scripts/telemetry-bridge.js on that page, which answers for it.
  */
 function host(): ClaudeHost | null {
-  type Holder = { claude?: ClaudeHost }
-  for (const read of [() => window, () => window.parent, () => window.top]) {
-    try {
-      const found = (read() as unknown as Holder | null)?.claude
-      if (found && typeof found.use === 'function') return found
-    } catch {
-      /* a frame from another origin: not ours to read */
-    }
+  const own = (window as unknown as { claude?: ClaudeHost }).claude
+  if (own && typeof own.use === 'function') return own
+  if (window.parent === window) return null
+  let next = 0
+  const waiting = new Map<number, { resolve(value: Record<string, unknown>): void; reject(error: unknown): void }>()
+  window.addEventListener('message', (event) => {
+    const reply = event.data as { skiTeleReply?: number; ok?: boolean } | null
+    if (!reply || typeof reply.skiTeleReply !== 'number' || event.source !== window.parent) return
+    const call = waiting.get(reply.skiTeleReply)
+    if (!call) return
+    waiting.delete(reply.skiTeleReply)
+    if (reply.ok) call.resolve(reply as Record<string, unknown>)
+    else call.reject(reply)
+  })
+  const ask = (op: string, body: Record<string, unknown> = {}, timeoutMs = 20000) =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
+      const id = ++next
+      waiting.set(id, { resolve, reject })
+      window.parent.postMessage({ skiTele: 1, id, op, ...body }, '*')
+      setTimeout(() => {
+        if (waiting.delete(id)) reject({ code: op === 'hello' ? 'no_bridge' : 'unavailable' })
+      }, timeoutMs)
+    })
+  const hello = ask('hello', {}, 12000).catch(() => ({ db: false, downloads: false }) as Record<string, unknown>)
+  return {
+    async use(name: string) {
+      const has = await hello
+      if (name === 'db' && has.db) return { doc: (path: string) => ({ set: (data: Record<string, unknown>) => ask('set', { path, data }).then(() => {}), update: (data: Record<string, unknown>) => ask('update', { path, data }).then(() => {}) }) }
+      // A save waits on the player's answer to a prompt: give it time.
+      if (name === 'downloads' && has.downloads) return { save: ({ filename, data }: { filename: string; data: string | Blob }) => (typeof data === 'string' ? Promise.resolve(data) : data.text()).then((text) => ask('save', { filename, text }, 120000)) }
+      return null
+    },
   }
-  return null
 }
 
 async function encode(text: string): Promise<{ enc: StoredChunk['enc']; data: string }> {
@@ -164,6 +189,7 @@ export function createSink(meta: SessionMeta) {
   const pending: StoredChunk[] = []
 
   const claude = host()
+  const framed = window.parent !== window
   const ready: Promise<void> = claude
     ? claude.use('db').then(
         (found) => {
@@ -274,8 +300,12 @@ export function createSink(meta: SessionMeta) {
       await queue
       return { meta: { ...meta, summary }, chunks: [...chunks], earlier: earlier.filter((session) => session.chunks.length) }
     },
-    /** Offer the recording as a file. Call from a click. */
-    async download(): Promise<boolean> {
+    /**
+     * Offer the recording as a file. Call from a click. Returns null when the
+     * file was handed over, or the file's text when it could not be (a frame
+     * blocks page downloads): show that for the player to copy.
+     */
+    async download(): Promise<string | null> {
       await queue
       const text = JSON.stringify({ meta: { ...meta, summary }, chunks, earlier: earlier.filter((session) => session.chunks.length) })
       const filename = `skiscrapex-playtest-${meta.id}.json`
@@ -289,23 +319,25 @@ export function createSink(meta: SessionMeta) {
         earlier = []
         status.earlier = 0
       }
-      const downloads = (await host()?.use('downloads').catch(() => null)) as Downloads | null | undefined
+      const downloads = (await claude?.use('downloads').catch(() => null)) as Downloads | null | undefined
       if (downloads) {
         try {
           await downloads.save({ filename, data: new Blob([text], { type: 'application/json' }) })
           handedOver()
-          return true
+          return null
         } catch {
-          return false
+          return text
         }
       }
+      // A plain download link does nothing inside a sandboxed frame, and the page cannot tell.
+      if (framed) return text
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
       link.download = filename
       link.click()
       handedOver()
       setTimeout(() => URL.revokeObjectURL(link.href), 10000)
-      return true
+      return null
     },
   }
 }
