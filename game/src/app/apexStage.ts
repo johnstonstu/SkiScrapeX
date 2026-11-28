@@ -20,7 +20,7 @@ import { buildApron } from '../world/apron'
 import { indexTrunks, plantApronForest, plantForest } from '../world/forest'
 import { buildBuildings, indexBuildings, type Building } from '../world/buildings'
 import { buildVillage } from '../world/village'
-import { buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
+import { buildingsClearOfParks, buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
 import { pointAlong, runHalfWidth } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
@@ -78,6 +78,8 @@ export function buildApexStage(
         : parkOnRun('Prospector', prospectorRun.parts[0], grid.heightAt),
     )
   }
+  // No cabin on a landing: buildings mapped inside a park's lanes stand beside it instead (before the surface clears their lots).
+  resort.buildings = buildingsClearOfParks(resort.buildings, parkSites)
   const defaultLayouts = new Map(parkSites.map((site) => [site.name, site.layout]))
   const savedLayouts = readJson<Record<string, string>>(KEYS.parkLayouts, {})
   for (const site of parkSites) if (savedLayouts[site.name]) site.layout = savedLayouts[site.name]

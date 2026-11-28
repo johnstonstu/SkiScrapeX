@@ -7,7 +7,7 @@ import type * as THREE from 'three'
 import type { SkiState, Spawn } from '../sim'
 import type { World } from '../world/loadWorld'
 import { LAYOUTS, dropInSpawn, type ParkSite } from '../world/park'
-import { headingFor, pickableRuns, pointAlong, polylineLength, type Course, type Lift, type Point2, type Run } from '../world/resort'
+import { headingFor, pickableRuns, pointAlong, polylineLength, runHalfWidth, type Course, type Lift, type Point2, type Run } from '../world/resort'
 import {
   MIN_TIMED_LENGTH,
   SKIED_SHARE,
@@ -25,9 +25,10 @@ import {
 } from '../world/challenges'
 import { createGatesView, createNuggetsView } from '../render/scenery/goalsView'
 import { createEventView, type EventView } from '../render/scenery/eventView'
+import { createCourseView, type CourseView } from '../render/scenery/courseView'
 import { createMogulView } from '../render/terrain/mogulView'
 import { bumpField } from '../world/moguls'
-import { EVENTS, buildEventCourse, matchDelta, paceRoute, raceTrack, type EventCourse } from '../world/events'
+import { EVENTS, buildEventCourse, isRaceFormat, matchDelta, paceRoute, raceTrack, type EventCourse } from '../world/events'
 import { UNLOCKS, awardMedal, readProgress, recordBest, skiedRuns, unlockedIds, writeProgress } from './progress'
 import { createTargetBook } from './targets'
 import { STOKE, backfillStoke, formatStoke, medalStoke, rankOf } from './stoke'
@@ -58,6 +59,8 @@ function slalomLine(line: Point2[], gates: Gate[]): Point2[] {
 const NUGGET_RADIUS = 2.6
 /** Speed a timed run or slalom pushes off with, m/s (about 18 km/h). */
 const PUSH_OFF_SPEED = 5
+/** Half width of the flagged lane down a timed run or slalom, metres (narrower on a narrow run). */
+const COURSE_LANE = 10
 
 /** The park the aerials event uses, switched to its aerial layout while it runs. */
 const AERIAL_SITE = 'Aerial Site'
@@ -129,6 +132,24 @@ export function createGoals(options: {
   scene.add(nuggetsView.object)
   let gatesView: ReturnType<typeof createGatesView> | null = null
   let eventView: EventView | null = null
+  /** Direction flags, bend boards and the finish banner of the run being timed, and which run they are for. */
+  let courseView: CourseView | null = null
+  let courseFor = ''
+  /** No flag in a tree or on a building. */
+  const flagFits = (x: number, z: number) => !blocked(x, z)
+  /** The markers a challenge wants, or null (free ski, parks and the judged events have none). */
+  const courseSpec = (challenge: Challenge): Parameters<typeof createCourseView>[0] | null => {
+    if (challenge.kind === 'time') {
+      return { line: challenge.line, gates: [], halfWidth: Math.max(6, Math.min(COURSE_LANE, runHalfWidth(challenge.run) - 2)), clearStart: 10, finish: 'FINISH', fits: flagFits }
+    }
+    if (challenge.kind === 'slalom') {
+      return { line: challenge.line, gates: challenge.gates, halfWidth: COURSE_LANE, clearStart: 10, finish: 'FINISH', fits: flagFits }
+    }
+    if (challenge.kind !== 'event' || !isRaceFormat(challenge.course.def.format)) return null
+    // Events have a start house at the top and fencing down the last 100 m.
+    const lane = raceTrack(challenge.course)?.halfWidth ?? COURSE_LANE
+    return { line: challenge.line, gates: challenge.gates, halfWidth: lane, clearStart: 14, clearEnd: 100, fits: flagFits }
+  }
   let lastX = NaN
   let lastZ = NaN
   let unsaved = 0
@@ -343,6 +364,19 @@ export function createGoals(options: {
         gatesView = createGatesView(challenge.gates, surfaceHeight)
         scene.add(gatesView.object)
       }
+      // Course markers: rebuilt for a different run, kept across retries. Built after the event terrain so they stand on it.
+      const spec = courseSpec(challenge)
+      const key = spec ? challenge.kind + ':' + (challenge.kind === 'free' ? '' : challenge.id) : ''
+      if (courseView && key !== courseFor) {
+        scene.remove(courseView.object)
+        courseView.dispose()
+        courseView = null
+      }
+      courseFor = key
+      if (spec && !courseView) {
+        courseView = createCourseView(spec, surfaceHeight)
+        scene.add(courseView.object)
+      }
     },
     resetGates() {
       gatesView?.reset()
@@ -365,6 +399,14 @@ export function createGoals(options: {
     get eventView() {
       return eventView
     },
+    /** The course markers on the hill now, if any (for tests). */
+    get courseView() {
+      return courseView
+    },
+    /** Half width of the flagged lane of the run being timed, metres (0 with no markers up). */
+    courseLane(challenge: Challenge): number {
+      return courseSpec(challenge)?.halfWidth ?? 0
+    },
 
     /**
      * Per frame: background medal-time work, nugget animation, run coverage
@@ -372,7 +414,7 @@ export function createGoals(options: {
      */
     frame(skier: SkiState, dt: number, riding: boolean, camera: THREE.Vector3): { title: string; detail: string } | null {
       book.work(2)
-      gatesView?.update(camera)
+      gatesView?.update(camera, dt)
       eventView?.update(camera, riding ? null : skier, dt)
       nuggetsView.update(dt)
       if (riding) {

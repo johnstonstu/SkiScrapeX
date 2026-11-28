@@ -291,7 +291,7 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
     crowd: people,
     update(camera: THREE.Vector3, skier: { x: number; z: number } | null, dt: number) {
       time += dt
-      gatesView?.update(camera)
+      gatesView?.update(camera, dt)
       pose(skier)
     },
     /** Add a mesh the view owns: its geometry is disposed with the view (its material is shared, so kept). */

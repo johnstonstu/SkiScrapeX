@@ -32,6 +32,8 @@ export function createMinimap(
   const runs = options?.runs ?? world.resort.runs
   const parks = options?.parks ?? []
   let hover: TrailSelection = null
+  /** The course being raced, drawn over the runs. */
+  let course: readonly (readonly [number, number])[] | null = null
 
   const tip = document.createElement('div')
   tip.className = 'map-hover-tip map-hover-tip--hud'
@@ -163,6 +165,18 @@ export function createMinimap(
         }
         context.restore()
       }
+      if (course) {
+        // Dark casing, then white: it must read over any run colour.
+        context.lineCap = 'round'
+        context.lineJoin = 'round'
+        for (const [colour, width] of [['#132637', 4.5], ['#ffffff', 2.2]] as const) {
+          context.strokeStyle = colour
+          context.lineWidth = width / scale
+          context.beginPath()
+          course.forEach(([x, z], i) => (i ? context.lineTo(x, z) : context.moveTo(x, z)))
+          context.stroke()
+        }
+      }
       const r = 5 / scale
       if (pin) {
         // Session marker: a small flag on a pole, under the rider arrow.
@@ -219,6 +233,10 @@ export function createMinimap(
         context.arc(view.x, view.z, 3 / scale, 0, Math.PI * 2)
         context.fill()
       }
+    },
+    /** Show the course of the run being timed (null in free ski). */
+    setCourse(line: readonly (readonly [number, number])[] | null) {
+      course = line
     },
     dispose() {
       canvas.removeEventListener('pointermove', onMove)

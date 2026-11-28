@@ -22,9 +22,38 @@ const PANEL_WIDTH = 0.75
 const PANEL_HEIGHT = 0.5
 const PANEL_BASE = 0.9
 
+/** The marker over the next gate: a white arrowhead pointing down at the opening, tinted to the gate's colour. */
+function arrowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 128
+  const g = canvas.getContext('2d')!
+  g.lineJoin = 'round'
+  g.beginPath()
+  g.moveTo(18, 22)
+  g.lineTo(64, 46)
+  g.lineTo(110, 22)
+  g.lineTo(64, 112)
+  g.closePath()
+  g.strokeStyle = 'rgba(8, 16, 24, 0.85)'
+  g.lineWidth = 12
+  g.stroke()
+  g.fillStyle = '#ffffff'
+  g.fill()
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+/** The next-gate marker keeps about this share of the view height however far the gate is (metres of size per metre of distance). */
+const CUE_SIZE = 0.055
+const CUE_MIN = 1.2
+const CUE_MAX = 9
+
 /**
  * Race gates, red and blue in turn. A passed gate turns green, a missed one
- * grey (the panels, or the poles of a slalom gate).
+ * grey (the panels, or the poles of a slalom gate). The next gate to take
+ * glows and carries an arrow over its opening that shows through terrain;
+ * the gate after it carries a smaller, fainter one.
  */
 export function createGatesView(gates: Gate[], heightAt: HeightAt, colours: number[] = GATE_COLOURS, style: GateStyle = 'panel') {
   const group = new THREE.Group()
@@ -36,7 +65,21 @@ export function createGatesView(gates: Gate[], heightAt: HeightAt, colours: numb
   /** Per gate: the materials that show pass or miss. */
   const markers: THREE.MeshLambertMaterial[] = []
   /** Per gate: its materials and centre, for fading as the camera passes through. */
-  const fades: { materials: THREE.MeshLambertMaterial[]; centre: THREE.Vector3 }[] = []
+  const fades: { materials: THREE.MeshLambertMaterial[]; centre: THREE.Vector3; colour: number }[] = []
+  const arrow = arrowTexture()
+  /** [the next gate's marker, the one after]. The first shows through hills and trees, like a waypoint. */
+  const cues = [0, 1].map((k) => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: arrow, transparent: true, depthWrite: false, depthTest: k === 1, fog: false }))
+    sprite.renderOrder = 10 - k
+    sprite.visible = false
+    sprite.name = k ? 'gate-cue-after' : 'gate-cue'
+    group.add(sprite)
+    return sprite
+  })
+  let next = 0
+  let time = 0
+  const tint = new THREE.Color()
+  const white = new THREE.Color(0xffffff)
   const pole = (x: number, z: number, material: THREE.Material) => {
     const mesh = new THREE.Mesh(poleGeometry, material)
     mesh.position.set(x, heightAt(x, z) - 0.1, z)
@@ -75,29 +118,54 @@ export function createGatesView(gates: Gate[], heightAt: HeightAt, colours: numb
       }
     }
     const y = (heightAt(gate.x + ax * half, gate.z + az * half) + heightAt(gate.x - ax * half, gate.z - az * half)) / 2 + 1
-    fades.push({ materials, centre: new THREE.Vector3(gate.x, y, gate.z) })
+    fades.push({ materials, centre: new THREE.Vector3(gate.x, y, gate.z), colour })
   })
   return {
     object: group,
-    /** Fade gates the follow camera is about to pass through, so they never fill the screen. */
-    update(camera: THREE.Vector3) {
-      for (const { materials, centre } of fades) {
+    /** The gate the markers point at (for tests). */
+    get next() {
+      return next
+    },
+    /**
+     * Fade gates the follow camera is about to pass through, so they never
+     * fill the screen, and keep the markers on the next two gates.
+     */
+    update(camera: THREE.Vector3, dt = 0) {
+      time += dt
+      fades.forEach(({ materials, centre }, i) => {
         const d = camera.distanceTo(centre)
         const opacity = d > 6 ? 1 : Math.max(0, (d - 2) / 4)
-        if (materials[0].opacity === opacity) continue
-        for (const material of materials) {
+        // The next gate glows on a slow pulse.
+        const glow = i === next ? 0.6 + 0.3 * Math.sin(time * 6) : -1
+        materials.forEach((material, k) => {
+          material.emissiveIntensity = glow >= 0 ? glow : k ? 0.3 : 0.25
+          if (material.opacity === opacity) return
           material.opacity = opacity
           material.depthWrite = opacity === 1
-        }
-      }
+        })
+      })
+      cues.forEach((sprite, k) => {
+        const gate = fades[next + k]
+        sprite.visible = Boolean(gate)
+        if (!gate) return
+        const d = camera.distanceTo(gate.centre)
+        const size = Math.min(CUE_MAX, Math.max(CUE_MIN, d * CUE_SIZE)) * (k ? 0.6 : 1)
+        sprite.scale.set(size, size, 1)
+        // Above the poles, bobbing a little; it fades as the racer reaches the gate.
+        sprite.position.set(gate.centre.x, gate.centre.y + 1.6 + size * 0.55 + (k ? 0 : Math.sin(time * 5) * 0.12 * size), gate.centre.z)
+        sprite.material.color.copy(tint.setHex(gate.colour).lerp(white, 0.12))
+        sprite.material.opacity = Math.max(0, Math.min(1, (d - 7) / 9)) * (k ? 0.55 : 0.95)
+      })
     },
     mark(index: number, result: 'pass' | 'miss') {
+      next = Math.max(next, index + 1)
       const material = markers[index]
       if (!material) return
       material.color.copy(result === 'pass' ? PASSED : MISSED)
       material.emissive.copy(material.color)
     },
     reset() {
+      next = 0
       markers.forEach((material, i) => {
         material.color.setHex(colours[i % colours.length])
         material.emissive.setHex(colours[i % colours.length])
@@ -106,6 +174,7 @@ export function createGatesView(gates: Gate[], heightAt: HeightAt, colours: numb
     dispose() {
       poleGeometry.dispose()
       panelGeometry.dispose()
+      arrow.dispose()
       group.traverse((object) => {
         const material = (object as THREE.Mesh).material as THREE.Material | undefined
         material?.dispose()

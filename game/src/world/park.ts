@@ -335,6 +335,65 @@ export function parkBeside(
   return site
 }
 
+/** No building stands within this many metres of a park's drop-in axis: the outer lanes are 9 m out and their widest jumps 4.5 m more. */
+export const PARK_BUILDING_CLEARANCE = 20
+/** The clear zone runs from this far above the top of the axis to this far past its end (the run-out), metres. */
+const PARK_ZONE_ABOVE = 10
+const PARK_ZONE_BELOW = 40
+
+/** How far a footprint reaches into a park's clear zone: its least and greatest offset right of the axis, or null when it is clear. */
+function inParkZone(points: { x: number; z: number }[], axis: Point2[], clearance: number): { min: number; max: number } | null {
+  const [ax, az] = axis[0]
+  const [bx, bz] = axis[axis.length - 1]
+  const length = Math.hypot(bx - ax, bz - az) || 1
+  const dx = (bx - ax) / length
+  const dz = (bz - az) / length
+  let min = Infinity
+  let max = -Infinity
+  let inside = false
+  for (const p of points) {
+    const u = (p.x - ax) * dx + (p.z - az) * dz
+    // Right of travel is (-dz, dx).
+    const v = -(p.x - ax) * dz + (p.z - az) * dx
+    min = Math.min(min, v)
+    max = Math.max(max, v)
+    if (u > -PARK_ZONE_ABOVE && u < length + PARK_ZONE_BELOW && Math.abs(v) < clearance) inside = true
+  }
+  return inside ? { min, max } : null
+}
+
+/**
+ * Mapped buildings with any that stand in a park's lanes slid sideways, square
+ * to the park's axis, until they are `clearance` metres clear of it: a cabin
+ * beside the park, not on a landing (Stu hit one, 2026-11-28). A building goes
+ * to the side most of it is already on, or the other side when that would put
+ * it in the park next door. Buildings clear of every park are returned as is.
+ */
+export function buildingsClearOfParks<T extends { points: { x: number; z: number }[] }>(
+  buildings: T[],
+  sites: Pick<ParkSite, 'line' | 'featureLine'>[],
+  clearance = PARK_BUILDING_CLEARANCE,
+): T[] {
+  const axes = sites.map((site) => site.featureLine ?? [site.line[0], site.line[site.line.length - 1]])
+  const blockedBy = (points: { x: number; z: number }[]) => axes.find((axis) => inParkZone(points, axis, clearance))
+  return buildings.map((building) => {
+    const axis = blockedBy(building.points)
+    if (!axis) return building
+    const reach = inParkZone(building.points, axis, clearance)!
+    const [ax, az] = axis[0]
+    const [bx, bz] = axis[axis.length - 1]
+    const length = Math.hypot(bx - ax, bz - az) || 1
+    const rightX = -(bz - az) / length
+    const rightZ = (bx - ax) / length
+    const slide = (by: number) => building.points.map((p) => ({ ...p, x: p.x + rightX * by, z: p.z + rightZ * by }))
+    // To the right: the nearest wall ends up `clearance` right of the axis. To the left likewise.
+    const toRight = slide(clearance - reach.min + 0.5)
+    const toLeft = slide(-clearance - reach.max - 0.5)
+    const [first, second] = reach.min + reach.max >= 0 ? [toRight, toLeft] : [toLeft, toRight]
+    return { ...building, points: blockedBy(first) && !blockedBy(second) ? second : first }
+  })
+}
+
 /** Speed the rider drops into a park with, m/s (about 22 km/h): rolling, never a standing start. */
 export const DROP_IN_SPEED = 6
 
