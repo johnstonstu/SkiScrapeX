@@ -251,12 +251,13 @@ export function createRecorder(context: TelemetryContext): Telemetry {
     const toast = performance.now() < toastUntil
     const state = sink.status
     const saved = state.mode === 'db' ? (state.savedAt ? `saved ${new Date(state.savedAt).toLocaleTimeString()}` : 'saving as you play') : state.mode === 'memory' ? 'not saved yet: Download before closing' : 'starting'
-    const next = toast ? 'toast' : menuOpen ? `menu ${saved}` : ''
+    const found = state.recovered ? ` Sent ${state.recovered} earlier recording${state.recovered === 1 ? '' : 's'}.` : state.earlier ? ` ${state.earlier} earlier recording${state.earlier === 1 ? '' : 's'} in this browser: Download includes ${state.earlier === 1 ? 'it' : 'them'}.` : ''
+    const next = toast ? 'toast' : menuOpen ? `menu ${saved}${found}` : ''
     if (next === pillShown) return
     pillShown = next
     pill.style.display = next ? 'flex' : 'none'
     pillSave.style.display = toast ? 'none' : ''
-    pillText.textContent = toast ? '● Moment marked' : `● Recording this test session (${saved}). F or L3 marks a moment.`
+    pillText.textContent = toast ? '● Moment marked' : `● Recording this test session (${saved}). F or L3 marks a moment.${found}`
   }
 
   // --- Per-frame watching ---------------------------------------------------

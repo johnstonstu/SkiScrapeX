@@ -51,7 +51,7 @@ const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
 function load(path) {
   if (statSync(path).isFile()) {
     const file = readJson(path)
-    return [{ meta: file.meta, chunks: file.chunks }]
+    return [...(file.earlier ?? []), { meta: file.meta, chunks: file.chunks }].filter((session) => session.chunks?.length)
   }
   const sessions = []
   const walk = (dir) => {

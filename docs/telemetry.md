@@ -33,6 +33,8 @@ Not recorded: anything typed into a field, anything outside the game page, audio
 - In a claude.ai artifact published with the `db` capability, chunks are saved to the artifact's database every 15 seconds, when a menu opens and when the tab is hidden: `tele/<session id>` (header) and `tele/<session id>/chunks/<0000>` (gzipped JSON, base64). Nothing for the player to do.
 - Everywhere else (local dev, or if the database refuses), the recording stays in the page and the pill's **Download** button saves it as `skiscrapex-playtest-<id>.json`.
 
+- Every chunk is also kept in the browser's IndexedDB until it has been saved or downloaded. If the tab closes first, the next visit to the same preview sends what was left to the database, or adds it to the download (`earlier` in the file). Copies older than two weeks are dropped.
+
 A pill at the bottom of the menus says which of the two is happening. It is hidden while skiing.
 
 The preview artifact needs `capabilities: { db: {}, downloads: true }` when it is published.
