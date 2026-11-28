@@ -126,17 +126,29 @@ export interface ChallengeRow {
   /** undefined while the pace bot is still working. */
   targets: MedalTargets | null | undefined
   score: boolean
+  /** A short pitch or unnamed cut: listed after the main rows and never suggested. */
+  minor?: boolean
   start: () => void
+}
+
+/** One part of the mountain (world/areas.ts) with everything to do there. */
+export interface AreaData {
+  id: string
+  name: string
+  blurb: string
+  rows: ChallengeRow[]
+  runs: { name: string; symbol: string; skied: boolean }[]
+  /** Every run here has been skied. */
+  explored: boolean
+  /** Stoke for that. */
+  bonus: number
 }
 
 export interface ChallengeData {
   summary: Summary
   ticket: { goals: readonly Goal[]; daily: Goal | null }
   events: ChallengeRow[]
-  timed: ChallengeRow[]
-  slalom: ChallengeRow[]
-  park: ChallengeRow[]
-  runs: { name: string; symbol: string; skied: boolean }[]
+  areas: AreaData[]
   unlocked: Set<string>
 }
 
@@ -147,12 +159,29 @@ function targetText(row: ChallengeRow): string {
   return `Gold ${value(row.targets.gold)}`
 }
 
+/**
+ * The challenge to try next in an area: the first main row with no medal, then
+ * the first without gold. Null when the area is all gold.
+ */
+export function nextUp(rows: readonly ChallengeRow[], medals: Record<string, Medal>): ChallengeRow | null {
+  const open = rows.filter((row) => !row.minor && row.targets !== null)
+  return open.find((row) => !medals[row.id]) ?? open.find((row) => medals[row.id] !== 'gold') ?? null
+}
+
+/** What the next medal on a row asks for: "Bronze 1:42.0", "Gold 12,000 pts". */
+function nextMedalText(row: ChallengeRow, medal: Medal | undefined): string {
+  const target: Medal = medal === 'silver' ? 'gold' : medal === 'bronze' ? 'silver' : 'bronze'
+  if (!row.targets) return `Go for ${MEDAL_LABEL[target].toLowerCase()}`
+  const value = row.targets[target]
+  return `${MEDAL_LABEL[target]} ${row.score ? `${value.toLocaleString()} pts` : formatTime(value)}`
+}
+
 /** Phones in either orientation: the same breakpoints as menus.css. */
 const SMALL_SCREEN = '(max-width: 760px), (max-height: 520px)'
 
 export function renderChallenges(panel: HTMLElement, data: ChallengeData, progress: Progress, close: () => void): void {
   panel.innerHTML =
-    '<header><div><h2>Challenges</h2><p class="menu-lead">Timed runs, parks, slalom and the mountain checklist.</p></div>' +
+    '<header><div><h2>Challenges</h2><p class="menu-lead">Apex events, then every park, slalom and timed run by area.</p></div>' +
     '<button type="button" class="close" aria-label="Close"><kbd>Esc</kbd><span>Back</span></button></header>' +
     `<div class="title-summary">${summaryHtml(data.summary)}</div>`
   panel.querySelector('.close')!.addEventListener('click', close)
@@ -160,22 +189,25 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
   ticket.className = 'challenge-group ticket'
   ticket.innerHTML = ticketHtml(data.ticket, progress.stoke ?? 0) + '<p class="note">Goals count anywhere on the mountain, in free ski and in challenges. Finish one and another is dealt.</p>'
   panel.append(ticket)
-  const section = (title: string, note: string, rows: ChallengeRow[]) => {
+  const rowButton = (row: ChallengeRow) => {
+    const best = progress.bests[row.id]
+    const bestText = best === undefined ? '' : row.score ? `${best.toLocaleString()} pts` : formatTime(best)
+    const item = button(
+      `${medalBadge(progress.medals[row.id])}${symbol(row.symbol)}` +
+        `<span class="name">${escapeHtml(row.name)}${row.detail ? ` <small>${escapeHtml(row.detail)}</small>` : ''}</span>` +
+        `<span class="best">${bestText}</span><span class="target">${targetText(row)}</span>`,
+      row.start,
+      'challenge',
+    )
+    item.disabled = row.targets === null
+    return item
+  }
+  if (data.events.length) {
     const block = document.createElement('section')
     block.className = 'challenge-group'
-    block.innerHTML = `<h3>${title}</h3><p class="note">${note}</p>`
-    for (const row of rows) {
-      const best = progress.bests[row.id]
-      const bestText = best === undefined ? '' : row.score ? `${best.toLocaleString()} pts` : formatTime(best)
-      const item = button(
-        `${medalBadge(progress.medals[row.id])}${symbol(row.symbol)}` +
-          `<span class="name">${escapeHtml(row.name)}${row.detail ? ` <small>${escapeHtml(row.detail)}</small>` : ''}</span>` +
-          `<span class="best">${bestText}</span><span class="target">${targetText(row)}</span>`,
-        row.start,
-        'challenge',
-      )
-      item.disabled = row.targets === null
-      block.append(item)
+    block.innerHTML = '<h3>Apex events</h3><p class="note">Races from Apex history. The course, gates and crowd appear only while you race it.</p>'
+    for (const row of data.events) {
+      block.append(rowButton(row))
       if (row.story || row.rules) {
         // Collapsed on small screens so the list of events fits; open elsewhere.
         const about = document.createElement('details')
@@ -187,19 +219,70 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
     }
     panel.append(block)
   }
-  if (data.events.length) section('Apex events', 'Races from Apex history. The course, gates and crowd appear only while you race it.', data.events)
-  section('Slalom', 'Ski between each pair of poles. A missed gate costs 3 s.', data.slalom)
-  section('Park score attack', 'Bank as many points as you can before the bottom of the park.', data.park)
-  section('Timed runs', 'Start at the top of the run and race to the bottom.', data.timed)
+
+  // The mountain by area. The first area with something left to do starts open.
+  const mountain = document.createElement('section')
+  mountain.className = 'challenge-group areas'
+  mountain.innerHTML = '<h3>The mountain</h3><p class="note">Every park, slalom and timed run, by where it is on the hill. A run counts as skied once you have covered half of it.</p>'
+  let opened = false
+  for (const area of data.areas) {
+    const medals = area.rows.filter((row) => progress.medals[row.id]).length
+    const golds = area.rows.filter((row) => progress.medals[row.id] === 'gold').length
+    const skied = area.runs.filter((run) => run.skied).length
+    const next = nextUp(area.rows, progress.medals)
+    const card = document.createElement('details')
+    card.className = `area${area.explored && !next ? ' complete' : ''}`
+    card.dataset.area = area.id
+    const done = area.rows.length + area.runs.length ? (medals + skied) / (area.rows.length + area.runs.length) : 0
+    card.innerHTML =
+      `<summary><span class="area-name">${escapeHtml(area.name)}<small>${escapeHtml(area.blurb)}</small></span>` +
+      `<span class="area-count">${medalBadge(golds === area.rows.length && golds > 0 ? 'gold' : medals ? 'bronze' : null)}${medals}<em>/${area.rows.length}</em><small>medals</small></span>` +
+      `<span class="area-count">${skied}<em>/${area.runs.length}</em><small>runs</small></span>` +
+      `<span class="area-bar"><span style="width:${Math.round(done * 100)}%"></span></span></summary>`
+    const body = document.createElement('div')
+    body.className = 'area-body'
+    if (next) {
+      const suggest = button(
+        `<span class="next-label">Next up</span>${symbol(next.symbol)}<span class="name">${escapeHtml(next.name)}${next.detail ? ` <small>${escapeHtml(next.detail)}</small>` : ''}</span>` +
+          `<span class="target">${escapeHtml(nextMedalText(next, progress.medals[next.id]))}</span>`,
+        next.start,
+        'challenge next-up',
+      )
+      body.append(suggest)
+    }
+    const main = area.rows.filter((row) => !row.minor)
+    const minor = area.rows.filter((row) => row.minor)
+    // Timed runs, then slalom, then parks, each under a small heading when the area has more than one kind.
+    const kinds: [string, string][] = [['time:', 'Timed runs'], ['slalom:', 'Slalom'], ['park:', 'Park score attack']]
+    const mixed = kinds.filter(([prefix]) => main.some((row) => row.id.startsWith(prefix))).length > 1
+    for (const [prefix, title] of kinds) {
+      const rows = main.filter((row) => row.id.startsWith(prefix))
+      if (!rows.length) continue
+      if (mixed) body.insertAdjacentHTML('beforeend', `<h4 class="area-sub">${title}</h4>`)
+      for (const row of rows) body.append(rowButton(row))
+    }
+    if (minor.length) {
+      const more = document.createElement('details')
+      more.className = 'area-minor'
+      more.innerHTML = `<summary>Short pitches and cuts <small>${minor.filter((row) => progress.medals[row.id]).length}/${minor.length}</small></summary>`
+      for (const row of minor) more.append(rowButton(row))
+      body.append(more)
+    }
+    const runs = document.createElement('div')
+    runs.className = 'area-runs'
+    runs.innerHTML =
+      `<p class="area-reward${area.explored ? ' done' : ''}">${area.explored ? `Every run skied · +${area.bonus} Stoke paid` : `Ski every run here for +${area.bonus} Stoke`} <small>${skied}/${area.runs.length}</small></p>` +
+      `<ul class="checklist">${area.runs.map((run) => `<li class="${run.skied ? 'done' : ''}">${symbol(run.symbol)}${escapeHtml(run.name)}</li>`).join('')}</ul>`
+    body.append(runs)
+    card.append(body)
+    if (!opened && (next || !area.explored)) card.open = opened = true
+    mountain.append(card)
+  }
+  panel.append(mountain)
 
   const explorer = document.createElement('section')
   explorer.className = 'challenge-group'
-  const skied = data.runs.filter((run) => run.skied).length
   explorer.innerHTML =
-    `<h3>Ski every run <small>${skied}/${data.runs.length}</small></h3><p class="note">A run counts once you have skied half of it.</p>` +
-    `<ul class="checklist">${data.runs
-      .map((run) => `<li class="${run.skied ? 'done' : ''}">${symbol(run.symbol)}${escapeHtml(run.name)}</li>`)
-      .join('')}</ul>` +
     `<h3>Gold nuggets <small>${progress.nuggets.length}/${data.summary.nuggetCount}</small></h3><p class="note">Hidden just off the edges of the runs, in the trees and margins. Ski into one to pick it up.</p>` +
     `<h3>Rewards</h3><ul class="rewards">${UNLOCKS.map(
       (unlock) => `<li class="${data.unlocked.has(unlock.id) ? 'done' : ''}"><strong>${unlock.label}</strong> ${data.unlocked.has(unlock.id) ? 'unlocked in Rider' : unlock.hint}</li>`,
