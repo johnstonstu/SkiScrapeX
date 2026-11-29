@@ -1,0 +1,17 @@
+# Monthly dependency update PRs. Security alerts still arrive as soon as they
+# are published, if Dependabot alerts are on in the repo's security settings.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /game
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      dev-tools:
+        dependency-type: development
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
