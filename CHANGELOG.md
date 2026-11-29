@@ -2,9 +2,9 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.75 (unreleased): Phone touch controls pass
+## 0.9.75 (unreleased): Phone touch controls, a tidier screen, first person shows your skis
 
-From Stu after 0.9.73: phone controls are "okay-ish" and need more passes (issue #174).
+A combined test build of three passes. From Stu after 0.9.73: phone controls are "okay-ish" and need more passes (issue #174); the HUD cards overlapped each other and the corners (issue #173); and on first person: "I want to be able to like see the skis a little bit more. The first person mode is pretty cool, but ... the field of view maybe changed a bit so you can see some skis and think about when you're doing tricks."
 
 ### Changed
 
@@ -13,6 +13,10 @@ From Stu after 0.9.73: phone controls are "okay-ish" and need more passes (issue
 - **Jump is Skip on a lift.** Tap it once to go to the top and again to step straight off. The ride bar's own Skip is hidden on touch.
 - **The ⚑ marker sits in the top row beside Pause** instead of floating mid-right where it covered the snow (and the minimap on the full screen).
 - **Controls page, Touch tab:** redrawn for the new layout. On an upright phone it shows a numbered drawing with a readable list, since the wide drawing's labels were too small there.
+- **The screen's cards keep out of each other's way.** The tip, park cue, marker note, course cue and trick feed (top) and the lift bar, run card, controls hint, beat strip and sing-along (bottom) are laid out around the corner pieces (speed, pause, map, touch buttons) a few times a second. The trick feed fades the cards under it when there is no room above the rider. The lift bar wraps on phones and drops the speed-up hint in narrow windows, and the touch controls hint no longer slides half off the left edge. `scripts/hud-overlaps.mjs` checks for overlaps at desktop and phone sizes.
+- **First person shows the ski tips and the nose of the board.** The view is wider (94° from 85°), looks further down the line of the skis (23° from 14°, easing to 19° at speed so the eyes go down the hill), and sits 30 cm behind the eyes on skis, where only the hands used to be in the picture. The head was already hidden; now the body of the jacket is too, with the sleeves kept, so the camera can sit there without the collar in the way. On a snowboard the camera stays 10 cm behind the eyes and looks 26° down, with the front arm leading in from the edge. The hands ride lower, in the bottom corners with the poles.
+- **In the air the eyes drop to the skis and the landing.** After 0.16 s off the snow (so not over bumps and rollers) the view eases 11° further down, and a little more while a grab is held, so the skis or board come up into the picture with the hand on them, then eases back up after touchdown. The view follows a spin or flip slightly more loosely than it follows the body on snow.
+- Knobs are in `player/firstPersonView.ts` (`FIRST_PERSON`), with `tests/firstPersonView.test.ts`.
 
 ### Added
 

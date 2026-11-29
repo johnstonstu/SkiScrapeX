@@ -281,6 +281,9 @@ export function createRiderSkin(
     for (const [name, list] of meshes) {
       const head = name.startsWith('head_')
       for (const mesh of list) mesh.visible = shown.has(name) && !(firstPerson && head)
+      // The first-person camera sits just behind the head: keep the sleeves, drop the body of the jacket.
+      const slot = uniforms.get(name)
+      if (slot) slot.uSleevesOnly.value = firstPerson && name.startsWith('jacket_') ? 1 : 0
     }
     const jacket = [...shown].find((name) => name.startsWith('jacket_'))
     if (pack && jacket) strapsFor(jacket)

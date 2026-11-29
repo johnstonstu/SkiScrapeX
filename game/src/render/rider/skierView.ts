@@ -8,6 +8,7 @@ import { applyCrashPose, crashSpin } from './skierCrashPose'
 import { applySitPose } from './skierLiftPose'
 import type { RiderAsset } from './riderSkin'
 import { createIdlePlayer, type IdlePose } from './idles'
+import { FIRST_PERSON } from '../../player/firstPersonView'
 
 export { SKI_GRAPHICS, type RiderLook, type SkiGraphic } from './skierModel'
 export { Spring } from './spring'
@@ -1748,7 +1749,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         }
         if (rig.firstPerson) {
           // Raise the hands into the first-person view.
-          hand.y += 0.36 * (1 - tuck.x)
+          hand.y += FIRST_PERSON.handRaise * (1 - tuck.x)
           hand.z += 0.16
         }
         if (boarding) {
@@ -1771,7 +1772,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           // Tuck: the front hand low ahead of the front knee, the back hand tucked behind the back.
           hand.lerp(v2.set(front ? 0.2 : -0.2, front ? -0.06 : -0.14, front ? 0.3 : -0.1), THREE.MathUtils.clamp(tuck.x, 0, 1))
           hand.lerp(v2.set(side * 0.48, front ? 0.04 : -0.04, 0.16), Math.max(handsBack, Math.min(1, railBlend.x)))
-          if (rig.firstPerson) hand.y += 0.3
+          if (rig.firstPerson) hand.y += FIRST_PERSON.boardHandRaise
           if (bobbleEnv > 0.01) {
             const swing = Math.sin(bobbleAge * 11 + side * 1.7)
             hand.y += bobbleEnv * (0.2 + swing * 0.16)
