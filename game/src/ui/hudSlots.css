@@ -1,0 +1,22 @@
+/*
+ * HUD slots (issue #173). hudLayout.ts nudges the centre cards so they never
+ * land on the corner readouts or on each other; these rules go with it.
+ * Loaded after hud.css and hudMinimal.css.
+ */
+
+/* A card under the trick feed fades while the trick shows, when there is no room to move it. */
+.hud-yield { opacity: 0.1 !important; transition: opacity 0.15s var(--ease) !important; }
+
+/* The lift bar never runs off the screen: it wraps on narrow screens. */
+#ride { max-width: calc(100vw - var(--safe-l) - var(--safe-r)); }
+@media (max-width: 540px) {
+  #ride { flex-wrap: wrap; justify-content: center; gap: 0.35rem 0.8rem; white-space: normal; text-align: center; padding: 0.45rem 0.6rem; border-radius: var(--radius); }
+}
+/* Narrow windows: the speed-up hint goes so the bar fits between the speed readout and the map. */
+@media (max-width: 900px) { body:not(.touch) #ride .ride-fast { display: none; } }
+
+/* Minimal touch layout: the controls hint sits on the left edge, so its entrance and exit
+   must not re-add the centring translateX(-50%) (it pushed the hint half off screen). */
+body.hud-min.touch #help[data-state="show"] { animation-name: hint-in-left; }
+body.hud-min.touch #help[data-state="done"] { transform: translateY(-6px); }
+@keyframes hint-in-left { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

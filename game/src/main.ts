@@ -66,6 +66,7 @@ import { createCompDirector } from './app/compDirector'
 import { createRaceHud } from './ui/raceHud'
 import { offCourseCue } from './app/courseGuide'
 import { createHudPeek } from './ui/hudPeek'
+import { createHudLayout, hudBoxes } from './ui/hudLayout'
 import { createScreenWake, fullscreenSupported, onFullscreenChange, toggleFullscreen } from './app/screen'
 import { createGoals } from './app/goals'
 import { renderChallenges, renderTitle, setTitleStatus, ticketHtml } from './ui/goalsPanels'
@@ -93,6 +94,7 @@ import { createMarkerFlag } from './render/markerFlag'
 import { createMarkerHud } from './ui/markerHud'
 import type { Spawn } from './sim/slopes'
 import './ui/hudMinimal.css'
+import './ui/hudSlots.css'
 import './ui/dropIn.css'
 
 const params = new URLSearchParams(location.search)
@@ -113,6 +115,8 @@ let hudMin = minimalHud(settings, game.mobile)
 /** Whether the player wants the resort map; it starts off on the minimal screen. */
 let mapWanted = !hudMin
 const hudPeek = createHudPeek()
+/** Keeps the HUD cards from landing on each other. */
+const hudLayout = createHudLayout()
 let weatherLive: WeatherPreset = weatherPreset(settings.weather)
 // Quality is fixed for the session (it shapes geometry and buffers); the rest applies live.
 // Auto graphics start from what this machine can do, capped by what it has
@@ -151,7 +155,7 @@ const lighting = createLighting()
 const scene = new THREE.Scene()
 if (params.has('perf')) Object.assign(window, { __scene: scene })
 // `?test`: handles for the headless smoke test.
-if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
+if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, get coach() { return coach }, hudBoxes, layoutHud: () => hudLayout.place(), startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
 const sun = addSceneLights(scene, lighting, quality.shadowRange)
 sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
 const sky = createSky(lighting)
@@ -1222,6 +1226,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   markerFlag.update(dt, game.skier.x, game.skier.z, camera.position, sessionMarker?.stage === game.stage)
   markerHud.update(game.ride || game.challenge.kind !== 'free' ? 0 : controls.markerProgress())
   updatePocket()
+  hudLayout.update(performance.now())
   perf.begin()
   renderer.render(scene, camera)
   perf.lap('render')
