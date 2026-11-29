@@ -100,6 +100,7 @@ export function createControls(root: HTMLElement): Controls {
   let usingPad = false
   let grabKind: GrabKind = 'mute'
   let grabWasHeld = false
+  let handsWere = 0
   // B on the keyboard and the touch flag: tap to go back to the marker, hold to drop one.
   const keyMarker = createHoldTap()
   const touchMarker = createHoldTap()
@@ -137,6 +138,7 @@ export function createControls(root: HTMLElement): Controls {
     readWant = 0
     keySteer = 0
     grabWasHeld = false
+    handsWere = 0
     keyMarker.cancel()
     touchMarker.cancel()
     touchMarkerDown = false
@@ -275,27 +277,38 @@ export function createControls(root: HTMLElement): Controls {
       const rawX = stick.pointer !== null ? stick.x : pad.x
       const vertical = Math.abs(stickY) * STICK_RANGE_PX > STICK_VERTICAL_PX && Math.abs(stickY) >= STICK_VERTICAL_SHARE * Math.abs(rawX)
       const up = has('ArrowUp') || has('KeyW') || (vertical && stickY < 0)
-      const down = has('ArrowDown') || has('KeyS') || (vertical && stickY > 0) || pad.brake > 0.3
+      const padBrake = pad.brake
+      const down = has('ArrowDown') || has('KeyS') || (vertical && stickY > 0) || padBrake > 0.3
       const stickPitch = Math.abs(stickY) > 0.45 ? -stickY : 0
       const keyPitch = (has('ArrowUp') || has('KeyW') ? 1 : 0) - (has('ArrowDown') || has('KeyS') ? 1 : 0)
-      const second = has('KeyK') || pad.second
-      const grab = has('KeyJ') || second || has('ShiftLeft') || has('ShiftRight') || held.has('grab') || pad.grab
-      // The grab is chosen when it starts, from the direction held.
-      if (grab && !grabWasHeld) {
+      // One hand each (Stu, 2026-11-29): LT or J (or Shift) grabs with the left hand, RT or K with the right.
+      const leftHand = has('KeyJ') || has('ShiftLeft') || has('ShiftRight') || pad.left > 0.3
+      const rightHand = has('KeyK') || pad.right
+      const touchGrab = held.has('grab')
+      const grab = leftHand || rightHand || touchGrab
+      const hands = (leftHand ? 1 : 0) | (rightHand ? 2 : 0)
+      // The grab is chosen when it starts, from the hand and the direction held. Both hands is a
+      // truck driver, also when the second hand joins mid-grab.
+      if (grab && (!grabWasHeld || (hands === 3 && handsWere !== 3))) {
         const steerNow = keySteer || stickX
-        // K is the second grab button: alone a critical, with up a nose grab, with down a truck driver.
-        grabKind = second
-          ? up ? 'nose' : down ? 'truck' : 'critical'
-          : up ? 'japan' : down ? 'tail' : Math.abs(steerNow) > 0.3 ? 'safety' : 'mute'
+        grabKind = hands === 3
+          ? 'truck'
+          : hands === 1
+            ? up ? 'nose' : down ? 'japan' : 'mute'
+            : hands === 2
+              ? up ? 'critical' : down ? 'tail' : 'safety'
+              // The touch Grab button: one button, the stick picks the grab.
+              : up ? 'japan' : down ? 'tail' : Math.abs(steerNow) > 0.3 ? 'safety' : 'mute'
       }
       grabWasHeld = grab
+      handsWere = hands
       const brakeKey = has('ArrowDown') || has('KeyS')
       const jump = has('Space') || held.has('jump') || pad.jump
       tapped.clear()
       return {
         steer: keyMean !== 0 ? keyMean : stickX,
         directionalSteering: keyMean !== 0,
-        brake: down ? Math.max(pad.brake > 0.3 ? pad.brake : 0, brakeKey || (vertical && stickY > 0) ? 1 : 0) : 0,
+        brake: down ? Math.max(padBrake > 0.3 ? padBrake : 0, brakeKey || (vertical && stickY > 0) ? 1 : 0) : 0,
         tuck: up && !down,
         jump,
         grab,

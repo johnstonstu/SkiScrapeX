@@ -2,6 +2,27 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.73 (2026-11-29): Triggers are your hands, cleaner mogul airs, controller-friendly menus, one music at a time
+
+From Stu, playing the 0.9.71 test build with a controller: "right trigger will be like your right hand grab, and left trigger will be your left hand grab ... it's really kind of not comfortable to use Y as a grab." And: "when you jump ... over top of mogul bumps, your board or your skis kind of follow the terrain under you", "the layout of them could use like a pass over in their size and kind of rhythm", and "once in a while with the moguls ... you get a really big, huge pop and go humongous off of them."
+
+### Changed
+
+- **Skipping a lift is a quick double tap.** The first skip (B, Enter or the Skip button) still jumps to just before the top so you see the arrival; a second press now puts you straight on the snow instead of restarting the arrival.
+- **The triggers are the hands.** RT / R2 grabs with the right hand (alone a safety, stick up a critical, down a tail grab), LT / L2 with the left (alone a mute, up a nose grab, down a Japan), and both together make a truck driver, also when the second hand joins mid-grab. Y, X and RB no longer grab. The triggers are only grabs: RB / R1 slows down and stops (as does the stick pulled down), so a grab held into a landing never brakes (Stu, after trying LT as the brake: "if you're holding it still when you ... land, it slows you down"). On the keyboard J (or Shift) is the left hand and K the right, with the same directions. The touch Grab button is unchanged. The pause menu guide, the tutorial, the riding hint and the README say so.
+- **Mogul fields have a rhythm.** Every mogul run is now an even staggered grid: rows every 4.6 m down the fall line, lanes 4.4 m apart, each row shifted half a lane, so the troughs between bumps zigzag down the hill one turn per row. The bumps touch across a row instead of sitting as islands on flat snow, fill a little more of a wide run, and their crests are 0.6 to 0.72 m, drifting slowly from row to row instead of jumping between 0.5 and 0.94 m. The downhill side of each bump is less steep, so a crest throws you less. Moguls are also lower on gentle pitches (half height on 8° or less, full from 16°) and the first rows of a field ease in, so a rider who stops at the top of Gunbarrel is not boxed into a hollow. Bots making steady turns now leave the snow 0 to 3% of the time on every mogul run (was 2 to 9%). Chop is unchanged.
+
+### Added
+
+- **A controller drawing on the Controls page.** With the Controller tab open (it opens there when you last used a pad), the pause menu's Controls page shows a drawn twin-grip controller with a labelled line to every button that does something on the snow: triggers, bumpers, sticks, D-pad, face buttons, View and Start. It shows PlayStation names when a PlayStation pad is connected. Original art, in `ui/padDiagram.ts`.
+- **Keyboard and phone drawings too.** The Keyboard tab shows a drawn keyboard with every key the game uses lit and labelled, and the Touch tab shows a phone on its side with the steer area and the on-screen buttons labelled (`ui/controlDiagrams.ts`). The tab opens on whatever you last played with.
+- `tuning/mogulAir.test.ts` (in `npm run tune`): bots down every mogul run at six speeds and crouch habits; prints airs, time off the snow, the biggest airs and where they took off. `MOGUL_MAP=dir npx vitest run --config tuning/vitest.config.ts tuning/mogulMap.test.ts` writes top-down maps of each field.
+
+### Fixed
+
+- **No more huge mogul pops.** Riding up a bump face at 50 to 65 km/h turned the speed along the face into a launch of up to 8 m/s off the slope: a 3 m, 1.6 s air. Off a bump the legs now soak up everything above 1.4 m/s off the slope under the bumps (3 m/s for a pop, a full pop's worth on top). Across 6 bots on 7 mogul runs the biggest air went from 3.3 m to about 1 m above the snow (one deliberate full pop at 65 km/h off the steep edge of Gunbarrel still reaches 1.8 m). The mogul comp's two kickers are built as ramps and are not capped.
+- **Skis and board stay steady in the air.** In the air the rider is drawn on the slope under the bumps, eased over a fraction of a second, instead of on the face of whichever bump is below, so they no longer trace each mogul they fly over. On touchdown they settle onto the snow in a few frames.
+
 ## 0.9.71 (unreleased): One music at a time, a bigger reactive synth
 
 From Stu, 2026-11-29: "If I turn the sound on, there's like background music, but then if I do the music player, sometimes it overlaps each other. I do like the default, just kind of being the synth ... reactive to what you're doing." And: "expand the reactive synth a little bit ... more total listening time ... some different sounds for different places."

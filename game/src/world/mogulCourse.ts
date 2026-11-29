@@ -86,7 +86,7 @@ export function buildMogulCourse(start: Point2, end: Point2, airShares: [number,
   // Air ramps: a long run-in and a short, steep lip, on the lane centre.
   for (const air of airs) {
     const [x, z] = lanePoint(base, air.s, 0)
-    bumps.push({ x, z, dirX, dirZ, height: AIR_HEIGHT, width: 2.8, uphill: 6, downhill: 0.8 })
+    bumps.push({ x, z, dirX, dirZ, height: AIR_HEIGHT, width: 2.8, uphill: 6, downhill: 0.8, ramp: true })
   }
   return { ...base, length, turns, airs, bumps }
 }

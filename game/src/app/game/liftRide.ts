@@ -125,27 +125,31 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     rig.snap()
   }
 
-  /** Skip: jump to just before the top and ride in. A second press steps straight off. */
+  /**
+   * Skip (B, Enter or the Skip button): the first press jumps to just before the top, so the
+   * arrival and the step off still play. Any later press, or a press once the rider is
+   * already near the top or getting off, goes straight onto the snow with a cut, so a quick
+   * double tap gets you riding (Stu, 2026-11-29: a second press used to restart the arrival).
+   */
   function skipRide() {
-    if (!game.ride) return
+    const current = game.ride
+    if (!current) return
     // The press that chose Drop in (Enter held, or a double tap) must not also skip the film.
-    if (game.ride.opening && game.ride.opening.t < 0.8) return
-    if (game.ride.opening && !game.ride.unload) beginUnload(game.ride)
-    if (!game.ride) return
-    if (game.ride.unload) {
-      // Straight to the ready spot, with a cut.
-      const { lift, unload } = game.ride
-      finishRide(lift, unload, true)
+    if (current.opening && current.opening.t < 0.8) return
+    const lead = current.path.speed * SKIP_LEAD
+    const nearTop = current.s >= current.path.total - lead - (current.path.spacing ?? 0)
+    if (current.skipped || current.unload || current.opening || nearTop) {
+      if (!current.unload) beginUnload(current)
+      if (!game.ride?.unload) return
+      finishRide(game.ride.lift, game.ride.unload, true)
       return
     }
-    const lead = game.ride.path.speed * SKIP_LEAD
-    if (game.ride.s < game.ride.path.total - lead) {
-      // Jump whole chair spacings so the rider is still sitting on a chair.
-      const spacing = game.ride.path.spacing ?? 0
-      const jump = game.ride.path.total - lead - game.ride.s
-      game.ride.s += spacing > 0 ? Math.floor(jump / spacing) * spacing : jump
-      rig.snap()
-    } else beginUnload(game.ride)
+    current.skipped = true
+    // Jump whole chair spacings so the rider is still sitting on a chair.
+    const spacing = current.path.spacing ?? 0
+    const jump = current.path.total - lead - current.s
+    current.s += spacing > 0 ? Math.floor(jump / spacing) * spacing : jump
+    rig.snap()
   }
 
   /**

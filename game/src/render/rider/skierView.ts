@@ -309,6 +309,16 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   let grabBlend = 0
   let lastGrab: string | null = null
   let wasAir = false
+  /**
+   * The up the rider is drawn on. On the snow it is the snow's normal (the skis ride every
+   * bump); in the air it eases toward the slope under the rider with the bumps taken off, so
+   * the skis or board stay steady over a mogul field instead of tracing each bump below
+   * (Stu, 2026-11-29), and after touchdown it settles onto the snow in a few frames.
+   */
+  const shownUp = new THREE.Vector3(0, 1, 0)
+  const upGoal = new THREE.Vector3()
+  let shownUpLive = false
+  let sinceTouchdown = 9
   /** Close call after a landing: how big (0 to 1), seconds since it began, and which side it throws to. */
   let bobble = 0
   let bobbleAge = 10
@@ -942,7 +952,16 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       for (const ski of skis) ski.visible = showSkis && !boarding
       boardGroup.visible = boarding && showSkis
       for (const arm of arms) arm.pole.visible = showPoles
-      const up = ground && pose === 'ski' ? ground.normal : { x: 0, y: 1, z: 0 }
+      const flying = pose === 'ski' && Boolean(state.air) && !state.grounded
+      const snowUp = ground && pose === 'ski' ? (flying ? ground.baseNormal ?? ground.normal : ground.normal) : { x: 0, y: 1, z: 0 }
+      upGoal.set(snowUp.x, snowUp.y, snowUp.z).normalize()
+      sinceTouchdown = flying ? 0 : sinceTouchdown + dt
+      if (!shownUpLive || pose !== 'ski') shownUp.copy(upGoal)
+      else if (flying) shownUp.lerp(upGoal, ease(7, dt)).normalize()
+      else if (sinceTouchdown < 0.3) shownUp.lerp(upGoal, ease(22, dt)).normalize()
+      else shownUp.copy(upGoal)
+      shownUpLive = true
+      const up = { x: shownUp.x, y: shownUp.y, z: shownUp.z }
       const frame = skiFrame(state.heading, up)
       basis.makeBasis(
         ax.set(-frame.side.x, -frame.side.y, -frame.side.z),

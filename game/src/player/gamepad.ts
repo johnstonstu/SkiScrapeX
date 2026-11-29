@@ -24,7 +24,12 @@ export function createGamepadInput() {
   let axisBlocked = false
   let index: number | undefined
   let active: Gamepad | null = null
-  const state = { x: 0, y: 0, jump: false, grab: false, second: false, brake: 0 }
+  /**
+   * Triggers are the hands (Stu, 2026-11-29): RT grabs with the right hand, LT with the left
+   * (`left` is LT's travel 0..1). RB slows down and stops; LT no longer brakes, so a grab held
+   * into a landing does not slow the rider.
+   */
+  const state = { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0 }
   const marker = createHoldTap()
   return {
     state,
@@ -50,7 +55,7 @@ export function createGamepadInput() {
     },
     poll(now: number, inMenu: boolean, actions: Set<Action>) {
       const commands: MenuCommand[] = []
-      Object.assign(state, { x: 0, y: 0, jump: false, grab: false, second: false, brake: 0 })
+      Object.assign(state, { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0 })
       const pads = Array.from(navigator.getGamepads?.() ?? [])
       const current = index === undefined ? null : pads[index]
       const pad = current?.connected ? current : pads.find((p) => p?.connected && p.axes.length >= 2 && p.buttons.length >= 10)
@@ -96,9 +101,10 @@ export function createGamepadInput() {
         state.x = axisBlocked ? 0 : x
         state.y = axisBlocked ? 0 : y
         state.jump = available(0)
-        state.grab = available(2) || available(5) || available(7)
-        state.second = available(3)
-        state.brake = menuButtons.has(6) ? 0 : pad.buttons[6]?.value ?? 0
+        const trigger = (i: number) => (menuButtons.has(i) ? 0 : (pad.buttons[i]?.value ?? 0) || (down(i) ? 1 : 0))
+        state.left = trigger(6)
+        state.right = trigger(7) > 0.3
+        state.brake = available(5) ? 1 : 0
         for (const [button, action] of Object.entries(shortcuts)) {
           const i = Number(button)
           if (pressed(i) && available(i)) actions.add(action)
