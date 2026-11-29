@@ -9,6 +9,7 @@ From Stu, 2026-11-29: "If I turn the sound on, there's like background music, bu
 ### Fixed
 
 - **The synth and the music player never play together.** Each now has its own gate, and switching closes one as it opens the other. Before, switching to the player only turned the synth's stems down, while level changes already queued for the next bar line could turn them back up, so the tail of a synth chord (up to about six seconds of pad on a lift) could ring on under a song.
+- **A smaller landing puff everywhere.** From Stu's play of the 0.9.71 test build: the snow cloud on landing was still too big. A typical landing's cloud now ends up a bit under half the size it was (fewer, smaller clouds that rise about a third less and fade sooner), and in the moguls it is smaller again. Crashes and powder plumes are unchanged.
 
 ### Changed
 

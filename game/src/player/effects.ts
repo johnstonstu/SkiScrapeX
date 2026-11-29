@@ -92,16 +92,18 @@ export function createSnowEffects(
     if (impact > 0.12) {
       // In a mogul field every crest is a small landing, and a full bloom would
       // hide the next bumps: keep a low, short puff at the feet there instead.
-      const keep = 1 - 0.6 * moguls
+      // Kept smaller than a crash everywhere (0.9.71 playtest: the landing cloud
+      // still read as too big), smaller again in the moguls.
+      const keep = 1 - 0.65 * moguls
       puffs.burst(centre, velocity, {
-        count: (3 + impact * (6 + loose * 7)) * (1 - 0.45 * moguls),
-        size: (0.35 + impact * 0.35 + loose * 0.25) * keep,
-        spread: (1.2 + impact * 2.4 + state.speed * 0.06) * (1 - 0.35 * moguls),
-        rise: (0.8 + impact * 1.4) * (1 - 0.75 * moguls),
-        life: (0.9 + impact * 0.6 + loose * 0.6) * (1 - 0.45 * moguls),
-        opacity: (0.6 + impact * 0.3 + loose * 0.1) * (1 - 0.3 * moguls),
+        count: (2 + impact * (4 + loose * 5)) * (1 - 0.45 * moguls),
+        size: (0.24 + impact * 0.24 + loose * 0.18) * keep,
+        spread: (0.8 + impact * 1.6 + state.speed * 0.04) * (1 - 0.35 * moguls),
+        rise: (0.5 + impact * 0.9) * (1 - 0.8 * moguls),
+        life: (0.7 + impact * 0.45 + loose * 0.45) * (1 - 0.45 * moguls),
+        opacity: (0.55 + impact * 0.25 + loose * 0.1) * (1 - 0.3 * moguls),
         carry: 0.85,
-        grow: 2.2 - 0.9 * moguls,
+        grow: 1.8 - 0.8 * moguls,
       })
     }
     if (crashStart) {
