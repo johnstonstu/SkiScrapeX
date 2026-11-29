@@ -10,7 +10,7 @@ export interface MusicTrack {
   author: string
   licence: string
   url: string
-  /** `score` plays in the adaptive Tracks source, `radio` on the radio. */
+  /** `score` (instrumentals made for the game) or `radio` (songs); both are only on the music player. */
   kind: 'score' | 'radio'
   /** Moods a score track suits; the next score track prefers the current mood. */
   moods?: MusicMood[]

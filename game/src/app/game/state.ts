@@ -19,6 +19,8 @@ export interface Ride {
   unload: { t: number; from: THREE.Vector3; to: THREE.Vector3; yaw: number; face: number; path?: UnloadPath; seconds?: number } | null
   /** The start of a free-ski session: the ride is a short film, with no HUD until the rider is off. `t` is seconds in. */
   opening?: { t: number; cut: boolean }
+  /** Skip was pressed once: the next press steps straight off onto the snow. */
+  skipped?: boolean
   /** Where the rider leaves the lift, which way they go and where they stop, worked out once per ride. */
   exit?: { from: THREE.Vector3; yaw: number; lineYaw: number; spot: ExitSpot; /** Chairs: the carved way off and where it ends. */ path?: UnloadPath; stop: { x: number; z: number } }
 }

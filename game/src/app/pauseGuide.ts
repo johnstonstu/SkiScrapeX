@@ -1,3 +1,5 @@
+import { padDiagram } from '../ui/padDiagram'
+import { keyboardDiagram, touchDiagram } from '../ui/controlDiagrams'
 type InputMode = 'keys' | 'pad' | 'touch'
 type Binding = Record<InputMode, string>
 
@@ -10,7 +12,7 @@ interface ControlRow {
 const movement: ControlRow[] = [
   { name: 'Steer', binding: { keys: 'A / D · ← / →', pad: 'Left stick ← / →', touch: 'Stick ← / →' }, detail: 'Tap for a small edge change. Hold to commit to a turn.' },
   { name: 'Push or tuck', binding: { keys: 'W · ↑', pad: 'Left stick ↑', touch: 'Stick ↑' }, detail: 'Push off at low speed, tuck to carry speed, or speed up a lift ride.' },
-  { name: 'Brake', binding: { keys: 'S · ↓', pad: 'LT / L2', touch: 'Stick ↓' }, detail: 'Snowplough slowly. At speed, scrub speed with a hockey stop.' },
+  { name: 'Brake', binding: { keys: 'S · ↓', pad: 'RB / R1 · Left stick ↓', touch: 'Stick ↓' }, detail: 'Snowplough slowly. At speed, scrub speed with a hockey stop.' },
   { name: 'Crouch and pop', binding: { keys: 'Space', pad: 'A / ×', touch: 'Jump' }, detail: 'Hold to crouch and absorb moguls. Release to pop. A short tap unweights the skis in deep snow.' },
   { name: 'Hop 180', binding: { keys: 'Space + A / D', pad: 'A / × + left stick ← / →', touch: 'Jump + stick ← / →' }, detail: 'Riding switch (backwards), tap jump with left or right to hop round to forward. To go switch on purpose, hold the crouch a moment with a direction, then let go.' },
 ]
@@ -18,7 +20,7 @@ const movement: ControlRow[] = [
 const park: ControlRow[] = [
   { name: 'Rollers and jumps', binding: { keys: 'Space', pad: 'A / ×', touch: 'Jump' }, detail: 'Ride rollers with soft knees. For a jump, line up straight, use the speed hint, and release crouch at the lip. A step-down lands below takeoff.' },
   { name: 'Spins and flips', binding: { keys: 'A / D · W / S', pad: 'Left stick ← / → · ↑ / ↓', touch: 'Stick ← / → · ↑ / ↓ in air' }, detail: 'Left and right spin. Up and down flip or cork a spin. Ease off before touchdown and line up with the landing.' },
-  { name: 'Grabs', binding: { keys: 'J / Shift · K', pad: 'X / □ or RB / R1 · Y / △', touch: 'Grab + stick' }, detail: 'First grab: mute, up Japan, down tail, sideways safety. Second grab: critical, up nose, down truck driver. Release before landing.' },
+  { name: 'Grabs', binding: { keys: 'J left hand · K right hand', pad: 'LT / L2 left hand · RT / R2 right hand', touch: 'Grab + stick' }, detail: 'Left hand: mute, up nose, down Japan. Right hand: safety, up critical, down tail. Both hands: truck driver. Release before landing.' },
   { name: 'Boxes and rails', binding: { keys: 'Space · A / D · W / S', pad: 'A / × · Left stick', touch: 'Jump · stick' }, detail: 'Start on a wide box. Pop onto the surface, steer against the lean, and use up or down for a nose or tail press. Crouch and release to pop off.' },
 ]
 
@@ -35,8 +37,8 @@ const shortcuts: ControlRow[] = [
 ]
 
 const menuHint: Record<InputMode, string> = {
-  keys: 'Use Tab to move between controls and Enter to select.',
-  pad: 'Use the D-pad or left stick to move, A / × to select, and B / ○ to go back.',
+  keys: 'Use the arrow keys or Tab to move between controls and Enter to select.',
+  pad: 'Use the D-pad or left stick to move, A / × to select, and B / ○ to go back. In Runs & parks, LB and RB jump between sections.',
   touch: 'Tap a menu option. The floating stick starts wherever you press on the left.',
 }
 
@@ -46,7 +48,7 @@ export function createPauseGuide(menu: HTMLElement) {
   const groups = [['On the snow', movement], ['Terrain park', park], ['Shortcuts', shortcuts]] as const
   const select = (mode: InputMode) => {
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
-    guide.innerHTML = groups.map(([title, rows]) => `
+    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram() : touchDiagram()}</figure>` + groups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>
         <dl>${rows.map(({ name, binding, detail }) => `

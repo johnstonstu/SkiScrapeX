@@ -1,6 +1,6 @@
 /**
  * The frame around the opening film: thin bars top and bottom, a place card,
- * a quiet Skip, and no HUD until the rider is off the chair. Plain DOM and
+ * a quiet Skip (its key follows the input in use, ui/prompts.ts), and no HUD until the rider is off the chair. Plain DOM and
  * CSS (ui/hud.css, "Opening film").
  */
 export function createCinematic(host: HTMLElement, onSkip: () => void) {
@@ -14,11 +14,10 @@ export function createCinematic(host: HTMLElement, onSkip: () => void) {
     get on() {
       return host.classList.contains('on')
     },
-    start(card: { eyebrow: string; title: string; sub: string }, skipLabel: string) {
+    start(card: { eyebrow: string; title: string; sub: string }) {
       eyebrow.textContent = card.eyebrow
       title.textContent = card.title
       sub.textContent = card.sub
-      skip.innerHTML = skipLabel
       window.clearTimeout(enterTimer)
       document.body.classList.remove('hud-enter')
       document.body.classList.add('cinematic')

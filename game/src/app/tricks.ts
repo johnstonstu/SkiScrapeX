@@ -121,6 +121,10 @@ export function createTrickFeed(
       muted = on
       if (on) drop()
     },
+    /** Let this trick pass unscored and unannounced (stepping off a lift). */
+    skip(trick: TrickEvent) {
+      lastSeq = trick.seq
+    },
     /** `spot`: where a park jump came down; the sweet spot scores a bonus. */
     onTrick(trick: TrickEvent | null, spot: LandingSpot | null = null) {
       if (!trick || trick.seq === lastSeq) return false

@@ -1,3 +1,4 @@
+import { forInput, padKey } from '../../ui/prompts'
 import { beginCrash } from '../../sim'
 import { featureAhead } from '../../world/park'
 import { liftAtBottom, pointAlong, type Lift } from '../../world/resort'
@@ -126,7 +127,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     if (!game.stage.world || coach.active) return
     const kind = game.skier.surface.kind
     const pitchDeg = (game.skier.pitch * 180) / Math.PI
-    if (game.skier.mode === 'crashed') coach.tip('crash', 'Wipeout', `You get back up by yourself. ${game.mobile ? 'Pause' : '<kbd>R</kbd>'} restarts the run.`)
+    if (game.skier.mode === 'crashed') coach.tip('crash', 'Wipeout', `You get back up by yourself. ${forInput({ touch: 'Pause has Restart run.', pad: `${padKey('start')} has Restart run.`, keys: '<kbd>R</kbd> restarts the run.' })}`)
     else if (game.skier.missingSkis || game.skier.missingPoles) {
       coach.tip('gear', 'Yard sale', 'Ski over your scattered gear to pick it up.')
     }
@@ -141,13 +142,13 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       coach.tip(
         'rail',
         'On a rail',
-        `Steer gently to stay on. ${game.mobile || controls.gamepad ? 'Push the stick up or down' : 'Hold <kbd>W</kbd> or <kbd>S</kbd>'} for a nose or tail press: more points, harder to balance. Come onto it sideways for a slide.`,
+        `Steer gently to stay on. ${forInput({ touch: 'Push the stick up or down', pad: 'Push the stick up or down', keys: 'Hold <kbd>W</kbd> or <kbd>S</kbd>' })} for a nose or tail press: more points, harder to balance. Come onto it sideways for a slide.`,
       )
     else if (game.stage.features().length && game.skier.grounded) {
       const travel = Math.hypot(game.skier.vx, game.skier.vz)
       const next = travel > 2 ? featureAhead(game.stage.features(), game.skier.x, game.skier.z, game.skier.vx / travel, game.skier.vz / travel, 35) : null
       if (next)
-        coach.tip('park', 'Terrain park', `The speed window for the next jump shows on screen. Hold ${game.mobile ? 'Jump' : controls.gamepad ? '<kbd>A</kbd>' : '<kbd>Space</kbd>'} on the run-in and let go at the lip.`)
+        coach.tip('park', 'Terrain park', `The speed window for the next jump shows on screen. Hold ${forInput({ touch: 'Jump', pad: padKey('a'), keys: '<kbd>Space</kbd>' })} on the run-in and let go at the lip.`)
     }
   }
 

@@ -94,4 +94,22 @@ describe('terrain park feedback', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('lets a skipped trick pass unscored (stepping off a chair), then scores the next one', () => {
+    vi.stubGlobal('window', { setTimeout: vi.fn(), clearTimeout: vi.fn() })
+    vi.stubGlobal('navigator', {})
+    try {
+      const feed = createTrickFeed({ className: '', innerHTML: '' } as HTMLElement)
+      const hop: TrickEvent = {
+        seq: 7, kind: 'air', name: 'Air', points: 40, grade: 'clean', efh: 0.2, airTime: 0.3,
+        spinDeg: 0, flips: 0, grab: null, grabTime: 0, switchLanding: false, railMetres: 0,
+      }
+      feed.skip(hop)
+      expect(feed.onTrick(hop)).toBe(false)
+      expect(feed.total).toBe(0)
+      expect(feed.onTrick({ ...hop, seq: 8 })).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

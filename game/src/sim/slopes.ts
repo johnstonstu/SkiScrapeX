@@ -11,6 +11,10 @@ export interface SurfaceSample {
   normal: Vec3
   /** Height of a shaped snow bump above the underlying terrain, metres. */
   mogulHeight?: number
+  /** On a bump: the normal of the slope under it, without the bump (for capping mogul takeoffs and drawing airs). */
+  baseNormal?: Vec3
+  /** On a bump built as a jump (the mogul comp's air ramps): launches are not capped. */
+  ramp?: boolean
 }
 
 export type SampleTerrain = (x: number, z: number) => SurfaceSample | null

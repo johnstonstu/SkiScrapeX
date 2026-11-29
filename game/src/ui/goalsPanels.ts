@@ -82,7 +82,8 @@ export function renderTitle(
     (ready ? '' : '<div class="title-progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>') +
     `<nav class="title-buttons" aria-label="Main menu"></nav>` +
     `<div class="title-summary">${summary ? summaryHtml(summary) : ''}</div></div>` +
-    '<p class="title-hint" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> choose</span><span><kbd>Enter</kbd> select</span></p>'
+    '<p class="title-hint" aria-hidden="true"><span class="for-keys"><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> choose</span><span class="for-keys"><kbd>Enter</kbd> select</span>' +
+    '<span class="for-pad"><kbd data-btn="dpad"></kbd> choose</span><span class="for-pad"><kbd data-btn="a"></kbd> select</span></p>'
   const buttons = panel.querySelector('.title-buttons')!
   const returning = Boolean(summary && summary.progress.totals.runs > 0)
   // Free ski always leads: the first run off the chair teaches the controls as you go (app/hints.ts).
@@ -153,7 +154,7 @@ const SMALL_SCREEN = '(max-width: 760px), (max-height: 520px)'
 export function renderChallenges(panel: HTMLElement, data: ChallengeData, progress: Progress, close: () => void): void {
   panel.innerHTML =
     '<header><div><h2>Challenges</h2><p class="menu-lead">Timed runs, parks, slalom and the mountain checklist.</p></div>' +
-    '<button type="button" class="close" aria-label="Close"><kbd>Esc</kbd><span>Back</span></button></header>' +
+    '<button type="button" class="close" aria-label="Close"><kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd><span>Back</span></button></header>' +
     `<div class="title-summary">${summaryHtml(data.summary)}</div>`
   panel.querySelector('.close')!.addEventListener('click', close)
   const ticket = document.createElement('section')

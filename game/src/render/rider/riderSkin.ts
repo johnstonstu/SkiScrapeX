@@ -17,6 +17,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { applyTextureBudget } from '../textureBudget'
 import { createGarmentMaterial, createRiderWeather, type GarmentSurface, type RiderWeather } from './garmentMaterial'
+import { buildPackStraps } from './packStraps'
 
 export type JacketStyle = 'shell' | 'parkrat' | 'racer' | 'hoodie' | 'puffer'
 export type PantsStyle = 'baggy' | 'slim' | 'race'
@@ -206,6 +207,8 @@ export interface RiderSkin {
   /** Show one garment per category and colour them. */
   apply(choice: { jacket: JacketStyle; pants: PantsStyle; gloves: GloveStyle; headwear: Headwear }, colours: Record<string, GarmentColours>): void
   setFirstPerson(on: boolean): void
+  /** Show backpack straps shaped to the current jacket. */
+  setPack(on: boolean): void
   /** Wind, time and snow for this rider's garments. */
   readonly weather: RiderWeather
 }
@@ -219,6 +222,7 @@ export function createRiderSkin(
   parent: THREE.Object3D,
   bones: Record<string, THREE.Bone>,
   withRestPose: (fn: () => void) => void,
+  strapMaterial?: THREE.Material,
 ): RiderSkin {
   const meshes = new Map<string, THREE.SkinnedMesh[]>()
   const uniforms = new Map<string, ReturnType<typeof createGarmentMaterial>['uniforms']>()
@@ -258,11 +262,29 @@ export function createRiderSkin(
 
   let shown = new Set<string>()
   let firstPerson = false
+  let pack = false
+  // Straps per jacket, built the first time a rider wears that jacket with a pack.
+  const straps = new Map<string, THREE.SkinnedMesh | null>()
+  const strapsFor = (jacket: string) => {
+    if (!straps.has(jacket)) {
+      const mesh = meshes.get(jacket)?.[0]
+      const built = mesh && strapMaterial ? buildPackStraps(mesh, strapMaterial) : null
+      if (built) {
+        built.visible = false
+        parent.add(built)
+      }
+      straps.set(jacket, built)
+    }
+    return straps.get(jacket)
+  }
   const refresh = () => {
     for (const [name, list] of meshes) {
       const head = name.startsWith('head_')
       for (const mesh of list) mesh.visible = shown.has(name) && !(firstPerson && head)
     }
+    const jacket = [...shown].find((name) => name.startsWith('jacket_'))
+    if (pack && jacket) strapsFor(jacket)
+    for (const [name, mesh] of straps) if (mesh) mesh.visible = pack && !firstPerson && name === jacket
   }
 
   return {
@@ -282,6 +304,10 @@ export function createRiderSkin(
     },
     setFirstPerson(on) {
       firstPerson = on
+      refresh()
+    },
+    setPack(on) {
+      pack = on
       refresh()
     },
   }

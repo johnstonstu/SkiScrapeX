@@ -267,6 +267,7 @@
 .trail-legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
 .trail-legend .symbol { width: 0.65rem; height: 0.65rem; }
 .trail-legend .park-dot { width: 0.65rem; height: 0.65rem; border-radius: 3px; background: var(--accent); }
+.trail-legend .you-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #ffdc69; box-shadow: 0 0 0 3px rgba(255, 220, 105, 0.3); }
 .trail-legend .lift-dash { width: 0.9rem; height: 0.18rem; background: repeating-linear-gradient(90deg, #e0453e 0 0.28rem, transparent 0.28rem 0.45rem); }
 
 .trail-detail {
@@ -299,6 +300,23 @@
 .parks .layouts { display: flex; gap: 4px; margin: 0.1rem 0.5rem 0.4rem 2.2rem; padding: 0; background: none; border: 0; }
 .parks .layouts button { min-height: 1.75rem; padding: 0.2rem 0.65rem; font-size: 0.72rem; border: 1px solid var(--line); }
 .layout-description { margin: 0 0.7rem 0 2.3rem; }
+.parks .layouts { flex-wrap: wrap; }
+.park-head { display: flex; align-items: center; gap: 0.3rem; }
+.park-head .run { flex: 1; min-width: 0; width: auto; }
+.park-layout {
+  flex: none; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.1rem; margin-right: 0.3rem; padding: 0.2rem 0.6rem 0.2rem 0.7rem;
+  border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: 600 0.72rem var(--font); cursor: pointer;
+  transition: background var(--fast), border-color var(--fast);
+}
+.park-layout small { color: var(--faint); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.park-layout i { width: 0.36rem; height: 0.36rem; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-0.1rem) rotate(45deg); transition: transform var(--fast); }
+.park-layout[aria-expanded="true"] { background: var(--glass-hover); border-color: var(--line-strong); }
+.park-layout[aria-expanded="true"] i { transform: translateY(0.08rem) rotate(-135deg); }
+.park-layout:hover { background: var(--glass-hover); }
+/* The row a controller or the keyboard is on reads at a glance: filled, not just outlined. */
+.pad-navigation #run-list .run:focus, #run-list .run:focus-visible { background: var(--glass-hover); outline-offset: -2px; }
+.prompt-row.runs-prompts { margin-top: 0.7rem; }
+.trail-go { display: inline-flex; align-items: center; gap: 0.5rem; }
 
 /* Rider. */
 .rider-layout { grid-template-columns: minmax(14rem, 1fr) minmax(18rem, 1.1fr); }
@@ -548,3 +566,45 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
 .goals li.daily { border-color: var(--gold); }
 .goals li.done { border-style: dashed; color: var(--faint); }
 #pause-ticket { margin: 0 0 1rem; }
+
+/* ---------- Controller drawing on the Controls page (ui/padDiagram.ts) ---------- */
+.pad-figure { grid-column: 1 / -1; margin: 0 0 0.6rem; }
+.pad-diagram { display: block; width: 100%; height: auto; max-height: 21rem; font-family: inherit; }
+.pad-diagram .pd-body { fill: #24323f; stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.5; }
+.pad-diagram :is(.pd-trigger, .pd-bumper) { fill: #1a2631; stroke: rgba(255, 255, 255, 0.32); stroke-width: 1.5; }
+.pad-diagram .pd-well { fill: #18222c; }
+.pad-diagram .pd-stick { fill: #33444f; stroke: rgba(255, 255, 255, 0.35); stroke-width: 1.5; }
+.pad-diagram .pd-dpad { fill: #33444f; stroke: rgba(255, 255, 255, 0.3); stroke-width: 1.2; }
+.pad-diagram :is(.pd-small, .pd-home) { fill: #3b4d59; }
+.pad-diagram .pd-face { fill: #1a2631; stroke-width: 2; }
+.pad-diagram .pd-a { stroke: #5fc46b; }
+.pad-diagram .pd-b { stroke: #e2574c; }
+.pad-diagram .pd-x { stroke: #5aa2f2; }
+.pad-diagram .pd-y { stroke: #e6c14a; }
+.pad-diagram .pd-glyph { fill: var(--text); font-size: 12px; font-weight: 700; text-anchor: middle; }
+.pad-diagram .pd-line { fill: none; stroke: var(--accent); stroke-width: 1.2; opacity: 0.85; }
+.pad-diagram .pd-dot { fill: var(--accent); }
+.pad-diagram text { fill: var(--text); font-size: 13px; }
+.pad-diagram .pd-name { font-weight: 700; }
+.pad-diagram .pd-does { fill: var(--muted); font-size: 11.5px; }
+.pad-diagram .pd-ps { display: none; }
+.pad-ps .pad-diagram .pd-ps { display: inline; }
+.pad-ps .pad-diagram .pd-xbox { display: none; }
+/* Keyboard and touch drawings (ui/controlDiagrams.ts), same look as the pad. */
+.pad-diagram .kb-body { fill: #1c2731; stroke: rgba(255, 255, 255, 0.22); stroke-width: 1.5; }
+.pad-diagram .kb-key { fill: #2a3843; stroke: rgba(255, 255, 255, 0.14); stroke-width: 1; }
+.pad-diagram .kb-used { fill: #3a4f5c; stroke: var(--accent); stroke-width: 1.6; }
+.pad-diagram .kb-jump { stroke: #5fc46b; }
+.pad-diagram .kb-grab { stroke: #e6c14a; }
+.pad-diagram .kb-cap { fill: rgba(255, 255, 255, 0.4); font-size: 11px; text-anchor: middle; }
+.pad-diagram .kb-cap-used { fill: var(--text); font-weight: 700; }
+.pad-diagram .ph-body { fill: #1a2631; stroke: rgba(255, 255, 255, 0.3); stroke-width: 1.5; }
+.pad-diagram .ph-screen { fill: #8fb3cf; }
+.pad-diagram .ph-slope { fill: #eef3f7; }
+.pad-diagram .ph-zone { fill: rgba(255, 140, 60, 0.12); stroke: var(--accent); stroke-dasharray: 5 4; stroke-width: 1; }
+.pad-diagram .ph-base { fill: rgba(20, 30, 40, 0.25); stroke: rgba(20, 30, 40, 0.55); stroke-width: 1.5; }
+.pad-diagram .ph-thumb { fill: rgba(20, 30, 40, 0.55); }
+.pad-diagram :is(.ph-btn, .ph-hold) { fill: rgba(20, 30, 40, 0.6); stroke: rgba(255, 255, 255, 0.7); stroke-width: 1.2; }
+.pad-diagram :is(.ph-word, .ph-flag) { fill: #fff; font-size: 9px; font-weight: 700; text-anchor: middle; }
+.pad-diagram .ph-flag { font-size: 11px; }
+.pad-diagram.kb-diagram { max-height: 25rem; }

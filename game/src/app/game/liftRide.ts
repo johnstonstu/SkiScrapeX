@@ -10,6 +10,7 @@ import { sampleRide } from '../../render/scenery/liftView'
 import { chooseCourse, nearestOnPolyline, type Lift } from '../../world/resort'
 import type { getUi } from '../dom'
 import { chooseExit } from '../liftExit'
+import { forInput, padKey } from '../../ui/prompts'
 import type { createCoach } from '../tutorial'
 import type { GameState, Ride } from './state'
 import { SHOT_FOV, chairShot, groundLens, groundShotPosition, unloadPath, unloadProgress, unloadSeconds } from './arrival'
@@ -76,7 +77,11 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     if (!opening) coach.tip(
       'lift',
       'Lift ride',
-      game.mobile ? 'Push the stick up to speed the ride up, or tap Skip to go straight to the top.' : controls.gamepad ? 'Hold the stick up to speed up, or press <kbd>B</kbd> to skip to the top.' : 'Hold <kbd>W</kbd> to speed up. Press <kbd>Enter</kbd> or select Skip to go to the top.',
+      forInput({
+        touch: 'Push the stick up to speed the ride up, or tap Skip to go straight to the top.',
+        pad: `Hold the stick up to speed up, or press ${padKey('b')} to skip to the top.`,
+        keys: 'Hold <kbd>W</kbd> to speed up. Press <kbd>Enter</kbd> or click Skip to go to the top.',
+      }),
     )
     const path = game.stage.ride?.(lift) ?? null
     if (!path) {
@@ -88,6 +93,7 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     ui.title.textContent = `Riding ${lift.name}`
     ui.best.textContent = '–'
     ui.ride.hidden = false
+    ui.rideFast.hidden = false
     effects.clear()
     game.stage.snowDeform?.stamper.reset()
     sound.reset()
@@ -119,27 +125,31 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     rig.snap()
   }
 
-  /** Skip: jump to just before the top and ride in. A second press steps straight off. */
+  /**
+   * Skip (B, Enter or the Skip button): the first press jumps to just before the top, so the
+   * arrival and the step off still play. Any later press, or a press once the rider is
+   * already near the top or getting off, goes straight onto the snow with a cut, so a quick
+   * double tap gets you riding (Stu, 2026-11-29: a second press used to restart the arrival).
+   */
   function skipRide() {
-    if (!game.ride) return
+    const current = game.ride
+    if (!current) return
     // The press that chose Drop in (Enter held, or a double tap) must not also skip the film.
-    if (game.ride.opening && game.ride.opening.t < 0.8) return
-    if (game.ride.opening && !game.ride.unload) beginUnload(game.ride)
-    if (!game.ride) return
-    if (game.ride.unload) {
-      // Straight to the ready spot, with a cut.
-      const { lift, unload } = game.ride
-      finishRide(lift, unload, true)
+    if (current.opening && current.opening.t < 0.8) return
+    const lead = current.path.speed * SKIP_LEAD
+    const nearTop = current.s >= current.path.total - lead - (current.path.spacing ?? 0)
+    if (current.skipped || current.unload || current.opening || nearTop) {
+      if (!current.unload) beginUnload(current)
+      if (!game.ride?.unload) return
+      finishRide(game.ride.lift, game.ride.unload, true)
       return
     }
-    const lead = game.ride.path.speed * SKIP_LEAD
-    if (game.ride.s < game.ride.path.total - lead) {
-      // Jump whole chair spacings so the rider is still sitting on a chair.
-      const spacing = game.ride.path.spacing ?? 0
-      const jump = game.ride.path.total - lead - game.ride.s
-      game.ride.s += spacing > 0 ? Math.floor(jump / spacing) * spacing : jump
-      rig.snap()
-    } else beginUnload(game.ride)
+    current.skipped = true
+    // Jump whole chair spacings so the rider is still sitting on a chair.
+    const spacing = current.path.spacing ?? 0
+    const jump = current.path.total - lead - current.s
+    current.s += spacing > 0 ? Math.floor(jump / spacing) * spacing : jump
+    rig.snap()
   }
 
   /**
@@ -174,6 +184,7 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     }
     current.unload = { t: 0, from: from.clone(), to: new THREE.Vector3(stop.x, ground.height, stop.z), yaw, face: spot.face, path, seconds: path ? unloadSeconds(path) : undefined }
     ui.rideText.textContent = `Top of ${current.lift.name}`
+    ui.rideFast.hidden = true
   }
 
   /**
@@ -270,7 +281,8 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
       speed,
       heading: Math.atan2(-Math.sin(yaw), Math.cos(yaw)),
     })
-    ui.rideText.textContent = `Riding ${current.lift.name} · ${Math.ceil(Math.max(0, current.path.total - current.s) / speed)} s${fast ? ' ▸▸' : game.mobile ? ' · push up to speed up' : ' · hold W to speed up'}`
+    ui.rideText.textContent = `Riding ${current.lift.name} · ${Math.ceil(Math.max(0, current.path.total - current.s) / speed)} s${fast ? ' ▸▸' : ''}`
+    ui.rideFast.hidden = fast
     if (current.s >= current.path.total) beginUnload(current)
     return current.path.aerial ? 'sit' : 'stand'
   }
