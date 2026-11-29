@@ -13,3 +13,5 @@ export type { PuffBurst, SnowPuffOptions } from './particles/SnowPuff';
 export { SpeedStreaks } from './particles/SpeedStreaks';
 export type { SpeedStreaksOptions } from './particles/SpeedStreaks';
 export * from './atmosphere';
+export { Snowballs } from './particles/Snowballs';
+export type { BallGround, BallSpawn, SnowballsOptions } from './particles/Snowballs';

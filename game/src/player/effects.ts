@@ -1,7 +1,9 @@
 import * as THREE from 'three'
-import { SkiTracks, SnowPuff, SnowSpray, Snowfall, SpeedStreaks, type SnowMaterial, type SprayInput } from '../fx'
+import { SkiTracks, SnowPuff, SnowSpray, Snowfall, Snowballs, SpeedStreaks, type BallGround, type SnowMaterial, type SprayInput } from '../fx'
 import { skiFrame, type SkiState, type SurfaceSample } from '../sim'
 import type { Lighting } from '../render/lighting'
+import { Species, type Tree, type TrunkIndex } from '../world/forest'
+import type { SnowDeform } from '../world/snowDeform'
 
 /** Pool sizes per quality level (see QUALITY in app/settings.ts). */
 export interface SnowEffectsBudget {
@@ -12,6 +14,8 @@ export interface SnowEffectsBudget {
   powderClouds: number
   /** Speed streaks at the edges of the view; 0 turns them off. */
   speedStreaks: number
+  /** Snowballs and clumps (turns in deep snow, deep landings, snow off branches). */
+  snowballs: number
 }
 
 /**
@@ -37,7 +41,8 @@ export function createSnowEffects(
   const linearSky = new THREE.Vector3(lighting.skyColor.r, lighting.skyColor.g, lighting.skyColor.b)
   tracks.setSun(lighting.sunDirection, linearSun, linearSky)
   tracks.setFog(lighting.fogDensity, new THREE.Vector3(lighting.fogColor.r, lighting.fogColor.g, lighting.fogColor.b))
-  scene.add(spray.object, puffs.object, snowfall.object, tracks.object, shadow)
+  const balls = new Snowballs({ maxBalls: budget.snowballs })
+  scene.add(spray.object, puffs.object, snowfall.object, tracks.object, shadow, balls.object)
   if (streaks) scene.add(streaks.object)
   lightParticles(lighting)
 
@@ -52,6 +57,30 @@ export function createSnowEffects(
   let wasAirborne = false
   let descent = 0
   let wasCrashed = false
+  // The world the balls roll on, set each frame by the stage (see `setWorld`).
+  let ballGround: BallGround | null = null
+  let deform: SnowDeform | null = null
+  let trunks: TrunkIndex | null = null
+  let ballDebt = 0
+  let craters = 0
+  let shaken: Tree | null = null
+  let shakenAge = 0
+  const spot = new THREE.Vector3()
+  const still = new THREE.Vector3()
+  const along = new THREE.Vector3()
+  // Velocity on the last frame in the air, to find how hard a landing goes into the slope.
+  const airVelocity = new THREE.Vector3()
+
+  // A ball's dot: shaded into the track stamp (every tier, out to 56 m) and
+  // pressed into the deep-snow patch where that is drawn (Medium and High).
+  balls.onDot = (x, z, r) => {
+    tracks.paintMark(x, z, r * 0.9, 0.42)
+    deform?.carve(x, z, x, z, r * 0.7, Math.min(0.07, r * 0.5), r * 0.12, r * 0.45)
+  }
+  // A clump breaking up: a small puff where it lands.
+  balls.onBreak = (x, y, z, r, vx, vz) => {
+    puffs.burst(spot.set(x, y, z), along.set(vx, 0, vz), { count: 1 + r * 14, size: 0.12 + r * 1.6, grow: 2.6, spread: 0.5 + r * 3, rise: 0.25, life: 0.9 + r * 4, opacity: 0.4, carry: 0.3 })
+  }
   // Reused every frame: two skis, plus the body during a crash.
   const leftInput: SprayInput = { position: left, velocity, skid: 0, carving: 0, lateral }
   const rightInput: SprayInput = { position: right, velocity, skid: 0, carving: 0, lateral }
@@ -81,6 +110,152 @@ export function createSnowEffects(
     spray.setLight(lit, shade)
     // Clouds need a deeper shade than flakes: white on white snow otherwise disappears.
     puffs.setLight(lit, puffShade.copy(shade).multiply(PUFF_SHADE_SCALE))
+  }
+
+  /**
+   * Snowballs off the outside of a turn in deep snow on a steep slope; on a
+   * hard carve down a groomer, the odd chunk of corduroy that rolls a few metres.
+   */
+  function shedBalls(dt: number, state: SkiState, ny: number, edge: number, skid: number, fast: number) {
+    const slopeDeg = Math.acos(Math.min(1, ny)) * 57.2958
+    const loose = state.surface.depth
+    const deep = THREE.MathUtils.smoothstep(loose, 0.12, 0.35)
+    const turn = Math.max(edge, skid) * fast
+    const groomed = state.surface.kind === 'groomed' ? 1 : 0
+    const powderRate = 7 * deep * THREE.MathUtils.smoothstep(slopeDeg, 16, 30) * turn * THREE.MathUtils.smoothstep(state.speed, 4, 11)
+    const chunkRate = 1.2 * groomed * edge * THREE.MathUtils.smoothstep(state.speed, 8, 16) * THREE.MathUtils.smoothstep(slopeDeg, 10, 22)
+    ballDebt += (powderRate + chunkRate) * Math.min(dt, 0.05)
+    while (ballDebt >= 1) {
+      ballDebt -= 1
+      const chunk = Math.random() * (powderRate + chunkRate) < chunkRate
+      const out = 0.3 + Math.random() * 0.35
+      const shove = (0.8 + Math.random() * 1.6) * (0.6 + turn * 0.6)
+      const keep = 0.15 + Math.random() * 0.15
+      const r = chunk ? 0.02 + Math.random() * 0.015 : 0.035 + Math.random() * 0.05
+      balls.spawn({
+        x: centre.x + lateral.x * out + (Math.random() - 0.5) * 0.3,
+        y: centre.y + 0.12,
+        z: centre.z + lateral.z * out + (Math.random() - 0.5) * 0.3,
+        vx: lateral.x * shove + velocity.x * keep,
+        vy: 0.6 + Math.random() * 1.2,
+        vz: lateral.z * shove + velocity.z * keep,
+        radius: r,
+        grow: chunk ? 0 : 0.012 + 0.013 * deep,
+        maxRadius: chunk ? r : 0.14 + Math.random() * 0.14 * deep,
+        life: chunk ? 2 + Math.random() : 6 + Math.random() * 4,
+      })
+    }
+  }
+
+  /**
+   * A landing in deep snow: a crater stretched along the line of travel, with
+   * clumps thrown out of it. Pressed into the deep-snow patch where it is drawn
+   * and shaded into the track stamp, so on Low it reads from the shading, the
+   * clumps and the bigger cloud.
+   */
+  function bombHole(state: SkiState, ny: THREE.Vector3, board: boolean) {
+    // Speed into the slope, not straight down: a drop onto a steep landing barely craters.
+    const into = Math.max(0, -airVelocity.dot(ny))
+    const impact = Math.min(1, into / 8)
+    const loose = state.surface.depth
+    if (impact < 0.18 || loose < 0.12) return
+    craters++
+    const deep = THREE.MathUtils.smoothstep(loose, 0.12, 0.4)
+    const radius = 0.45 + impact * 0.8 + (board ? 0.12 : 0)
+    const depth = Math.min(loose * 1.15, 0.1 + impact * 0.5, 0.7)
+    const flat = Math.hypot(state.vx, state.vz)
+    const dx = flat > 0.1 ? state.vx / flat : 0
+    const dz = flat > 0.1 ? state.vz / flat : 0
+    const reach = Math.min(1, flat * 0.04) * impact
+    deform?.carve(centre.x - dx * 0.2, centre.z - dz * 0.2, centre.x + dx * reach, centre.z + dz * reach, radius, depth, depth * 0.4, radius * 0.7)
+    tracks.paintMark(centre.x, centre.z, radius * 1.15, 0.75 + deep * 0.25)
+    tracks.paintMark(centre.x + dx * reach, centre.z + dz * reach, radius, 0.55 + deep * 0.3)
+    const clumps = Math.round((3 + impact * 7) * deep)
+    for (let k = 0; k < clumps; k++) {
+      // Thrown mostly forward and out to the sides, the way a body ploughs in.
+      const angle = Math.atan2(dz, dx) + (Math.random() - 0.5) * Math.PI * 1.6
+      const cx = Math.cos(angle), cz = Math.sin(angle)
+      const throwOut = (1.2 + Math.random() * 1.8) * (0.5 + impact)
+      const r = 0.04 + Math.random() * 0.07
+      balls.spawn({
+        x: centre.x + cx * radius * 0.8,
+        y: centre.y + 0.15,
+        z: centre.z + cz * radius * 0.8,
+        vx: cx * throwOut + state.vx * 0.25,
+        vy: (1.5 + Math.random() * 2) * (0.5 + impact),
+        vz: cz * throwOut + state.vz * 0.25,
+        radius: r,
+        grow: 0.008,
+        maxRadius: r * 1.8,
+        life: 5 + Math.random() * 2,
+        fragile: true,
+      })
+    }
+  }
+
+  /** How much snow each kind of tree holds: rime ghosts are plastered, snags bare. */
+  const treeLoad = (tree: Tree) =>
+    tree.species === Species.Ghost ? 1.5
+      : tree.species === Species.Snag ? 0.15
+        : tree.species === Species.Pine ? 0.7
+          : tree.species === Species.Krummholz ? 0.8
+            : 1
+
+  /**
+   * Snow off the branches: a sifting cloud from a few heights in the crown on
+   * the rider's side, and clumps that drop and burst on the snow. `strength` is
+   * 0.25 for skiing past, about 0.5-1 for a brush and over 1 for a hit.
+   */
+  function shakeTree(tree: Tree, strength: number) {
+    const load = treeLoad(tree)
+    const toX = centre.x - tree.x, toZ = centre.z - tree.z
+    const toLen = Math.hypot(toX, toZ) || 1
+    const reach = Math.min(1.2, tree.height * 0.1)
+    const bands = 1 + Math.round(Math.min(2, strength * 2))
+    for (let k = 0; k < bands; k++) {
+      const h = Math.max(1.6, tree.height * (0.28 + Math.random() * 0.45))
+      const offset = reach * (1 - (h / tree.height) * 0.7)
+      spot.set(tree.x + (toX / toLen) * offset, tree.y + h, tree.z + (toZ / toLen) * offset)
+      puffs.burst(spot, still.set(0, 0, 0), {
+        count: (3 + strength * 5) * load,
+        size: 0.5 + 0.5 * Math.min(1.2, strength),
+        grow: 2.4,
+        spread: 0.8 + strength * 0.6,
+        rise: -1,
+        life: 2 + Math.random(),
+        opacity: Math.min(0.85, 0.6 * load),
+        carry: 0,
+      })
+    }
+    const clumps = Math.round((2 + strength * 7) * load * Math.min(1, balls.free / 6 + 0.5))
+    for (let k = 0; k < clumps; k++) {
+      const h = Math.max(1.4, tree.height * (0.25 + Math.random() * 0.4))
+      const angle = Math.atan2(toZ, toX) + (Math.random() - 0.5) * 2.2
+      const out = reach * (0.4 + Math.random() * 0.8)
+      balls.spawn({
+        x: tree.x + Math.cos(angle) * out,
+        y: tree.y + h,
+        z: tree.z + Math.sin(angle) * out,
+        vx: Math.cos(angle) * 0.6 * Math.random(),
+        vy: -Math.random() * 0.8,
+        vz: Math.sin(angle) * 0.6 * Math.random(),
+        radius: 0.05 + Math.random() * 0.07 * Math.min(1.3, load),
+        grow: 0.006,
+        life: 4 + Math.random() * 2,
+        fragile: true,
+      })
+    }
+    shaken = tree
+    shakenAge = 0
+  }
+
+  /** Riding close past a loaded tree knocks a little snow off it, once per tree. */
+  function passTrees(dt: number, state: SkiState) {
+    shakenAge += dt
+    if (!trunks || !state.grounded || state.crashed > 0 || state.speed < 6) return
+    const tree = trunks.hit(state.x, state.z, 1.25)
+    if (!tree || (tree === shaken && shakenAge < 6)) return
+    shakeTree(tree, 0.25 + THREE.MathUtils.smoothstep(state.speed, 6, 18) * 0.3)
   }
 
   /** Powder clouds: a landing bloom, a crash burst and a plume behind deep turns. */
@@ -139,6 +314,22 @@ export function createSnowEffects(
     setDeepSnowPatch(active: boolean) {
       tracks.deepSnowPatch = active
     },
+    /**
+     * What the snowballs roll on, the deep-snow field they press dots and
+     * craters into (the drawn one, not the one the sim reads) and the trees
+     * that drop snow. Any of them may be null (a lift ride, a test slope).
+     */
+    setWorld(ground: BallGround | null, field: SnowDeform | null, trees: TrunkIndex | null) {
+      ballGround = ground
+      deform = field
+      trunks = trees
+    },
+    /** The rider hit or brushed a tree (from the sim's tree contact): shake snow off it. */
+    treeHit(into: number, crash: boolean) {
+      const tree = trunks?.hit(centre.x, centre.z, 0.9)
+      if (!tree || (tree === shaken && shakenAge < 0.8)) return
+      shakeTree(tree, crash ? 1.3 : 0.5 + Math.min(0.5, into / 8))
+    },
     clear() {
       wasAirborne = false
       descent = 0
@@ -146,10 +337,13 @@ export function createSnowEffects(
       spray.clear()
       puffs.clear()
       tracks.clear()
+      balls.clear()
+      ballDebt = 0
+      shaken = null
     },
     /** Live counts, for the perf overlay and headless checks. */
     get stats() {
-      return { spray: spray.alive, clouds: puffs.alive, streaks: streaks?.level ?? 0 }
+      return { spray: spray.alive, clouds: puffs.alive, streaks: streaks?.level ?? 0, snowballs: balls.alive, craters }
     },
     update(dt: number, state: SkiState, ground: SurfaceSample | null, camera: THREE.Camera, material: SnowMaterial | null, contactShadow: boolean) {
       snowfall.update(dt, camera.position)
@@ -166,6 +360,7 @@ export function createSnowEffects(
         wasCrashed = false
         spray.update(dt, [])
         puffs.update(dt)
+        balls.update(dt, ballGround)
         tracks.update(dt, null)
         return
       }
@@ -215,6 +410,11 @@ export function createSnowEffects(
       setSpray(bodyInput, tumble, 0, true, Math.max(powder, 0.4) * tumble, crashStart ? 1 : 0)
       spray.update(dt, tumble > 0 ? threeContacts : twoContacts)
       updatePuffs(dt, state, powder, skid, impact, crashStart, tumble)
+      if (grounded) shedBalls(dt, state, ground.normal.y, THREE.MathUtils.smoothstep(Math.abs(state.edgeAngle), 0.15, 0.7), skid, fast)
+      if (impact > 0) bombHole(state, normal, tracks.stance === 0)
+      if (!state.grounded) airVelocity.copy(velocity)
+      passTrees(dt, state)
+      balls.update(dt, ballGround)
       tracks.update(dt, { position: centre, direction: velocity, normal, skid, carving, powder, grounded })
       material?.setTrackMap(tracks.stampTexture, tracks.originX, tracks.originZ, tracks.windowMetres, tracks.resolution)
     },
