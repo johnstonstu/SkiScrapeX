@@ -21,3 +21,7 @@ __pycache__/
 
 # Scratch research downloads and scripts
 _tmp*/
+
+# Headless playtest output (game/scripts/playtest)
+playtest-out/
+pt-*/

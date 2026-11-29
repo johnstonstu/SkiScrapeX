@@ -1,0 +1,472 @@
+{
+ "$comment": "Scenarios for npm run playtest. query is appended to the game URL with &test. bot steers a centre line (x,z points, or \"challenge\" for the current event's gates): it aims 3 points ahead, swings +-swing radians every period seconds and brakes above maxSpeed m/s. steps run at t seconds: key/up hold and release a key code, press taps one, eval runs JS in the page. keyframes are seconds to save as full-size stills.",
+ "scenarios": [
+  {
+   "name": "kristis-moguls-clean",
+   "about": "Kristi's Run moguls, skis. A steady bot: linked turns every 0.8 s, brakes above 40 km/h.",
+   "query": "?at=2068.4,880.3,-111",
+   "seconds": 14,
+   "bot": {
+    "start": 1,
+    "period": 0.8,
+    "swing": 0.5,
+    "maxSpeed": 11,
+    "line": [
+     [
+      2068.4,
+      880.3
+     ],
+     [
+      2075.9,
+      877.5
+     ],
+     [
+      2083.3,
+      874.7
+     ],
+     [
+      2090.8,
+      871.8
+     ],
+     [
+      2098.3,
+      869
+     ],
+     [
+      2105.8,
+      866.2
+     ],
+     [
+      2113.3,
+      863.4
+     ],
+     [
+      2120.8,
+      860.6
+     ],
+     [
+      2128.3,
+      857.8
+     ],
+     [
+      2135.8,
+      854.9
+     ],
+     [
+      2143.2,
+      852.1
+     ],
+     [
+      2150.7,
+      849.3
+     ],
+     [
+      2158.2,
+      846.5
+     ],
+     [
+      2165.7,
+      843.7
+     ],
+     [
+      2173.2,
+      840.9
+     ],
+     [
+      2180.7,
+      838
+     ],
+     [
+      2188.2,
+      835.2
+     ],
+     [
+      2195.7,
+      832.4
+     ],
+     [
+      2203.1,
+      829.6
+     ],
+     [
+      2210.9,
+      827.8
+     ],
+     [
+      2218.8,
+      826.2
+     ],
+     [
+      2226.6,
+      824.7
+     ],
+     [
+      2234.5,
+      823.2
+     ],
+     [
+      2242.3,
+      821.7
+     ],
+     [
+      2250.2,
+      820.2
+     ],
+     [
+      2258,
+      818.6
+     ],
+     [
+      2265.9,
+      817.1
+     ],
+     [
+      2273.7,
+      815.6
+     ],
+     [
+      2281.6,
+      814.1
+     ],
+     [
+      2289.5,
+      812.6
+     ]
+    ]
+   },
+   "keyframes": [
+    4,
+    9
+   ]
+  },
+  {
+   "name": "kristis-moguls-sloppy",
+   "about": "Same line, a sloppy bot: wide fast swings every 0.45 s and no speed control. Checks crashes, air and landings when the player is rough.",
+   "query": "?at=2068.4,880.3,-111",
+   "seconds": 14,
+   "bot": {
+    "start": 1,
+    "period": 0.45,
+    "swing": 0.95,
+    "line": [
+     [
+      2068.4,
+      880.3
+     ],
+     [
+      2075.9,
+      877.5
+     ],
+     [
+      2083.3,
+      874.7
+     ],
+     [
+      2090.8,
+      871.8
+     ],
+     [
+      2098.3,
+      869
+     ],
+     [
+      2105.8,
+      866.2
+     ],
+     [
+      2113.3,
+      863.4
+     ],
+     [
+      2120.8,
+      860.6
+     ],
+     [
+      2128.3,
+      857.8
+     ],
+     [
+      2135.8,
+      854.9
+     ],
+     [
+      2143.2,
+      852.1
+     ],
+     [
+      2150.7,
+      849.3
+     ],
+     [
+      2158.2,
+      846.5
+     ],
+     [
+      2165.7,
+      843.7
+     ],
+     [
+      2173.2,
+      840.9
+     ],
+     [
+      2180.7,
+      838
+     ],
+     [
+      2188.2,
+      835.2
+     ],
+     [
+      2195.7,
+      832.4
+     ],
+     [
+      2203.1,
+      829.6
+     ],
+     [
+      2210.9,
+      827.8
+     ],
+     [
+      2218.8,
+      826.2
+     ],
+     [
+      2226.6,
+      824.7
+     ],
+     [
+      2234.5,
+      823.2
+     ],
+     [
+      2242.3,
+      821.7
+     ],
+     [
+      2250.2,
+      820.2
+     ],
+     [
+      2258,
+      818.6
+     ],
+     [
+      2265.9,
+      817.1
+     ],
+     [
+      2273.7,
+      815.6
+     ],
+     [
+      2281.6,
+      814.1
+     ],
+     [
+      2289.5,
+      812.6
+     ]
+    ]
+   },
+   "keyframes": [
+    6,
+    11
+   ]
+  },
+  {
+   "name": "gunbarrel-moguls",
+   "about": "Gunbarrel moguls, steeper and tighter, steady bot braking above 36 km/h.",
+   "query": "?at=1110.4,1084.4,-179",
+   "seconds": 13,
+   "bot": {
+    "start": 1,
+    "period": 0.9,
+    "swing": 0.55,
+    "maxSpeed": 10,
+    "line": [
+     [
+      1110.4,
+      1084.4
+     ],
+     [
+      1111.2,
+      1076.5
+     ],
+     [
+      1111.3,
+      1068.5
+     ],
+     [
+      1111.4,
+      1060.5
+     ],
+     [
+      1111.4,
+      1052.5
+     ],
+     [
+      1111.5,
+      1044.5
+     ],
+     [
+      1111.5,
+      1036.5
+     ],
+     [
+      1111.6,
+      1028.5
+     ],
+     [
+      1112.2,
+      1020.5
+     ],
+     [
+      1113.6,
+      1012.7
+     ],
+     [
+      1115,
+      1004.8
+     ],
+     [
+      1116.4,
+      996.9
+     ],
+     [
+      1117.8,
+      989
+     ],
+     [
+      1119.2,
+      981.2
+     ],
+     [
+      1120.7,
+      973.3
+     ],
+     [
+      1122.1,
+      965.4
+     ],
+     [
+      1123.5,
+      957.5
+     ],
+     [
+      1124.3,
+      949.6
+     ],
+     [
+      1124.8,
+      941.6
+     ],
+     [
+      1125.3,
+      933.6
+     ],
+     [
+      1125.8,
+      925.7
+     ],
+     [
+      1126.4,
+      917.7
+     ],
+     [
+      1126.9,
+      909.7
+     ],
+     [
+      1127.4,
+      901.7
+     ],
+     [
+      1127.9,
+      893.7
+     ],
+     [
+      1128.4,
+      885.7
+     ],
+     [
+      1128.9,
+      877.8
+     ],
+     [
+      1129.4,
+      869.8
+     ],
+     [
+      1129.7,
+      861.8
+     ],
+     [
+      1130,
+      853.8
+     ],
+     [
+      1130.3,
+      845.8
+     ],
+     [
+      1130.6,
+      837.8
+     ],
+     [
+      1130.9,
+      829.8
+     ]
+    ]
+   },
+   "keyframes": [
+    5
+   ]
+  },
+  {
+   "name": "claim-jumper-park",
+   "about": "Claim Jumper park main line ridden by the park's own demo rider: jumps, landings, rails.",
+   "query": "?park=claim",
+   "seconds": 22,
+   "keyframes": [
+    8,
+    14
+   ],
+   "from": 4
+  },
+  {
+   "name": "quickdraw-chair",
+   "about": "Riding the Quickdraw chair: chairs, towers, cable, other riders, lift HUD.",
+   "query": "?ride=quickdraw",
+   "seconds": 8,
+   "keyframes": [
+    4
+   ]
+  },
+  {
+   "name": "apex-slalom-start",
+   "about": "Apex slalom event from the start: gates, next-gate marker, timer HUD. The bot steers at each gate in turn.",
+   "query": "?at=1124,955,180",
+   "seconds": 16,
+   "steps": [
+    {
+     "t": 0,
+     "eval": "window.__game.startEvent('apex-slalom')"
+    }
+   ],
+   "keyframes": [
+    4,
+    10
+   ],
+   "bot": {
+    "start": 2.5,
+    "period": 1000,
+    "swing": 0,
+    "maxSpeed": 13,
+    "line": "challenge"
+   }
+  }
+ ]
+}
