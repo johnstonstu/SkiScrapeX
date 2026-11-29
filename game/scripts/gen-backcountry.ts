@@ -127,6 +127,8 @@ if (previewDir) {
       for (let k = 0; k <= n; k++) dot(line[i - 1][0] + ((line[i][0] - line[i - 1][0]) * k) / n, line[i - 1][1] + ((line[i][1] - line[i - 1][1]) * k) / n, colour, size)
     }
   }
+  for (const line of features.lines) draw(line.line, [255, 255, 255], 0)
+  for (const hit of features.hits) draw(hit.line, [0, 220, 255], 1)
   draw(features.park.line, [20, 60, 230], 1)
   draw(features.sledTrack.line, [20, 20, 20], 1)
   for (const drop of features.drops) draw([[drop.x - drop.width / 2, drop.z], [drop.x + drop.width / 2, drop.z]], drop.marked ? [255, 255, 255] : [40, 40, 40], drop.marked ? 1 : 0)

@@ -10,8 +10,8 @@ import { unpackHeights } from '../src/world/heightPacking'
 import { buildSurface } from '../src/world/surface'
 import { buildCliffs, makeOutcrop } from '../src/world/cliffs'
 import { createSurfaceSampler } from '../src/world/snow'
-import { buildParkOverlay, placeLineup, DROP_IN_SPEED } from '../src/world/park'
-import { LONG_PARK } from '../src/app/backcountryLineup'
+import { buildParkOverlay } from '../src/world/park'
+import { placeBackcountryFeatures } from '../src/app/backcountryLineup'
 import { BACKCOUNTRY } from '../src/app/locations'
 import type { TerrainManifest } from '../src/world/loadWorld'
 
@@ -29,14 +29,14 @@ describe('backcountry generator', () => {
     expect(again.features).toEqual(features)
   })
 
-  it('is a big mountain: about 1,500 m from the summit to the hut', () => {
-    expect(features.drop).toBeGreaterThan(1450)
-    expect(features.drop).toBeLessThan(1550)
+  it('is a big mountain: about 1,700 m from the summit to the hut', () => {
+    expect(features.drop).toBeGreaterThan(1640)
+    expect(features.drop).toBeLessThan(1760)
     for (const h of heights) expect(Number.isFinite(h)).toBe(true)
   })
 
   it('has each zone at its designed pitch down the main line', () => {
-    const want: Record<string, [number, number]> = { chutes: [38, 46], face: [30, 38], cliffs: [26, 36], pillows: [22, 32], glades: [19, 30], gully: [11, 25], runout: [2, 8] }
+    const want: Record<string, [number, number]> = { chutes: [38, 47], knolls: [24, 34], face: [35, 44], roll: [16, 30], 'lower-face': [34, 43], cliffs: [30, 39], step: [16, 28], pillows: [30, 39], glades: [19, 30], gully: [11, 25], runout: [2, 8] }
     const axis = (z: number) => features.mainLine[Math.round(z / 50)][0]
     for (const zone of features.zones) {
       const range = want[zone.id]
@@ -52,7 +52,7 @@ describe('backcountry generator', () => {
   it('has a sled track from the hut to the summit that never passes 20 degrees', () => {
     const track = features.sledTrack
     expect(track.maxGradeDeg).toBeLessThan(20)
-    expect(track.climb).toBeGreaterThan(1400)
+    expect(track.climb).toBeGreaterThan(1600)
     // Measured on the finished ground, not only on the track's own profile.
     let steepest = 0
     for (let i = 3; i < track.line.length; i++) {
@@ -82,6 +82,37 @@ describe('backcountry generator', () => {
     }
   })
 
+  it('keeps the upper mountain steep and gives every line its own shape', () => {
+    // Share of the snow between the ridge and the park shelf, across the designed lines, that is steeper than 30 degrees.
+    const shelf = features.zones.find((zone) => zone.id === 'shelf')!
+    const west = features.lines[0].line[0][0]
+    const east = features.lines[features.lines.length - 1].line[0][0]
+    let steep = 0
+    let all = 0
+    for (let z = DESIGN.ridgeZ + 40; z < shelf.fromZ - 20; z += 10) {
+      for (let x = west - 100; x <= east + 100; x += 10) {
+        const pitch = deg((grid.heightAt(x, z - 10) - grid.heightAt(x, z + 10)) / 20)
+        all++
+        if (pitch > 30) steep++
+      }
+    }
+    console.log(`upper mountain: ${((steep / all) * 100).toFixed(0)}% of the snow is steeper than 30 degrees`)
+    expect(steep / all).toBeGreaterThan(0.55)
+    expect(features.lines.length).toBeGreaterThanOrEqual(6)
+    // Every line has a stretch over 38 degrees and an easing under 25, and no two lines put their steepest stretch in the same place.
+    const steepest = features.lines.map((line) => line.stretches.reduce((a, b) => (b.pitchDeg > a.pitchDeg ? b : a)))
+    for (const line of features.lines) {
+      expect(Math.max(...line.stretches.map((stretch) => stretch.pitchDeg)), line.name).toBeGreaterThan(38)
+      expect(Math.min(...line.stretches.map((stretch) => stretch.pitchDeg)), line.name).toBeLessThan(25)
+    }
+    expect(new Set(steepest.map((stretch) => `${stretch.from}-${stretch.to}`)).size).toBe(features.lines.length)
+    // A drop-in on the ridge for each line.
+    for (const line of features.lines) {
+      const [x, z] = line.line[0]
+      expect(features.dropPoints.some((point) => Math.hypot(point.x - x, point.z - z) < 40), line.name).toBe(true)
+    }
+  })
+
   it('lists the cliff band as marked drops that grow across the hill, with pillow drops below', () => {
     const marked = features.drops.filter((drop) => drop.marked)
     expect(marked.length).toBeGreaterThanOrEqual(5)
@@ -89,6 +120,8 @@ describe('backcountry generator', () => {
     expect(marked[0].height).toBeGreaterThanOrEqual(3)
     expect(marked[marked.length - 1].height).toBeLessThanOrEqual(12)
     expect(features.drops.filter((drop) => drop.kind === 'pillow').length).toBeGreaterThan(40)
+    expect(features.drops.filter((drop) => drop.kind === 'cornice').length).toBeGreaterThanOrEqual(3)
+    expect(features.drops.filter((drop) => drop.kind === 'lip' || drop.kind === 'roller').length).toBeGreaterThan(20)
   })
 
   it('packs to the download format and back without losing a millimetre', () => {
@@ -116,7 +149,8 @@ describe('backcountry generator', () => {
 
 describe('riding the backcountry', () => {
   const surface = buildSurface(grid, world.resort, 5, [{ name: 'Long park', line: features.park.line, halfWidth: features.park.halfWidth - 2 }])
-  const placed = placeLineup(features.park.line, LONG_PARK, undefined, { heightAt: grid.heightAt, entrySpeed: DROP_IN_SPEED })
+  const built = placeBackcountryFeatures(features, grid.heightAt)
+  const placed = [...built.park, ...built.hits]
   const outcrops = features.drops.flatMap((drop, i) => makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, i) ?? [])
   const overlay = buildParkOverlay(placed, buildCliffs(outcrops, grid.sampleTerrain).sampleTerrain, grid.heightAt)
   const sampleSurface = createSurfaceSampler(grid, surface, null, { inPark: (x, z) => overlay.inside(x, z) })
@@ -145,7 +179,9 @@ describe('riding the backcountry', () => {
       const swing = Math.sin(t * 1.5) * (0.35 + Math.min(0.5, over))
       const pull = Math.max(-0.6, Math.min(0.6, (targetX(s.z) - s.x) / 40))
       // Heading 0 is south; positive steer turns to the rider's right (west).
-      const steer = Math.max(-1, Math.min(1, swing - pull - Math.sin(s.heading) * 0.8))
+      // Hands off in the air (steering there is a spin), and if a landing leaves the rider backwards, turn round first.
+      const wrapped = Math.atan2(Math.sin(s.heading), Math.cos(s.heading))
+      const steer = !s.grounded ? 0 : Math.cos(wrapped) < 0.2 ? -Math.sign(wrapped || 1) : Math.max(-1, Math.min(1, swing - pull - Math.sin(wrapped) * 0.8))
       stepSkier(s, { steer, brake: over > 0.5 ? Math.min(1, over) : 0, tuck: kmh < 25 }, overlay.sampleTerrain, FIXED_DT, env)
       if (s.offMap) break
       if (!s.grounded) airTime += FIXED_DT
@@ -160,6 +196,7 @@ describe('riding the backcountry', () => {
         if (s.trick.grade === 'crash') crashes++
       }
       stuck = s.speed < 0.5 && s.grounded ? stuck + FIXED_DT : 0
+      if (process.env.TRACE && Math.round(t / FIXED_DT) % Math.round(4 / FIXED_DT) === 0) log.push(`t ${t.toFixed(0)} x ${s.x.toFixed(0)} z ${s.z.toFixed(0)} y ${s.y.toFixed(0)} ${kmh.toFixed(0)} km/h ${s.mode} hd ${s.heading.toFixed(2)} g ${s.grounded}`)
       while (nextZone < features.zones.length && s.z >= features.zones[nextZone].toZ) {
         log.push(`${features.zones[nextZone].label} done at ${t.toFixed(0)} s, ${kmh.toFixed(0)} km/h`)
         nextZone++
@@ -177,6 +214,23 @@ describe('riding the backcountry', () => {
     expect(run.s.offMap).toBe(false)
     expect(run.s.z).toBeGreaterThan(features.hut.z - 150)
     expect(run.t).toBeGreaterThan(150)
+  })
+
+  it('rides every line from its own drop-in on the ridge to the valley', () => {
+    const report: string[] = []
+    for (const line of features.lines) {
+      const path = line.line
+      const targetX = (z: number) => {
+        for (let i = 1; i < path.length; i++) if (z <= path[i][1]) return path[i - 1][0] + ((path[i][0] - path[i - 1][0]) * (z - path[i - 1][1])) / Math.max(1, path[i][1] - path[i - 1][1])
+        return path[path.length - 1][0]
+      }
+      const run = ride(path[0][0], path[0][1] + 14, targetX, 70)
+      if (process.env.TRACE === line.id) console.log(run.log.join('\n'))
+      report.push(`${line.name}: ${run.t.toFixed(0)} s, top ${run.top.toFixed(0)} km/h, ${run.airs} airs (longest ${run.bigAir.toFixed(1)} s), ${run.crashes} crashes, ended at ${run.s.x.toFixed(0)}, ${run.s.z.toFixed(0)}`)
+      expect(run.s.offMap, line.name).toBe(false)
+      expect(run.s.z, line.name).toBeGreaterThan(features.hut.z - 400)
+    }
+    console.log(report.join('\n'))
   })
 
   it('drops into the bowl from the hidden west ridge point and still reaches the valley', () => {
@@ -217,9 +271,18 @@ describe('riding the backcountry', () => {
   })
 
   it('lays the long park out as one flowing line', () => {
-    const main = placed.filter((feature) => feature.lane === 0)
-    console.log(`long park: ${placed.length} features in ${main.length} rows over ${features.park.length} m`)
+    const main = built.park.filter((feature) => feature.lane === 0)
+    console.log(`long park: ${built.park.length} features in ${main.length} rows over ${features.park.length} m`)
     expect(main.length).toBeGreaterThanOrEqual(20)
-    expect(placed.length).toBeGreaterThanOrEqual(25)
+    expect(built.park.length).toBeGreaterThanOrEqual(25)
+  })
+
+  it('builds a hit on every bench it was asked for, out on the natural lines', () => {
+    expect(features.hits.length).toBeGreaterThanOrEqual(6)
+    const wanted = features.hits.reduce((sum, hit) => sum + hit.features.length, 0)
+    console.log(`hits: ${built.hits.length} features at ${features.hits.length} spots: ${built.hits.map((hit) => `${hit.spec.label} on ${hit.baseDeg?.toFixed(0)} deg`).join(', ')}`)
+    expect(built.hits.length).toBe(wanted)
+    // None of them sits in the park.
+    for (const hit of built.hits) expect(features.park.line.some(([x, z]) => Math.hypot(x - hit.x, z - hit.z) < 60)).toBe(false)
   })
 })

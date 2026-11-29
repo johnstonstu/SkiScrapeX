@@ -69,8 +69,8 @@ export const APEX: Location = {
 }
 
 /**
- * The generated big mountain (world/backcountry): about 1,500 m of drop, no lifts or runs.
- * Its data comes from `npm run gen:backcountry`. The valley floor is near 900 m and the summit near 2,470 m.
+ * The generated big mountain (world/backcountry): about 1,700 m of drop, no lifts or runs.
+ * Its data comes from `npm run gen:backcountry`. The valley floor is near 900 m and the summit near 2,660 m.
  */
 export const BACKCOUNTRY: Location = {
   id: 'backcountry',

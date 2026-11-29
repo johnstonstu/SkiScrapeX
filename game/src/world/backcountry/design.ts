@@ -32,6 +32,97 @@ export interface StepSpec {
   marked?: boolean
 }
 
+/** One stretch of a line's fall-line profile. */
+export interface SegmentSpec {
+  /** Named stretches of the main line become the zones in backcountry.json. */
+  id?: string
+  label?: string
+  /** Map length down the line, metres. */
+  length: number
+  /** Pitch in degrees. Every line is scaled a little so they all lose `upperDrop` by the park shelf. */
+  pitch: number
+}
+
+/** A line off the ridge: its own profile from the ridge to the park shelf, `across` metres from the main line. */
+export interface LineSpec {
+  id: string
+  name: string
+  across: number
+  /** False where the line runs straight on into the glades, with no flat park shelf under it. */
+  shelf?: boolean
+  segments: SegmentSpec[]
+}
+
+/** A chute between two rock ribs. */
+export interface ChuteSpec {
+  across: number
+  from: number
+  to: number
+  /** Width of snow between the ribs, metres. */
+  width: number
+  /** Height of the ribs, metres. */
+  wall: number
+  /** The chute swings this far either side over `bendLength` metres. */
+  bend?: number
+  bendLength?: number
+  /** A narrows: `at` is 0..1 down the chute, `width` the snow left there. */
+  choke?: { at: number; width: number }
+}
+
+/** A gully cut into the hill: a floor to ride and banks to turn on. */
+export interface GullySpec {
+  across: number
+  from: number
+  to: number
+  floor: number
+  wall: number
+  depth: number
+  swing: number
+  swingLength: number
+}
+
+/** A wall of fall-line spines. */
+export interface SpineSpec {
+  across: [number, number]
+  below: [number, number]
+  spacing: number
+  height: number
+}
+
+/** Mounds on a jittered grid: pillows, mushrooms and knolls are the same shape at different sizes. */
+export interface MoundSpec {
+  id: string
+  across: [number, number]
+  below: [number, number]
+  cell: number
+  chance: number
+  height: [number, number]
+  radius: [number, number]
+  /** How short the downhill side is next to the uphill side: smaller is a steeper nose. */
+  nose: number
+  /** Share of mounds that get a snow lip block on the nose, so they throw you. */
+  lip?: number
+}
+
+/** A staircase of pillow drops straight down the fall line. */
+export interface PillowLineSpec {
+  across: number
+  from: number
+  count: number
+  spacing: number
+  width: number
+  drop: [number, number]
+}
+
+/** A built hit out on the mountain: park features on a short line down the fall line. */
+export interface HitSpec {
+  name: string
+  across: number
+  below: number
+  /** Ids from the park's feature list, in a row across the hill. */
+  features: string[]
+}
+
 export interface DropPointSpec {
   id: string
   name: string
@@ -53,65 +144,179 @@ export const DESIGN = {
   /** Map z of the summit ridge on the main line, and the main line's x. */
   ridgeZ: 700,
   axisX: 2000,
-  /** The main line wanders this far either side on its way down. */
+  /** The main line wanders this far either side on its way down, below the park shelf. Above it every line runs straight down the map. */
   meander: 170,
 
-  /** Top to bottom. Pitch is atan(drop / length). */
+  /** Height every line loses between the ridge and the park shelf, metres. */
+  upperDrop: 1170,
+
+  /**
+   * The lines off the ridge, west to east. Each has its own profile, so the pitch changes down a line and from
+   * one line to the next. Lengths in a line add up to the same total; the ground between two lines blends them.
+   */
+  lines: [
+    {
+      id: 'spines', shelf: false, name: 'West spines', across: -640,
+      segments: [{ length: 40, pitch: 30 }, { length: 520, pitch: 43 }, { length: 120, pitch: 20 }, { length: 380, pitch: 38 }, { length: 100, pitch: 15 }, { length: 540, pitch: 31 }],
+    },
+    {
+      id: 'hourglass', shelf: false, name: 'The Hourglass', across: -380,
+      segments: [{ length: 60, pitch: 36 }, { length: 420, pitch: 45 }, { length: 90, pitch: 12 }, { length: 330, pitch: 40 }, { length: 140, pitch: 20 }, { length: 660, pitch: 31 }],
+    },
+    {
+      id: 'main', name: 'Main face', across: 0,
+      segments: [
+        { id: 'chutes', label: 'Summit chutes', length: 200, pitch: 43 },
+        { id: 'knolls', label: 'Top knolls', length: 150, pitch: 29 },
+        { id: 'face', label: 'Open face', length: 260, pitch: 40 },
+        { id: 'roll', label: 'The roll', length: 90, pitch: 22 },
+        { id: 'lower-face', label: 'Lower face', length: 200, pitch: 39 },
+        { id: 'bench', label: 'Upper bench', length: 100, pitch: 8 },
+        { id: 'cliffs', label: 'Cliff band', length: 240, pitch: 35 },
+        { id: 'step', label: 'The step', length: 120, pitch: 22 },
+        { id: 'pillows', label: 'Pillows', length: 340, pitch: 35 },
+      ],
+    },
+    {
+      id: 'trench', name: 'The Trench', across: 290,
+      segments: [{ length: 80, pitch: 35 }, { length: 700, pitch: 34 }, { length: 120, pitch: 14 }, { length: 300, pitch: 39 }, { length: 500, pitch: 33 }],
+    },
+    {
+      id: 'couloirs', shelf: false, name: 'Dogleg couloirs', across: 540,
+      segments: [{ length: 50, pitch: 34 }, { length: 380, pitch: 45 }, { length: 110, pitch: 14 }, { length: 300, pitch: 40 }, { length: 160, pitch: 21 }, { length: 700, pitch: 31 }],
+    },
+    {
+      id: 'east', shelf: false, name: 'East shoulder', across: 800,
+      segments: [{ length: 300, pitch: 31 }, { length: 220, pitch: 44 }, { length: 140, pitch: 12 }, { length: 400, pitch: 38 }, { length: 640, pitch: 32 }],
+    },
+  ] as LineSpec[],
+
+  /** Below the park shelf every line shares one profile. Pitch is atan(drop / length). */
   zones: [
-    { id: 'chutes', label: 'Summit chutes', length: 260, drop: 235 },
-    { id: 'face', label: 'Open face', length: 470, drop: 330 },
-    { id: 'bench', label: 'Upper bench', length: 110, drop: 12 },
-    { id: 'cliffs', label: 'Cliff band', length: 260, drop: 165 },
-    { id: 'pillows', label: 'Pillows', length: 520, drop: 240 },
     { id: 'shelf', label: 'Park shelf', length: 90, drop: 10 },
     { id: 'glades', label: 'Glades', length: 700, drop: 280 },
     { id: 'gully', label: 'Gully', length: 800, drop: 200 },
     { id: 'runout', label: 'Runout', length: 700, drop: 60 },
   ] as ZoneSpec[],
 
-  /** The bowl: how fast the side walls rise away from the main line, and how far the ridge falls toward its ends. */
-  bowl: { flat: 220, curve: 0.0007, ridgeFall: 0.2 },
+  /**
+   * The bowl: the side walls rise away from the main line beyond `flat` metres. The upper mountain is a wide
+   * face (`upperFlat`), so its lines run straight down; from the park shelf the walls close in to funnel
+   * everything to the hut. `ridgeFall` is how fast the ridge drops toward its ends. Past the outermost lines the
+   * ground eases over `wallBlend` metres into one steady pitch.
+   */
+  bowl: { flat: 220, upperFlat: 700, curve: 0.0007, ridgeFall: 0.12, wallBlend: 330, crest: 30 },
 
-  /** Rock ribs between the summit chutes: spacing across the hill and height, metres. */
-  ribs: { spacing: 125, height: 28 },
-  /** Fall-line spines on the west half of the open face. */
-  spines: { from: -520, to: -170, spacing: 40, height: 5.5 },
+  /** Chutes: every one its own width, length and line. */
+  chutes: [
+    // Summit chutes on the main face.
+    { across: -150, from: 26, to: 200, width: 34, wall: 22, bend: 8, bendLength: 170 },
+    { across: -42, from: 22, to: 190, width: 58, wall: 20 },
+    { across: 96, from: 28, to: 215, width: 27, wall: 26, bend: 12, bendLength: 190, choke: { at: 0.55, width: 20 } },
+    // The Hourglass: wide in, a narrows in the middle, wide out.
+    { across: -380, from: 44, to: 480, width: 66, wall: 30, bend: 16, bendLength: 440, choke: { at: 0.5, width: 22 } },
+    // The dogleg couloirs: three that bend around rock.
+    { across: 452, from: 44, to: 400, width: 24, wall: 28, bend: 16, bendLength: 180 },
+    { across: 540, from: 40, to: 430, width: 42, wall: 26, bend: 24, bendLength: 390 },
+    { across: 634, from: 48, to: 415, width: 30, wall: 30, bend: 12, bendLength: 240, choke: { at: 0.8, width: 21 } },
+  ] as ChuteSpec[],
 
-  /** Wind lips on the open face: low steps that pop you into the pitch below. */
+  /** Steep gullies up high. */
+  steepGullies: [
+    { across: 290, from: 70, to: 775, floor: 9, wall: 26, depth: 12, swing: 38, swingLength: 200 },
+    { across: -330, from: 1090, to: 1630, floor: 8, wall: 20, depth: 8, swing: 34, swingLength: 170 },
+  ] as GullySpec[],
+
+  /** Spine walls. */
+  spineWalls: [
+    { across: [-810, -500], below: [50, 560], spacing: 36, height: 9 },
+    { across: [-250, -70], below: [380, 600], spacing: 40, height: 5.5 },
+  ] as SpineSpec[],
+
+  /** Mounds: pillows, mushrooms and knolls. */
+  mounds: [
+    { id: 'pillows', across: [-210, 210], below: [1385, 1675], cell: 27, chance: 0.6, height: [1.8, 4.6], radius: [7, 11.5], nose: 0.55 },
+    { id: 'tree-pillows', across: [-520, 620], below: [1810, 2080], cell: 36, chance: 0.4, height: [1.2, 2.6], radius: [5, 8], nose: 0.55 },
+    { id: 'mushrooms-west', across: [-800, -500], below: [700, 1040], cell: 62, chance: 0.55, height: [3.4, 5.6], radius: [10, 14], nose: 0.4, lip: 0.5 },
+    { id: 'mushrooms-east', across: [430, 670], below: [560, 830], cell: 62, chance: 0.55, height: [3.4, 5.6], radius: [10, 14], nose: 0.4, lip: 0.5 },
+    { id: 'knolls-top', across: [-200, 200], below: [215, 335], cell: 95, chance: 0.65, height: [3, 6], radius: [20, 32], nose: 0.6, lip: 0.6 },
+    { id: 'knolls-snowfield', across: [660, 960], below: [50, 285], cell: 100, chance: 0.6, height: [3, 6.5], radius: [20, 34], nose: 0.6, lip: 0.5 },
+    { id: 'knolls-apron', across: [-520, -250], below: [590, 880], cell: 100, chance: 0.6, height: [3, 6], radius: [20, 32], nose: 0.6, lip: 0.5 },
+    { id: 'knolls-west', across: [-820, -430], below: [1180, 1660], cell: 110, chance: 0.6, height: [3, 7], radius: [22, 36], nose: 0.6, lip: 0.4 },
+    { id: 'knolls-east', across: [440, 960], below: [1090, 1660], cell: 110, chance: 0.6, height: [3, 7], radius: [22, 36], nose: 0.6, lip: 0.4 },
+  ] as MoundSpec[],
+
+  /** Pillow lines: staircases of drops. */
+  pillowLines: [
+    { across: -700, from: 720, count: 6, spacing: 24, width: 13, drop: [1.6, 2.8] },
+    { across: 230, from: 1230, count: 7, spacing: 22, width: 12, drop: [1.5, 2.6] },
+    { across: 355, from: 1260, count: 5, spacing: 26, width: 15, drop: [2, 3.2] },
+    { across: 735, from: 690, count: 8, spacing: 22, width: 12, drop: [1.5, 2.6] },
+    { across: 805, from: 720, count: 6, spacing: 27, width: 15, drop: [2, 3.4] },
+    { across: 880, from: 700, count: 7, spacing: 23, width: 13, drop: [1.6, 2.8] },
+  ] as PillowLineSpec[],
+
+  /** Wind lips and roll-overs: low steps where a bench or a roll breaks into the pitch below. */
   windLips: [
-    { across: 160, below: 370, width: 190, drop: 2.6, runIn: 26 },
-    { across: -40, below: 500, width: 240, drop: 3.2, runIn: 30 },
-    { across: 260, below: 610, width: 170, drop: 3.8, runIn: 32 },
-    { across: -330, below: 690, width: 150, drop: 3, runIn: 28 },
+    { across: -20, below: 352, width: 180, drop: 2.6, runIn: 24 },
+    { across: 120, below: 480, width: 150, drop: 3, runIn: 28 },
+    { across: 0, below: 702, width: 230, drop: 3.4, runIn: 26 },
+    { across: -640, below: 684, width: 170, drop: 3, runIn: 24 },
+    { across: -390, below: 574, width: 130, drop: 3.2, runIn: 22 },
+    { across: 290, below: 902, width: 150, drop: 3.2, runIn: 24 },
+    { across: 545, below: 544, width: 150, drop: 3.4, runIn: 22 },
+    { across: 800, below: 664, width: 190, drop: 3.6, runIn: 26 },
+    { across: -640, below: 1162, width: 160, drop: 2.6, runIn: 22 },
+    { across: 540, below: 1002, width: 170, drop: 2.8, runIn: 24 },
+    { across: -60, below: 1362, width: 200, drop: 2.6, runIn: 22 },
   ] as StepSpec[],
 
-  /** The cornice under the summit ridge, east of the main line. */
-  cornice: { across: 210, below: 14, width: 150, drop: 4, runIn: 12 } as StepSpec,
+  /** Cornices under the ridge, between the drop-ins. */
+  cornices: [
+    { across: 210, below: 14, width: 150, drop: 4, runIn: 12 },
+    { across: -515, below: 14, width: 110, drop: 3.4, runIn: 11 },
+    { across: 410, below: 14, width: 90, drop: 3.6, runIn: 11 },
+    { across: 900, below: 16, width: 120, drop: 3, runIn: 12 },
+  ] as StepSpec[],
 
   /** The cliff band: two tiers, growing from west to east, with clear snow between the drops to ride around. */
   cliffs: [
-    { name: 'First Step', across: -340, below: 905, width: 70, drop: 3, runIn: 30, marked: true },
-    { name: 'Second Step', across: -170, below: 925, width: 72, drop: 5, runIn: 36, marked: true },
-    { name: 'The Middle', across: 10, below: 915, width: 76, drop: 7, runIn: 42, marked: true },
-    { name: 'Big Brother', across: 195, below: 930, width: 80, drop: 9.5, runIn: 48, marked: true },
-    { name: 'The Twelve', across: 385, below: 910, width: 86, drop: 12, runIn: 56, marked: true },
+    { name: 'First Step', across: -340, below: 1045, width: 70, drop: 3, runIn: 30, marked: true },
+    { name: 'Second Step', across: -170, below: 1065, width: 72, drop: 5, runIn: 36, marked: true },
+    { name: 'The Middle', across: 10, below: 1055, width: 76, drop: 7, runIn: 42, marked: true },
+    { name: 'Big Brother', across: 195, below: 1070, width: 80, drop: 9.5, runIn: 48, marked: true },
+    { name: 'The Twelve', across: 385, below: 1050, width: 86, drop: 12, runIn: 56, marked: true },
     // Lower tier: second hits in the gaps of the first.
-    { across: -255, below: 1030, width: 60, drop: 4, runIn: 30 },
-    { across: -80, below: 1045, width: 62, drop: 6, runIn: 36 },
-    { across: 100, below: 1035, width: 64, drop: 8, runIn: 40 },
-    { across: 290, below: 1050, width: 64, drop: 6, runIn: 36 },
+    { across: -255, below: 1170, width: 60, drop: 4, runIn: 30 },
+    { across: -80, below: 1185, width: 62, drop: 6, runIn: 36 },
+    { across: 100, below: 1175, width: 64, drop: 8, runIn: 40 },
+    { across: 290, below: 1190, width: 64, drop: 6, runIn: 36 },
+    // The east shoulder's cliffs, under the hanging snowfield.
+    { across: 745, below: 390, width: 62, drop: 8, runIn: 40 },
+    { across: 860, below: 420, width: 70, drop: 10.5, runIn: 46 },
+    // Where the east couloir lets go.
+    { across: 634, below: 436, width: 26, drop: 4.5, runIn: 22 },
   ] as StepSpec[],
 
-  /** Pillow field: mounds on a jittered grid, steeper on their downhill side. */
-  pillows: { cell: 27, chance: 0.6, height: [1.8, 4.6], radius: [7, 11.5], halfWidth: 430 },
   /** Pillow drops: blocks to hop off, scattered through the pillow field on a jittered grid. */
-  pillowDrops: { cell: 58, chance: 0.62, width: [9, 18], height: [1.5, 3.6], halfWidth: 400 },
+  pillowDrops: { cell: 58, chance: 0.62, width: [9, 18], height: [1.5, 3.6], halfWidth: 230 },
   /** Bigger natural hits in the pillow zone. */
   rollers: [
-    { across: -120, below: 1250, width: 120, drop: 4.5, runIn: 34 },
-    { across: 150, below: 1400, width: 130, drop: 5.5, runIn: 40 },
-    { across: -40, below: 1540, width: 150, drop: 4, runIn: 36 },
+    { across: -120, below: 1420, width: 120, drop: 4.5, runIn: 34 },
+    { across: 150, below: 1520, width: 130, drop: 5.5, runIn: 40 },
+    { across: -40, below: 1620, width: 150, drop: 4, runIn: 36 },
   ] as StepSpec[],
+
+  /** Built hits out on the mountain, on the benches where a line eases before it drops away again. */
+  hits: [
+    { name: 'Spine bench', across: -640, below: 590, features: ['kickerL'] },
+    { name: 'Hourglass exit', across: -380, below: 492, features: ['kickerM', 'kickerL'] },
+    { name: 'Trench bench', across: 290, below: 800, features: ['kickerL', 'kickerXL'] },
+    { name: 'Couloir bench', across: 540, below: 448, features: ['stepDown'] },
+    { name: 'Shoulder bench', across: 800, below: 545, features: ['kickerXL'] },
+    { name: 'The step', across: -90, below: 1250, features: ['kickerL', 'kickerXL'] },
+    { name: 'West step', across: -640, below: 1070, features: ['kickerM'] },
+  ] as HitSpec[],
 
   /** The gully: a natural halfpipe that snakes down the main line. */
   gully: { floor: 8, wall: 19, depth: 7.5, swing: 85, swingLength: 150 },
@@ -120,20 +325,27 @@ export const DESIGN = {
    * The park shoulder: a steady pitch that leaves the main line at the park shelf, swings out east
    * and comes back to the hut. `out` is how far east it swings; `startBelow`/`endBelow` are on the main line.
    */
-  park: { startAcross: 250, endAcross: 170, out: 150, startBelow: 1650, endBelow: 3400, halfWidth: 32, shoulderSlopeDeg: 29 },
+  park: { startAcross: 250, endAcross: 170, out: 150, startBelow: 1730, endBelow: 3480, halfWidth: 32, shoulderSlopeDeg: 29 },
 
   /** The hut at the bottom, where every line ends and the sled track starts. */
-  hut: { across: 60, below: 3470 },
+  hut: { across: 60, below: 3550 },
 
   /** The sled track from the hut to the summit: never steeper than this. */
   sledTrack: { maxGradeDeg: 17, routeGradeDeg: 13.5, halfWidth: 6 },
 
+  /** One drop-in per line along the ridge, then starts further down. */
   dropPoints: [
     { id: 'summit', name: 'Summit', across: 0, below: 9 },
-    { id: 'face', name: 'Open face', across: -60, below: 275 },
-    { id: 'cliffs', name: 'Cliff band', across: 20, below: 800 },
-    { id: 'park', name: 'Park top', across: 250, below: 1655 },
-    { id: 'west-ridge', name: 'West ridge', across: -820, below: 9, hidden: true },
+    { id: 'spines', shelf: false, name: 'West spines', across: -640, below: 10 },
+    { id: 'hourglass', shelf: false, name: 'The Hourglass', across: -380, below: 10 },
+    { id: 'trench', name: 'The Trench', across: 290, below: 10 },
+    { id: 'couloirs', shelf: false, name: 'Dogleg couloirs', across: 540, below: 10 },
+    { id: 'east', shelf: false, name: 'East shoulder', across: 800, below: 10 },
+    { id: 'face', name: 'Open face', across: -40, below: 345 },
+    { id: 'cliffs', name: 'Cliff band', across: 20, below: 930 },
+    { id: 'pillows', name: 'Pillows', across: 0, below: 1365 },
+    { id: 'park', name: 'Park top', across: 250, below: 1735 },
+    { id: 'west-ridge', name: 'West ridge', across: -980, below: 9, hidden: true },
   ] as DropPointSpec[],
 }
 
