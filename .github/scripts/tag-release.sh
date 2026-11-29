@@ -67,15 +67,16 @@ notes_for() {
   # The CHANGELOG.md notes for a version at a commit: its own section (without the
   # heading), then the sections of any unreleased versions in between, down to the
   # previous release tag before that commit.
-  local sha=$1 version=$2 prev
-  local esc=${version//./\\.}
+  local sha=$1 version=$2 prev log
   prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$sha^1" 2>/dev/null || true)
   prev=${prev#v}
-  git show "$sha:CHANGELOG.md" 2>/dev/null | awk -v head="^## ${esc} " -v stop="^## ${prev//./\\.} " -v prev="$prev" '
+  # Read the whole file first: awk stops early, which would break a pipe under pipefail.
+  log=$(git show "$sha:CHANGELOG.md" 2>/dev/null || true)
+  awk -v head="^## ${version//./[.]} " -v stop="^## ${prev//./[.]} " -v prev="$prev" '
     $0 ~ head { on = 1; next }
     on && prev != "" && $0 ~ stop { exit }
     on && prev == "" && /^## / { exit }
-    on { print }'
+    on { print }' <<<"$log"
 }
 
 make_release() {
