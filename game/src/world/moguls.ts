@@ -86,11 +86,16 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
           if (surfaceAt(surface, bx, bz) !== SurfaceId.powder || !Number.isFinite(grid.heightAt(bx, bz)) || avoid?.(bx, bz)) continue
           // Mapped runs can share a centreline. Plant one bump where they overlap.
           if (near(bx, bz)) continue
+          // Moguls grow where the slope is steep: on a gentle pitch (and in the first rows of a
+          // field) they are lower, so a rider who stops there is not boxed into a hollow.
+          const ground = grid.sampleTerrain(bx, bz)
+          const slopeDeg = ground ? (Math.acos(Math.min(1, ground.normal.y)) * 180) / Math.PI : 20
+          const grow = run.chop ? 1 : Math.min(1, Math.max(0.5, (slopeDeg - 8) / 8)) * Math.min(1, 0.45 + row * 0.2)
           const bump = {
             x: bx, z: bz, dirX, dirZ,
             // Chop varies bump to bump. Mogul crests drift slowly down each lane (a few rows
             // from a little lower to a little higher) so the rhythm holds from one bump to the next.
-            height: (run.chop ? spec.height + spec.heightVary * Math.sin(shape * 0.86) : spec.height + spec.heightVary * Math.sin(row * 0.45 + lane * 1.9)) * scale,
+            height: (run.chop ? spec.height + spec.heightVary * Math.sin(shape * 0.86) : spec.height + spec.heightVary * Math.sin(row * 0.45 + lane * 1.9)) * scale * grow,
             width: spec.width + (run.chop ? 0.24 : 0.08) * Math.cos(shape),
             uphill: spec.uphill + (run.chop ? 0.25 : 0.1) * Math.sin(shape),
             downhill: spec.downhill + (run.chop ? 0.22 : 0.08) * Math.cos(shape * 0.61),

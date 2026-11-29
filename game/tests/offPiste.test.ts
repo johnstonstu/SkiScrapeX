@@ -122,17 +122,21 @@ describe('skiing through trees', () => {
 })
 
 const runs: Run[] = [{ id: 'bumps', name: 'Bumps', difficulty: 'expert', groomed: false, moguls: true, kind: 'line', parts: [[[150, 25], [150, 200]]] }]
-const field = buildMoguls(grid, runs, surface)
+// A 22° pitch: moguls are lower on gentle slopes (0.9.73), so the field gets a mogul-run slope.
+const steepGrid = createTerrainGrid({ columns: size, rows: size, stepMetres: 5 }, Float32Array.from({ length: size * size }, (_, i) => 200 - Math.floor(i / size) * 2))
+const field = buildMoguls(steepGrid, runs, buildSurface(steepGrid, resortFromFeatures({ version: 1, runs: [] }, steepGrid.heightAt)))
 
 it('builds even mogul rows with asymmetric faces and shallower snow on their crests', () => {
-  const bump = field.bumps[1]
+  const bump = field.bumps.find((b) => b.z > 80)!
   const uphill = pointOnMogul(bump, 0, -0.5)
   const downhill = pointOnMogul(bump, 0, 0.5)
   expect(field.bumps.length).toBeGreaterThan(12)
   // Crests drift a little along a lane (0.9.72): no bump stands far above its neighbours.
   expect(new Set(field.bumps.map((bump) => bump.height)).size).toBeGreaterThan(10)
-  expect(Math.min(...field.bumps.map((b) => b.height))).toBeGreaterThan(0.58)
-  expect(Math.max(...field.bumps.map((b) => b.height))).toBeLessThan(0.74)
+  // Past the first rows, which ease in.
+  const settled = field.bumps.filter((b) => b.z > 80)
+  expect(Math.min(...settled.map((b) => b.height))).toBeGreaterThan(0.58)
+  expect(Math.max(...settled.map((b) => b.height))).toBeLessThan(0.74)
   expect(bump.z - uphill[1]).toBeGreaterThan(downhill[1] - bump.z)
   expect(field.sampleTerrain(bump.x, bump.z)?.mogulHeight).toBeCloseTo(bump.height)
   const loose = createSurfaceSampler(grid, surface, null)
@@ -141,7 +145,7 @@ it('builds even mogul rows with asymmetric faces and shallower snow on their cre
 })
 
 it('can absorb a quick mogul crest by holding crouch', () => {
-  const bump = field.bumps[1]
+  const bump = field.bumps.find((b) => b.z > 80)!
   const ride = (jump: boolean) => {
     const state = createSkiState({ x: bump.x, z: bump.z - 0.45, heading: 0 })
     state.y = field.sampleTerrain(state.x, state.z)!.height

@@ -154,7 +154,8 @@ describe.skipIf(!hasData)('run pass B: moguls, chop and grooming', () => {
       expect(perHundred, `${name}: ${perHundred.toFixed(1)} bumps per 100 m`).toBeGreaterThan(30)
       // Sunbowl's bowl bumps are four fifths the height of the rest (RUN_STYLE mogulScale).
       const scale = RUN_STYLE[name]?.mogulScale ?? 1
-      expect(mean, name).toBeGreaterThan(0.6 * scale)
+      // Lower on gentle pitches and in the first rows since 0.9.73.
+      expect(mean, name).toBeGreaterThan(0.5 * scale)
       expect(peak, `${name}: highest rise ${peak.toFixed(2)} m`).toBeGreaterThan(0.55 * scale)
     }
     // Wide bowls get more lanes than the narrow corridors.
