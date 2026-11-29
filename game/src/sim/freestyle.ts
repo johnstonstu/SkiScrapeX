@@ -46,10 +46,14 @@ export const FREESTYLE = {
   shapeRate: 3.6,
   shapeRateAssist: 5,
   /** Seconds a direction is held in the crouch for a full wind-up; below `windupMin` (0..1) the air is straight. */
-  windupTime: 0.45,
+  windupTime: 0.28,
   windupMin: 0.12,
   /** Share of the wind-up kept per 1/120 s once the stick is let go: a set released a moment before the lip still counts. */
   windupFade: 0.96,
+  /** Share of the steering the skis lose at full crouch while a direction is held: the stick is setting the spin, not carving. */
+  windupSteerHold: 0.6,
+  /** Skis turned up to this far off the travel at the lip count as rotation already done, radians. */
+  takeoffSkewMax: 0.7,
   /** The stick alone, with no wind-up, builds a spin up to this base rate, at `spinTrim` rad/s²; against a spin it brakes at `spinBrake`. */
   spinStickMax: 4.6,
   spinTrim: 9,

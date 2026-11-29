@@ -335,6 +335,17 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   let skatePhase = 0
   let switchLook = 0
   let spinLead = 0
+  /** Air control (0.9.67): the body's shape in the air as drawn, 0 opened out to 1 pulled in, eased off the sim's. */
+  let airShape = 0.3
+  let shapedAir = false
+  /** The wind-up before a spin: the shoulders set against it in the crouch, then throw into it at the lip. */
+  let windSet = 0
+  /** Grab tweak as drawn: amount and side. */
+  let tweak = 0
+  let tweakSide = 0
+  /** A landing being soaked up: 0..1 by the size of the drop, and seconds since touchdown. */
+  let absorb = 0
+  let absorbAge = 10
   let wasRail = false
   let railEntry = 0
   let entryTurn = 0
@@ -1242,6 +1253,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // A big hit folds the hips back and the chest down over the knees, then the legs push back up.
         fore.v += hit * 0.05
         landFold.v += 0.6 + hit * 0.22
+        // The size of the drop sets how deep and how long the legs soak it up (a hop is still the quick kick above).
+        absorb = THREE.MathUtils.clamp((hit - 3) / 8, 0, 1)
+        absorbAge = 0
         // Close call: landing across the skis, or very hard, rocks the rider; they catch it.
         const across = Math.abs(Math.atan2(Math.sin(state.heading - travel), Math.cos(state.heading - travel)))
         const off = Math.min(across, Math.PI - across)
@@ -1256,7 +1270,12 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       bobbleAge += dt
       const bobbleEnv = bobble > 0 ? bobble * Math.max(0, 1 - bobbleAge / BOBBLE_TIME) ** 1.5 : 0
       if (bobbleEnv <= 0) bobble = 0
-      landFold.step(0, dt, 2.6, 0.55)
+      // A big drop is held low for a moment, then the legs push back up; the fold over the knees comes out slower too.
+      absorbAge += dt
+      const absorbHold = 0.12 + 0.5 * absorb
+      const absorbEnv = absorb > 0 && !air ? absorb * (1 - smooth(THREE.MathUtils.clamp((absorbAge - absorbHold) / (0.25 + 0.35 * absorb), 0, 1))) : 0
+      if (air || absorbAge > absorbHold + 0.7) absorb = 0
+      landFold.step(absorbEnv * 0.9, dt, 2.6 - 1.0 * absorbEnv, 0.55 + 0.25 * absorbEnv)
       armFlare.step(0, dt, 3.2, 0.78)
       wasAir = Boolean(air)
       lastVy = state.vy
@@ -1279,6 +1298,14 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       airBlend.step(air ? 1 : 0, dt, 2.6, 0.8)
       railBlend.step(rail ? 1 : 0, dt, 3, 0.85)
       spinLead += ((air ? Math.max(-1, Math.min(1, air.spinRate / 8)) : 0) - spinLead) * ease(6, dt)
+      const shapeNow = air ? air.shape ?? (air.grab ? 1 : 0.5) : 0.3
+      // The sim eases the shape itself; start from where it is at the lip.
+      airShape = air && !shapedAir ? shapeNow : airShape + (shapeNow - airShape) * ease(air ? 12 : 4, dt)
+      shapedAir = Boolean(air)
+      // The set: winding the shoulders against the spin while the direction is held in the crouch.
+      windSet += ((pose === 'ski' && state.grounded && state.popCharge > 0 ? state.windup : 0) - windSet) * ease(air ? 9 : 14, dt)
+      tweak += ((air ? air.tweak ?? 0 : 0) - tweak) * ease(12, dt)
+      tweakSide += ((air ? air.tweakSide ?? 0 : 0) - tweakSide) * ease(12, dt)
       switchLook += ((state.ridingSwitch && skiing ? 1 : 0) - switchLook) * ease(4, dt)
       // On a slide the skis are across the rail: look down it, the way you are going.
       const wantLook = rail && rail.style === 'slide' ? -Math.sign(rail.vs || 1) * Math.sign(Math.sin(rail.headingOffset) || 1) * 1.1 : 0
@@ -1382,8 +1409,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // Double-poling is done from the waist on fairly straight legs (a dip on each push, below).
         skating ? 0.4 * (1 - doublePole) : 0,
         charging ? 0.45 + state.popCharge * 0.45 : 0,
-        air ? 0.42 + grabBlend * 0.45 : 0,
+        // Opened out the legs hang longer; pulled in (crouch held, a grab, or the assist finishing a spin) they come right up.
+        air ? 0.2 + 0.47 * airShape + grabBlend * 0.2 : 0,
         rail ? 0.42 : 0,
+        absorbEnv > 0 ? 0.5 + 0.5 * absorbEnv : 0,
       )
       wantCrouch += doublePole * dp.crunch * 0.3
       wantCrouch += ip.crouch + hopDip * 0.35
@@ -1457,10 +1486,13 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       }
       if (airBlend.x > 0.01) {
         // Legs come up under the body; grabs pull them further.
-        const lift = (0.18 + grabBlend * 0.22) * Math.max(0, Math.min(1, airBlend.x))
+        const lift = (0.1 + 0.14 * airShape + grabBlend * 0.16) * Math.max(0, Math.min(1, airBlend.x))
         for (const ski of skis) {
           ski.position.y += lift
           ski.position.z += 0.05 * airBlend.x
+          // A tweaked grab twists the skis off to the side the stick is pushed, or pokes them out when it is pushed straight.
+          ski.rotation.y += tweak * tweakSide * 0.4
+          ski.rotation.x -= tweak * (1 - Math.abs(tweakSide)) * 0.22
         }
       }
       if (air) {
@@ -1501,7 +1533,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       }
       let boardLift = 0
       if (boarding) {
-        const lift = (boardLift = air ? 0.18 + grabBlend * 0.2 : 0)
+        const lift = (boardLift = air ? 0.1 + 0.12 * airShape + grabBlend * 0.16 : 0)
         const grabTilt = air && grabBlend > 0 ? (lastGrab === 'nose' ? -0.35 : lastGrab === 'tail' ? 0.3 : 0) * grabBlend : 0
         // Roll about the engaged edge (the physics edge) and let the nose lead the ollie.
         boardRoll = air ? boardRoll * Math.exp(-9 * dt) : boardEdge
@@ -1509,7 +1541,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         const ollie = air ? -0.24 * Math.max(0, 1 - air.time / 0.27) * stance : 0
         placeBoard(
           shift * 0.6, 0.02 + 0.13 * Math.abs(Math.sin(roll)) + lift + Math.abs(press.x) * 0.07,
-          -press.x * 0.1, roll, wiggle + hopUp * 0.12, ollie + grabTilt + (air ? 0 : press.x * 0.28) - hopUp * 0.1,
+          -press.x * 0.1, roll, wiggle + hopUp * 0.12 + tweak * tweakSide * 0.4, ollie + grabTilt - tweak * (1 - Math.abs(tweakSide)) * 0.22 + (air ? 0 : press.x * 0.28) - hopUp * 0.1,
         )
       }
 
@@ -1578,8 +1610,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const upperTwist = boarding
         ? 0.45 - switchLook * 0.78 + look.x * 0.28 + spinLead * 0.5 - boardLead.x - wiggle * 1.4 + tuckTurn * 0.45 + bSkate * (0.2 + 0.12 * Math.sin(boardSkatePhase * Math.PI * 2))
         : counter.x * 0.7 + spinLead * 0.5 + switchLook * 0.25 + railLook * 0.55 - stride * 0.12
-      spine.rotation.y = upperTwist * 0.55
-      chest.rotation.y = upperTwist * 0.45
+      // Set and release, and a tweak turns the shoulders against the skis.
+      const airTwist = -windSet * 0.55 - tweak * tweakSide * 0.45
+      spine.rotation.y = (upperTwist + airTwist) * 0.55
+      chest.rotation.y = (upperTwist + airTwist) * 0.45
       // Head looks where the skier is going; up the hill in a tuck.
       head.rotation.x = boarding
         ? -Math.max(0, hips.rotation.x + spine.rotation.x + chest.rotation.x) * 0.8 - tuck.x * 0.22
@@ -1717,7 +1751,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         hand.lerp(v2.set(side * dp.handX, dp.handY, dp.handZ), doublePole)
         // In the air the hands stay out in front and a little wide, about chest height (spread
         // flat to the sides with the poles out, it read as flapping).
-        hand.lerp(v2.set(side * 0.44, 0.02, 0.3), handsBack)
+        // Opened out to slow a spin the arms go wide; pulled in they come close to the chest.
+        hand.lerp(v2.set(side * (0.6 - 0.3 * airShape), 0.06 - 0.06 * airShape, 0.2 + 0.12 * airShape), handsBack)
         // Arms out for balance on a rail; the low side reaches further.
         if (rail) {
           const pressAmt = press.x
@@ -1751,7 +1786,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           keepElbowBent(i, hand, 0.9)
           // Tuck: the front hand low ahead of the front knee, the back hand tucked behind the back.
           hand.lerp(v2.set(front ? 0.2 : -0.2, front ? -0.06 : -0.14, front ? 0.3 : -0.1), THREE.MathUtils.clamp(tuck.x, 0, 1))
-          hand.lerp(v2.set(side * 0.48, front ? 0.04 : -0.04, 0.16), Math.max(handsBack, Math.min(1, railBlend.x)))
+          hand.lerp(v2.set(side * (rail ? 0.48 : 0.62 - 0.3 * airShape), front ? 0.04 : -0.04, 0.16), Math.max(handsBack, Math.min(1, railBlend.x)))
           if (rig.firstPerson) hand.y += 0.3
           if (bobbleEnv > 0.01) {
             const swing = Math.sin(bobbleAge * 11 + side * 1.7)

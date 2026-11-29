@@ -349,7 +349,14 @@ export function stepSkier(
       if (error < Math.acos(PHYSICS.glideAlign)) state.heading = moveTowardAngle(state.heading, aim, Math.min(PHYSICS.glideSteerMax, error * PHYSICS.glideSteer) * dt)
     }
   }
-  stepGround(state, steer, brake, sampleTerrain, dt, env, released, input.directionalSteering)
+  // Setting a spin: crouched for the pop, the stick winds the shoulders up more than it turns the
+  // skis, so a full wind-up does not carve the rider off the jump's line. Not in a mogul field,
+  // where the crouch soaks up bumps while steering.
+  let groundSteer = steer
+  if (jump && state.popCharge > 0 && Math.abs(steer) > PHYSICS.steerDeadzone && (readSample(sampleTerrain, state.x, state.z)?.mogulHeight ?? 0) <= 0.06) {
+    groundSteer = steer * (1 - FREESTYLE.windupSteerHold * state.popCharge)
+  }
+  stepGround(state, groundSteer, brake, sampleTerrain, dt, env, released, input.directionalSteering)
   if (pivot !== 0) {
     state.pivot = state.grounded && !state.offMap ? moveTowardZero(pivot, FREESTYLE.hop180RateMax * dt) : 0
     state.heading = wrapAngle(state.heading - state.pivot)
@@ -707,6 +714,11 @@ function beginAir(state: SkiState): void {
   const travel = Math.atan2(-state.vx, state.vz)
   state.switchTakeoff = Math.abs(wrapAngle(state.heading - travel)) > Math.PI / 2
   state.air = newAir(state.windup)
+  // Count the rotation from the way the rider is travelling, not the way the skis happen to
+  // point at the lip (a wind-up turns them a little): a landing lined up by the assist is then
+  // lined up with the travel.
+  const skew = wrapAngle(state.heading - travel - (state.switchTakeoff ? Math.PI : 0))
+  if (Math.abs(skew) < FREESTYLE.takeoffSkewMax && Math.hypot(state.vx, state.vz) > 2) state.air.spin = skew
   state.popCharge = 0
   state.windup = 0
   state.windupTap = 0

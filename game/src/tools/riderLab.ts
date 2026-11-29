@@ -6,7 +6,9 @@
  * `?sim` instead runs the real ski sim through linked turns on a steady
  * slope behind the follow camera (`pitch`, `period` seconds per turn pair,
  * `cap` km/h; `amp` scales the steer; `action=push` holds tuck from a standstill, `action=hop180` hops to switch and back, `action=traverse` holds a line `across` degrees off the fall line; `action=unload` stands up off a chair and glides away; `action=tour` loops through turns, a
- * tuck, a stop, a push off, an ollie, a crash and the get-up). `window.__step(frames)` advances it frame by frame, for
+ * tuck, a stop, a push off, an ollie, a crash and the get-up; `action=air` is the long-air line: a 2.5 second air every
+ * 320 m, cycling through a slow 360, a fast spin, a tweaked grab, a backflip, a cork, a stick-only spin and a straight
+ * drop, or `move=<name>` for one of them, `speed` m/s on the run-in). `window.__step(frames)` advances it frame by frame, for
  * reviewing turn transitions. `cam=back|front|side` puts a close camera on
  * the rider instead of the follow camera.
  */
@@ -14,6 +16,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { FIXED_DT, beginCrash, createSkiState, createSteadySlope, stepSkier, type SkiInput } from '../sim'
 import { createCameraRig } from '../player/camera'
+import { AIR_MOVES, airMove, createAirLine, holdSpeed, type AirMove } from './labAir'
 import { createSkierView } from '../render/rider/skierView'
 import { createClipCheck, type ClipCheck } from '../render/rider/riderClipping'
 import { LAB_POSES, stepLabPose } from './riderPoses'
@@ -172,7 +175,14 @@ function runSim() {
   const traverseSign = Number(params.get('sign') ?? 1)
   const env = { ski: SKI_MODELS[outfit.model] ?? SKI_MODELS.allMountain }
   const capKmh = Number(params.get('cap') ?? 45)
-  const slope = createSteadySlope(pitch, { width: 4000, depth: 8000 })
+  const steady = createSteadySlope(pitch, { width: 4000, depth: 8000 })
+  // The long-air line: kickers and drops down an endless slope.
+  const airLine = action === 'air' ? createAirLine({ pitchDeg: Number(params.get('pitch') ?? 26), drop: Number(params.get('drop') ?? 60), landing: Number(params.get('landing') ?? 110), kick: Number(params.get('kick') ?? 4) }) : null
+  const slope = airLine ? { sampleTerrain: airLine.sampleTerrain } : steady
+  const airSpeed = Number(params.get('speed') ?? 17)
+  const pinned = AIR_MOVES.find((m) => m === params.get('move')) ?? null
+  let airTime = -1
+  let airMoveNow: AirMove = pinned ?? AIR_MOVES[0]
   const height = (x: number, z: number) => slope.sampleTerrain(x, z)?.height ?? 0
   // A tilted checker plane so the motion reads.
   const tex = document.createElement('canvas')
@@ -180,7 +190,9 @@ function runSim() {
   const g = tex.getContext('2d')!
   g.fillStyle = '#f4f7fa'
   g.fillRect(0, 0, 64, 64)
-  g.fillStyle = '#dfe7ee'
+  // The air line is seen from the side against the sky: a stronger checker and a deeper sky keep the snow readable.
+  g.fillStyle = airLine ? '#b9c8d6' : '#dfe7ee'
+  if (airLine) scene.background = new THREE.Color('#6f9cc4')
   g.fillRect(0, 0, 32, 32)
   g.fillRect(32, 32, 32, 32)
   const map = new THREE.CanvasTexture(tex)
@@ -190,14 +202,21 @@ function runSim() {
   // the origin, enough to swallow a board lying flat on the snow.
   const PATCH = 600
   map.repeat.set(PATCH / 10, PATCH / 10)
-  const plane = new THREE.PlaneGeometry(PATCH, PATCH, 1, 1)
+  const plane = new THREE.PlaneGeometry(PATCH, PATCH, 1, airLine ? PATCH : 1)
   plane.rotateX(-Math.PI / 2)
   const pos = plane.attributes.position
-  for (let i = 0; i < pos.count; i++) pos.setY(i, height(2000 + pos.getX(i), 4000 + pos.getZ(i)) - height(2000, 4000))
-  plane.computeVertexNormals()
+  const shapePatch = (cx: number, cz: number) => {
+    for (let i = 0; i < pos.count; i++) pos.setY(i, height(cx + pos.getX(i), cz + pos.getZ(i)) - height(cx, cz))
+    pos.needsUpdate = true
+    plane.computeVertexNormals()
+  }
+  shapePatch(2000, 4000)
+  let patchZ = Number.NaN
   const followPatch = (x: number, z: number) => {
     const cx = Math.round(x / 10) * 10
     const cz = Math.round(z / 10) * 10
+    // The air line is not a plane: reshape the patch whenever it moves.
+    if (airLine && cz !== patchZ) shapePatch(cx, (patchZ = cz))
     snow.position.set(cx, height(cx, cz), cz)
   }
   snow.geometry.dispose()
@@ -276,7 +295,16 @@ function runSim() {
       input = { steer: Math.max(-1, Math.min(1, err * traverseSign * 3)), brake: 0, tuck: params.has('tuck') }
     }
     if (action === 'unload') input = { steer: 0, brake: 0, tuck: false }
-    if (action !== 'unload' || time % 9 >= 4.6) for (acc += 1 / 60; acc >= FIXED_DT; acc -= FIXED_DT) stepSkier(state, input, slope.sampleTerrain, FIXED_DT, env)
+    if (airLine) {
+      const flying = !state.grounded && !state.rail
+      airTime = flying ? (airTime < 0 ? 0 : airTime + 1 / 60) : -1
+      if (!flying) airMoveNow = pinned ?? AIR_MOVES[airLine.index(state.z) % AIR_MOVES.length]
+      input = airMove(airMoveNow, airLine.toLip(state.z), state.speed, airTime)
+    }
+    if (action !== 'unload' || time % 9 >= 4.6) for (acc += 1 / 60; acc >= FIXED_DT; acc -= FIXED_DT) {
+      stepSkier(state, input, slope.sampleTerrain, FIXED_DT, env)
+      if (airLine) holdSpeed(state, airSpeed, FIXED_DT)
+    }
     if (params.has('glide')) {
       // Stand in for a glide track: carried toward `glide` m/s with no input held.
       const cruise = Number(params.get('glide') || 15.5)
@@ -319,6 +347,12 @@ function runSim() {
     sun.target.position.set(state.x, state.y, state.z)
     sun.target.updateMatrixWorld()
     const phase = state.air ? (input.grab && state.air.grab ? 'grab' : 'air') : state.popCharge > 0 ? 'loading pop' : input.tuck ? 'tuck' : 'ground'
+    if (airLine) {
+      const air = state.air
+      const last = state.trick ? ` · last: ${state.trick.name} (${state.trick.grade}, ${state.trick.airTime.toFixed(1)} s)` : ''
+      note.textContent = `${airMoveNow} · ${air ? `spin ${((air.spin * 180) / Math.PI).toFixed(0)}° at ${((Math.hypot(air.spinRate, air.flipRate) * 180) / Math.PI).toFixed(0)}°/s` : phase} · ${(state.speed * 3.6).toFixed(0)} km/h${last}`
+      return
+    }
     note.textContent = `${phase} · t ${time.toFixed(2)} · ${(state.speed * 3.6).toFixed(0)} km/h · steer ${input.steer > 0 ? 'R' : input.steer < 0 ? 'L' : '-'} · edge ${((state.edgeAngle * 180) / Math.PI).toFixed(0)}° · skid ${state.skid.toFixed(2)} · hdg ${((state.heading * 180) / Math.PI).toFixed(0)}°`
   }
   const resizeSim = () => {
