@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBarScheduler } from '../src/player/musicClock'
-import { chordNotes, composeStep, createMusicSession, MUSIC_LAYERS, MOOD_MIX } from '../src/player/musicScore'
-import { createMusicTracker, MUSIC_TUNING, type MusicInput, type MusicMood } from '../src/player/musicState'
+import { BARS_PER_SECTION, chordNotes, composeStep, createMusicSession, MUSIC_LAYERS, MUSIC_PLACES, MOOD_MIX, sectionAt, songBars, type MusicPlace } from '../src/player/musicScore'
+import { createMusicTracker, createPlaceTracker, MUSIC_TUNING, pickPlace, PLACE_TUNING, type MusicInput, type MusicMood } from '../src/player/musicState'
 
 const frame = (over: Partial<MusicInput> = {}): MusicInput => ({
   dt: 0.1,
@@ -170,18 +170,24 @@ describe('music scheduler (fake clock)', () => {
 })
 
 describe('music score', () => {
-  it('keeps one key and tempo per session, repeatable from the seed', () => {
-    const a = createMusicSession(42)
-    expect(createMusicSession(42)).toEqual(a)
-    expect([96, 100, 104, 108]).toContain(a.bpm)
-    const inKey = new Set(a.scale.map((s) => (a.root + s) % 12))
-    for (const mood of ['ambient', 'cruise', 'drive', 'freestyle'] as MusicMood[]) {
-      for (let bar = 0; bar < 8; bar++) {
-        for (let step = 0; step < 16; step++) {
-          for (const note of composeStep(a, mood, bar, step)) {
-            for (const midi of note.notes) expect(inKey.has(((midi % 12) + 12) % 12)).toBe(true)
-            expect(note.velocity).toBeGreaterThan(0)
-            expect(note.velocity).toBeLessThanOrEqual(1)
+  const MOODS: MusicMood[] = ['ambient', 'cruise', 'drive', 'freestyle']
+  const barNotes = (s: ReturnType<typeof createMusicSession>, mood: MusicMood, b: number, place: MusicPlace = 'open') => Array.from({ length: 16 }, (_, i) => composeStep(s, mood, b, i, place)).flat()
+
+  it('keeps one key and tempo per session, repeatable from the seed, every note in key', () => {
+    for (const seed of [42, 7, 12, 10, 30, 41, 58, 63, 77]) {
+      const a = createMusicSession(seed)
+      expect(createMusicSession(seed)).toEqual(a)
+      expect([92, 96, 100, 104, 108]).toContain(a.bpm)
+      const inKey = new Set(a.scale.map((s) => (a.root + s) % 12))
+      for (const place of MUSIC_PLACES) {
+        for (const mood of MOODS) {
+          for (let bar = 0; bar < songBars(a); bar += 3) {
+            for (const note of barNotes(a, mood, bar, place)) {
+              for (const midi of note.notes) expect(inKey.has(((midi % 12) + 12) % 12)).toBe(true)
+              expect(note.velocity).toBeGreaterThan(0)
+              expect(note.velocity).toBeLessThanOrEqual(1)
+              expect(MUSIC_LAYERS).toContain(note.layer)
+            }
           }
         }
       }
@@ -190,11 +196,11 @@ describe('music score', () => {
 
   it('gives each mood its character', () => {
     const s = createMusicSession(7)
-    const bar = (mood: MusicMood, b = 3) => Array.from({ length: 16 }, (_, i) => composeStep(s, mood, b, i)).flat()
-    const count = (mood: MusicMood, layer: string) => bar(mood).filter((n) => n.layer === layer).length
+    const count = (mood: MusicMood, layer: string, b = 11) => barNotes(s, mood, b).filter((n) => n.layer === layer).length
     expect(count('ambient', 'kick') + count('ambient', 'snare') + count('ambient', 'hat')).toBe(0)
-    expect(count('cruise', 'kick')).toBe(2)
-    expect(count('drive', 'kick')).toBe(4)
+    expect(count('cruise', 'kick')).toBeGreaterThanOrEqual(2)
+    expect(count('cruise', 'kick')).toBeLessThanOrEqual(3)
+    expect(count('drive', 'kick')).toBeGreaterThanOrEqual(4)
     expect(count('drive', 'hat')).toBe(16)
     expect(count('drive', 'perc')).toBe(4) // tom fill on the fourth bar
     expect(count('freestyle', 'stab')).toBeGreaterThan(0)
@@ -202,10 +208,82 @@ describe('music score', () => {
     for (const mood of Object.keys(MOOD_MIX) as MusicMood[]) expect(Object.keys(MOOD_MIX[mood]).sort()).toEqual([...MUSIC_LAYERS].sort())
   })
 
-  it('walks the progression one chord per bar', () => {
+  it('plays a song of several minutes made of sections, then varies each pass', () => {
+    for (const seed of [12, 7, 10, 30, 41, 58, 63, 77]) {
+      const s = createMusicSession(seed)
+      const minutes = (songBars(s) * 4 * 60) / s.bpm / 60
+      expect(minutes, s.name).toBeGreaterThan(3.5)
+      expect(new Set(s.form).size).toBeGreaterThanOrEqual(2)
+      // Bars are told apart by their full cruise arrangement; count distinct bars and 8-bar phrases.
+      const sig = (b: number) => JSON.stringify(barNotes(s, 'cruise', b))
+      const bars = Array.from({ length: songBars(s) }, (_, b) => sig(b))
+      const phrases = new Set<string>()
+      for (let b = 0; b < bars.length; b += BARS_PER_SECTION) phrases.add(bars.slice(b, b + BARS_PER_SECTION).join('|'))
+      // Nothing like the old four-bar loop: most phrases of the song are different.
+      expect(phrases.size, s.name).toBeGreaterThanOrEqual(Math.ceil((bars.length / BARS_PER_SECTION) * 0.6))
+      expect(new Set(bars).size, s.name).toBeGreaterThan(24)
+    }
+  })
+
+  it('walks the section chords one per bar', () => {
     const s = createMusicSession(3)
-    const roots = [0, 1, 2, 3, 4].map((b) => chordNotes(s, b)[0])
-    expect(roots[4]).toBe(roots[0])
-    expect(new Set(roots.slice(0, 4)).size).toBeGreaterThan(1)
+    const roots = Array.from({ length: BARS_PER_SECTION }, (_, b) => chordNotes(s, b)[0])
+    expect(new Set(roots).size).toBeGreaterThan(1)
+    expect(sectionAt(s, 0).section.name).toBe('A')
+    expect(sectionAt(s, s.passBars).pass).toBe(1)
+  })
+
+  it('sounds different in the trees, up high and in the village', () => {
+    const s = createMusicSession(12)
+    const bar = 17
+    const layers = (place: MusicPlace, mood: MusicMood = 'cruise') => barNotes(s, mood, bar, place).map((n) => n.layer)
+    // Tree runs swap the hats for a shaker.
+    expect(layers('open').filter((l) => l === 'hat').length).toBeGreaterThan(0)
+    expect(layers('forest').filter((l) => l === 'hat').length).toBe(0)
+    expect(layers('forest').filter((l) => l === 'perc').length).toBeGreaterThan(0)
+    // The alpine drops most of the kit and keeps the kick on one.
+    expect(layers('alpine').filter((l) => l === 'kick').length).toBe(1)
+    expect(layers('alpine').filter((l) => l === 'snare').length).toBe(0)
+    // The village comps on electric piano and swings its off-beats.
+    expect(layers('village').filter((l) => l === 'keys').length).toBeGreaterThan(0)
+    expect(barNotes(s, 'cruise', bar, 'village').some((n) => (n.offset ?? 0) > 0)).toBe(true)
+    expect(barNotes(s, 'cruise', bar, 'open').some((n) => (n.offset ?? 0) > 0)).toBe(false)
+  })
+
+  it('gives the lead a tune when cruising, none in the park', () => {
+    const s = createMusicSession(41)
+    let cruise = 0
+    let freestyle = 0
+    for (let b = 0; b < s.passBars * 2; b++) {
+      cruise += barNotes(s, 'cruise', b).filter((n) => n.layer === 'lead').length
+      freestyle += barNotes(s, 'freestyle', b).filter((n) => n.layer === 'lead').length
+    }
+    expect(cruise).toBeGreaterThan(s.passBars)
+    expect(freestyle).toBe(0)
+  })
+})
+
+describe('music place', () => {
+  const w = (village = 0, forest = 0, alpine = 0) => ({ village, forest, alpine })
+
+  it('picks the place the weights point at, the village first', () => {
+    expect(pickPlace(w())).toBe('open')
+    expect(pickPlace(w(0, 0.8))).toBe('forest')
+    expect(pickPlace(w(0, 0, 0.7))).toBe('alpine')
+    expect(pickPlace(w(0.6, 0.7))).toBe('village')
+  })
+
+  it('stays put inside its band and needs a new place to hold before changing', () => {
+    expect(pickPlace(w(0, PLACE_TUNING.exit.forest + 0.05), 'forest')).toBe('forest')
+    expect(pickPlace(w(0, PLACE_TUNING.exit.forest - 0.05), 'forest')).toBe('open')
+    const t = createPlaceTracker('open')
+    // A short stretch of trees does not count.
+    for (let i = 0; i < 10; i++) t.update(w(0, 0.9), 0.2)
+    expect(t.place).toBe('open')
+    for (let i = 0; i < 10; i++) t.update(w(0, 0.9), 0.2)
+    expect(t.place).toBe('forest')
+    // A gap in the trees (still inside the band) does not change it back.
+    for (let i = 0; i < 30; i++) t.update(w(0, 0.35), 0.2)
+    expect(t.place).toBe('forest')
   })
 })

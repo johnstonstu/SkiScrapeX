@@ -214,7 +214,7 @@ const hideOverlays = () => {
   stylePanel.setVisible(false)
 }
 const sound = createSkiAudio($<HTMLButtonElement>('#btn-sound'), { onImpact: (level) => music.duck(level), onMute: (muted) => music.setMuted(muted) })
-const music = createMusic({ enabled: settings.music, source: settings.musicSource, mix: settings.radioMix, volume: settings.musicVolume, muted: sound.muted })
+const music = createMusic({ enabled: settings.music, mix: settings.radioMix, volume: settings.musicVolume, muted: sound.muted })
 // Menu sounds: a tick as the focus moves, a chime on a choice. Only while a menu is up, so touch controls stay silent.
 let lastPointerAt = 0
 window.addEventListener('pointerdown', () => (lastPointerAt = performance.now()), { capture: true, passive: true })
@@ -234,12 +234,16 @@ document.addEventListener('focusin', () => {
 // Read-only probe for checking the adaptive music from the console or a test browser.
 ;(window as unknown as { skiMusic: () => unknown }).skiMusic = () => music.status()
 const pocket = createPocketPlayer(music, {
+  // The radio is a choice for this session only; a null mix goes back to the synth.
   onMix: (mix) => {
+    if (mix === null) {
+      music.setSource('procedural')
+      return
+    }
     settings.radioMix = mix
-    settings.musicSource = 'radio'
     writeSettings(settings)
-    applySetting('radioMix')
-    applySetting('musicSource')
+    music.setMix(mix)
+    music.setSource('radio')
   },
   onLyrics: (on) => {
     settings.lyrics = on
@@ -247,17 +251,18 @@ const pocket = createPocketPlayer(music, {
   },
   onPick: (song) => {
     if (song.id.startsWith('synth:')) {
-      settings.musicSource = 'procedural'
-    } else {
-      settings.musicSource = 'radio'
-      // Keep the playlist unless the song is not in it.
-      if ((settings.radioMix === 'vocal' && !song.lyrics) || (settings.radioMix === 'instrumental' && song.lyrics)) settings.radioMix = 'all'
+      music.setSource('procedural')
+      music.playSynth(Number(song.id.slice(6)))
+      return
     }
-    writeSettings(settings)
-    applySetting('radioMix')
-    applySetting('musicSource')
-    if (song.id.startsWith('synth:')) music.playSynth(Number(song.id.slice(6)))
-    else music.playFile(song.id)
+    // Keep the playlist unless the song is not in it.
+    if ((settings.radioMix === 'vocal' && !song.lyrics) || (settings.radioMix === 'instrumental' && song.lyrics)) {
+      settings.radioMix = 'all'
+      writeSettings(settings)
+      music.setMix('all')
+    }
+    music.setSource('radio')
+    music.playFile(song.id)
   },
 })
 const headOnScreen = new THREE.Vector3()
@@ -326,7 +331,6 @@ function applySetting(key?: keyof Settings) {
   if (all || key === 'steering' || key === 'invertPitch') controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch })
   if (all || key === 'volume') sound.setVolume(settings.volume)
   if (all || key === 'music') music.setEnabled(settings.music)
-  if (all || key === 'musicSource') music.setSource(settings.musicSource)
   if (all || key === 'radioMix') music.setMix(settings.radioMix)
   if (all || key === 'musicVolume') music.setVolume(settings.musicVolume)
   if (all || key === 'fov') rig.setFov(settings.fov)
@@ -1175,7 +1179,9 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
       soundSceneFor = game.stage
     }
     // Weather wind as one number: a storm gust is about 3.5, a bluebird breeze under 0.2.
-    sound.setScene(soundScene!.sample(game.skier.x, game.skier.y, game.skier.z, Math.hypot(gust.windEast, gust.windSouth) / 3.2, soundSceneAge))
+    const here = soundScene!.sample(game.skier.x, game.skier.y, game.skier.z, Math.hypot(gust.windEast, gust.windSouth) / 3.2, soundSceneAge)
+    sound.setScene(here)
+    music.setPlace(here, soundSceneAge)
     sound.setKey(music.key())
     soundSceneAge = 0
   }

@@ -2,6 +2,26 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.71 (unreleased): One music at a time, a bigger reactive synth
+
+From Stu, 2026-11-29: "If I turn the sound on, there's like background music, but then if I do the music player, sometimes it overlaps each other. I do like the default, just kind of being the synth ... reactive to what you're doing." And: "expand the reactive synth a little bit ... more total listening time ... some different sounds for different places."
+
+### Fixed
+
+- **The synth and the music player never play together.** Each now has its own gate, and switching closes one as it opens the other. Before, switching to the player only turned the synth's stems down, while level changes already queued for the next bar line could turn them back up, so the tail of a synth chord (up to about six seconds of pad on a lift) could ring on under a song.
+
+### Changed
+
+- **The default music is always the reactive synth.** The Tracks and Radio sources are gone from Settings; the bundled songs, including the generated ones with lyrics, are only on the music player (P, the ♪ button or R3). A choice made there lasts for the session, so every visit starts on the synth. Its playlist button goes Reactive synth, Sing-along, Shuffle all, Instrumental and back; the song list puts the eight synth songs first.
+- **The synth plays songs, not a four-bar loop.** Each song has three eight-bar sections (A, B and a bridge) with their own chords, set in a form such as A A B B C A, and plays the form three times, each time with different drums, arpeggio and tune, for three and a half to six minutes. Then the next song starts on a bar line at its own tempo. Songs now come in major as well as minor and dorian, at 92 to 108 bpm, with 17 chord cells instead of 3.
+- **A lead tune and an electric piano.** A melody line sings in the B sections and the bridge when cruising, and in A from the second time round; driving gives it to A and the bridge; the park leaves it out for the stabs.
+- **Different places sound different.** In the trees the arp is a kalimba pluck, a shaker replaces the hats and the lead is a breathy flute; above the trees the pad is slow with a shimmer, the arp and lead are bells, the drums drop to a kick on one and the echo rings longer; in the village the hats swing and electric piano comps the chords. The place has to hold for three seconds and changes on a four-bar phrase line, so a gap in the trees does not change the music.
+- Four more named synth songs: Cat Track, Graupel, Alpenglow and Last Lift.
+
+### Added
+
+- **Music lab** (`game/music.html`): `renderMusic(script)` renders the synth offline through a scripted run of moods and places, the same every run.
+
 ## 0.9.62 (unreleased): Course markers, clear park landings, softer Sunbowl bumps
 
 From Stu's playtest of the combined 0.9.60 build: "Shoot the Chute works, but it would be nice to have a corridor for where you have to go. The downhill was really tough to figure out where to go." He also hit a building on a park landing and found the Sunbowl moguls a little hard to ride. No number in `PHYSICS` or `FREESTYLE` changed.

@@ -4,6 +4,8 @@
  * `mood` and `intensity`.
  */
 
+import type { MusicPlace } from './musicScore'
+
 export type MusicMood = 'ambient' | 'cruise' | 'drive' | 'freestyle'
 
 export const MUSIC_MOODS: readonly MusicMood[] = ['ambient', 'cruise', 'drive', 'freestyle']
@@ -158,6 +160,64 @@ export function createMusicTracker(start: MusicMood = 'ambient', tuning = MUSIC_
       candidateTime = dwell = speed = intensity = stillTime = freestyle = 0
       driving = false
       idle = true
+    },
+  }
+}
+
+/** How much of each kind of place is around the rider, 0..1 each (from `soundScene.ts`). */
+export interface PlaceWeights {
+  village: number
+  forest: number
+  alpine: number
+}
+
+/** Place thresholds: enter above `enter`, leave below `exit`; a new place must hold for `confirm` seconds. */
+export const PLACE_TUNING = {
+  enter: { village: 0.45, forest: 0.5, alpine: 0.45 },
+  exit: { village: 0.3, forest: 0.3, alpine: 0.3 },
+  confirm: 3,
+}
+
+/** The place the weights point at, keeping `current` while it is still inside its exit band. */
+export function pickPlace(w: PlaceWeights, current: MusicPlace = 'open', tuning = PLACE_TUNING): MusicPlace {
+  if (current !== 'open' && w[current] >= tuning.exit[current]) {
+    // Stay, unless another place is now clearly stronger.
+    const best = (['village', 'forest', 'alpine'] as const).reduce((a, b) => (w[b] > w[a] ? b : a))
+    if (best === current || w[best] < tuning.enter[best] || w[best] < w[current] + 0.2) return current
+  }
+  // Village first (a few buildings in the trees are still the village), then trees, then high ground.
+  if (w.village >= tuning.enter.village) return 'village'
+  if (w.forest >= tuning.enter.forest) return 'forest'
+  if (w.alpine >= tuning.enter.alpine) return 'alpine'
+  return 'open'
+}
+
+/** Place with a hold time, so a gap in the trees does not change the music. */
+export function createPlaceTracker(start: MusicPlace = 'open', tuning = PLACE_TUNING) {
+  let place = start
+  let candidate = start
+  let held = 0
+  return {
+    update(w: PlaceWeights, dt: number): MusicPlace {
+      const next = pickPlace(w, place, tuning)
+      if (next === place) {
+        candidate = place
+        held = 0
+      } else {
+        if (next !== candidate) {
+          candidate = next
+          held = 0
+        }
+        held += Math.max(0, dt)
+        if (held >= tuning.confirm) {
+          place = candidate
+          held = 0
+        }
+      }
+      return place
+    },
+    get place() {
+      return place
     },
   }
 }
