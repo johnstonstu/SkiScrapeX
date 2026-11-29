@@ -13,6 +13,7 @@ import {
   railTrickName,
   stepRail,
   stepRotation,
+  stepWindup,
   trickName,
   trickPoints,
   tryCaptureRail,
@@ -145,6 +146,8 @@ export interface SkiState {
   popCharge: number
   /** -1..1 spin stored by holding a direction while crouched before takeoff. */
   windup: number
+  /** The direction last held in the crouch, fading: a hop 180 reads it (the wind-up above builds too slowly for a tap). */
+  windupTap?: number
   /** Rode switch (backwards) into the last takeoff. */
   switchTakeoff: boolean
   ridingSwitch: boolean
@@ -329,7 +332,8 @@ export function stepSkier(
   // Crouch while held; remember the spin direction as pre-wind.
   if (jump) {
     state.popCharge = Math.min(1, state.popCharge + dt / FREESTYLE.chargeTime)
-    state.windup = Math.abs(steer) > PHYSICS.steerDeadzone ? steer : state.windup * 0.9
+    state.windup = stepWindup(state.windup, steer, Math.abs(steer) > PHYSICS.steerDeadzone, dt)
+    state.windupTap = Math.abs(steer) > PHYSICS.steerDeadzone ? steer : (state.windupTap ?? 0) * 0.9
   }
   // Hands off the steering on a glide track, the skis follow the track round its bends (and ease
   // back toward its middle), so being carried along a cat track does not run you off its edge.
@@ -356,6 +360,7 @@ export function stepSkier(
   if (!released && !jump) {
     state.popCharge = 0
     state.windup = 0
+    state.windupTap = 0
   }
   finish(state, steer, brake)
 }
@@ -649,7 +654,7 @@ function stepGround(
       // Hop 180: out of switch any pop with a direction; from forward a held crouch, and not
       // in a mogul field, where the crouch is for soaking up bumps while steering.
       const armed = state.ridingSwitch || (charge >= FREESTYLE.hop180SwitchCharge && !overMogul)
-      const turn = Math.abs(steer) > PHYSICS.steerDeadzone ? Math.sign(steer) : Math.abs(state.windup) > FREESTYLE.hop180Windup ? Math.sign(state.windup) : 0
+      const turn = Math.abs(steer) > PHYSICS.steerDeadzone ? Math.sign(steer) : Math.abs(state.windupTap ?? 0) > FREESTYLE.hop180Windup ? Math.sign(state.windupTap ?? 0) : 0
       hop180 = armed ? turn * Math.PI : 0
       hop180Armed = armed
       // In deep snow a switch rider's hop round beats the bounce.
@@ -675,6 +680,8 @@ function stepGround(
       state.vx = px
       state.vy = py
       state.vz = pz
+      // In a mogul field the crouch is for soaking up bumps while steering: no spin is set there.
+      if (overMogul) state.windup = 0
       beginAir(state)
       if (state.air) {
         state.air.quick = hop180
@@ -702,6 +709,7 @@ function beginAir(state: SkiState): void {
   state.air = newAir(state.windup)
   state.popCharge = 0
   state.windup = 0
+  state.windupTap = 0
   state.sink = 0
 }
 
@@ -727,7 +735,8 @@ function stepAir(
   }
   const dSpin = stepRotation(
     air,
-    { steer, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind },
+    // Crouch (jump held) pulls the rider in. Not the tuck key: on a keyboard that is also pitch forward.
+    { steer, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, tuck: Boolean(input.jump) },
     dt,
     env.assist ?? true,
   )
@@ -833,7 +842,7 @@ function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: b
   state.trick = {
     seq: (state.trick?.seq ?? 0) + 1,
     kind: 'air',
-    name: trickName(air.spin, air.flip, air.grabTime > 0.3 ? air.grab : null, state.switchTakeoff, air.corkTime),
+    name: trickName(air.spin, air.flip, air.grabTime > 0.3 ? air.grab : null, state.switchTakeoff, air.corkTime, air.tweakTime),
     points: hop ? (grade === 'crash' ? 0 : FREESTYLE.hop180Points) : trickPoints(air, grade),
     grade,
     efh,

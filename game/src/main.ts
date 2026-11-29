@@ -1076,10 +1076,10 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     }
     // Riding on toward the next feature holds the combo open, so a whole park line links.
     const lineAhead = parked && game.skier.speed > 3 && Boolean(game.paceCue || approachAim(features, rails, game.skier.x, game.skier.z, -Math.sin(game.skier.heading), Math.cos(game.skier.heading), 60))
-    tricks.update(dt, game.skier.grounded && !game.skier.rail, lineAhead)
+    tricks.update(dt, game.skier.grounded && !game.skier.rail, lineAhead, game.skier.speed)
     if (game.skier.mode === 'crashed' && !crashShown) {
       crashShown = true
-      tricks.drop()
+      tricks.crash()
       // Speed events: a fall between start and finish is a DNF, as in a real race.
       if (game.challenge.kind === 'event' && game.challenge.course.def.bailIsDnf && game.session.timing && !game.session.finished) flow.endChallenge('Crashed: DNF')
     }
