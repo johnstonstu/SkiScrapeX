@@ -3,17 +3,29 @@ import { createGamepadInput, type MenuCommand } from './gamepad'
 import { createHoldTap } from './holdTap'
 import { rampKeySteer, type KeyChange } from './keySteer'
 import { touchModeAfter } from './touchMode'
+import { dragStick, holdsAt, type HoldTarget } from './touchStick'
 
 export interface ControlOptions {
   /** 0.5 to 1.5: how quickly keys and sticks reach full edge. */
   steering: number
   invertPitch: boolean
+  /** Touch: which thumb has the buttons. Left mirrors the layout. */
+  touchHand: 'right' | 'left'
+  /** Touch: button size, a scale on the layout. */
+  touchSize: number
+  /** Touch: short buzzes on landings, rails and crashes where the phone can (Android). */
+  vibrate: boolean
 }
+
+type Hold = 'jump' | 'grabL' | 'grabR'
+/** Seconds of steering on the stick after which the resting "Steer" stick stops showing. */
+const GHOST_LEARNED_S = 12
+const GHOST_KEY = 'skiscrapex.touchSteerSeconds'
 
 export interface Controls {
   read(): SkiInput
   pollGamepad(inMenu: boolean): MenuCommand[]
-  setOptions(options: ControlOptions): void
+  setOptions(options: Partial<ControlOptions>): void
   /** A gamepad is the most recently used input. */
   readonly gamepad: boolean
   /** The active pad's id string, for naming its buttons (ui/prompts.ts). */
@@ -29,6 +41,8 @@ export interface Controls {
   readonly touch: boolean
   /** Called when `touch` changes. */
   onTouchChange(listener: (touch: boolean) => void): void
+  /** On a lift the touch Jump button is Skip (tap once for the top, again for the snow). */
+  setRiding(riding: boolean): void
   clear(): void
   dispose(): void
 }
@@ -48,9 +62,10 @@ const KEY_RELEASE = 10
 /**
  * Keyboard everywhere. On touch screens: a floating stick on the left
  * (left/right edge, up tuck, down brake; in the air it spins and flips) and
- * Jump / Grab on the right. Mapping follows the research notes in
+ * Jump on the right, with a grab button for each hand in the air, like the
+ * controller's triggers. Mapping follows the research notes in
  * game/research/ski-physics-and-freestyle.md (position control beats rate
- * control on touch).
+ * control on touch). Left-handed players can mirror it (Settings > Controls).
  */
 export function createControls(root: HTMLElement): Controls {
   const keys = new Set<string>()
@@ -94,7 +109,8 @@ export function createControls(root: HTMLElement): Controls {
   }
   let keySteer = 0
   let lastRead = performance.now()
-  const options: ControlOptions = { steering: 1, invertPitch: false }
+  let lastStickRead = 0
+  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true }
   const gamepad = createGamepadInput()
   const pad = gamepad.state
   let usingPad = false
@@ -146,53 +162,76 @@ export function createControls(root: HTMLElement): Controls {
     stick.x = stick.y = 0
     base.classList.remove('on')
     thumb.classList.remove('on')
-    held.clear()
-    for (const button of layer.querySelectorAll('.hold.on')) button.classList.remove('on')
+    thumbs.clear()
+    showHeld()
   }
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('blur', onBlur)
   window.addEventListener('pointerdown', onPointer)
 
-  // Touch layer: floating stick + two action buttons.
+  // Touch layer: a floating stick, Jump, a grab button per hand (in the air) and the marker flag.
   const stick = { pointer: null as number | null, ox: 0, oy: 0, x: 0, y: 0 }
-  const held = new Set<'jump' | 'grab'>()
+  /** Each finger on the action buttons and what it holds now (it can slide between them). */
+  const thumbs = new Map<number, Hold[]>()
+  const held = new Set<Hold>()
+  let riding = false
+  let skipFired = false
+  let steerSeconds = 0
+  try {
+    steerSeconds = Number(localStorage.getItem(GHOST_KEY)) || 0
+  } catch {
+    // Private mode: show the resting stick each visit.
+  }
+  let steerSaved = steerSeconds
   const layer = document.createElement('div')
   layer.id = 'touch'
   layer.hidden = !touch
   layer.innerHTML = `
     <div class="steer-zone" aria-label="Drag to steer; up to tuck, down to brake"><span class="base"></span><span class="thumb"></span></div>
-    <button type="button" class="hold jump" data-hold="jump">Jump</button>
-    <button type="button" class="hold grab" data-hold="grab">Grab</button>
+    <div class="steer-ghost" aria-hidden="true"><span class="ring"></span><span class="dot"></span><span class="ghost-label">Drag to steer</span></div>
+    <button type="button" class="hold grab grab-l" data-hold="grabL" aria-label="Grab, left hand"><span class="hand">L</span><span class="word">Grab</span></button>
+    <button type="button" class="hold grab grab-r" data-hold="grabR" aria-label="Grab, right hand"><span class="hand">R</span><span class="word">Grab</span></button>
+    <button type="button" class="hold jump" data-hold="jump"><span class="ski-word">Jump</span><span class="ride-word">Skip ▸▸</span></button>
     <button type="button" class="marker" aria-label="Session marker: tap to go back, hold to drop one here"><span aria-hidden="true">⚑</span></button>
   `
   root.append(layer)
   const zone = layer.querySelector<HTMLElement>('.steer-zone')!
   const base = layer.querySelector<HTMLElement>('.base')!
   const thumb = layer.querySelector<HTMLElement>('.thumb')!
+  const holdButtons = [...layer.querySelectorAll<HTMLButtonElement>('[data-hold]')]
+  const capture = (el: Element, pointerId: number) => {
+    try {
+      el.setPointerCapture(pointerId)
+    } catch {
+      // A pointer the browser already let go of (or a synthetic one in tests).
+    }
+  }
+  const placeStick = () => {
+    for (const el of [base, thumb]) {
+      el.style.left = `${stick.ox}px`
+      el.style.top = `${stick.oy}px`
+    }
+  }
 
   zone.addEventListener('pointerdown', (event) => {
     if (stick.pointer !== null) return
     stick.pointer = event.pointerId
     stick.ox = event.clientX
     stick.oy = event.clientY
-    zone.setPointerCapture(event.pointerId)
-    for (const el of [base, thumb]) {
-      el.style.left = `${event.clientX}px`
-      el.style.top = `${event.clientY}px`
-      el.classList.add('on')
-    }
+    stick.x = stick.y = 0
+    capture(zone, event.pointerId)
+    placeStick()
+    base.classList.add('on')
+    thumb.classList.add('on')
     thumb.style.transform = 'translate(-50%, -50%)'
   })
   zone.addEventListener('pointermove', (event) => {
     if (event.pointerId !== stick.pointer) return
-    const dx = event.clientX - stick.ox
-    const dy = event.clientY - stick.oy
-    stick.x = Math.max(-1, Math.min(1, dx / STICK_RANGE_PX))
-    stick.y = Math.max(-1, Math.min(1, dy / STICK_RANGE_PX))
-    const length = Math.hypot(dx, dy)
-    const clampTo = Math.min(1, STICK_RANGE_PX / Math.max(length, 1))
-    thumb.style.transform = `translate(-50%, -50%) translate(${dx * clampTo}px, ${dy * clampTo}px)`
+    const next = dragStick(stick.ox, stick.oy, event.clientX, event.clientY, STICK_RANGE_PX)
+    Object.assign(stick, next)
+    placeStick()
+    thumb.style.transform = `translate(-50%, -50%) translate(${event.clientX - stick.ox}px, ${event.clientY - stick.oy}px)`
   })
   const endStick = (event: PointerEvent) => {
     if (event.pointerId !== stick.pointer) return
@@ -204,17 +243,47 @@ export function createControls(root: HTMLElement): Controls {
   zone.addEventListener('pointerup', endStick)
   zone.addEventListener('pointercancel', endStick)
 
-  for (const button of layer.querySelectorAll<HTMLButtonElement>('[data-hold]')) {
-    const kind = button.dataset.hold as 'jump' | 'grab'
-    const release = () => {
-      held.delete(kind)
-      button.classList.remove('on')
+  /** The action buttons a finger at (x, y) is on. Hidden buttons (grabs on the ground) do not count. */
+  const holdsUnder = (x: number, y: number): Hold[] => {
+    const targets: HoldTarget<Hold>[] = []
+    for (const button of holdButtons) {
+      if (getComputedStyle(button).pointerEvents === 'none') continue
+      const r = button.getBoundingClientRect()
+      if (!r.width) continue
+      targets.push({ kind: button.dataset.hold as Hold, cx: r.left + r.width / 2, cy: r.top + r.height / 2, r: r.width / 2 })
     }
+    return holdsAt(x, y, targets, ['grabL', 'grabR'])
+  }
+  const showHeld = () => {
+    held.clear()
+    for (const kinds of thumbs.values()) for (const kind of kinds) held.add(kind)
+    for (const button of holdButtons) button.classList.toggle('on', held.has(button.dataset.hold as Hold))
+  }
+  for (const button of holdButtons) {
     button.addEventListener('pointerdown', (event) => {
-      button.setPointerCapture(event.pointerId)
-      held.add(kind)
-      button.classList.add('on')
+      capture(button, event.pointerId)
+      const under = holdsUnder(event.clientX, event.clientY)
+      thumbs.set(event.pointerId, under.length ? under : [button.dataset.hold as Hold])
+      if (riding && button.dataset.hold === 'jump') {
+        // On a lift Jump is Skip: one press, one skip, at the press.
+        actions.add('skip')
+        skipFired = true
+      }
+      showHeld()
     })
+    button.addEventListener('pointermove', (event) => {
+      if (!thumbs.has(event.pointerId)) return
+      const was = thumbs.get(event.pointerId)!
+      const now = holdsUnder(event.clientX, event.clientY)
+      // Sliding off every button keeps the last one held (a thumb drifts); sliding onto another swaps.
+      if (!now.length || (now.length === was.length && now.every((k, i) => k === was[i]))) return
+      thumbs.set(event.pointerId, now)
+      showHeld()
+    })
+    const release = (event: PointerEvent) => {
+      if (!thumbs.delete(event.pointerId)) return
+      showHeld()
+    }
     button.addEventListener('pointerup', release)
     button.addEventListener('pointercancel', release)
     button.addEventListener('contextmenu', (event) => event.preventDefault())
@@ -226,7 +295,7 @@ export function createControls(root: HTMLElement): Controls {
     markerButton.classList.remove('on')
   }
   markerButton.addEventListener('pointerdown', (event) => {
-    markerButton.setPointerCapture(event.pointerId)
+    capture(markerButton, event.pointerId)
     touchMarkerDown = true
     markerButton.classList.add('on')
   })
@@ -234,12 +303,24 @@ export function createControls(root: HTMLElement): Controls {
   markerButton.addEventListener('pointercancel', releaseMarker)
   markerButton.addEventListener('contextmenu', (event) => event.preventDefault())
 
+  const applyLayout = () => {
+    layer.classList.toggle('left-hand', options.touchHand === 'left')
+    layer.style.setProperty('--touch-scale', String(options.touchSize))
+    layer.classList.toggle('learned', steerSeconds >= GHOST_LEARNED_S)
+  }
+  applyLayout()
+
   return {
     get touch() {
       return touch
     },
     onTouchChange(listener) {
       touchListeners.push(listener)
+    },
+    setRiding(next) {
+      if (next === riding) return
+      riding = next
+      layer.classList.toggle('riding', riding)
     },
     pollGamepad(inMenu) {
       const now = performance.now()
@@ -284,26 +365,40 @@ export function createControls(root: HTMLElement): Controls {
       // One hand each (Stu, 2026-11-29): LT or J (or Shift) grabs with the left hand, RT or K with the right.
       const leftHand = has('KeyJ') || has('ShiftLeft') || has('ShiftRight') || pad.left > 0.3
       const rightHand = has('KeyK') || pad.right
-      const touchGrab = held.has('grab')
-      const grab = leftHand || rightHand || touchGrab
-      const hands = (leftHand ? 1 : 0) | (rightHand ? 2 : 0)
+      // Touch: a grab button for each hand, the same grabs as the triggers.
+      const leftAny = leftHand || held.has('grabL')
+      const rightAny = rightHand || held.has('grabR')
+      const grab = leftAny || rightAny
+      const hands = (leftAny ? 1 : 0) | (rightAny ? 2 : 0)
       // The grab is chosen when it starts, from the hand and the direction held. Both hands is a
       // truck driver, also when the second hand joins mid-grab.
       if (grab && (!grabWasHeld || (hands === 3 && handsWere !== 3))) {
-        const steerNow = keySteer || stickX
         grabKind = hands === 3
           ? 'truck'
           : hands === 1
             ? up ? 'nose' : down ? 'japan' : 'mute'
-            : hands === 2
-              ? up ? 'critical' : down ? 'tail' : 'safety'
-              // The touch Grab button: one button, the stick picks the grab.
-              : up ? 'japan' : down ? 'tail' : Math.abs(steerNow) > 0.3 ? 'safety' : 'mute'
+            : up ? 'critical' : down ? 'tail' : 'safety'
       }
       grabWasHeld = grab
       handsWere = hands
       const brakeKey = has('ArrowDown') || has('KeyS')
-      const jump = has('Space') || held.has('jump') || pad.jump
+      // On a lift the touch Jump button is Skip, so it must not also crouch on the snow after.
+      if (!held.has('jump')) skipFired = false
+      const jump = has('Space') || (held.has('jump') && !skipFired) || pad.jump
+      // Learn when the player has found the stick: the resting "Drag to steer" stick then goes.
+      if (stick.pointer !== null && steerSeconds < GHOST_LEARNED_S) {
+        steerSeconds += Math.min(0.1, (now - (lastStickRead || now)) / 1000)
+        if (steerSeconds >= GHOST_LEARNED_S || steerSeconds - steerSaved > 2) {
+          steerSaved = steerSeconds
+          try {
+            localStorage.setItem(GHOST_KEY, steerSeconds.toFixed(1))
+          } catch {
+            // Storage full or blocked: it is only a hint.
+          }
+          layer.classList.toggle('learned', steerSeconds >= GHOST_LEARNED_S)
+        }
+      }
+      lastStickRead = stick.pointer !== null ? now : 0
       tapped.clear()
       return {
         steer: keyMean !== 0 ? keyMean : stickX,
@@ -318,6 +413,7 @@ export function createControls(root: HTMLElement): Controls {
     },
     setOptions(next) {
       Object.assign(options, next)
+      applyLayout()
     },
     get gamepad() {
       return usingPad
@@ -325,8 +421,13 @@ export function createControls(root: HTMLElement): Controls {
     get padId() {
       return gamepad.id
     },
-    rumble(weak, strong, durationMs) {
-      gamepad.rumble(weak, strong, durationMs)
+    rumble(weak, strong, durationMs = 80) {
+      if (usingPad || !touch) {
+        gamepad.rumble(weak, strong, durationMs)
+        return
+      }
+      // Phones have one motor and no strength: buzz only for the bigger moments, shorter for softer ones.
+      if (options.vibrate && strong >= 0.4 && 'vibrate' in navigator) navigator.vibrate(Math.round(Math.min(200, durationMs * strong)))
     },
     push(action) {
       actions.add(action)

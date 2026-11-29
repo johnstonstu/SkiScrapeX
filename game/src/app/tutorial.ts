@@ -85,7 +85,7 @@ export const STEPS: Step[] = [
     title: 'Grab',
     text: {
       keys: 'Jump again, and while you are in the air hold <kbd>J</kbd> to grab with your left hand or <kbd>K</kbd> with your right.',
-      touch: 'Jump again, and in the air hold <b>Grab</b>.',
+      touch: 'Jump again, and in the air hold <b>R</b> to grab with your right hand or <b>L</b> with your left. Slide your thumb straight off <b>Jump</b> onto one.',
       pad: 'Jump again, and in the air hold <kbd data-btn="rt"></kbd> to grab with your right hand or <kbd data-btn="lt"></kbd> with your left.',
     },
     check: (s) => Boolean(s.air?.grab),

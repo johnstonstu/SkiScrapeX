@@ -1,5 +1,5 @@
 import { padDiagram } from '../ui/padDiagram'
-import { keyboardDiagram, touchDiagram } from '../ui/controlDiagrams'
+import { keyboardDiagram, touchDiagram, touchDiagramCompact } from '../ui/controlDiagrams'
 type InputMode = 'keys' | 'pad' | 'touch'
 type Binding = Record<InputMode, string>
 
@@ -20,7 +20,7 @@ const movement: ControlRow[] = [
 const park: ControlRow[] = [
   { name: 'Rollers and jumps', binding: { keys: 'Space', pad: 'A / ×', touch: 'Jump' }, detail: 'Ride rollers with soft knees. For a jump, line up straight, use the speed hint, and release crouch at the lip. A step-down lands below takeoff.' },
   { name: 'Spins and flips', binding: { keys: 'A / D · W / S', pad: 'Left stick ← / → · ↑ / ↓', touch: 'Stick ← / → · ↑ / ↓ in air' }, detail: 'Left and right spin. Up and down flip or cork a spin. Ease off before touchdown and line up with the landing.' },
-  { name: 'Grabs', binding: { keys: 'J left hand · K right hand', pad: 'LT / L2 left hand · RT / R2 right hand', touch: 'Grab + stick' }, detail: 'Left hand: mute, up nose, down Japan. Right hand: safety, up critical, down tail. Both hands: truck driver. Release before landing.' },
+  { name: 'Grabs', binding: { keys: 'J left hand · K right hand', pad: 'LT / L2 left hand · RT / R2 right hand', touch: 'L / R in the air + stick' }, detail: 'Left hand: mute, up nose, down Japan. Right hand: safety, up critical, down tail. Both hands: truck driver. Release before landing.' },
   { name: 'Boxes and rails', binding: { keys: 'Space · A / D · W / S', pad: 'A / × · Left stick', touch: 'Jump · stick' }, detail: 'Start on a wide box. Pop onto the surface, steer against the lean, and use up or down for a nose or tail press. Crouch and release to pop off.' },
 ]
 
@@ -32,14 +32,14 @@ const shortcuts: ControlRow[] = [
   } },
   { name: 'Camera and map', binding: { keys: 'C · M', pad: 'LB / L1 · D-pad ↓', touch: 'Pause → Camera or Map' }, detail: 'Cycle follow, first-person, and orbit cameras. Toggle the resort map.' },
   { name: 'Session marker', binding: { keys: 'Hold B · tap B', pad: 'Hold D-pad ↑ · tap D-pad ↑', touch: 'Hold ⚑ · tap ⚑' }, detail: 'Hold to drop a marker where you stand (the top of a park, say). Tap to go straight back to it, facing the way you were going. Free ski only; it lasts until you reload.' },
-  { name: 'Restart or skip lift', binding: { keys: 'R · Enter', pad: 'Pause → Restart · B / ○', touch: 'Pause → Restart · Skip' }, detail: 'Restart the current run. Skip takes you to the top during a lift ride.' },
+  { name: 'Restart or skip lift', binding: { keys: 'R · Enter', pad: 'Pause → Restart · B / ○', touch: 'Pause → Restart · Skip (where Jump is)' }, detail: 'Restart the current run. Skip takes you to the top during a lift ride.' },
   { name: 'Music player', binding: { keys: 'P · [ ]', pad: 'R3 · D-pad ← →', touch: 'Pause → Music player' }, detail: 'Open the pocket player. Skip back or forward a song, with the player open or closed.' },
 ]
 
 const menuHint: Record<InputMode, string> = {
   keys: 'Use the arrow keys or Tab to move between controls and Enter to select.',
   pad: 'Use the D-pad or left stick to move, A / × to select, and B / ○ to go back. In Runs & parks, LB and RB jump between sections.',
-  touch: 'Tap a menu option. The floating stick starts wherever you press on the left.',
+  touch: 'Tap a menu option. The floating stick starts wherever you press on the steering side and follows your thumb. Settings > Controls has a left-thumb layout and button sizes.',
 }
 
 export function createPauseGuide(menu: HTMLElement) {
@@ -48,13 +48,13 @@ export function createPauseGuide(menu: HTMLElement) {
   const groups = [['On the snow', movement], ['Terrain park', park], ['Shortcuts', shortcuts]] as const
   const select = (mode: InputMode) => {
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
-    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram() : touchDiagram()}</figure>` + groups.map(([title, rows]) => `
+    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram() : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + groups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>
         <dl>${rows.map(({ name, binding, detail }) => `
           <div class="control-row">
             <dt>${name}<kbd>${binding[mode]}</kbd></dt>
-            <dd>${mode === 'touch' && name === 'Grabs' ? 'Hold Grab in the air. Add a direction on the stick to change the grab.' : typeof detail === 'string' ? detail : detail[mode]}</dd>
+            <dd>${mode === 'touch' && name === 'Grabs' ? 'In the air, L grabs with the left hand (mute, up nose, down Japan) and R with the right (safety, up critical, down tail). Your thumb on the gap between them is both hands: truck driver. Slide straight off Jump onto a grab.' : typeof detail === 'string' ? detail : detail[mode]}</dd>
           </div>`).join('')}</dl>
       </section>`).join('') + `<p class="guide-hint">${menuHint[mode]}</p>`
   }

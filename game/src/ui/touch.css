@@ -1,0 +1,89 @@
+/*
+ * Touch controls (player/input.ts builds #touch). A floating stick on the steering side, Jump in
+ * the corner under the other thumb, a grab button for each hand fanned round Jump in the air
+ * (left hand to the inside, right hand above, the seam between them is both hands), and the
+ * session marker in the top row beside Pause. `.left-hand` mirrors it all; `--touch-scale` is
+ * Settings > Controls > Touch button size. Loaded after hud.css and hudMinimal.css.
+ */
+
+#touch {
+  --jump: calc(clamp(4.6rem, 19vmin, 5.6rem) * var(--touch-scale, 1));
+  --grab: calc(var(--jump) * 0.76);
+  --edge-x: max(1.1rem, calc(env(safe-area-inset-right) + 0.6rem));
+  --edge-b: max(1.4rem, calc(env(safe-area-inset-bottom) + 0.9rem));
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+}
+#touch.left-hand { --edge-x: max(1.1rem, calc(env(safe-area-inset-left) + 0.6rem)); }
+
+/* Steering side: the left 62% below the top row (the right 62% when mirrored). */
+#touch .steer-zone { position: absolute; left: 0; top: 18%; bottom: 0; width: 62%; pointer-events: auto; touch-action: none; }
+#touch.left-hand .steer-zone { left: auto; right: 0; }
+#touch .base, #touch .thumb { position: fixed; border-radius: 50%; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; transition: opacity 120ms; }
+#touch .base { width: 8rem; height: 8rem; border: 1.5px solid rgba(255, 255, 255, 0.45); background: radial-gradient(circle, rgba(8, 18, 28, 0.05), rgba(8, 18, 28, 0.28)); }
+#touch .thumb { width: 3.4rem; height: 3.4rem; background: rgba(255, 255, 255, 0.85); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
+#touch .base.on, #touch .thumb.on { opacity: 1; }
+
+/* A resting stick where a left thumb sits, until the player has steered for a few seconds. */
+#touch .steer-ghost {
+  position: absolute; left: max(1.4rem, calc(env(safe-area-inset-left) + 0.8rem)); bottom: calc(var(--edge-b) + 2.6rem);
+  width: 7rem; height: 7rem; pointer-events: none; transition: opacity 300ms var(--ease);
+}
+#touch.left-hand .steer-ghost { left: auto; right: max(1.4rem, calc(env(safe-area-inset-right) + 0.8rem)); }
+#touch .steer-ghost .ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px dashed rgba(255, 255, 255, 0.5); background: rgba(8, 18, 28, 0.14); }
+#touch .steer-ghost .dot {
+  position: absolute; left: 50%; top: 50%; width: 2.8rem; height: 2.8rem; margin: -1.4rem 0 0 -1.4rem; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55); animation: steer-ghost 2.4s ease-in-out infinite;
+}
+#touch .steer-ghost .ghost-label {
+  position: absolute; left: 50%; bottom: calc(100% + 0.35rem); transform: translateX(-50%); white-space: nowrap;
+  font: 650 0.7rem var(--font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+@keyframes steer-ghost { 0%, 100% { transform: translateX(-1.5rem); } 50% { transform: translateX(1.5rem); } }
+#touch.learned .steer-ghost, #touch:has(.base.on) .steer-ghost, body.airborne #touch .steer-ghost, #touch.riding .steer-ghost { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #touch .steer-ghost .dot { animation: none; } }
+
+/* Buttons under the other thumb. */
+#touch .hold {
+  position: absolute; display: grid; place-content: center; padding: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.42); border-radius: 50%; pointer-events: auto; touch-action: none;
+  font: 650 0.8rem var(--font); letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text); background: rgba(8, 18, 28, 0.22);
+  -webkit-user-select: none; user-select: none;
+  transition: background 90ms, transform 90ms, opacity 160ms var(--ease);
+}
+/* Thumbs are wide: each button takes presses a little past its ring, the grabs most (so the gap between them, both hands, can be pressed). */
+#touch .hold::after { content: ''; position: absolute; inset: -0.45rem; border-radius: 50%; }
+#touch .grab::after { inset: -0.8rem; }
+#touch .hold.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); transform: scale(0.94); }
+#touch .jump { width: var(--jump); height: var(--jump); right: var(--edge-x); bottom: var(--edge-b); }
+#touch.left-hand .jump { right: auto; left: var(--edge-x); }
+#touch .jump .ride-word { display: none; }
+#touch.riding .jump .ski-word { display: none; }
+#touch.riding .jump .ride-word { display: inline; font-size: 0.72rem; }
+
+/* Grabs fan round Jump: left hand to the inside, right hand above. */
+#touch .grab { width: var(--grab); height: var(--grab); gap: 0.05rem; line-height: 1; }
+#touch .grab .hand { font-size: 1.15rem; letter-spacing: 0; }
+#touch .grab .word { font-size: 0.56rem; opacity: 0.85; }
+#touch .grab-l { right: calc(var(--edge-x) + var(--jump) + 0.45rem); bottom: calc(var(--edge-b) + var(--jump) * 0.18); }
+#touch .grab-r { right: calc(var(--edge-x) + var(--jump) * 0.18); bottom: calc(var(--edge-b) + var(--jump) + 0.45rem); }
+#touch.left-hand .grab-l { right: auto; left: calc(var(--edge-x) + var(--jump) * 0.18); bottom: calc(var(--edge-b) + var(--jump) + 0.45rem); }
+#touch.left-hand .grab-r { right: auto; left: calc(var(--edge-x) + var(--jump) + 0.45rem); bottom: calc(var(--edge-b) + var(--jump) * 0.18); }
+/* Grabs only in the air or on a rail. A held one stays live through the landing so its release still arrives. */
+body:not(.airborne) #touch .grab:not(.on) { opacity: 0; pointer-events: none; }
+#touch.riding .grab { display: none; }
+
+/* Session marker: in the top row beside Pause, out of the thumbs' way. Free ski only, not in the air. */
+#touch .marker {
+  position: absolute; top: var(--safe-t); right: calc(var(--safe-r) + 3.35rem);
+  width: 2.75rem; height: 2.75rem; border-radius: 50%; pointer-events: auto; touch-action: none; padding: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.4); color: #ffdc3a; font-size: 1.05rem;
+  background: conic-gradient(rgba(255, 220, 58, 0.6) calc(var(--marker-hold, 0) * 1turn), rgba(8, 18, 28, 0.42) 0);
+}
+#touch .marker.on { border-color: #ffdc3a; }
+body.airborne #touch .marker:not(.on), #touch.riding .marker { opacity: 0; pointer-events: none; }
+/* The full screen's pause has a word on it, so it is wider. */
+body:not(.hud-min) #touch .marker { right: calc(var(--safe-r) + 6.6rem); }
+
+/* On a lift the big Jump button is Skip, so the ride bar's own Skip is not needed under a thumb. */
+body.touch:not(.pad-navigation) #btn-skip { display: none; }

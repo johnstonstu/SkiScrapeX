@@ -78,7 +78,7 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
       'lift',
       'Lift ride',
       forInput({
-        touch: 'Push the stick up to speed the ride up, or tap Skip to go straight to the top.',
+        touch: 'Push the stick up to speed the ride up. Tap <b>Skip</b> to go to the top, and again to step straight off.',
         pad: `Hold the stick up to speed up, or press ${padKey('b')} to skip to the top.`,
         keys: 'Hold <kbd>W</kbd> to speed up. Press <kbd>Enter</kbd> or click Skip to go to the top.',
       }),

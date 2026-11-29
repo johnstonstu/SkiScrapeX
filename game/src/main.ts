@@ -56,7 +56,7 @@ import { createFrameWatch } from './app/adaptive'
 import { classifyHardware, probeHardware } from './app/hardware'
 import { setForestShadeRange, setSnowDetail } from './fx'
 import { setTextureAnisotropy } from './render/textureBudget'
-import { QUALITY, createSettingsPanel, lighterQuality, minimalHud, readSettings, resolveQuality, shadowsOn, writeSettings, type Settings } from './app/settings'
+import { QUALITY, createSettingsPanel, lighterQuality, minimalHud, readSettings, resolveQuality, shadowsOn, TOUCH_SCALE, writeSettings, type Settings } from './app/settings'
 import { lowerAutoCap, readAutoCap } from './app/autoCap'
 import { createSession } from './app/session'
 import { createRaceDirector } from './app/raceDirector'
@@ -93,6 +93,7 @@ import { createMarkerFlag } from './render/markerFlag'
 import { createMarkerHud } from './ui/markerHud'
 import type { Spawn } from './sim/slopes'
 import './ui/hudMinimal.css'
+import './ui/touch.css'
 import './ui/dropIn.css'
 
 const params = new URLSearchParams(location.search)
@@ -329,7 +330,9 @@ void loadTelemetry({
 /** Apply one setting (or all of them) without a reload. */
 function applySetting(key?: keyof Settings) {
   const all = key === undefined
-  if (all || key === 'steering' || key === 'invertPitch') controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch })
+  if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate') {
+    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate })
+  }
   if (all || key === 'volume') sound.setVolume(settings.volume)
   if (all || key === 'music') music.setEnabled(settings.music)
   if (all || key === 'radioMix') music.setMix(settings.radioMix)
@@ -1220,6 +1223,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   hud.update(frameMs, steps)
   // The flag belongs to the stage it was dropped on (the demo park and test slopes have their own coordinates).
   markerFlag.update(dt, game.skier.x, game.skier.z, camera.position, sessionMarker?.stage === game.stage)
+  controls.setRiding(Boolean(game.ride))
   markerHud.update(game.ride || game.challenge.kind !== 'free' ? 0 : controls.markerProgress())
   updatePocket()
   perf.begin()

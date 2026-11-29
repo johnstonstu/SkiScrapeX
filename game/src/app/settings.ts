@@ -15,6 +15,12 @@ export interface Settings {
   /** 0.5 to 1.5: how quickly keys and sticks reach full edge. */
   steering: number
   invertPitch: boolean
+  /** Touch screens: which thumb has the Jump and grab buttons. */
+  touchHand: 'right' | 'left'
+  /** Touch screens: size of the on-screen buttons. */
+  touchSize: 'small' | 'standard' | 'large'
+  /** Touch screens: short buzzes on landings, rails and crashes (Android; iPhones have no web vibration). */
+  vibrate: boolean
   /** 0 to 1. */
   volume: number
   /**
@@ -54,6 +60,9 @@ export const DEFAULT_SETTINGS: Settings = {
   viewDistance: 1,
   steering: 1,
   invertPitch: false,
+  touchHand: 'right',
+  touchSize: 'standard',
+  vibrate: true,
   volume: 0.8,
   music: true,
   lyrics: true,
@@ -84,8 +93,19 @@ export function readSettings(): Settings {
   if (!['low', 'standard', 'high'].includes(settings.cameraHeight)) settings.cameraHeight = DEFAULT_SETTINGS.cameraHeight
   if (typeof settings.musicVolume !== 'number' || !Number.isFinite(settings.musicVolume)) settings.musicVolume = DEFAULT_SETTINGS.musicVolume
   if (!['auto', 'minimal', 'full'].includes(settings.hud)) settings.hud = DEFAULT_SETTINGS.hud
+  if (!['right', 'left'].includes(settings.touchHand)) settings.touchHand = DEFAULT_SETTINGS.touchHand
+  if (!['small', 'standard', 'large'].includes(settings.touchSize)) settings.touchSize = DEFAULT_SETTINGS.touchSize
+  if (typeof settings.vibrate !== 'boolean') settings.vibrate = DEFAULT_SETTINGS.vibrate
   if (!settings.weather || !['clear', 'snow', 'storm', 'flat'].includes(settings.weather)) settings.weather = 'snow'
   return settings
+}
+
+/** Touch button size setting as a scale on the layout. */
+export const TOUCH_SCALE: Record<Settings['touchSize'], number> = { small: 0.85, standard: 1, large: 1.18 }
+
+/** A touch screen is here (the touch settings only show there). */
+function touchScreen(): boolean {
+  return typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'))
 }
 
 /** Whether the minimal in-run screen is used: speed and pause only, everything else when it matters. */
@@ -339,6 +359,11 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     heading('Controls')
     slider('Steering sensitivity', 'steering', 0.5, 1.5, 0.05, percent)
     chips('Flip controls (up and down)', 'invertPitch', [[false, 'Normal'], [true, 'Inverted']])
+    if (touchScreen()) {
+      chips('Touch buttons', 'touchHand', [['right', 'Right thumb'], ['left', 'Left thumb']], 'Left thumb puts Jump and the grabs on the left and steering on the right')
+      chips('Touch button size', 'touchSize', [['small', 'Small'], ['standard', 'Standard'], ['large', 'Large']])
+      chips('Vibration', 'vibrate', [[true, 'On'], [false, 'Off']], 'Landings, rails and crashes, on phones that allow it')
+    }
     heading('Sound')
     slider('Volume', 'volume', 0, 1, 0.05, percent)
     chips('Music', 'music', [[true, 'On'], [false, 'Off']], 'A synth that follows how you ski and where you are. Songs with lyrics are on the music player (P, R3 or ♪)')

@@ -2,6 +2,27 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.75 (unreleased): Phone touch controls pass
+
+From Stu after 0.9.73: phone controls are "okay-ish" and need more passes (issue #174).
+
+### Changed
+
+- **The stick follows your thumb.** Push past full lock and the stick's centre is dragged along behind your thumb, so linking turns only ever needs one stick width back the other way, wherever your thumb has wandered. A small dead zone in the middle means a resting thumb no longer leaves a slight edge on. The steering side starts lower under the top row (18% down instead of 25%).
+- **A grab button for each hand, like the triggers.** In the air, L (to the inside of Jump) grabs with the left hand and R (above Jump) with the right, with the same grabs as the controller: alone a mute or safety, stick up a nose or critical, down a Japan or tail. A thumb on the gap between them is both hands, a truck driver. Your thumb can slide straight off Jump (letting go pops) onto a grab without lifting. Before, one Grab button picked its grab from the stick in a different pattern from the controller.
+- **Jump is Skip on a lift.** Tap it once to go to the top and again to step straight off. The ride bar's own Skip is hidden on touch.
+- **The ⚑ marker sits in the top row beside Pause** instead of floating mid-right where it covered the snow (and the minimap on the full screen).
+- **Controls page, Touch tab:** redrawn for the new layout. On an upright phone it shows a numbered drawing with a readable list, since the wide drawing's labels were too small there.
+
+### Added
+
+- **"Drag to steer" stick.** Until you have steered for about 12 seconds in total, a faint resting stick swaying left and right sits where your left thumb goes. It hides while you steer, in the air and on lifts.
+- **Settings > Controls on touch screens:** a left-thumb layout (Jump and grabs on the left, steering on the right), button size (small, standard, large) and vibration (short buzzes on hard landings, rails and crashes on phones that allow it, mostly Android; iPhones have no web vibration).
+
+### Fixed
+
+- A touch that the browser had already let go of could throw when the stick or a button tried to capture it.
+
 ## 0.9.73 (2026-11-29): Triggers are your hands, cleaner mogul airs, controller-friendly menus, one music at a time
 
 From Stu, playing the 0.9.71 test build with a controller: "right trigger will be like your right hand grab, and left trigger will be your left hand grab ... it's really kind of not comfortable to use Y as a grab." And: "when you jump ... over top of mogul bumps, your board or your skis kind of follow the terrain under you", "the layout of them could use like a pass over in their size and kind of rhythm", and "once in a while with the moguls ... you get a really big, huge pop and go humongous off of them."

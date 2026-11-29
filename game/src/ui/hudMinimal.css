@@ -117,19 +117,3 @@ body.hud-min:has(#title-screen:not([hidden])) #credits:not(:empty) { display: bl
 body.hud-min .pause-credits:not(:empty) { display: block; margin: 1.6rem 0 0; font-size: 0.66rem; line-height: 1.4; color: var(--faint); }
 .pause-credits a { color: inherit; }
 
-/* Touch buttons: lighter, sized to the screen, Grab only in the air or on a rail. */
-body.hud-min #touch .hold {
-  width: clamp(4.2rem, 17vmin, 5.2rem);
-  height: clamp(4.2rem, 17vmin, 5.2rem);
-  border-color: rgba(255, 255, 255, 0.38);
-  background: rgba(8, 18, 28, 0.18);
-  transition: background 90ms, transform 90ms, opacity 160ms var(--ease);
-}
-body.hud-min #touch .hold.on { background: var(--accent); }
-body.hud-min #touch .grab {
-  width: clamp(3.6rem, 14vmin, 4.2rem);
-  height: clamp(3.6rem, 14vmin, 4.2rem);
-  bottom: calc(2.8rem + env(safe-area-inset-bottom) + clamp(4.2rem, 17vmin, 5.2rem) + 1rem);
-}
-/* A held Grab stays live through the landing so its release still arrives. */
-body.hud-min:not(.airborne) #touch .grab:not(.on) { opacity: 0; pointer-events: none; }
