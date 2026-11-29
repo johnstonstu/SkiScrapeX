@@ -1,0 +1,49 @@
+/* In-game feedback form (ui/feedbackPanel.ts). Shell and rows come from menus.css. */
+#feedback .fb-asks ul { margin: 0.4rem 0 0; padding: 0 0.2rem 0 1.2rem; color: var(--muted); font-size: 0.86rem; line-height: 1.45; }
+#feedback .fb-asks li + li { margin-top: 0.3rem; }
+#feedback .fb-where { padding: 0.6rem 0.2rem 0.4rem; }
+#feedback .fb-where strong { display: block; font-size: 1.1rem; font-weight: 600; }
+#feedback .fb-where span { color: var(--accent); font-size: 0.78rem; font-weight: 600; }
+#feedback .fb-where p { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.86rem; line-height: 1.4; }
+#feedback.menu-shell > * { flex: none; }
+#feedback .fb-areas { flex-wrap: wrap; justify-content: flex-start; margin-block: 0.3rem 0.4rem; }
+/* Answers wrap on narrow screens, so each is its own pill rather than one long segmented bar. */
+#feedback .chips { gap: 0.35rem; padding: 0; border: 0; background: none; }
+#feedback .chips button { border: 1px solid var(--line); }
+#feedback .chips button[aria-pressed="true"] { border-color: var(--snow); }
+#feedback .fb-areas button { min-height: 2rem; padding: 0.3rem 0.75rem; font-size: 0.76rem; }
+#feedback .fb-question .chips { flex-wrap: wrap; justify-content: flex-end; }
+#feedback textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-block-start: 0.5rem;
+  padding: 0.7rem 0.8rem;
+  min-height: 6.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--glass-strong);
+  color: var(--text);
+  font: 0.92rem/1.45 var(--font);
+  resize: vertical;
+}
+#feedback textarea.fb-copy { font: 0.78rem/1.45 var(--mono); }
+#feedback textarea:focus, #feedback input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+#feedback .fb-extras { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; margin-block-start: 0.9rem; }
+#feedback .fb-shot { display: flex; align-items: center; gap: 0.7rem; color: var(--muted); font-size: 0.84rem; cursor: pointer; }
+#feedback .fb-shot img { width: 8.5rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+#feedback .fb-name { display: grid; gap: 0.3rem; flex: 1 1 12rem; color: var(--muted); font-size: 0.78rem; }
+#feedback .fb-name input {
+  min-height: 2.4rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--glass-strong);
+  color: var(--text);
+  font: 0.92rem var(--font);
+}
+#feedback .fb-send { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-block: 1.1rem 2rem; }
+#feedback .fb-send button { min-height: 2.7rem; padding: 0.5rem 1.3rem; border-radius: 999px; border: 1px solid var(--line); background: var(--glass-hover); color: var(--text); font: 600 0.9rem var(--font); cursor: pointer; }
+#feedback .fb-send button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+#feedback .fb-status { margin: 0; color: var(--muted); font-size: 0.84rem; }
+#feedback .fb-done p { color: var(--muted); line-height: 1.5; }
+@media (max-width: 640px) { #feedback .fb-question .chips { justify-content: flex-start; } }

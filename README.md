@@ -6,7 +6,29 @@ The aim is an Apex that locals recognise, and skiing that feels good on groomers
 
 **Play it:** https://johnstonstu.github.io/SkiScrapeX/ (desktop or phone, nothing to install).
 
-Current version: **0.9.38** (see [CHANGELOG.md](CHANGELOG.md)). Plan to 1.0: [docs/roadmap.md](docs/roadmap.md).
+It is a work in progress heading for 1.0 ([roadmap](docs/roadmap.md)). The build number is in the corner of the pause menu, and [CHANGELOG.md](CHANGELOG.md) says what changed in each one.
+
+## New here? Start like this
+
+1. Open the link and choose **Free ski**. Pick skis or a snowboard and a rider (you can change them later with <kbd>O</kbd>).
+2. A short film brings you up the Quickdraw chair (<kbd>Enter</kbd> skips it). On the way down, one-line prompts teach the controls as you need them.
+3. Steer with <kbd>A</kbd> <kbd>D</kbd> or the arrow keys, tuck with <kbd>W</kbd>, brake with <kbd>S</kbd>, jump with <kbd>Space</kbd>. A controller works too, and on a phone you steer with your left thumb.
+4. <kbd>T</kbd> opens the trail map: pick any run or park and go straight there. <kbd>Esc</kbd> pauses.
+
+A desktop browser with a keyboard or controller gives the best picture; phones get a lighter version.
+
+## Tell us what you think
+
+Feedback is the most useful thing a tester can give right now, and you do not need a GitHub account. Stop where something happened and press **N**, or open **Pause** and choose **Send feedback** (it is also on the title menu). Tap any answers that fit, add a line if you like, and send. The report already knows where you were, which run that is, the build and your device, and it attaches a screenshot unless you untick it.
+
+What we most want to hear about this round:
+
+- **Run layout.** Does each run start, bend and finish where you expect? Anywhere you got lost, hit a dead end or had to pole?
+- **Steepness and width** for the run's colour.
+- **Moguls and landings:** fun or punishing?
+- **If you know Apex:** anything that does not look or ride like the real mountain.
+
+More on what to look for in each part of the mountain, and how agent testers file the same reports: [docs/feedback.md](docs/feedback.md).
 
 ![Grandfather's Trail from Quickdraw](docs/media/groomer.webp)
 
@@ -50,7 +72,7 @@ Without `public/data` the game falls back to synthetic test slopes.
 | <kbd>J</kbd> or <kbd>Shift</kbd> | Grab: alone a mute, with <kbd>W</kbd> a japan, <kbd>S</kbd> a tail grab, a direction a safety |
 | <kbd>K</kbd> | Second grab button: alone a critical, with <kbd>W</kbd> a nose grab, with <kbd>S</kbd> a truck driver |
 | In the air | <kbd>A</kbd> <kbd>D</kbd> spin, <kbd>W</kbd> <kbd>S</kbd> flip; during a spin <kbd>W</kbd> <kbd>S</kbd> corks it (let go before landing). Hold a direction while crouched to pre-wind a spin |
-| <kbd>T</kbd> runs and parks · <kbd>O</kbd> rider and skis · <kbd>C</kbd> camera · <kbd>M</kbd> map · <kbd>R</kbd> restart · <kbd>P</kbd> music player, <kbd>[</kbd> <kbd>]</kbd> previous and next song · <kbd>I</kbd> info · <kbd>Esc</kbd> pause · <kbd>Enter</kbd> skip lift ride | |
+| <kbd>T</kbd> runs and parks · <kbd>O</kbd> rider and skis · <kbd>C</kbd> camera · <kbd>M</kbd> map · <kbd>R</kbd> restart · <kbd>P</kbd> music player, <kbd>[</kbd> <kbd>]</kbd> previous and next song · <kbd>N</kbd> send feedback · <kbd>I</kbd> info · <kbd>Esc</kbd> pause · <kbd>Enter</kbd> skip lift ride | |
 
 **Phone or tablet:** a floating stick on the left (left and right turn, up tuck, down brake; in the air it spins and flips) and **Jump** and **Grab** buttons on the right. Phones get a minimal in-run screen by default (Settings, Screen while skiing). Add the game to the home screen to play it like an app; on Android the pause menu also offers Fullscreen, and the screen stays on while skiing.
 
@@ -104,7 +126,7 @@ The **Build Apex data** workflow downloads the sources and publishes the outputs
 | `ui/` | Minimap, rider panel |
 | `tools/` | Rider lab |
 
-More detail: [docs/status.md](docs/status.md) (technical state and open issues), [docs/terrain.md](docs/terrain.md) (data contract), [game/research/](game/research/) (physics, controls and reference research).
+More detail: [docs/status.md](docs/status.md) (technical state and open issues), [docs/feedback.md](docs/feedback.md) (the in-game feedback form, the sheet behind it, and what testers are asked about), [docs/terrain.md](docs/terrain.md) (data contract), [game/research/](game/research/) (physics, controls and reference research).
 
 ## Conventions
 

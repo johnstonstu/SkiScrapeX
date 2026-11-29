@@ -94,6 +94,10 @@ import { createMarkerHud } from './ui/markerHud'
 import type { Spawn } from './sim/slopes'
 import './ui/hudMinimal.css'
 import './ui/dropIn.css'
+import './ui/feedback.css'
+import { createFeedbackPanel, type FeedbackSnapshot } from './ui/feedbackPanel'
+import { FEEDBACK_ENDPOINT } from './app/feedbackConfig'
+import { rideOf } from './app/riders'
 
 const params = new URLSearchParams(location.search)
 const turnModel = (params.get('turns') ?? params.get('turn')) === 'wide' ? 'wide' : 'classic'
@@ -205,7 +209,7 @@ const dropIn = createDropIn(ui.titleScreen, outfit, {
 /** The pick has been shown this visit; after that Free ski goes straight to the chair. */
 let riderPicked = false
 /** Side panels open over the game (and the title screen). */
-const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges]
+const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges, ui.feedback]
 const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
 const overlaysOpen = () => Boolean(activeOverlay())
 const guide = createPauseGuide(ui.menu)
@@ -462,6 +466,7 @@ for (const [id, action] of [
   ['#btn-challenges', 'challenges'],
   ['#btn-title', 'title'],
   ['#btn-player', 'player'],
+  ['#btn-feedback', 'feedback'],
 ] as const) {
   $(id).addEventListener('click', () => controls.push(action))
 }
@@ -503,6 +508,7 @@ function titleActions() {
     challenges: () => openChallenges(),
     rider: () => openPanel(ui.style),
     settings: () => openPanel(ui.settings),
+    feedback: () => openFeedback(),
   }
 }
 
@@ -815,6 +821,60 @@ function openPanel(panel: HTMLElement) {
   menuNavigation.focusStart(panel)
 }
 
+/** In-game feedback form: where the tester is, what they ride and a picture of the view (docs/feedback.md). */
+const feedbackPanel = createFeedbackPanel(ui.feedback, FEEDBACK_ENDPOINT, () => {
+  if (!ui.menu.hidden) $('#btn-resume').focus()
+})
+
+function openFeedback() {
+  feedbackPanel.open(feedbackSnapshot())
+  openPanel(ui.feedback)
+}
+
+function feedbackSnapshot(): FeedbackSnapshot {
+  const onMountain = Boolean(game.stage.world) && ui.titleScreen.hidden
+  const here = onMountain && !game.ride ? runNameHere?.(game.skier.x, game.skier.z) ?? '' : ''
+  const run = here ? game.stage.world?.resort.runs.find((r) => r.name === here) : undefined
+  const name = game.ride ? game.ride.lift.name : here
+  const mode = !ui.titleScreen.hidden ? 'title screen' : game.challenge.kind === 'free' ? (game.stage.world ? 'free ski' : 'test slope') : `${game.challenge.kind} challenge`
+  return {
+    place: { name, difficulty: run?.difficulty ?? null, onLift: Boolean(game.ride), inPark: game.skier.surface.kind === 'park' },
+    screenshot: onMountain ? captureView() : null,
+    context: {
+      build: VERSION,
+      url: location.href.split('#')[0],
+      place: name,
+      title: ui.title.textContent ?? '',
+      area: '',
+      mode,
+      ride: rideOf(outfit),
+      input: inputMode(),
+      device: { mobile: game.mobile, touch: controls.touch, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent.slice(0, 160) },
+      quality: quality.level,
+      at_xz: onMountain ? [game.skier.x, game.skier.z, (game.skier.heading * 180) / Math.PI] : null,
+      session: Math.round(performance.now() / 1000),
+    },
+  }
+}
+
+/** Draw the view once more and copy it small: without preserveDrawingBuffer the canvas is only readable straight after a render. */
+function captureView(): string | null {
+  try {
+    renderer.render(scene, camera)
+    const source = ui.canvas
+    const width = Math.min(960, source.width)
+    const height = Math.round((source.height / source.width) * width)
+    const copy = document.createElement('canvas')
+    copy.width = width
+    copy.height = height
+    copy.getContext('2d')!.drawImage(source, 0, 0, width, height)
+    const data = copy.toDataURL('image/jpeg', 0.72)
+    return data.startsWith('data:image/jpeg') ? data : null
+  } catch {
+    return null
+  }
+}
+
 function closeSidePanels() {
   for (const panel of sidePanels) panel.hidden = true
   stylePanel.setVisible(false)
@@ -914,6 +974,11 @@ function handleActions() {
       mapWanted = ui.mapPanel.hidden
       ui.mapPanel.hidden = !mapWanted
       $('#btn-map').setAttribute('aria-pressed', String(!ui.mapPanel.hidden))
+    } else if (action === 'feedback') {
+      if (!ui.feedback.hidden) {
+        closeSidePanels()
+        if (!ui.menu.hidden) $('#btn-resume').focus()
+      } else openFeedback()
     } else if (action === 'runs' || action === 'style' || action === 'settings' || action === 'challenges') {
       if ((action === 'runs' || action === 'challenges') && !apexStage) continue
       const panel = { runs: ui.runs, style: ui.style, settings: ui.settings, challenges: ui.challenges }[action]

@@ -23,6 +23,7 @@ export function getUi() {
     style: $('#style'),
     settings: $('#settings'),
     challenges: $('#challenges'),
+    feedback: $('#feedback'),
     results: $('#results'),
     titleScreen: $('#title-screen'),
     runCard: $('#run-card'),

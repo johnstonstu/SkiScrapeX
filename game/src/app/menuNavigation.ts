@@ -15,7 +15,7 @@ import type { MenuCommand } from '../player/gamepad'
  * - `data-nav-start` on the control to focus when the menu opens.
  */
 const focusable = (panel: HTMLElement) => [...panel.querySelectorAll<HTMLElement>(
-  'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, a[href]',
+  'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary, a[href]',
 )].filter((node) => node.tabIndex >= 0 && node.getClientRects().length > 0)
 
 type Direction = 'up' | 'down' | 'left' | 'right'
@@ -76,7 +76,7 @@ export function createMenuNavigation() {
   window.addEventListener('keydown', (event) => {
     // Arrow keys move through menus like the D-pad (sliders keep their own arrow handling).
     const arrow = arrows[event.key] ?? pages[event.key]
-    if (panel && arrow && !(event.target instanceof HTMLInputElement)) {
+    if (panel && arrow && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
       event.preventDefault()
       api.move(arrow)
       return
