@@ -48,3 +48,14 @@ export interface Stage {
   describe(): string
   dispose?(): void
 }
+
+/** A built location: its stage plus what the menus and maps need. */
+export interface LocationStage {
+  stage: Stage
+  surface: import('../world/surface').SurfaceField
+  parkSites: import('../world/park').ParkSite[]
+  /** Swap a park's layout, remember it and rebuild the features. */
+  setLayout(site: import('../world/park').ParkSite, layout: string): void
+  /** 0.6 to 1.4: tree reach from the settings. */
+  setViewDistance(scale: number): void
+}

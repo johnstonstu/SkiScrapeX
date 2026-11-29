@@ -1,4 +1,5 @@
 import type { TerrainGrid } from './terrainGrid'
+import { APEX_ECOLOGY } from './ecology'
 
 /**
  * Wind exposure: how hard the wind strips snow off each 5 m sample, 0..1.
@@ -43,8 +44,8 @@ export function buildExposure(grid: TerrainGrid, options: ExposureOptions = {}):
   const base = grid.coarse ?? grid
   const { columns, rows, step, heights, normals } = base
   const origin = options.originElevation ?? 1600
-  const from = options.fromElevation ?? 2040
-  const full = options.fullElevation ?? 2150
+  const from = options.fromElevation ?? APEX_ECOLOGY.treeline.from
+  const full = options.fullElevation ?? APEX_ECOLOGY.treeline.full
   const values = new Float32Array(columns * rows)
 
   // Height relative to the mean of a ring around the sample: positive on ridges and knolls.
