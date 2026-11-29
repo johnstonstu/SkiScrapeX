@@ -2,6 +2,34 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.67 (unreleased): Air control, spin speed and trick flow
+
+Backcountry phase, stage 1. Stu, 2026-11-28: "we could get a little bit more flow in some of our animations ... some different spin speeds, and really start to focus on some of those kind of air controls and tricks and smoothness of those as well." Built on the Apex parks and a new long-air line in the rider lab; the big mountain will use the same code. Every number below is a first guess, not yet played.
+
+### Changed
+
+- **A spin is momentum now, and its speed is a choice.** Every spin used to climb to one top rate of about 450 degrees a second and stop when the stick was let go. Now the wind-up sets it: hold a direction while crouched before the lip, a touch for a slow spin, about a quarter of a second for a fast one. Once in the air the spin carries on by itself. Holding crouch or a grab pulls the rider in and spins up to 1.6 times faster; letting go opens the rider out to 0.7 times. The range is about 120 to 520 degrees a second, slow enough to hold one 360 over a two and a half second drop and fast enough for a 900 over the same drop.
+- **The stick trims.** With no wind-up the stick still starts a spin, but a slower one than a full set. With the spin it adds a little, against it it brakes. A tap that barely turns the skis is checked and comes back instead of drifting.
+- **Flips carry too.** A flip keeps turning after the stick is let go, slow laid out and quick pulled in.
+- **Spin and flip blend.** Pitch during a spin used to be a cork and nothing else, with flips locked out. Now a slow spin with pitch is a flip with a twist, a fast one is a cork, and the share shifts smoothly in between.
+- **The landing assist works through the rider.** It used to overwrite the spin rate in the last 0.6 s, which showed as a sudden re-time. Over the last second it now opens the rider out to slow a rotation or pulls them in to finish one, eases the rest, and has the rotation round a tenth of a second before touchdown. The largest change of rate in one step is about a seventh of what it was. The rider's own shape picks the landing: the same set is a 360 opened out and a 540 pulled in. A flip there is no time to finish is not started. With the assist off nothing is corrected, as before.
+- **Setting a spin does not throw the rider off line.** While a direction is held in the crouch the skis turn 60 percent less (not in moguls, where the crouch is for absorbing), and the rotation is counted from the direction of travel, so an assisted landing lines up with where the rider is going.
+- **The combo carries down a whole line.** It used to bank after 3 s on the snow. It now stays open as long as the rider keeps moving (about 30 km/h and up) and banks when they slow to a stop. A small "Line ×3 · 2,340" pill shows while it is open.
+- **Repeats cost less.** The same trick again straight away scores 70 percent of the last time, not half, and a different trick in between resets it. A trick already in the combo still adds no multiplier.
+- **A crash keeps half the plain points** of the open combo and loses the multiplier, instead of losing everything.
+
+### Added
+
+- **Grab tweak.** With a grab held, let the stick go and push it again: the skis or board twist out to that side, the shoulders turn against them, the rotation carries on untouched, and the trick is named and scored as a tweaked grab (up to 30 percent more for the grab). Grabs also ease in over about a fifth of a second.
+- **The rider shows it.** Arms wide and legs long when opened out, pulled in tight when tucked; the shoulders wind against a spin being set and throw into it at the lip; a landing is soaked up deeper and held longer the bigger the drop, where it used to be one short kick whatever the height.
+- **A long-air line in the rider lab.** `rider.html?sim&action=air` flies a 2.5 second air every 320 m and cycles a slow 360, a fast spin, a tweaked grab, a backflip, a cork, a stick-only spin and a straight drop (`move=<name>` for one, `cam=side&dist=7.5` for a close view).
+
+### Known
+
+- Park scores rise a little with the softer repeats (a rider doing the same grab on every Okanagan Park feature now reaches bronze). The medal targets are unchanged; they may want a nudge after play.
+- Flips have no wind-up of their own yet, and the stick-only spin is slower than it was: a 360 on a one second park air now wants a wind-up or a grab.
+- The line pill is the only readout of the open combo. Cliff drops, near misses and airtime do not score yet.
+
 ## 0.9.65 (unreleased): Locations, groundwork for a second mountain
 
 First step of the backcountry phase. The game can now hold more than one mountain; Apex is the first and only one so far, and it looks and plays exactly as before (the same 121,946 trees and the same wind scouring, checked against 0.9.62).

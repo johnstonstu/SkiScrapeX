@@ -17,8 +17,9 @@ const movement: ControlRow[] = [
 
 const park: ControlRow[] = [
   { name: 'Rollers and jumps', binding: { keys: 'Space', pad: 'A / ×', touch: 'Jump' }, detail: 'Ride rollers with soft knees. For a jump, line up straight, use the speed hint, and release crouch at the lip. A step-down lands below takeoff.' },
-  { name: 'Spins and flips', binding: { keys: 'A / D · W / S', pad: 'Left stick ← / → · ↑ / ↓', touch: 'Stick ← / → · ↑ / ↓ in air' }, detail: 'Left and right spin. Up and down flip or cork a spin. Ease off before touchdown and line up with the landing.' },
-  { name: 'Grabs', binding: { keys: 'J / Shift · K', pad: 'X / □ or RB / R1 · Y / △', touch: 'Grab + stick' }, detail: 'First grab: mute, up Japan, down tail, sideways safety. Second grab: critical, up nose, down truck driver. Release before landing.' },
+  { name: 'Spins and flips', binding: { keys: 'A / D · W / S', pad: 'Left stick ← / → · ↑ / ↓', touch: 'Stick ← / → · ↑ / ↓ in air' }, detail: 'A spin keeps turning once it is started, so the stick only nudges it: with the spin to add, against it to slow it. Up and down flip; on a fast spin they cork it instead.' },
+  { name: 'Spin speed', binding: { keys: 'Space + A / D, then Space', pad: 'A / × + left stick, then A / ×', touch: 'Jump + stick, then Jump' }, detail: 'Set the spin before the lip: hold a direction while crouched, a touch for a slow floaty spin, longer for a fast one. In the air, hold crouch or a grab to pull in and spin faster; let go to open out and slow down. With landing assist on, the rider opens out or pulls in to bring it round.' },
+  { name: 'Grabs', binding: { keys: 'J / Shift · K', pad: 'X / □ or RB / R1 · Y / △', touch: 'Grab + stick' }, detail: 'First grab: mute, up Japan, down tail, sideways safety. Second grab: critical, up nose, down truck driver. With a grab held, let the stick go and push it again to tweak it. Release before landing.' },
   { name: 'Boxes and rails', binding: { keys: 'Space · A / D · W / S', pad: 'A / × · Left stick', touch: 'Jump · stick' }, detail: 'Start on a wide box. Pop onto the surface, steer against the lean, and use up or down for a nose or tail press. Crouch and release to pop off.' },
 ]
 

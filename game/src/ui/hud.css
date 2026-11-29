@@ -282,6 +282,15 @@ body:has(#title-screen:not([hidden])) #credits { color: var(--faint); }
 #trick.sketchy .trick-detail { color: var(--warn); }
 #trick.crash strong { color: var(--bad); }
 #trick.bank strong { color: var(--gold); font-weight: 400; }
+/* The open line combo: a quiet pill near the top while the combo is alive. */
+#trick-line {
+  position: fixed; z-index: 4; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 3.4rem); transform: translateX(-50%);
+  padding: 0.2rem 0.75rem; border-radius: 999px; background: rgba(8, 18, 28, 0.55); color: var(--text);
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-variant-numeric: tabular-nums;
+  white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.3s var(--ease);
+}
+#trick-line.on { opacity: 1; }
+.paused #trick-line { display: none; }
 #trick.bank .trick-points { color: var(--gold); font-size: 1.4rem; }
 
 /* Coaching card: tutorial lessons and one-time tips. Never eats steering touches. */

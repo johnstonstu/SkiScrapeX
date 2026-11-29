@@ -153,7 +153,7 @@ describe('hop 180', () => {
     stepRotation(air, { steer: 0, pitch: 0, grab: false }, FIXED_DT, true)
     expect(air.quick).toBe(0)
     // The pre-wind is untouched.
-    expect(air.spinRate).toBeGreaterThan(FREESTYLE.spinRateMax - FREESTYLE.spinAccel * FIXED_DT - 1e-6)
+    expect(air.spinBase).toBeCloseTo(FREESTYLE.spinBaseMax, 5)
   })
 
   it('when the snow comes up early the rest of the turn pivots on the snow, with no jump in the heading and no crash', () => {

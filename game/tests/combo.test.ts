@@ -10,11 +10,20 @@ describe('trick combos', () => {
     expect(combo.multiplier).toBe(1)
   })
 
-  it('the same trick again scores half and does not raise the multiplier', () => {
+  it('the same trick again straight away scores less and does not raise the multiplier', () => {
     const combo = fresh()
     expect(addToCombo(combo, '360', 400)).toBe(400)
-    expect(addToCombo(combo, '360', 400)).toBe(200)
+    expect(addToCombo(combo, '360', 400)).toBe(280)
+    expect(addToCombo(combo, '360', 400)).toBe(196)
     expect(combo.multiplier).toBe(1)
+  })
+
+  it('a different trick in between resets the repeat, but a trick already in the combo adds no multiplier', () => {
+    const combo = fresh()
+    expect(addToCombo(combo, '360', 400)).toBe(400)
+    expect(addToCombo(combo, 'Mute', 300)).toBe(300)
+    expect(addToCombo(combo, '360', 400)).toBe(400)
+    expect(combo.multiplier).toBe(2)
   })
 
   it('different real tricks chain up to ×5', () => {
