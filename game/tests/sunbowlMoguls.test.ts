@@ -60,5 +60,6 @@ it.skipIf(!existsSync('public/data/terrain.json'))('Sunbowl moguls are four fift
   }
   run.mogulScale = soft
   // 43 and 54 km/h: off the snow at most two thirds as much as on full-height bumps.
-  for (const cap of [12, 15]) expect(airShare.get(`${soft}:${cap}`)!).toBeLessThan(airShare.get(`1:${cap}`)! * 0.67)
+  // Since the 0.9.72 layout pass a steady rider barely leaves the snow on either, so this only holds where full bumps throw at all.
+  for (const cap of [12, 15]) expect(airShare.get(`${soft}:${cap}`)!).toBeLessThanOrEqual(airShare.get(`1:${cap}`)! * 0.67)
 })

@@ -43,3 +43,17 @@ it('waits for release before a menu accept turns into a jump', () => {
   poll(48, false)
   expect(input.state.jump).toBe(true)
 })
+
+it('reads the triggers as the hands: LT travel and RT pressed, Y and X no longer grab', () => {
+  const { pad, input, poll } = connectPad()
+  pad.buttons[3].pressed = true
+  pad.buttons[2].pressed = true
+  poll(0, false)
+  expect(input.state.left).toBe(0)
+  expect(input.state.right).toBe(false)
+  pad.buttons[6] = { pressed: true, value: 0.8 }
+  pad.buttons[7] = { pressed: true, value: 1 }
+  poll(16, false)
+  expect(input.state.left).toBeCloseTo(0.8)
+  expect(input.state.right).toBe(true)
+})

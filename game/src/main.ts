@@ -1029,7 +1029,7 @@ function drawMenuBackdrop(dt: number) {
 }
 
 function readPlayInput() {
-  const input = controls.read()
+  const input = controls.read({ airborne: Boolean(game.skier && !game.skier.grounded && !game.skier.rail) })
   // A tuck (W) held into a jump should not become a flip: flips need a fresh press in the air.
   if (game.skier && !game.skier.grounded) {
     if (pitchLocked && !input.pitch) pitchLocked = false

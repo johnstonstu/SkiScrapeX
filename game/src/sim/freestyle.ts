@@ -67,6 +67,14 @@ export const FREESTYLE = {
   pressMinTime: 0.3,
   /** Curvature takeoff: leave the snow when moving away from the next surface faster than this, m/s. */
   takeoffNormalSpeed: 1.5,
+  /**
+   * Mogul takeoffs: the most speed off the slope under the bumps (m/s) a launch keeps, the
+   * rest soaked up by the legs. Riding up a bump face at 50 to 65 km/h used to throw the rider
+   * off at up to 8 m/s, a 3 m, 1.6 s air (Stu, 2026-11-29: "once in a while... a really big,
+   * huge pop"). A pop keeps a full pop's worth on top of a crest's.
+   */
+  mogulCrestAway: 1.4,
+  mogulPopAway: 3.0,
   crashTime: 1.6,
   /**
    * Hop 180: letting go of jump with a direction held on plain snow spins exactly half a turn,
@@ -233,7 +241,8 @@ export function stepRotation(
   air.timeToLand -= dt
 
   if (input.grab) {
-    if (!air.grab) air.grab = input.grabKind ?? 'mute'
+    // A second hand joining a grab makes it a truck driver.
+    if (!air.grab || (input.grabKind === 'truck' && air.grab !== 'truck')) air.grab = input.grabKind ?? 'mute'
     air.grabTime += dt
   } else if (air.grab && air.grabTime < 0.15) {
     // A tap shorter than this does not count as a grab.
