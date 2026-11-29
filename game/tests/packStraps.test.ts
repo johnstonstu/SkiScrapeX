@@ -89,14 +89,39 @@ describe('backpack straps', () => {
 })
 
 describe('hoodie drawstrings', () => {
-  it('stay on the chest in a deep tuck', () => {
-    const view = posed('hoodie', 'Tuck')
-    for (const name of ['cord_L', 'cord_R']) {
-      const cord = view.bones[name]
-      // The cord hangs along its bone's -Y; in chest space its forward (+Z) part is the lift off the chest.
-      const dir = new THREE.Vector3(0, -1, 0).applyQuaternion(cord.quaternion)
-      expect(dir.z, name).toBeLessThanOrEqual(Math.sin(0.12) + 0.02)
-      expect(dir.z, name).toBeGreaterThanOrEqual(-0.02)
-    }
-  })
+  // Stu (2026-11-29, snowboard on the title screen): the strings still stood off the chest.
+  // rider.glb models them 7 cm in front of the collar; the game seats them back on it.
+  for (const label of ['Cruising', 'Tuck', 'Carve left', 'Standing']) {
+    it(`lie on the hoodie when ${label.toLowerCase()}`, () => {
+      const view = posed('hoodie', label)
+      let coat: THREE.SkinnedMesh | undefined
+      view.object.traverse((o) => (o.name === 'jacket_hoodie' ? (coat = o as THREE.SkinnedMesh) : undefined))
+      const names = coat!.skeleton.bones.map((bone) => bone.name)
+      const si = coat!.geometry.getAttribute('skinIndex')
+      const sw = coat!.geometry.getAttribute('skinWeight')
+      const onCord = (j: number) => [0, 1, 2, 3].some((k) => names[si.getComponent(j, k)]?.startsWith('cord_') && sw.getComponent(j, k) > 0.5)
+      const now = skinnedPoints(coat!)
+      const cord = now.filter((_, j) => onCord(j))
+      expect(cord.length).toBeGreaterThan(10)
+      // Distance from each cord vertex to the posed jacket surface (triangles without cord vertices).
+      const index = coat!.geometry.getIndex()!
+      const tris: THREE.Triangle[] = []
+      for (let t = 0; t < index.count; t += 3) {
+        const [a, b, c] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)]
+        if (onCord(a) || onCord(b) || onCord(c)) continue
+        tris.push(new THREE.Triangle(now[a], now[b], now[c]))
+      }
+      const closest = new THREE.Vector3()
+      let worst = 0
+      for (const p of cord) {
+        let near = Infinity
+        for (const tri of tris) near = Math.min(near, tri.closestPointToPoint(p, closest).distanceTo(p))
+        worst = Math.max(worst, near)
+      }
+      // Measured to the far side of the cord (12 mm across) and its bead (22 mm across), so
+      // up to 2.5 cm is lying on the jacket; a deep tuck pulls the jacket in 1.6 cm under the bead.
+      // Before the fix the strings stood 7-9 cm off the collar.
+      expect(worst, label).toBeLessThan(label === 'Tuck' ? 0.045 : 0.032)
+    })
+  }
 })

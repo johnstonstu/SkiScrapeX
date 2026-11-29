@@ -138,7 +138,7 @@ it('pulls the jacket hem back at speed and lets it settle when stopped', () => {
   expect(hem.morphTargetInfluences?.[1]).toBeCloseTo(0, 3)
 })
 
-it('swings drawstrings when the skier stops hard, then lets them settle on the chest', () => {
+it('keeps drawstrings on the chest through a hard stop and a tuck', () => {
   const view = createSkierView()
   const state = createSkiState({ x: 0, z: 0, heading: 0 })
   const cord = view.object.getObjectByName('cord_L')!
@@ -160,18 +160,24 @@ it('swings drawstrings when the skier stops hard, then lets them settle on the c
     return peak
   }
   run(120, 12)
-  // Hockey stop: 12 m/s to rest in a quarter of a second.
-  for (const vz of [9, 6, 3, 0]) run(4, vz)
-  expect(run(40, 0)).toBeGreaterThan(0.15)
+  // Hockey stop: 12 m/s to rest in a quarter of a second. Momentum throws the cords
+  // forward, but they only lift a little off the chest (they used to swing out 0.15 rad and more).
+  const chestNormal = new THREE.Vector3(0, Math.sin(0.26), Math.cos(0.26))
+  const lift = () => new THREE.Vector3(0, -1, 0).applyQuaternion(cord.quaternion).dot(chestNormal)
+  let peak = -1
+  for (let i = 0; i < 56; i++) {
+    run(1, Math.max(0, 12 - i * 0.75))
+    peak = Math.max(peak, lift())
+  }
+  expect(peak).toBeLessThan(Math.sin(0.05) + 0.02)
   run(400, 0)
-  // At rest it lies on the chest: within the 0.12 rad it may lift off it (the chest itself leans a little).
-  const lift = () => new THREE.Vector3(0, -1, 0).applyQuaternion(cord.quaternion).z
-  expect(lift()).toBeLessThan(Math.sin(0.12) + 0.02)
+  // At rest it lies on the chest, whose outward normal tilts up 0.26 rad (collar to pecs).
+  expect(lift()).toBeLessThan(Math.sin(0.05) + 0.02)
   expect(lift()).toBeGreaterThan(-0.02)
   // In a deep tuck at speed the chest pitches forward; the cords used to follow gravity out in
   // front of the rider (Stu, 2026-11-28: they "float in front of the character"). They stay on the chest.
   run(420, 12, { ...idle, tuck: true })
-  expect(lift()).toBeLessThan(Math.sin(0.12) + 0.02)
+  expect(lift()).toBeLessThan(Math.sin(0.05) + 0.02)
   expect(lift()).toBeGreaterThan(-0.02)
   expect(tilt(pom, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0))).toBeLessThan(1.0)
 })

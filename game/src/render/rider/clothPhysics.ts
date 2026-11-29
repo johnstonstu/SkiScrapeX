@@ -115,11 +115,16 @@ export class ClothPhysics {
       const { spec } = d
       spec.bone.parent!.getWorldQuaternion(this.parentInverse).invert()
       this.local.copy(d.dir).applyQuaternion(this.parentInverse)
-      if (spec.surface) this.layOn(this.local, spec.axis, spec.surface.normal, spec.surface.maxLift)
       this.swing.setFromUnitVectors(spec.axis, this.local)
       const angle = 2 * Math.acos(Math.min(1, Math.abs(this.swing.w)))
       const limit = angle > spec.maxAngle ? spec.maxAngle / angle : 1
       this.swing.slerp(this.identity, 1 - spec.follow * limit)
+      if (spec.surface) {
+        // Clamp where it finally points, after the stiffness blend back toward rest.
+        this.local.copy(spec.axis).applyQuaternion(this.swing)
+        this.layOn(this.local, spec.axis, spec.surface.normal, spec.surface.maxLift)
+        this.swing.setFromUnitVectors(spec.axis, this.local)
+      }
       if (spec.flutter) {
         // Fast, small ripple at speed about a sideways axis.
         const ripple = spec.flutter * wind * (Math.sin(this.time * 19 + spec.axis.y) * 0.6 + Math.sin(this.time * 31) * 0.4)

@@ -417,6 +417,13 @@ export function buildRider() {
   hoodBone.position.set(0, 0.54 - CHEST_Y, -0.1)
   const packBone = bone('pack')
   packBone.position.set(0, 0.3 - CHEST_Y, -0.17)
+  // The hoodie's drawstrings (rider.glb) were modelled 7 cm in front of the
+  // collar opening. Once the skin is bound the cord bones move back onto the
+  // collar, and the cords lie along the chest, which slopes forward from the
+  // collar to the pecs by about CORD_TILT.
+  const CORD_TILT = 0.26
+  const CORD_SEAT_Z = 0.074
+  const CORD_SURFACE = new THREE.Vector3(0, Math.sin(CORD_TILT), Math.cos(CORD_TILT))
   const cords = [1, -1].map((s) => {
     const cord = bone(`cord_${s === 1 ? 'L' : 'R'}`)
     cord.position.set(s * 0.045, 0.56 - CHEST_Y, 0.15)
@@ -642,8 +649,8 @@ export function buildRider() {
     { bone: hemFront, axis: down, follow: 0.55, maxAngle: 0.75, hz: 1.6, zeta: 0.35, drag: 0.5, flutter: 0.08 },
     { bone: hemBack, axis: down, follow: 0.65, maxAngle: 0.9, hz: 1.5, zeta: 0.3, drag: 0.6, flutter: 0.1 },
     { bone: hoodBone, axis: down, follow: 0.18, maxAngle: 0.35, hz: 1.8, zeta: 0.4, drag: 0.3 },
-    // Drawstrings lie on the chest: they swing side to side and lift a little, but never float out in front.
-    ...cords.map((bone) => ({ bone, axis: down, follow: 0.9, maxAngle: 1.0, hz: 1.2, zeta: 0.18, drag: 0.9, flutter: 0.12, surface: { normal: new THREE.Vector3(0, 0, 1), maxLift: 0.12 } })),
+    // Drawstrings lie on the chest: they swing side to side and lift at most 3 degrees (about 1 cm at the bead).
+    ...cords.map((bone) => ({ bone, axis: down, follow: 0.9, maxAngle: 1.0, hz: 1.2, zeta: 0.18, drag: 0.9, flutter: 0.12, surface: { normal: CORD_SURFACE, maxLift: 0.05 } })),
     { bone: pomBone, axis: new THREE.Vector3(0, 1, 0), follow: 0.55, maxAngle: 0.8, hz: 2.2, zeta: 0.25, drag: 0.4, upright: true },
   ])
   let lastLook: RiderLook | null = null
@@ -720,6 +727,8 @@ export function buildRider() {
     /** Swap in the skinned body from an already loaded rider asset. */
     attachSkin(asset: RiderAsset) {
       skin = createRiderSkin(asset, root, bones, withRestPose, mat.trim)
+      // After binding, so the rigid cord meshes move with their bones.
+      for (const cord of cords) cord.position.z = CORD_SEAT_Z
       skin.setFirstPerson(firstPerson)
       if (lastLook) applySkin(lastLook)
       if (lastWeather) rigApi.setWeather(lastWeather.time, lastWeather.wind, lastWeather.snow)
