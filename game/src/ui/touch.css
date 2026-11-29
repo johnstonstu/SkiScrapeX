@@ -87,3 +87,5 @@ body:not(.hud-min) #touch .marker { right: calc(var(--safe-r) + 6.6rem); }
 
 /* On a lift the big Jump button is Skip, so the ride bar's own Skip is not needed under a thumb. */
 body.touch:not(.pad-navigation) #btn-skip { display: none; }
+/* Left-thumb layout: the controls prompt moves to the steering side's corner, off Jump. */
+body.hud-min.touch:has(#touch.left-hand) #help { left: auto; right: var(--safe-r); text-align: right; }
