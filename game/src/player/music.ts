@@ -1,58 +1,58 @@
-import { createBarScheduler, type BarScheduler } from './musicClock'
-import { composeStep, createMusicSession, MOOD_MIX, MUSIC_LAYERS, type MusicLayer, type MusicSession } from './musicScore'
-import { createMusicTracker, type MusicInput, type MusicMood } from './musicState'
+import { createMusicSession, type MusicSession } from './musicScore'
+import { createMusicTracker, createPlaceTracker, type MusicInput, type MusicMood, type PlaceWeights } from './musicState'
+import { createSynth, type Synth } from './musicSynth'
 import { createTrackPlayer, readManifest, type MusicTrack, type NowPlaying, type TrackPlayer } from './musicTracks'
 import { libraryOf, songsFor, SYNTH_SONGS, type LibraryEntry, type MusicSource, type RadioMix } from './musicLibrary'
-import { createVoiceKit, type VoiceKit } from './musicVoices'
 
 export type { MusicTrack, NowPlaying } from './musicTracks'
 export { libraryOf, RADIO_MIXES, songsFor, SYNTH_SONGS, type LibraryEntry, type MusicSource, type RadioMix } from './musicLibrary'
 
 const MANIFEST_URL = 'audio/music/tracks.json'
-
-/** How a mood shapes a bundled track, which cannot change its arrangement: a filter and a level. */
-const TRACK_SHAPE: Record<MusicMood, { cutoff: number; level: number }> = {
-  ambient: { cutoff: 900, level: 0.65 },
-  cruise: { cutoff: 5200, level: 0.85 },
-  drive: { cutoff: 18000, level: 1 },
-  freestyle: { cutoff: 18000, level: 1 },
-}
+/** Cross-fade between the synth and the radio, seconds (time constant). */
+const SWAP = 0.08
 
 export interface MusicStatus {
   source: MusicSource | 'off'
-  /** What is actually playing (tracks and radio fall back to procedural when none are installed). */
+  /** What is actually playing (the radio falls back to the synth when no songs are installed). */
   playing: MusicSource | 'none'
   mood: MusicMood
   wanted: MusicMood
   /** Mood of the last scheduled bar. */
   barMood: MusicMood
   intensity: number
+  place: string
   session: string
+  /** Bar within the synth song. */
+  bar: number
   track: string | null
   /** Seconds into the current track while it plays, else null. */
   trackTime: number | null
   paused: boolean
+  /** Output levels of the synth and the radio (0 to 1); never both up at once. */
+  gates: { synth: number; radio: number }
   contextState: AudioContextState | 'none'
 }
 
+const randomSeed = () => (Math.random() * 2 ** 32) >>> 0
+
 /**
- * Adaptive music. The tracker picks a mood from the game every frame; the
- * bar scheduler, pumped from a timer but timed by the audio clock, plays the
- * matching stems and cross-fades their levels from the next bar line. Bundled
- * tracks and the radio play through `musicTracks.ts`. Its own AudioContext,
- * unlocked by the first gesture, suspended while the tab is hidden.
+ * Music. By default the reactive synth: the tracker picks a mood from how the
+ * rider skis, the place tracker where they are, and the synth plays the
+ * matching score (`musicSynth.ts`). The pocket player can switch to the radio
+ * (the bundled songs, `musicTracks.ts`); that choice lasts for the session, so
+ * every visit starts on the synth. The two never sound together: each has its
+ * own gate and switching closes one as it opens the other. Its own
+ * AudioContext, unlocked by the first gesture, suspended while the tab is hidden.
  */
-export function createMusic(options: { enabled: boolean; source: MusicSource; mix: RadioMix; volume: number; muted: boolean }) {
-  let { enabled, source, mix, volume, muted } = options
+export function createMusic(options: { enabled: boolean; mix: RadioMix; volume: number; muted: boolean }) {
+  let { enabled, mix, volume, muted } = options
+  let source: MusicSource = 'procedural'
   let ctx: AudioContext | undefined
-  let out: GainNode, duckGain: GainNode, tone: BiquadFilterNode, bus: GainNode, send: GainNode, delay: DelayNode
-  const layers = {} as Record<MusicLayer, GainNode>
-  let kit: VoiceKit | undefined
-  let scheduler: BarScheduler | null = null
+  let out: GainNode, duckGain: GainNode, tone: BiquadFilterNode, synthGate: GainNode, radioGate: GainNode
+  let synth: Synth | undefined
   let timer = 0
-  let session: MusicSession = createMusicSession((Math.random() * 2 ** 32) >>> 0)
   const tracker = createMusicTracker('ambient')
-  let barMood: MusicMood = 'ambient'
+  const places = createPlaceTracker('open')
   let manifest: MusicTrack[] | null = null
   let manifestTried = false
   let player: TrackPlayer | null = null
@@ -61,71 +61,63 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
   let pendingFile: string | null = null
   /** Title of a named synth song, while one plays. */
   let synthTitle: string | null = null
+  let firstSession: MusicSession = createMusicSession(randomSeed())
   /** Songs hold while a menu is open, so the lyrics pick up where they left off. */
   let menuHeld = false
   const listeners = new Set<() => void>()
   const changed = () => listeners.forEach((fn) => fn())
 
-  const listFor = (s: MusicSource) => songsFor(manifest ?? [], s, mix)
+  const listFor = () => songsFor(manifest ?? [], mix)
   const playing = (): MusicSource | 'none' => {
     if (!enabled || !ctx) return 'none'
     if (source === 'procedural') return 'procedural'
     if (!manifestTried) return 'none'
-    return listFor(source).length > 0 ? source : 'procedural'
+    return listFor().length > 0 ? 'radio' : 'procedural'
   }
   const level = () => (enabled && !muted && !paused ? volume * 0.5 : 0)
   const applyLevel = () => {
     if (ctx) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.08)
   }
 
+  /** The next synth song: the next named one after a named one, else a fresh seed. */
+  const nextSong = (): MusicSession => {
+    if (synthTitle) {
+      const at = SYNTH_SONGS.findIndex((s) => s.title === synthTitle)
+      const next = SYNTH_SONGS[(at + 1) % SYNTH_SONGS.length]
+      synthTitle = next.title
+      queueMicrotask(changed)
+      return createMusicSession(next.seed)
+    }
+    queueMicrotask(changed)
+    return createMusicSession(randomSeed())
+  }
+
   const build = (c: AudioContext) => {
     out = c.createGain()
     out.gain.value = 0
     duckGain = c.createGain()
+    const comp = c.createDynamicsCompressor()
+    comp.threshold.value = -18
+    comp.ratio.value = 3
+    comp.connect(duckGain).connect(out).connect(c.destination)
     tone = c.createBiquadFilter()
     tone.type = 'lowpass'
     tone.frequency.value = 2000
     tone.Q.value = 0.5
-    const comp = c.createDynamicsCompressor()
-    comp.threshold.value = -18
-    comp.ratio.value = 3
-    bus = c.createGain()
-    bus.connect(tone).connect(comp).connect(duckGain).connect(out).connect(c.destination)
-    // A dotted-eighth echo on the arp and stabs.
-    delay = c.createDelay(2)
-    delay.delayTime.value = (60 / session.bpm) * 0.75
-    const feedback = c.createGain()
-    feedback.gain.value = 0.32
-    const wet = c.createGain()
-    wet.gain.value = 0.28
-    send = c.createGain()
-    send.connect(delay).connect(feedback).connect(delay)
-    delay.connect(wet).connect(bus)
-    for (const layer of MUSIC_LAYERS) {
-      const g = c.createGain()
-      g.gain.value = MOOD_MIX.ambient[layer]
-      g.connect(bus)
-      if (layer === 'arp' || layer === 'stab') g.connect(send)
-      layers[layer] = g
-    }
-    kit = createVoiceKit(c)
-    player = createTrackPlayer(c, bus, changed)
+    synthGate = c.createGain()
+    synthGate.gain.value = 0
+    tone.connect(synthGate).connect(comp)
+    radioGate = c.createGain()
+    radioGate.gain.value = 0
+    radioGate.connect(comp)
+    synth = createSynth(c, tone, firstSession, nextSong)
+    player = createTrackPlayer(c, radioGate, changed)
   }
 
   const pump = () => {
-    if (!ctx || !kit || ctx.state !== 'running' || paused) return
+    if (!ctx || !synth || ctx.state !== 'running' || paused) return
     if (playing() !== 'procedural') return
-    if (!scheduler) scheduler = createBarScheduler({ bpm: session.bpm, start: ctx.currentTime + 0.1, mood: tracker.mood })
-    scheduler.request(tracker.mood)
-    const bright = tracker.intensity
-    for (const step of scheduler.pump(ctx.currentTime)) {
-      if (step.moodChanged || step.index === 0) {
-        // Cross-fade stems over about a beat from the bar line.
-        for (const layer of MUSIC_LAYERS) layers[layer].gain.setTargetAtTime(MOOD_MIX[step.mood][layer], step.time, scheduler.stepSeconds * 1.5)
-        barMood = step.mood
-      }
-      for (const note of composeStep(session, step.mood, step.bar, step.stepInBar)) kit.play(note, step.time, scheduler.stepSeconds, layers[note.layer], bright)
-    }
+    synth.pump(ctx.currentTime, tracker.mood, tracker.intensity)
   }
 
   const loadManifest = () => {
@@ -136,7 +128,7 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
         manifest = readManifest(json)
       })
       .catch((error: unknown) => {
-        console.warn('Music: could not read the track list, playing procedural music instead.', error)
+        console.warn('Music: could not read the track list, playing the synth instead.', error)
         manifest = []
       })
       .finally(() => {
@@ -145,24 +137,30 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
       })
   }
 
-  /** New key and tempo for the procedural music (its "next song"). */
-  const reroll = (seed = (Math.random() * 2 ** 32) >>> 0, title: string | null = null) => {
+  /** A new synth song (its "next song"). */
+  const reroll = (seed = randomSeed(), title: string | null = null) => {
     synthTitle = title
-    session = createMusicSession(seed)
-    scheduler = null
-    if (ctx) delay.delayTime.setTargetAtTime((60 / session.bpm) * 0.75, ctx.currentTime, 0.05)
+    const session = createMusicSession(seed)
+    if (synth) synth.setSession(session)
+    else firstSession = session
     changed()
   }
 
-  /** Start or stop the procedural stems and the track player to match the settings. */
+  /** Open one gate and close the other, and start or stop the radio, to match the settings. */
   const syncSource = () => {
-    if (!ctx || !player) return
-    if (enabled && source !== 'procedural' && !manifestTried) loadManifest()
+    if (!ctx || !player || !synth) return
+    if (enabled && source === 'radio' && !manifestTried) loadManifest()
     const now = playing()
-    if (now === 'tracks' || now === 'radio') {
-      for (const layer of MUSIC_LAYERS) layers[layer].gain.setTargetAtTime(0, ctx.currentTime, 0.2)
-      scheduler = null
-      player.setList(listFor(now))
+    const t = ctx.currentTime
+    const gate = (node: GainNode, on: boolean) => {
+      node.gain.cancelScheduledValues(t)
+      node.gain.setTargetAtTime(on ? 1 : 0, t, SWAP)
+    }
+    if (now === 'radio') {
+      gate(synthGate, false)
+      gate(radioGate, true)
+      synth.hush(t)
+      player.setList(listFor())
       if (pendingFile && manifestTried) {
         player.select(pendingFile)
         pendingFile = null
@@ -171,13 +169,15 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
       player.setActive(true)
     } else {
       player.setActive(false)
-      if (now === 'none') scheduler = null
+      gate(radioGate, false)
+      gate(synthGate, now === 'procedural')
+      if (now === 'none') synth.stop()
     }
     if (enabled && !timer) timer = window.setInterval(pump, 25)
     if (!enabled && timer) {
       window.clearInterval(timer)
       timer = 0
-      scheduler = null
+      synth.stop()
     }
     applyLevel()
     changed()
@@ -212,7 +212,7 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
     reroll(next.seed, next.title)
   }
 
-  const onTracks = () => playing() === 'tracks' || playing() === 'radio'
+  const onRadio = () => playing() === 'radio'
 
   return {
     setEnabled(value: boolean) {
@@ -220,6 +220,7 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
       if (enabled) unlock()
       syncSource()
     },
+    /** The synth, or the radio. Not saved: every visit starts on the synth. */
     setSource(value: MusicSource) {
       source = value
       syncSource()
@@ -243,6 +244,10 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
       if (!muted) unlock()
       applyLevel()
     },
+    /** Where the rider is (a few times a second); the synth changes its sound on the next phrase. */
+    setPlace(weights: PlaceWeights, dt: number) {
+      synth?.setPlace(places.update(weights, dt))
+    },
     /** The song list, loading it if needed. */
     library(): LibraryEntry[] | null {
       if (!manifestTried) {
@@ -257,7 +262,7 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
       pendingFile = file
       syncSource()
     },
-    /** Play a named synth song (switch the source to procedural first). */
+    /** Play a named synth song (switch the source to the synth first). */
     playSynth(seed: number) {
       unlock()
       const song = SYNTH_SONGS.find((s) => s.seed === seed)
@@ -265,12 +270,12 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
     },
     next() {
       unlock()
-      if (onTracks()) player?.next()
+      if (onRadio()) player?.next()
       else if (playing() === 'procedural') nextSynth(1)
     },
     prev() {
       unlock()
-      if (onTracks()) player?.prev()
+      if (onRadio()) player?.prev()
       else if (playing() === 'procedural') nextSynth(-1)
     },
     togglePause() {
@@ -285,13 +290,14 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
-    /** What the player screen shows. Procedural music reports its session as the title. */
+    /** What the player screen shows. The synth reports its song as the title. */
     nowPlaying(): (NowPlaying & { source: MusicSource | 'none' }) | null {
       const now = playing()
       if (now === 'none') return null
       if (now === 'procedural') {
+        const session = synth?.session ?? firstSession
         const n = SYNTH_SONGS.findIndex((s) => s.title === synthTitle)
-        return { source: now, file: null, title: synthTitle ?? session.name, artist: synthTitle ? `Synth · ${session.name}` : 'Synth', number: n + 1, count: n >= 0 ? SYNTH_SONGS.length : 1, time: 0, duration: 0, paused, lyrics: null }
+        return { source: now, file: null, title: synthTitle ?? 'Reactive synth', artist: `Synth · ${session.name}`, number: n + 1, count: n >= 0 ? SYNTH_SONGS.length : 1, time: 0, duration: 0, paused, lyrics: null }
       }
       const np = player?.nowPlaying()
       return np ? { ...np, source: now } : null
@@ -313,41 +319,32 @@ export function createMusic(options: { enabled: boolean; source: MusicSource; mi
         player?.setPaused(paused || menuHeld)
       }
       if (!ctx) return
-      const t = ctx.currentTime
-      const now = playing()
-      player?.setMood(tracker.mood)
-      if (now === 'radio') {
-        // The radio plays flat so the vocals stay clear.
-        tone.frequency.setTargetAtTime(20000, t, 0.4)
-        bus.gain.setTargetAtTime(1, t, 0.4)
-      } else if (now === 'tracks') {
-        const shape = TRACK_SHAPE[tracker.mood]
-        tone.frequency.setTargetAtTime(shape.cutoff, t, 0.6)
-        bus.gain.setTargetAtTime(shape.level, t, 0.6)
-      } else {
-        // Inside a mood, speed opens the filter: from muffled when slow to full at top speed.
-        const cutoff = tracker.mood === 'ambient' ? 2200 : 3500 + tracker.intensity * 14000
-        tone.frequency.setTargetAtTime(cutoff, t, 0.4)
-        bus.gain.setTargetAtTime(1, t, 0.4)
-      }
+      // Inside a mood, speed opens the synth's filter: from muffled when slow to full at top speed.
+      const cutoff = tracker.mood === 'ambient' ? 2200 : 3500 + tracker.intensity * 14000
+      tone.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.4)
     },
-    /** The key of the procedural music while it is what is playing, so other sounds can chime in tune. */
+    /** The key of the synth while it is what is playing, so other sounds can chime in tune. */
     key(): { root: number; scale: readonly number[] } | null {
-      return enabled && !onTracks() ? { root: session.root, scale: session.scale } : null
+      const session = synth?.session ?? firstSession
+      return enabled && !onRadio() ? { root: session.root, scale: session.scale } : null
     },
     status(): MusicStatus {
-      const np = onTracks() ? player?.nowPlaying() : null
+      const np = onRadio() ? player?.nowPlaying() : null
+      const session = synth?.session ?? firstSession
       return {
         source: enabled ? source : 'off',
         playing: playing(),
         mood: tracker.mood,
         wanted: tracker.wanted,
-        barMood,
+        barMood: synth?.barMood ?? 'ambient',
         intensity: Math.round(tracker.intensity * 100) / 100,
+        place: synth?.place ?? 'open',
         session: session.name,
+        bar: synth?.bar ?? 0,
         track: np?.title ?? null,
         trackTime: np && !np.paused ? Math.round(np.time * 10) / 10 : null,
         paused,
+        gates: { synth: ctx ? Math.round(synthGate.gain.value * 100) / 100 : 0, radio: ctx ? Math.round(radioGate.gain.value * 100) / 100 : 0 },
         contextState: ctx ? ctx.state : 'none',
       }
     },

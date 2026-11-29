@@ -1,7 +1,8 @@
 import { createHoldTap } from './holdTap'
 import type { Action } from './input'
 
-export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back'
+/** `prevGroup` and `nextGroup` (LB and RB) jump between the sections of a long list. */
+export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevGroup' | 'nextGroup'
 
 /** D-pad up: tap to go back to the session marker, hold to drop one here. */
 const MARKER_BUTTON = 12
@@ -23,10 +24,19 @@ export function createGamepadInput() {
   let axisBlocked = false
   let index: number | undefined
   let active: Gamepad | null = null
-  const state = { x: 0, y: 0, jump: false, grab: false, second: false, brake: 0 }
+  /**
+   * Triggers are the hands (Stu, 2026-11-29): RT grabs with the right hand, LT with the left
+   * (`left` is LT's travel 0..1). RB slows down and stops; LT no longer brakes, so a grab held
+   * into a landing does not slow the rider.
+   */
+  const state = { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0 }
   const marker = createHoldTap()
   return {
     state,
+    /** The active pad's id string (its make and model), or '' with none. */
+    get id() {
+      return active?.id ?? ''
+    },
     /** 0..1 while the marker button is held toward a drop. */
     markerProgress(now: number) {
       return marker.progress(now)
@@ -45,7 +55,7 @@ export function createGamepadInput() {
     },
     poll(now: number, inMenu: boolean, actions: Set<Action>) {
       const commands: MenuCommand[] = []
-      Object.assign(state, { x: 0, y: 0, jump: false, grab: false, second: false, brake: 0 })
+      Object.assign(state, { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0 })
       const pads = Array.from(navigator.getGamepads?.() ?? [])
       const current = index === undefined ? null : pads[index]
       const pad = current?.connected ? current : pads.find((p) => p?.connected && p.axes.length >= 2 && p.buttons.length >= 10)
@@ -79,7 +89,11 @@ export function createGamepadInput() {
         direction = nav
         if (pressed(0)) commands.push('accept')
         if (pressed(1)) commands.push('back')
+        if (pressed(4)) commands.push('prevGroup')
+        if (pressed(5)) commands.push('nextGroup')
         if (pressed(9)) actions.add('pause')
+        // View opened the runs from the snow; it closes them again (and opens them from the pause menu).
+        if (pressed(8)) actions.add('runs')
         marker.cancel()
       } else {
         direction = null
@@ -87,9 +101,10 @@ export function createGamepadInput() {
         state.x = axisBlocked ? 0 : x
         state.y = axisBlocked ? 0 : y
         state.jump = available(0)
-        state.grab = available(2) || available(5) || available(7)
-        state.second = available(3)
-        state.brake = menuButtons.has(6) ? 0 : pad.buttons[6]?.value ?? 0
+        const trigger = (i: number) => (menuButtons.has(i) ? 0 : (pad.buttons[i]?.value ?? 0) || (down(i) ? 1 : 0))
+        state.left = trigger(6)
+        state.right = trigger(7) > 0.3
+        state.brake = available(5) ? 1 : 0
         for (const [button, action] of Object.entries(shortcuts)) {
           const i = Number(button)
           if (pressed(i) && available(i)) actions.add(action)

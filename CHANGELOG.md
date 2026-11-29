@@ -2,7 +2,7 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.63 (unreleased): Challenges by area
+## 0.9.74 (unreleased): Challenges by area
 
 Step 3 of the goals and progression plan. The Challenges menu was one list of 99 medals; it now reads like the trail map. No number in `PHYSICS`, `FREESTYLE` or the medal targets changed.
 
@@ -14,10 +14,88 @@ Step 3 of the goals and progression plan. The Challenges menu was one list of 99
 - **Short pitches and cuts fold away.** Timed runs under 300 m and the unnamed cuts sit in a closed list at the bottom of their area. They still count for medals and are never the suggestion.
 - **+300 Stoke for skiing every run in an area**, paid once per area and announced on the hill. Saves that had already finished an area are paid on first load.
 
+- **Built on the 0.9.70 menu controls.** With a controller or the arrow keys, up and down go row to row through the events and the open areas, `A` or `Enter` opens an area or starts the row, and `LB` / `RB` (Page Up / Page Down) jump from area to area. The header shows those buttons on a controller and a tap hint on a touch screen.
+
 ### Changed
 
 - Apex events stay in their own section above the areas, since their courses cross areas. Gold nuggets and rewards follow the areas.
 - A slalom is listed as "Rookie's Trail slalom" so it reads apart from the timed run on the same trail, and a park in its default layout is named once.
+
+## 0.9.73 (2026-11-29): Triggers are your hands, cleaner mogul airs, controller-friendly menus, one music at a time
+
+From Stu, playing the 0.9.71 test build with a controller: "right trigger will be like your right hand grab, and left trigger will be your left hand grab ... it's really kind of not comfortable to use Y as a grab." And: "when you jump ... over top of mogul bumps, your board or your skis kind of follow the terrain under you", "the layout of them could use like a pass over in their size and kind of rhythm", and "once in a while with the moguls ... you get a really big, huge pop and go humongous off of them."
+
+### Changed
+
+- **Skipping a lift is a quick double tap.** The first skip (B, Enter or the Skip button) still jumps to just before the top so you see the arrival; a second press now puts you straight on the snow instead of restarting the arrival.
+- **The triggers are the hands.** RT / R2 grabs with the right hand (alone a safety, stick up a critical, down a tail grab), LT / L2 with the left (alone a mute, up a nose grab, down a Japan), and both together make a truck driver, also when the second hand joins mid-grab. Y, X and RB no longer grab. The triggers are only grabs: RB / R1 slows down and stops (as does the stick pulled down), so a grab held into a landing never brakes (Stu, after trying LT as the brake: "if you're holding it still when you ... land, it slows you down"). On the keyboard J (or Shift) is the left hand and K the right, with the same directions. The touch Grab button is unchanged. The pause menu guide, the tutorial, the riding hint and the README say so.
+- **Mogul fields have a rhythm.** Every mogul run is now an even staggered grid: rows every 4.6 m down the fall line, lanes 4.4 m apart, each row shifted half a lane, so the troughs between bumps zigzag down the hill one turn per row. The bumps touch across a row instead of sitting as islands on flat snow, fill a little more of a wide run, and their crests are 0.6 to 0.72 m, drifting slowly from row to row instead of jumping between 0.5 and 0.94 m. The downhill side of each bump is less steep, so a crest throws you less. Moguls are also lower on gentle pitches (half height on 8° or less, full from 16°) and the first rows of a field ease in, so a rider who stops at the top of Gunbarrel is not boxed into a hollow. Bots making steady turns now leave the snow 0 to 3% of the time on every mogul run (was 2 to 9%). Chop is unchanged.
+
+### Added
+
+- **A controller drawing on the Controls page.** With the Controller tab open (it opens there when you last used a pad), the pause menu's Controls page shows a drawn twin-grip controller with a labelled line to every button that does something on the snow: triggers, bumpers, sticks, D-pad, face buttons, View and Start. It shows PlayStation names when a PlayStation pad is connected. Original art, in `ui/padDiagram.ts`.
+- **Keyboard and phone drawings too.** The Keyboard tab shows a drawn keyboard with every key the game uses lit and labelled, and the Touch tab shows a phone on its side with the steer area and the on-screen buttons labelled (`ui/controlDiagrams.ts`). The tab opens on whatever you last played with.
+- `tuning/mogulAir.test.ts` (in `npm run tune`): bots down every mogul run at six speeds and crouch habits; prints airs, time off the snow, the biggest airs and where they took off. `MOGUL_MAP=dir npx vitest run --config tuning/vitest.config.ts tuning/mogulMap.test.ts` writes top-down maps of each field.
+
+### Fixed
+
+- **No more huge mogul pops.** Riding up a bump face at 50 to 65 km/h turned the speed along the face into a launch of up to 8 m/s off the slope: a 3 m, 1.6 s air. Off a bump the legs now soak up everything above 1.4 m/s off the slope under the bumps (3 m/s for a pop, a full pop's worth on top). Across 6 bots on 7 mogul runs the biggest air went from 3.3 m to about 1 m above the snow (one deliberate full pop at 65 km/h off the steep edge of Gunbarrel still reaches 1.8 m). The mogul comp's two kickers are built as ramps and are not capped.
+- **Skis and board stay steady in the air.** In the air the rider is drawn on the slope under the bumps, eased over a fraction of a second, instead of on the face of whichever bump is below, so they no longer trace each mogul they fly over. On touchdown they settle onto the snow in a few frames.
+
+## 0.9.71 (unreleased): One music at a time, a bigger reactive synth
+
+From Stu, 2026-11-29: "If I turn the sound on, there's like background music, but then if I do the music player, sometimes it overlaps each other. I do like the default, just kind of being the synth ... reactive to what you're doing." And: "expand the reactive synth a little bit ... more total listening time ... some different sounds for different places."
+
+### Fixed
+
+- **The synth and the music player never play together.** Each now has its own gate, and switching closes one as it opens the other. Before, switching to the player only turned the synth's stems down, while level changes already queued for the next bar line could turn them back up, so the tail of a synth chord (up to about six seconds of pad on a lift) could ring on under a song.
+- **A smaller landing puff everywhere.** From Stu's play of the 0.9.71 test build: the snow cloud on landing was still too big. A typical landing's cloud now ends up a bit under half the size it was (fewer, smaller clouds that rise about a third less and fade sooner), and in the moguls it is smaller again. Crashes and powder plumes are unchanged.
+
+### Changed
+
+- **The default music is always the reactive synth.** The Tracks and Radio sources are gone from Settings; the bundled songs, including the generated ones with lyrics, are only on the music player (P, the ♪ button or R3). A choice made there lasts for the session, so every visit starts on the synth. Its playlist button goes Reactive synth, Sing-along, Shuffle all, Instrumental and back; the song list puts the eight synth songs first.
+- **The synth plays songs, not a four-bar loop.** Each song has three eight-bar sections (A, B and a bridge) with their own chords, set in a form such as A A B B C A, and plays the form three times, each time with different drums, arpeggio and tune, for three and a half to six minutes. Then the next song starts on a bar line at its own tempo. Songs now come in major as well as minor and dorian, at 92 to 108 bpm, with 17 chord cells instead of 3.
+- **A lead tune and an electric piano.** A melody line sings in the B sections and the bridge when cruising, and in A from the second time round; driving gives it to A and the bridge; the park leaves it out for the stabs.
+- **Different places sound different.** In the trees the arp is a kalimba pluck, a shaker replaces the hats and the lead is a breathy flute; above the trees the pad is slow with a shimmer, the arp and lead are bells, the drums drop to a kick on one and the echo rings longer; in the village the hats swing and electric piano comps the chords. The place has to hold for three seconds and changes on a four-bar phrase line, so a gap in the trees does not change the music.
+- Four more named synth songs: Cat Track, Graupel, Alpenglow and Last Lift.
+
+### Added
+
+- **Music lab** (`game/music.html`): `renderMusic(script)` renders the synth offline through a scripted run of moods and places, the same every run.
+
+## 0.9.70 (unreleased): Controller-friendly menus and prompts that follow your input
+
+From Stu, playing in Firefox with a controller: the lift ride should show how to skip it, the run select "is really tough to use with controller", and the menus should show controller suggestions after controller input, keyboard ones after the keyboard and their own set on a touch screen. Nothing in the sim changed.
+
+### Added
+
+- **Prompts follow the input you last used.** Every key cap in the menus and the HUD now has a controller twin, and the page shows whichever matches the last thing you touched: `Esc` becomes `B`, Pause shows `Start`, Runs & parks shows `View`, camera `LB`, the map `D-pad ↓`, the music player `R3`. Keys with no controller button (`T`, `O`, `G`, `H`, `R`) step aside on a controller, and on a touch screen the caps go away altogether. A PlayStation pad gets its own names (✕ ○ □ △, L1, R1, Options). Pick up another device and the prompts change on the next press, with nothing to reload (`ui/prompts.ts`, `ui/prompts.css`).
+- **The lift ride says how to skip it.** The bar at the bottom reads "Riding Quickdraw · 320 s", then the speed-up control (`W`, `L stick ↑` or "Push up to speed up") and a Skip button carrying its key: `Enter` on the keyboard, `B` on a controller, a tap or a click anywhere. It used to say "hold W" whatever you were holding.
+- **The opening film's Skip is readable.** It sits in the bottom black bar in white with its key, instead of grey text over the snow.
+- **Runs & parks works from a controller.** The menu opens on the run you are standing on. Up and down go run to run, and the run under the focus lights up on the map with a white edge, the rest dimmed, and its name, grade and length on the card. `A` goes there. `LB` and `RB` (Page Up and Page Down) jump between sections: parks, green, blue, black, double black. `View` closes the menu it opened. A yellow dot on the map shows where you are.
+- **Tutorial cards take a button.** `Enter` or `B` presses Next or Done on a lesson card, which a controller could not reach before.
+
+### Changed
+
+- **Park layouts fold away.** Each park was a block of twelve layout buttons, so a controller had to walk through 70-odd buttons to reach the first run. A park is now one row with a Layout button beside it; right steps onto it, and it opens the choices for that park only.
+- **The run list is grouped by grade** with a heading for each, instead of one long list.
+- **Side menus open on their first control**, not on Back. Back is `B` or `Esc` from anywhere, so the first press of the D-pad now does something useful in Settings, Rider & gear and Challenges.
+- Tips that name a control (lift ride, wipeout, rails, parks) carry all three wordings and show the right one, even if you change input while the tip is up.
+
+### For later screens
+
+`data-nav="list"`, `data-nav-row`, `data-nav-group` and `data-nav-start` in `app/menuNavigation.ts` are what make a long list behave; `key('Esc', 'b')`, `padKey('a')` and `forInput({ keys, pad, touch })` write the prompts. The backcountry "Where to?" screen can use both as they are.
+
+## 0.9.64 (unreleased): Straps and drawstrings on the body, smaller mogul puffs
+
+From Stu's play of 0.9.62: "the hoodie strings and like the backpack straps with certain jackets and clothing combinations just kind of like float in front of the character", and "the puff of snow when u land in moguls is a bit big and makes it hard to see the next ones". No number in `PHYSICS` or `FREESTYLE` changed.
+
+### Fixed
+
+- **Backpack straps lie on every jacket.** The straps were two rigid bars at one depth in front of the chest, so they floated off thin jackets, sank into the puffer and stuck out when the torso bent in a tuck. They are now shaped to each jacket the first time a rider wears it with a pack (rays find the jacket surface along each strap's path), run over the shoulder to the pack, gain a sternum strap, and are skinned with the jacket so they bend with it in every pose (`render/rider/packStraps.ts`, checked for all five jackets in four poses by `tests/packStraps.test.ts`).
+- **Hoodie drawstrings sit on the chest.** Two faults. The strings in `rider.glb` were modelled 7 cm in front of the collar opening, so they stood off the chest on every rider, worst seen side-on (Stu caught it on the snowboarder on the title screen). And they hung straight down with gravity, so any forward lean swung them further out. The game now moves the cord bones back onto the collar once the skin is bound, and the strings lie along the chest's slope from collar to pecs: they still sway side to side, but lift at most 3 degrees off it (`tests/packStraps.test.ts` checks every string vertex against the posed hoodie).
+- **No points or cheers for stepping off the chair.** Off Quickdraw, a hop or the drop off the ramp scored an "Air" (73 points in a test run) and the people on the chair whooped before the first turn. Nothing counts as a trick for the first 3 seconds after the unload, so there are no points, no trick card and no cheer.
+- **A smaller puff when landing in the moguls.** Every mogul crest counts as a landing, and the full landing bloom hid the next bumps. In a mogul field the landing cloud is now smaller, lower and shorter lived (about 40% of the size, a quarter of the rise). Jumps, drops, crashes and powder plumes are unchanged.
 
 ## 0.9.62 (unreleased): Course markers, clear park landings, softer Sunbowl bumps
 

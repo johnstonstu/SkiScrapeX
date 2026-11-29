@@ -15,17 +15,14 @@ describe('bundled tracks and lyrics', () => {
   })
 
   it('radio playlists split the songs by lyrics', () => {
-    const all = songsFor(tracks, 'radio', 'all')
-    const vocal = songsFor(tracks, 'radio', 'vocal')
-    const instrumental = songsFor(tracks, 'radio', 'instrumental')
+    const all = songsFor(tracks, 'all')
+    const vocal = songsFor(tracks, 'vocal')
+    const instrumental = songsFor(tracks, 'instrumental')
     expect(all.length).toBe(tracks.length)
     expect(vocal.every((t) => t.lyrics)).toBe(true)
     expect(instrumental.every((t) => !t.lyrics)).toBe(true)
     expect(vocal.length + instrumental.length).toBe(all.length)
     expect(instrumental.map((t) => t.title)).toEqual(['First Chair', 'Cold Smoke', 'Black Diamond', 'Happy Synths', 'Funked Up'])
-    // The adaptive Tracks source keeps only the score.
-    expect(songsFor(tracks, 'tracks', 'all').every((t) => t.kind === 'score')).toBe(true)
-    expect(songsFor(tracks, 'procedural', 'all')).toEqual([])
   })
 
   it('the song list has every bundled file and four distinct synth songs', () => {

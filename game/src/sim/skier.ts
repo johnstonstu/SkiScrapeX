@@ -665,6 +665,17 @@ function stepGround(
         pz += n.z * v
       }
     }
+    if (overMogul && !(ground.ramp || ahead.ramp)) {
+      // The legs soak up a bump face: keep at most a crest's (or a pop's) speed off the slope under the bumps.
+      const base = facingUp(ahead.baseNormal ?? ground.baseNormal ?? n)
+      const away = px * base.x + py * base.y + pz * base.z
+      const keepAway = pop ? FREESTYLE.mogulPopAway : FREESTYLE.mogulCrestAway
+      if (away > keepAway) {
+        px -= base.x * (away - keepAway)
+        py -= base.y * (away - keepAway)
+        pz -= base.z * (away - keepAway)
+      }
+    }
     if (pop && state.unweight > 0 && !crest) {
       // Bounce only: stay on the snow this step.
     } else {

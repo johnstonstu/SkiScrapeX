@@ -4,6 +4,7 @@ import { UNLOCKS, medalCounts, type Progress } from '../app/progress'
 import { MEDALS, type Medal, type MedalTargets } from '../world/challenges'
 import { formatStoke, rankOf } from '../app/stoke'
 import { goalShare, goalTarget, type Goal } from '../app/ticket'
+import { padKey } from './prompts'
 
 /** Run difficulty symbol, coloured by the existing `.easy .symbol` style rules. */
 const symbol = (kind: string) =>
@@ -82,7 +83,8 @@ export function renderTitle(
     (ready ? '' : '<div class="title-progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>') +
     `<nav class="title-buttons" aria-label="Main menu"></nav>` +
     `<div class="title-summary">${summary ? summaryHtml(summary) : ''}</div></div>` +
-    '<p class="title-hint" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> choose</span><span><kbd>Enter</kbd> select</span></p>'
+    '<p class="title-hint" aria-hidden="true"><span class="for-keys"><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> choose</span><span class="for-keys"><kbd>Enter</kbd> select</span>' +
+    '<span class="for-pad"><kbd data-btn="dpad"></kbd> choose</span><span class="for-pad"><kbd data-btn="a"></kbd> select</span></p>'
   const buttons = panel.querySelector('.title-buttons')!
   const returning = Boolean(summary && summary.progress.totals.runs > 0)
   // Free ski always leads: the first run off the chair teaches the controls as you go (app/hints.ts).
@@ -181,8 +183,11 @@ const SMALL_SCREEN = '(max-width: 760px), (max-height: 520px)'
 
 export function renderChallenges(panel: HTMLElement, data: ChallengeData, progress: Progress, close: () => void): void {
   panel.innerHTML =
-    '<header><div><h2>Challenges</h2><p class="menu-lead">Apex events, then every park, slalom and timed run by area.</p></div>' +
-    '<button type="button" class="close" aria-label="Close"><kbd>Esc</kbd><span>Back</span></button></header>' +
+    '<header><div><h2>Challenges</h2>' +
+    '<p class="menu-lead for-keys">Apex events, then every park, slalom and timed run by area.</p>' +
+    '<p class="menu-lead for-touch">Apex events, then every park, slalom and timed run by area. Tap an area to open it.</p>' +
+    `<p class="menu-lead prompt-row for-pad"><span>${padKey('dpad')} Choose</span><span>${padKey('a')} Start or open</span><span>${padKey('lb')}${padKey('rb')} Jump an area</span></p></div>` +
+    '<button type="button" class="close" aria-label="Close"><kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd><span>Back</span></button></header>' +
     `<div class="title-summary">${summaryHtml(data.summary)}</div>`
   panel.querySelector('.close')!.addEventListener('click', close)
   const ticket = document.createElement('section')
@@ -200,11 +205,17 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
       'challenge',
     )
     item.disabled = row.targets === null
+    item.setAttribute('data-nav-row', '')
     return item
   }
+  // One list for the D-pad: up and down go row to row, LB and RB jump between the events and the areas.
+  const list = document.createElement('div')
+  list.dataset.nav = 'list'
+  panel.append(list)
   if (data.events.length) {
     const block = document.createElement('section')
     block.className = 'challenge-group'
+    block.setAttribute('data-nav-group', '')
     block.innerHTML = '<h3>Apex events</h3><p class="note">Races from Apex history. The course, gates and crowd appear only while you race it.</p>'
     for (const row of data.events) {
       block.append(rowButton(row))
@@ -217,7 +228,7 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
         block.append(about)
       }
     }
-    panel.append(block)
+    list.append(block)
   }
 
   // The mountain by area. The first area with something left to do starts open.
@@ -233,9 +244,10 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
     const card = document.createElement('details')
     card.className = `area${area.explored && !next ? ' complete' : ''}`
     card.dataset.area = area.id
+    card.setAttribute('data-nav-group', '')
     const done = area.rows.length + area.runs.length ? (medals + skied) / (area.rows.length + area.runs.length) : 0
     card.innerHTML =
-      `<summary><span class="area-name">${escapeHtml(area.name)}<small>${escapeHtml(area.blurb)}</small></span>` +
+      `<summary data-nav-row><span class="area-name">${escapeHtml(area.name)}<small>${escapeHtml(area.blurb)}</small></span>` +
       `<span class="area-count">${medalBadge(golds === area.rows.length && golds > 0 ? 'gold' : medals ? 'bronze' : null)}${medals}<em>/${area.rows.length}</em><small>medals</small></span>` +
       `<span class="area-count">${skied}<em>/${area.runs.length}</em><small>runs</small></span>` +
       `<span class="area-bar"><span style="width:${Math.round(done * 100)}%"></span></span></summary>`
@@ -248,6 +260,7 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
         next.start,
         'challenge next-up',
       )
+      suggest.setAttribute('data-nav-row', '')
       body.append(suggest)
     }
     const main = area.rows.filter((row) => !row.minor)
@@ -264,7 +277,7 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
     if (minor.length) {
       const more = document.createElement('details')
       more.className = 'area-minor'
-      more.innerHTML = `<summary>Short pitches and cuts <small>${minor.filter((row) => progress.medals[row.id]).length}/${minor.length}</small></summary>`
+      more.innerHTML = `<summary data-nav-row>Short pitches and cuts <small>${minor.filter((row) => progress.medals[row.id]).length}/${minor.length}</small></summary>`
       for (const row of minor) more.append(rowButton(row))
       body.append(more)
     }
@@ -278,7 +291,7 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
     if (!opened && (next || !area.explored)) card.open = opened = true
     mountain.append(card)
   }
-  panel.append(mountain)
+  list.append(mountain)
 
   const explorer = document.createElement('section')
   explorer.className = 'challenge-group'

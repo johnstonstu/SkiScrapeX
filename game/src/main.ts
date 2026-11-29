@@ -14,6 +14,7 @@ import * as THREE from 'three'
 import './ui/theme.css'
 import './ui/hud.css'
 import './ui/menus.css'
+import './ui/prompts.css'
 import { PHYSICS, PRESETS, advance, blendState, createClock, createSkiState, createPoseHistory, renderAlpha, createPreset, createSkier, landingSpot, resetSkier, skiFrame, type SkiState, type SurfaceSample } from './sim'
 import { createSkierView, type SkierPose } from './render/rider/skierView'
 import { createLandingMarker } from './render/rider/landingMarker'
@@ -44,7 +45,7 @@ import { $, getUi } from './app/dom'
 import { formatTime } from './app/format'
 import { KEYS, readJson } from './app/storage'
 import { createTrickFeed } from './app/tricks'
-import { buildParkMenu, buildRunMenu, renderTrailDetail, syncTrailListSelection } from './app/menus'
+import { buildParkMenu, buildRunMenu, markRunStart, renderTrailDetail, syncTrailListSelection } from './app/menus'
 import { createTrailMap, type TrailSelection } from './ui/trailMap'
 import { courseForGlade } from './world/glades'
 import { buildApexStage } from './app/apexStage'
@@ -77,6 +78,7 @@ import { createParkHud } from './app/parkHud'
 import { createParkPace } from './app/parkPace'
 import { createPocketPlayer } from './ui/pocketPlayer'
 import { createCinematic } from './ui/cinematic'
+import { padFamily } from './ui/prompts'
 import { createDropIn } from './ui/dropIn'
 import { createHints } from './app/hints'
 import { createGameState } from './app/game/state'
@@ -214,7 +216,7 @@ const hideOverlays = () => {
   stylePanel.setVisible(false)
 }
 const sound = createSkiAudio($<HTMLButtonElement>('#btn-sound'), { onImpact: (level) => music.duck(level), onMute: (muted) => music.setMuted(muted) })
-const music = createMusic({ enabled: settings.music, source: settings.musicSource, mix: settings.radioMix, volume: settings.musicVolume, muted: sound.muted })
+const music = createMusic({ enabled: settings.music, mix: settings.radioMix, volume: settings.musicVolume, muted: sound.muted })
 // Menu sounds: a tick as the focus moves, a chime on a choice. Only while a menu is up, so touch controls stay silent.
 let lastPointerAt = 0
 window.addEventListener('pointerdown', () => (lastPointerAt = performance.now()), { capture: true, passive: true })
@@ -234,12 +236,16 @@ document.addEventListener('focusin', () => {
 // Read-only probe for checking the adaptive music from the console or a test browser.
 ;(window as unknown as { skiMusic: () => unknown }).skiMusic = () => music.status()
 const pocket = createPocketPlayer(music, {
+  // The radio is a choice for this session only; a null mix goes back to the synth.
   onMix: (mix) => {
+    if (mix === null) {
+      music.setSource('procedural')
+      return
+    }
     settings.radioMix = mix
-    settings.musicSource = 'radio'
     writeSettings(settings)
-    applySetting('radioMix')
-    applySetting('musicSource')
+    music.setMix(mix)
+    music.setSource('radio')
   },
   onLyrics: (on) => {
     settings.lyrics = on
@@ -247,17 +253,18 @@ const pocket = createPocketPlayer(music, {
   },
   onPick: (song) => {
     if (song.id.startsWith('synth:')) {
-      settings.musicSource = 'procedural'
-    } else {
-      settings.musicSource = 'radio'
-      // Keep the playlist unless the song is not in it.
-      if ((settings.radioMix === 'vocal' && !song.lyrics) || (settings.radioMix === 'instrumental' && song.lyrics)) settings.radioMix = 'all'
+      music.setSource('procedural')
+      music.playSynth(Number(song.id.slice(6)))
+      return
     }
-    writeSettings(settings)
-    applySetting('radioMix')
-    applySetting('musicSource')
-    if (song.id.startsWith('synth:')) music.playSynth(Number(song.id.slice(6)))
-    else music.playFile(song.id)
+    // Keep the playlist unless the song is not in it.
+    if ((settings.radioMix === 'vocal' && !song.lyrics) || (settings.radioMix === 'instrumental' && song.lyrics)) {
+      settings.radioMix = 'all'
+      writeSettings(settings)
+      music.setMix('all')
+    }
+    music.setSource('radio')
+    music.playFile(song.id)
   },
 })
 const headOnScreen = new THREE.Vector3()
@@ -297,7 +304,6 @@ const lifts = createLiftRides(game, {
     if (!on) cinematic.end()
     else cinematic.start(
       { eyebrow: 'Apex Mountain Resort', title: `Top of ${lift?.name ?? 'the mountain'}`, sub: lift && /quickdraw/i.test(lift.name) ? '2,180 m · Penticton, BC' : '' },
-      game.mobile ? 'Skip ▸▸' : controls.gamepad ? 'Skip <kbd>B</kbd>' : 'Skip <kbd>Enter</kbd>',
     )
   },
 })
@@ -326,7 +332,6 @@ function applySetting(key?: keyof Settings) {
   if (all || key === 'steering' || key === 'invertPitch') controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch })
   if (all || key === 'volume') sound.setVolume(settings.volume)
   if (all || key === 'music') music.setEnabled(settings.music)
-  if (all || key === 'musicSource') music.setSource(settings.musicSource)
   if (all || key === 'radioMix') music.setMix(settings.radioMix)
   if (all || key === 'musicVolume') music.setVolume(settings.musicVolume)
   if (all || key === 'fov') rig.setFov(settings.fov)
@@ -397,9 +402,6 @@ function applyInputMode() {
   hudMin = minimalHud(settings, game.mobile)
   document.body.classList.toggle('hud-min', hudMin)
   guide.select(controls.gamepad ? 'pad' : game.mobile ? 'touch' : 'keys')
-  $('#runs .menu-lead').textContent = game.mobile
-    ? 'Tap a trail on the map to go there, or pick one from the list.'
-    : 'Hover a trail for its name. Click to go there, or pick one from the list.'
 }
 applyInputMode()
 controls.onTouchChange((touch) => {
@@ -412,7 +414,8 @@ function showPadHelp() {
   if (padHelpShown === controls.gamepad) return
   padHelpShown = controls.gamepad
   document.body.classList.toggle('pad-navigation', padHelpShown)
-  $('#btn-resume kbd').textContent = padHelpShown ? 'B / ○' : 'Esc'
+  // Prompts name the buttons of the pad in hand (ui/prompts.css).
+  document.body.classList.toggle('pad-ps', padHelpShown && padFamily(controls.padId) === 'ps')
 }
 
 
@@ -576,7 +579,6 @@ function startApex(world: World, scenery?: SceneryAssets) {
   game.stageReady = true
   applySetting('weather')
   setViewDistance = apex.setViewDistance
-  runNameHere = apex.surface.runNameAt
   perf.phase('stage')
   game.goals = createGoals({ world, stage: game.stage, scene: apexRoot, parkSites: apex.parkSites, runNameAt: apex.surface.runNameAt, version: VERSION })
   perf.phase('goals')
@@ -626,6 +628,7 @@ function startApex(world: World, scenery?: SceneryAssets) {
     onTrip: tripTrail,
   })
   buildRunMenu(ui.runList, runs, skiRun, (run) => selectTrail({ kind: 'run', run }))
+  runNameHere = apex.surface.runNameAt
   apexStage = game.stage
   buildParkMenu(ui.runList, apex.parkSites, startPark, apex.setLayout, enterDemoPark, (site) => selectTrail({ kind: 'park', site }))
   if (params.has('demo')) queueMicrotask(enterDemoPark)
@@ -803,8 +806,13 @@ function openPanel(panel: HTMLElement) {
   for (const other of sidePanels) other.hidden = other !== panel
   panel.hidden = false
   stylePanel.setVisible(panel === ui.style)
-  if (panel === ui.runs) trailMap?.resize()
-  panel.querySelector<HTMLButtonElement>('header button, header .close, #btn-close-runs')?.focus()
+  if (panel === ui.runs) {
+    trailMap?.resize()
+    trailMap?.setPlayer(game.stage.world ? [game.skier.x, game.skier.z] : null)
+    // Open on the run you are on, so the map starts from where you are.
+    markRunStart(ui.runList, (game.stage.world && runNameHere?.(game.skier.x, game.skier.z)) || game.course?.startRun?.name)
+  }
+  menuNavigation.focusStart(panel)
 }
 
 function closeSidePanels() {
@@ -917,6 +925,7 @@ function handleActions() {
         if (!ui.menu.hidden) $('#btn-resume').focus()
       }
     } else if (action === 'skip' && game.ride && !overlaysOpen()) lifts.skipRide()
+    else if (action === 'skip' && !overlaysOpen()) coach.accept()
     else if (action.startsWith('slope') && !game.stage.world) {
       const preset = PRESETS[Number(action.slice(5)) - 1]
       if (preset) startDev(preset.id)
@@ -1029,9 +1038,19 @@ function readPlayInput() {
   return input
 }
 
+/**
+ * Seconds since the last lift ride ended. Stepping off a chair drops the rider
+ * onto the ramp, which the sim reads as a small air: it scored points and the
+ * chair cheered before the first turn (Stu, 2026-11-29). Nothing counts as a
+ * trick until UNLOAD_GRACE after the unload.
+ */
+const UNLOAD_GRACE = 3
+let offLift = Infinity
+
 /** Advance play one frame: a lift ride, a fade, the start gate, or the ski sim and what reacts to it. */
 function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps: number; pose: SkierPose } {
   let steps = 0
+  offLift = game.ride ? 0 : offLift + dt
   game.stage.advanceLifts?.(dt, game.ride && input.tuck ? game.ride.lift.id : undefined, game.ride ? { liftId: game.ride.lift.id, s: game.ride.s } : null)
   let pose: SkierPose = 'ski'
   if (game.ride) {
@@ -1066,6 +1085,7 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     const landed = parked ? parkPace.takeLanding() : null
     if (landed) parkHud.landed(landed, performance.now())
     perf.lap('sim')
+    if (offLift < UNLOAD_GRACE && game.skier.trick) tricks.skip(game.skier.trick)
     const newTrick = tricks.onTrick(game.skier.trick, landed?.outcome ?? null)
     if (newTrick && game.skier.trick) game.goals?.onTrick(game.skier.trick)
     if (newTrick && game.skier.trick) chairCrowd.onTrick(game.skier.trick)
@@ -1175,7 +1195,9 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
       soundSceneFor = game.stage
     }
     // Weather wind as one number: a storm gust is about 3.5, a bluebird breeze under 0.2.
-    sound.setScene(soundScene!.sample(game.skier.x, game.skier.y, game.skier.z, Math.hypot(gust.windEast, gust.windSouth) / 3.2, soundSceneAge))
+    const here = soundScene!.sample(game.skier.x, game.skier.y, game.skier.z, Math.hypot(gust.windEast, gust.windSouth) / 3.2, soundSceneAge)
+    sound.setScene(here)
+    music.setPlace(here, soundSceneAge)
     sound.setKey(music.key())
     soundSceneAge = 0
   }

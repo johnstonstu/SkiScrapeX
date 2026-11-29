@@ -246,7 +246,11 @@ body:has(#title-screen:not([hidden])) #credits { color: var(--faint); }
   border: 0; border-radius: 999px; padding: 0.5rem 1rem; background: var(--snow); color: var(--ink);
   font: 650 0.8rem var(--font); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
 }
+#ride button { display: inline-flex; align-items: center; gap: 0.5rem; }
 #ride button:hover { background: var(--accent); color: var(--accent-ink); }
+#ride .ride-fast { display: inline-flex; align-items: center; color: var(--muted); font-size: 0.8rem; }
+#ride .ride-fast > span { display: inline-flex; align-items: center; gap: 0.4rem; }
+#btn-cine-skip { display: inline-flex; align-items: center; gap: 0.45rem; z-index: 1; }
 
 /* Run summary card at the bottom of a lift. */
 #run-card {
@@ -412,11 +416,12 @@ body:has(#title-screen:not([hidden])) :is(#hud, #buttons, #map-panel, #help, #to
   100% { opacity: 0; transform: none; }
 }
 #btn-cine-skip {
-  position: absolute; right: calc(var(--safe-r, 0px) + 1.2rem); bottom: calc(max(7vh, 2.6rem) + 1rem); pointer-events: none; opacity: 0;
-  border: 0; background: none; color: var(--muted); font: 500 0.74rem var(--font); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
-  padding: 0.7rem 0.6rem; transition: opacity 0.4s var(--ease), color var(--fast);
+  /* In the bottom bar, where it reads against black whatever the shot is. */
+  position: absolute; right: calc(var(--safe-r, 0px) + 1.2rem); bottom: 0; height: max(7vh, 2.6rem); pointer-events: none; opacity: 0;
+  border: 0; background: none; color: var(--text); font: 600 0.76rem var(--font); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  padding: 0 0.6rem; transition: opacity 0.4s var(--ease), color var(--fast);
 }
-#cine.on #btn-cine-skip { opacity: 0.75; pointer-events: auto; transition-delay: 1.2s; }
+#cine.on #btn-cine-skip { opacity: 0.9; pointer-events: auto; transition-delay: 0.8s; }
 #btn-cine-skip:hover { color: var(--text); }
 body.cinematic :is(#hud, #buttons, #map-panel, #help, #touch, #hint, #run-card, #coach, #speedo, #ride, #credits, #trick) { display: none; }
 body.hud-enter :is(#hud, #buttons, #map-panel, #speedo, #touch) { animation: hud-enter 0.9s var(--ease) both; }
