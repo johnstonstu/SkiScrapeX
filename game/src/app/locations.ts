@@ -68,8 +68,24 @@ export const APEX: Location = {
   loadStage: () => import('./apexStage').then((module) => module.buildApexStage),
 }
 
+/**
+ * The generated big mountain (world/backcountry): about 1,500 m of drop, no lifts or runs.
+ * Its data comes from `npm run gen:backcountry`. The valley floor is near 900 m and the summit near 2,470 m.
+ */
+export const BACKCOUNTRY: Location = {
+  id: 'backcountry',
+  name: 'Backcountry',
+  dataFolder: 'data/backcountry/',
+  ecology: { treeline: { from: 1900, full: 2250 }, bands: { subalpine: 1250, alpine: 1500 }, summit: { elevation: 1480, treeHeight: 9 } },
+  shadow: { rangeScale: 1.5, far: 3200 },
+  buildingMessage: 'Shaping the mountain…',
+  credits: () => 'Invented terrain, generated for SkiScrapeX.',
+  loadWorld: (base, onProgress) => import('../world/backcountry/loadWorld').then((module) => module.loadBackcountryWorld(base, onProgress)),
+  loadStage: () => import('./backcountryStage').then((module) => module.buildBackcountryStage),
+}
+
 /** Every location, the default first. */
-export const LOCATIONS: readonly Location[] = [APEX]
+export const LOCATIONS: readonly Location[] = [APEX, BACKCOUNTRY]
 
 /** The location a `?location=` value names; the default for none, and for an id nobody knows (with a warning). */
 export function pickLocation(id: string | null | undefined, locations: readonly Location[] = LOCATIONS): Location {

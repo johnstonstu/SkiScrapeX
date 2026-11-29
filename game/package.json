@@ -2,15 +2,18 @@
   "name": "skiscrapex-game",
   "private": true,
   "license": "MIT",
-  "version": "0.9.68",
+  "version": "0.9.69",
   "type": "module",
   "scripts": {
+    "predev": "npm run -s gen:backcountry",
     "dev": "vite",
+    "prebuild": "npm run -s gen:backcountry",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "preview": "vite preview",
     "tune": "vitest run --config tuning/vitest.config.ts",
-    "pack:rider": "node scripts/pack-rider.mjs"
+    "pack:rider": "node scripts/pack-rider.mjs",
+    "gen:backcountry": "esbuild scripts/gen-backcountry.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/gen-backcountry.mjs && node node_modules/.cache/gen-backcountry.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
