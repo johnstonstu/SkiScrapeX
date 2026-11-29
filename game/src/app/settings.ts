@@ -341,7 +341,7 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     chips('Flip controls (up and down)', 'invertPitch', [[false, 'Normal'], [true, 'Inverted']])
     heading('Sound')
     slider('Volume', 'volume', 0, 1, 0.05, percent)
-    chips('Music', 'music', [[true, 'On'], [false, 'Off']], 'A synth that follows how you ski and where you are. Songs with lyrics are on the music player (P or ♪)')
+    chips('Music', 'music', [[true, 'On'], [false, 'Off']], 'A synth that follows how you ski and where you are. Songs with lyrics are on the music player (P, R3 or ♪)')
     if (settings.music) {
       chips('Lyrics', 'lyrics', [[true, 'On'], [false, 'Off']], 'Sing-along lines on screen, by your head on lifts. Also on the player')
       slider('Music volume', 'musicVolume', 0, 1, 0.05, percent)
