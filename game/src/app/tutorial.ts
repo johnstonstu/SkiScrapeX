@@ -4,6 +4,7 @@
  * Steps finish on what the skier actually does; a Next button appears if
  * one takes too long, and the whole thing can be skipped.
  */
+import { key } from '../ui/prompts'
 import type { SkiInput, SkiState } from '../sim'
 import { escapeHtml } from './format'
 import { KEYS, readJson, writeJson } from './storage'
@@ -50,7 +51,7 @@ export const STEPS: Step[] = [
     text: {
       keys: 'Hold <kbd>S</kbd> or <kbd>↓</kbd> to snowplough to a stop, or turn hard across the hill.',
       touch: 'Pull the stick down to snowplough to a stop, or turn hard across the hill.',
-      pad: 'Pull the stick down or squeeze <kbd>LT</kbd> to stop, or turn hard across the hill.',
+      pad: 'Pull the stick down or squeeze <kbd data-btn="lt"></kbd> to stop, or turn hard across the hill.',
     },
     check: (s, _input, _dt, memo) => {
       if (s.speed > 3.5) memo.fast = 1
@@ -76,7 +77,7 @@ export const STEPS: Step[] = [
     text: {
       keys: 'Hold <kbd>Space</kbd> to crouch, then let go to pop into the air.',
       touch: 'Hold <b>Jump</b> to crouch, then let go to pop.',
-      pad: 'Hold <kbd>A</kbd> to crouch, then let go to pop.',
+      pad: 'Hold <kbd data-btn="a"></kbd> to crouch, then let go to pop.',
     },
     check: (s) => Boolean(s.air && s.air.time > 0.2),
   },
@@ -85,7 +86,7 @@ export const STEPS: Step[] = [
     text: {
       keys: 'Jump again, and while you are in the air hold <kbd>J</kbd> (or <kbd>Shift</kbd>) to grab.',
       touch: 'Jump again, and in the air hold <b>Grab</b>.',
-      pad: 'Jump again, and in the air hold <kbd>X</kbd> or <kbd>RB</kbd> to grab.',
+      pad: 'Jump again, and in the air hold <kbd data-btn="x"></kbd> or <kbd data-btn="rb"></kbd> to grab.',
     },
     check: (s) => Boolean(s.air?.grab),
   },
@@ -94,7 +95,7 @@ export const STEPS: Step[] = [
 const FINISH: Record<InputMode, string> = {
   keys: 'Ride the Magic Carpet or press <kbd>T</kbd> to pick a run. <kbd>H</kbd> opens challenges.',
   touch: 'Ride the Magic Carpet, or open Pause for runs and challenges.',
-  pad: 'Ride the Magic Carpet, or press <kbd>Start</kbd> for runs and challenges.',
+  pad: 'Ride the Magic Carpet, or press <kbd data-btn="start"></kbd> for runs and challenges.',
 }
 
 /** Seconds on one step before Next appears. */
@@ -132,7 +133,7 @@ export function createCoach(card: HTMLElement, mode: () => InputMode, actions: {
     const next = document.createElement('button')
     next.type = 'button'
     next.className = 'next'
-    next.textContent = 'Next ▸'
+    next.innerHTML = `Next ${key('Enter', 'b')}`
     next.addEventListener('click', advance)
     card.querySelector('.coach-buttons')!.prepend(next)
   }
@@ -156,7 +157,7 @@ export function createCoach(card: HTMLElement, mode: () => InputMode, actions: {
       return
     }
     card.className = 'coach lesson done'
-    card.innerHTML = `<h3>Nice skiing!</h3><p>${FINISH[mode()]}</p><div class="coach-buttons"><button type="button" class="next">Done</button></div>`
+    card.innerHTML = `<h3>Nice skiing!</h3><p>${FINISH[mode()]}</p><div class="coach-buttons"><button type="button" class="next">Done ${key('Enter', 'b')}</button></div>`
     card.querySelector('.next')!.addEventListener('click', () => {
       card.hidden = true
       actions.onExit()
@@ -171,6 +172,12 @@ export function createCoach(card: HTMLElement, mode: () => InputMode, actions: {
   }
 
   return {
+    /** Enter or B: press the card's main button (Next or Done) when it has one. */
+    accept(): boolean {
+      const next = card.hidden ? null : card.querySelector<HTMLButtonElement>('.next')
+      next?.click()
+      return Boolean(next)
+    },
     get active() {
       return index >= 0
     },

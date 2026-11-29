@@ -2,6 +2,29 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.70 (unreleased): Controller-friendly menus and prompts that follow your input
+
+From Stu, playing in Firefox with a controller: the lift ride should show how to skip it, the run select "is really tough to use with controller", and the menus should show controller suggestions after controller input, keyboard ones after the keyboard and their own set on a touch screen. Nothing in the sim changed.
+
+### Added
+
+- **Prompts follow the input you last used.** Every key cap in the menus and the HUD now has a controller twin, and the page shows whichever matches the last thing you touched: `Esc` becomes `B`, Pause shows `Start`, Runs & parks shows `View`, camera `LB`, the map `D-pad ↓`, the music player `R3`. Keys with no controller button (`T`, `O`, `G`, `H`, `R`) step aside on a controller, and on a touch screen the caps go away altogether. A PlayStation pad gets its own names (✕ ○ □ △, L1, R1, Options). Pick up another device and the prompts change on the next press, with nothing to reload (`ui/prompts.ts`, `ui/prompts.css`).
+- **The lift ride says how to skip it.** The bar at the bottom reads "Riding Quickdraw · 320 s", then the speed-up control (`W`, `L stick ↑` or "Push up to speed up") and a Skip button carrying its key: `Enter` on the keyboard, `B` on a controller, a tap or a click anywhere. It used to say "hold W" whatever you were holding.
+- **The opening film's Skip is readable.** It sits in the bottom black bar in white with its key, instead of grey text over the snow.
+- **Runs & parks works from a controller.** The menu opens on the run you are standing on. Up and down go run to run, and the run under the focus lights up on the map with a white edge, the rest dimmed, and its name, grade and length on the card. `A` goes there. `LB` and `RB` (Page Up and Page Down) jump between sections: parks, green, blue, black, double black. `View` closes the menu it opened. A yellow dot on the map shows where you are.
+- **Tutorial cards take a button.** `Enter` or `B` presses Next or Done on a lesson card, which a controller could not reach before.
+
+### Changed
+
+- **Park layouts fold away.** Each park was a block of twelve layout buttons, so a controller had to walk through 70-odd buttons to reach the first run. A park is now one row with a Layout button beside it; right steps onto it, and it opens the choices for that park only.
+- **The run list is grouped by grade** with a heading for each, instead of one long list.
+- **Side menus open on their first control**, not on Back. Back is `B` or `Esc` from anywhere, so the first press of the D-pad now does something useful in Settings, Rider & gear and Challenges.
+- Tips that name a control (lift ride, wipeout, rails, parks) carry all three wordings and show the right one, even if you change input while the tip is up.
+
+### For later screens
+
+`data-nav="list"`, `data-nav-row`, `data-nav-group` and `data-nav-start` in `app/menuNavigation.ts` are what make a long list behave; `key('Esc', 'b')`, `padKey('a')` and `forInput({ keys, pad, touch })` write the prompts. The backcountry "Where to?" screen can use both as they are.
+
 ## 0.9.62 (unreleased): Course markers, clear park landings, softer Sunbowl bumps
 
 From Stu's playtest of the combined 0.9.60 build: "Shoot the Chute works, but it would be nice to have a corridor for where you have to go. The downhill was really tough to figure out where to go." He also hit a building on a park landing and found the Sunbowl moguls a little hard to ride. No number in `PHYSICS` or `FREESTYLE` changed.

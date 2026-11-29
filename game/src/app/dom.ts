@@ -33,6 +33,7 @@ export function getUi() {
     trailDetail: $('#trail-detail'),
     ride: $('#ride'),
     rideText: $('#ride-text'),
+    rideFast: $('#ride-fast'),
     trick: $('#trick'),
     cine: $('#cine'),
     hint: $('#hint'),
