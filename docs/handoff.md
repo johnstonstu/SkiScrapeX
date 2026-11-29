@@ -143,6 +143,12 @@ A build made with `VITE_TELEMETRY=1` records how it is played (inputs, rider sta
 - Menu focus is in `app/menuNavigation.ts`. By default a direction goes to the nearest control. A long list opts in to row steps with `data-nav="list"` on the container, `data-nav-row` on each row's button (controls after it belong to that row and are reached with right), `data-nav-group` on sections (LB and RB jump between them) and `data-nav-start` on the control to open on. Runs & parks (`app/menus.ts`) is the example.
 - Testing without a pad: override `navigator.getGamepads` in Playwright with an object whose `buttons` and `axes` you set between frames (standard mapping: A 0, B 1, LB 4, RB 5, View 8, Start 9, D-pad 12 to 15). Firefox reports some pads with a non-standard mapping on Linux and macOS; the game assumes the standard one.
 
+## HUD slots
+
+The corners hold fixed pieces: run and clock, speed, pause, map, and the touch buttons. Cards that come and go stack in two centre columns, laid out by `game/src/ui/hudLayout.ts` a few times a second. From the top: park cue, marker note, course cue, coaching card, trick feed. From the bottom: lift bar, run card, controls hint, beat strip, sing-along. A card keeps its CSS spot when that is free and otherwise drops below (or rises above) whatever is in its way. The trick feed is the exception: when there is no room for it above the rider, the cards under it fade (`.hud-yield`) until it goes. A new HUD element joins this by adding its selector to `FIXED`, `TOP` or `BOTTOM`. Rules that go with it are in `ui/hudSlots.css`.
+
+Check it with `node scripts/hud-overlaps.mjs dist [shots-dir]` after `npm run build` (or pass the `npm run dev` URL). It opens 1280x720, 1920x1080, 760x560, minimal desktop, and phone landscape and portrait with both screens, shows a tip, a lift ride and a trick over the park cue, and exits 1 when two HUD boxes overlap.
+
 ## Music
 
 - `src/player/musicState.ts` picks the mood (pure, thresholds in `MUSIC_TUNING`); `musicClock.ts` is the bar scheduler; `musicScore.ts` the key, progression, patterns and the per-mood stem mix (`MOOD_MIX`); `musicVoices.ts` the synths; `music.ts` the Web Audio graph, track player and settings glue.

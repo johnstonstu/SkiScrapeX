@@ -82,8 +82,8 @@ body:not(.airborne) #touch .grab:not(.on) { opacity: 0; pointer-events: none; }
 }
 #touch .marker.on { border-color: #ffdc3a; }
 body.airborne #touch .marker:not(.on), #touch.riding .marker { opacity: 0; pointer-events: none; }
-/* The full screen's pause has a word on it, so it is wider. */
-body:not(.hud-min) #touch .marker { right: calc(var(--safe-r) + 6.6rem); }
+/* The full screen has the music button and a worded Pause there, so the flag sits further in. */
+body:not(.hud-min) #touch .marker { right: calc(var(--safe-r) + 8.3rem); }
 
 /* On a lift the big Jump button is Skip, so the ride bar's own Skip is not needed under a thumb. */
 body.touch:not(.pad-navigation) #btn-skip { display: none; }
