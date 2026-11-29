@@ -51,7 +51,7 @@ export const STEPS: Step[] = [
     text: {
       keys: 'Hold <kbd>S</kbd> or <kbd>↓</kbd> to snowplough to a stop, or turn hard across the hill.',
       touch: 'Pull the stick down to snowplough to a stop, or turn hard across the hill.',
-      pad: 'Pull the stick down or squeeze <kbd data-btn="lt"></kbd> to stop, or turn hard across the hill.',
+      pad: 'Pull the stick down or hold <kbd data-btn="rb"></kbd> to stop, or turn hard across the hill.',
     },
     check: (s, _input, _dt, memo) => {
       if (s.speed > 3.5) memo.fast = 1

@@ -41,7 +41,7 @@ export const HINTS: Hint[] = [
     text: {
       keys: '<kbd>W</kbd> tuck · <kbd>S</kbd> brake',
       touch: 'Stick up to tuck · down to brake',
-      pad: '<kbd data-btn="stick-up"></kbd> tuck · <kbd data-btn="lt"></kbd> brake',
+      pad: '<kbd data-btn="stick-up"></kbd> tuck · <kbd data-btn="rb"></kbd> brake',
     },
     done: (_s, input, dt, memo) => {
       if (input.tuck) memo.tuck = (memo.tuck ?? 0) + dt

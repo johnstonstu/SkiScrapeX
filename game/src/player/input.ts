@@ -11,8 +11,7 @@ export interface ControlOptions {
 }
 
 export interface Controls {
-  /** `airborne`: the rider is off the snow, so a squeeze of LT is a left-hand grab rather than the brake. */
-  read(context?: { airborne: boolean }): SkiInput
+  read(): SkiInput
   pollGamepad(inMenu: boolean): MenuCommand[]
   setOptions(options: ControlOptions): void
   /** A gamepad is the most recently used input. */
@@ -102,9 +101,6 @@ export function createControls(root: HTMLElement): Controls {
   let grabKind: GrabKind = 'mute'
   let grabWasHeld = false
   let handsWere = 0
-  // LT is the brake when squeezed on the snow and the left-hand grab when squeezed in the
-  // air; each squeeze keeps the job it started with until it is let go.
-  let leftTrigger: 'brake' | 'grab' | null = null
   // B on the keyboard and the touch flag: tap to go back to the marker, hold to drop one.
   const keyMarker = createHoldTap()
   const touchMarker = createHoldTap()
@@ -143,7 +139,6 @@ export function createControls(root: HTMLElement): Controls {
     keySteer = 0
     grabWasHeld = false
     handsWere = 0
-    leftTrigger = null
     keyMarker.cancel()
     touchMarker.cancel()
     touchMarkerDown = false
@@ -261,7 +256,7 @@ export function createControls(root: HTMLElement): Controls {
       }
       return commands
     },
-    read(context) {
+    read() {
       const now = performance.now()
       // Ramp over the real key times since the last read (at most 0.1 s back) and steer with the mean.
       const from = Math.max(lastRead, now - 100)
@@ -282,14 +277,12 @@ export function createControls(root: HTMLElement): Controls {
       const rawX = stick.pointer !== null ? stick.x : pad.x
       const vertical = Math.abs(stickY) * STICK_RANGE_PX > STICK_VERTICAL_PX && Math.abs(stickY) >= STICK_VERTICAL_SHARE * Math.abs(rawX)
       const up = has('ArrowUp') || has('KeyW') || (vertical && stickY < 0)
-      if (pad.left <= 0.3) leftTrigger = null
-      else if (!leftTrigger) leftTrigger = context?.airborne ? 'grab' : 'brake'
-      const padBrake = leftTrigger === 'brake' ? pad.left : 0
+      const padBrake = pad.brake
       const down = has('ArrowDown') || has('KeyS') || (vertical && stickY > 0) || padBrake > 0.3
       const stickPitch = Math.abs(stickY) > 0.45 ? -stickY : 0
       const keyPitch = (has('ArrowUp') || has('KeyW') ? 1 : 0) - (has('ArrowDown') || has('KeyS') ? 1 : 0)
       // One hand each (Stu, 2026-11-29): LT or J (or Shift) grabs with the left hand, RT or K with the right.
-      const leftHand = has('KeyJ') || has('ShiftLeft') || has('ShiftRight') || leftTrigger === 'grab'
+      const leftHand = has('KeyJ') || has('ShiftLeft') || has('ShiftRight') || pad.left > 0.3
       const rightHand = has('KeyK') || pad.right
       const touchGrab = held.has('grab')
       const grab = leftHand || rightHand || touchGrab
