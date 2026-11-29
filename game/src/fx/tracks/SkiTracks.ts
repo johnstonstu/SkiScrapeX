@@ -473,6 +473,23 @@ export class SkiTracks {
     this.stampTexture.needsUpdate = true;
   }
 
+  /**
+   * Press one soft mark into the stamp: a snowball's dot, a landing crater.
+   * The stamp shades the snow out to the edge of its window on every quality
+   * level, so marks still read where the deep-snow patch is not drawn.
+   */
+  paintMark(x: number, z: number, radius: number, amount: number): void {
+    if (!this.placed || !this.stampEnabled) return;
+    const inside = x > this.originX && x < this.originX + this.windowMetres && z > this.originZ && z < this.originZ + this.windowMetres;
+    if (!inside) return;
+    this.dirtyMin = Infinity;
+    this.dirtyMax = -Infinity;
+    this.paintDisc(x, z, radius, clamp01(amount));
+    if (this.dirtyMax < this.dirtyMin) return;
+    if (!this.fullUpload) addRowRanges(this.stampTexture, this.dirtyMin, this.dirtyMax, this.resolution);
+    this.stampTexture.needsUpdate = true;
+  }
+
   /** Mark the whole stamp for upload, dropping any row ranges. */
   private uploadAll(): void {
     this.stampTexture.clearUpdateRanges();

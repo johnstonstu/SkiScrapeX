@@ -126,6 +126,8 @@ export interface QualityProfile {
   powderClouds: number
   /** Speed streaks at the edges of the view at high speed; 0 is off. */
   speedStreaks: number
+  /** Snowballs and clumps of snow (deep turns, deep landings, snow off branches); one instanced draw. */
+  snowballs: number
   /** Deformable snow around the player: radius and vertex spacing in metres, or null (trenches only in the physics). */
   snowPatch: { radius: number; spacing: number } | null
   /** Village props: High full; Medium thinned cars/decks; Low hut only. */
@@ -155,6 +157,7 @@ export const QUALITY: Record<QualityLevel, QualityProfile> = {
     trackResolution: 256,
     powderClouds: 48,
     speedStreaks: 120,
+    snowballs: 12,
     snowPatch: null,
     villageDetail: 'lite',
     anisotropy: 2,
@@ -178,6 +181,7 @@ export const QUALITY: Record<QualityLevel, QualityProfile> = {
     trackResolution: 512,
     powderClouds: 96,
     speedStreaks: 220,
+    snowballs: 24,
     snowPatch: { radius: 8, spacing: 0.12 },
     villageDetail: 'mid',
     anisotropy: 4,
@@ -201,6 +205,7 @@ export const QUALITY: Record<QualityLevel, QualityProfile> = {
     trackResolution: 512,
     powderClouds: 160,
     speedStreaks: 360,
+    snowballs: 40,
     snowPatch: { radius: 12, spacing: 0.1 },
     villageDetail: 'full',
     anisotropy: 8,

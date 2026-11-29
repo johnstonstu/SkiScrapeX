@@ -152,7 +152,7 @@ const lighting = createLighting()
 const scene = new THREE.Scene()
 if (params.has('perf')) Object.assign(window, { __scene: scene })
 // `?test`: handles for the headless smoke test.
-if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
+if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, get effects() { return effects }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
 const shadowRange = shadowRangeFor(mountain, quality.shadowRange)
 const sun = addSceneLights(scene, lighting, shadowRange, mountain.shadow.far)
 sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
@@ -1187,6 +1187,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   effects.setWeather(weatherLive.snowDensity * (1 + gust.strength * 0.2), gust.windEast, gust.windSouth, lighting)
   setHaze(scene, hazeDensity(gust.visibility))
   driftClouds(dt, gust.windEast, gust.windSouth)
+  effects.setWorld(game.ride ? null : game.stage.slope.sampleTerrain, game.stage.snowDeform?.stamper.field ?? null, game.stage.trunks)
   effects.update(dt, view, game.ride ? null : ground, camera, game.stage.snow, !renderer.shadowMap.enabled && rig.mode !== 'first')
   stepDeepSnow(dt, game.ride ? null : ground)
   // The landing ring is a third-person aid; in first person it fills the view.
@@ -1247,9 +1248,11 @@ function checkTreeContact(fromX: number, fromZ: number) {
   if (hit?.kind === 'crash') {
     tricks.show('Tree!', `${Math.round(hit.into * 3.6)} km/h impact`, 'crash')
     sound.treeHit(hit.into, true)
+    effects.treeHit(hit.into, true)
   } else if (hit?.kind === 'brush') {
     // Knocked aside, still riding: wood and branches, no crash.
     sound.treeHit(hit.into, false)
+    effects.treeHit(hit.into, false)
     haptics.nearMiss(hit.into * 1.2)
   }
 }

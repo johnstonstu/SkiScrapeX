@@ -2,7 +2,7 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.68 (unreleased): The grey backcountry mountain
+## 0.9.69 (unreleased): The grey backcountry mountain
 
 Backcountry phase, stage 1. Stu, 2026-11-28: "find like some bigger, steeper fall line with some bigger hits and things for the longer run. Some cliffs, just a new location that we can try out, just a steeper, bigger mountain ... a big long mountain that you can rip all the way down." This is that mountain in its first, plain form, to ride before any art goes on it. Load it with `?location=backcountry`. Nothing here has been played by a person yet.
 
@@ -25,6 +25,21 @@ Backcountry phase, stage 1. Stu, 2026-11-28: "find like some bigger, steeper fal
 - No drop-point menu yet: the game starts at the summit, and other starts are `&at=x,z` links. Trail map, events, lifts and the village are empty here by design.
 - The snow is one even white, so pitch is hard to read on the upper mountain. That is for the rock and alpine look pass.
 - The sled track takes a long way round with tight hairpins near the top of the west wall.
+
+## 0.9.68 (unreleased): Snowballs, bomb holes and snow off the trees
+
+Backcountry phase, stage 1. Stu, 2026-11-28: "There's always like little mini things we can keep adding to make it even better though, like if snowballs like roll off down like on the corners of deeper snow and different snow depths and groomed terrain." Visual only: nothing here feeds back into the sim, and no number in `PHYSICS` or `FREESTYLE` changed.
+
+### Added
+
+- **Snowballs off your turns in deep snow.** Turning hard in powder deeper than about 15 cm on a slope over about 16 degrees breaks small balls of snow off the outside of the turn. They roll down the fall line, pick up snow and grow (to 14 to 28 cm), press a line of dots into the snow, and stop where the slope eases below about 19 degrees, sitting there as small lumps for a few seconds. More turn, more depth and more pitch, more balls. On a hard carve down a groomer the odd small chunk of corduroy rolls a few metres and goes; it never grows.
+- **Bomb holes.** Landing in deep snow leaves a crater stretched along your line, sized by how hard you landed into the slope (not straight down, so a drop onto a steep landing barely marks it), with clumps of snow thrown out of it that roll on or burst. The crater stays as you ride away and shows when you look back up.
+- **Snow off the trees.** Brushing a tree, hitting one, or skiing close past one at speed shakes snow off its branches: a sifting cloud from the crown on your side and clumps that drop and burst on the snow. Rime-plastered snow ghosts drop the most, bare snags almost nothing. Each tree drops its snow once, then needs a few seconds to "reload".
+
+### Quality
+
+- Balls and clumps are one instanced mesh (one draw call, plus one in the shadow pass when shadows are on): 12 on Low, 24 on Medium, 40 on High.
+- On Medium and High the dots and craters are pressed into the deep-snow patch as real dents. Low has no deep-snow patch, so there they are shaded into the track stamp instead, which also carries them past the patch's edge on every tier; the balls, clumps and clouds are the same on every tier.
 
 ## 0.9.67 (unreleased): Air control, spin speed and trick flow
 

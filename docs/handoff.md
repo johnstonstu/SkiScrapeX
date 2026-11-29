@@ -112,7 +112,7 @@ Practical notes for anyone (human or agent) picking up the code. Read them with 
 
 Each mountain is a `Location` in `game/src/app/locations.ts`: id, name, data folder, `loadWorld`, `loadStage` (a dynamic import, so each location's code is its own chunk), credits, `ecology` (treeline, species bands, stunted summit; `world/ecology.ts`) and `shadow` (scale on the profile's shadow box, depth along the sun). A stage builder has the `StageBuilder` type and returns a `LocationStage` (`app/stage.ts`). To add one, append a record to `LOCATIONS`; `?location=<id>` loads it, and travelling is a reload to `locationUrl(id, location.href)`. Apex is `APEX`, built by `app/apexStage.ts` from `world/loadWorld.ts`. `tests/locations.test.ts` pins Apex's numbers.
 
-## The backcountry mountain (0.9.68)
+## The backcountry mountain (0.9.69)
 
 `?location=backcountry` loads an invented mountain made by `npm run gen:backcountry` (`game/scripts/gen-backcountry.ts`, bundled with esbuild and run by Node; `predev` and `prebuild` run it). Everything about the mountain is in the designer file `game/src/world/backcountry/design.ts`: the seed, map size, the zone table (length and drop of each zone down the main line), the bowl shape, ribs, spines, steps (cliffs, cornice, wind lips, rollers), pillows, the gully, the park line, the hut, the sled track limits and the drop points. Positions there use the mountain's own frame (`across` metres east of the main line, `below` metres down from the summit ridge on the map); `createFrame` in `generate.ts` converts both ways.
 
