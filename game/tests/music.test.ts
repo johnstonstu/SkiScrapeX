@@ -192,7 +192,9 @@ describe('music score', () => {
         }
       }
     }
-  })
+    // Every note of every place and mood for nine seeds: about 3 s locally, and it ran past
+    // the 5 s default on a busy CI runner.
+  }, 20_000)
 
   it('gives each mood its character', () => {
     const s = createMusicSession(7)
