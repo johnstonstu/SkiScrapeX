@@ -17,13 +17,14 @@ export interface Settings {
   invertPitch: boolean
   /** 0 to 1. */
   volume: number
-  /** Adaptive music on or off. */
+  /**
+   * Music on or off. It is always the reactive synth to start with; the radio
+   * songs (`public/audio/music/`) are only on the music player, for the session.
+   */
   music: boolean
-  /** Procedural stems made in the browser, the adaptive instrumentals, or the radio songs (`public/audio/music/`). */
-  musicSource: 'procedural' | 'tracks' | 'radio'
   /** Synced lyrics on screen while a song with lyrics plays. */
   lyrics: boolean
-  /** Which songs the radio plays. */
+  /** Which songs the radio plays when it is picked on the music player. */
   radioMix: 'all' | 'vocal' | 'instrumental'
   /** 0 to 1, on top of the Sound button. */
   musicVolume: number
@@ -55,9 +56,8 @@ export const DEFAULT_SETTINGS: Settings = {
   invertPitch: false,
   volume: 0.8,
   music: true,
-  musicSource: 'procedural',
   lyrics: true,
-  radioMix: 'all',
+  radioMix: 'vocal',
   musicVolume: 0.6,
   fov: 58,
   cameraShake: true,
@@ -77,7 +77,8 @@ export function readSettings(): Settings {
   const stored = settings.shadows as unknown
   if (stored === true) settings.shadows = 'auto'
   if (stored === false) settings.shadows = 'off'
-  if (!['procedural', 'tracks', 'radio'].includes(settings.musicSource)) settings.musicSource = 'procedural'
+  // Saves before 0.9.71 kept a music source; the music now always starts on the synth.
+  delete (settings as { musicSource?: unknown }).musicSource
   if (typeof settings.lyrics !== 'boolean') settings.lyrics = DEFAULT_SETTINGS.lyrics
   if (!['all', 'vocal', 'instrumental'].includes(settings.radioMix)) settings.radioMix = DEFAULT_SETTINGS.radioMix
   if (!['low', 'standard', 'high'].includes(settings.cameraHeight)) settings.cameraHeight = DEFAULT_SETTINGS.cameraHeight
@@ -340,10 +341,8 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     chips('Flip controls (up and down)', 'invertPitch', [[false, 'Normal'], [true, 'Inverted']])
     heading('Sound')
     slider('Volume', 'volume', 0, 1, 0.05, percent)
-    chips('Music', 'music', [[true, 'On'], [false, 'Off']], 'Follows how you ski: calm on lifts, driving on steeps, punchy in the park')
+    chips('Music', 'music', [[true, 'On'], [false, 'Off']], 'A synth that follows how you ski and where you are. Songs with lyrics are on the music player (P or ♪)')
     if (settings.music) {
-      chips('Music source', 'musicSource', [['procedural', 'Procedural'], ['tracks', 'Tracks'], ['radio', 'Radio']], 'Radio plays Chair 9 FM songs on the music player')
-      if (settings.musicSource === 'radio') chips('Radio songs', 'radioMix', [['all', 'Shuffle all'], ['vocal', 'Sing-along'], ['instrumental', 'Instrumental']])
       chips('Lyrics', 'lyrics', [[true, 'On'], [false, 'Off']], 'Sing-along lines on screen, by your head on lifts. Also on the player')
       slider('Music volume', 'musicVolume', 0, 1, 0.05, percent)
     }

@@ -31,12 +31,13 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, pa
 
 /**
  * Chair 9 FM: a pocket MP3 player that slides up from the corner (P, the ♪
- * button, or R3), with previous, play/pause and next, a playlist switch
- * (shuffle all, sing-along, instrumental), a lyrics toggle, and the current
+ * button, or R3), with previous, play/pause and next, a switch from the
+ * reactive synth to the radio playlists (sing-along, shuffle all,
+ * instrumental) and back, a lyrics toggle, and the current
  * lyric line on its screen. It also draws the sing-along line
  * low on screen and, on lifts, a bubble beside the rider's head.
  */
-export function createPocketPlayer(music: Music, options: { onMix: (mix: RadioMix) => void; onLyrics: (on: boolean) => void; onPick: (song: LibraryEntry) => void }) {
+export function createPocketPlayer(music: Music, options: { onMix: (mix: RadioMix | null) => void; onLyrics: (on: boolean) => void; onPick: (song: LibraryEntry) => void }) {
   const root = el('aside', 'pocket')
   root.setAttribute('aria-label', 'Music player')
   root.setAttribute('aria-hidden', 'true')
@@ -59,12 +60,13 @@ export function createPocketPlayer(music: Music, options: { onMix: (mix: RadioMi
   listView.hidden = true
 
   const modes = el('div', 'pocket-modes', body)
-  // One button cycles the playlist; picking one also switches the music to the radio.
+  // One button cycles: the reactive synth, then each radio playlist, then back to the synth.
   const mixButton = el('button', 'pocket-src pocket-mix', modes)
   mixButton.type = 'button'
   mixButton.addEventListener('click', () => {
+    if (music.source !== 'radio') return options.onMix(RADIO_MIXES[0].id)
     const at = RADIO_MIXES.findIndex((m) => m.id === music.mix)
-    options.onMix(music.source === 'radio' ? RADIO_MIXES[(at + 1) % RADIO_MIXES.length].id : music.mix)
+    options.onMix(at + 1 < RADIO_MIXES.length ? RADIO_MIXES[at + 1].id : null)
   })
   const lyricsButton = el('button', 'pocket-src', modes)
   lyricsButton.type = 'button'
@@ -189,13 +191,13 @@ export function createPocketPlayer(music: Music, options: { onMix: (mix: RadioMi
       const source = music.source
       lyricsOn = frame.lyricsOn
       if (open) {
-        const mixLabel = source === 'radio' ? RADIO_MIXES.find((m) => m.id === music.mix)?.label ?? '' : source === 'tracks' ? 'Adaptive' : 'Synth'
+        const mixLabel = source === 'radio' ? RADIO_MIXES.find((m) => m.id === music.mix)?.label ?? '' : 'Reactive synth'
         if (mixButton.textContent !== `⇄ ${mixLabel}`) mixButton.textContent = `⇄ ${mixLabel}`
         mixButton.setAttribute('aria-pressed', String(source === 'radio'))
         lyricsButton.textContent = `Lyrics ${lyricsOn ? 'on' : 'off'}`
         lyricsButton.setAttribute('aria-pressed', String(lyricsOn))
         if (listOpen) renderList()
-        title.textContent = np?.title ?? (source === 'procedural' ? 'Synth' : 'Loading…')
+        title.textContent = np?.title ?? (source === 'procedural' ? 'Reactive synth' : 'Loading…')
         artist.textContent = np?.artist ?? ''
         count.textContent = np && np.count > 1 ? `${np.number} / ${np.count}` : ''
         const p = np && np.duration > 0 ? np.time / np.duration : 0
