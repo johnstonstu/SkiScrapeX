@@ -1,4 +1,4 @@
-import { DESIGN, type Design, type StepSpec } from './design'
+import { DESIGN, type Design, type MoundSpec, type StepSpec } from './design'
 import { cellRandom, fbm, smoothstep, windowed } from './noise'
 import { gradeLine, resample, routeTrack, smoothLine, type Point2 } from './route'
 
@@ -26,6 +26,10 @@ export interface MountainFeatures {
    * `depth` is how far uphill the block reaches before it meets the snow, `height` the face at the lip.
    */
   drops: { kind: 'cliff' | 'cornice' | 'lip' | 'roller' | 'pillow'; name: string | null; x: number; z: number; width: number; depth: number; height: number; marked: boolean }[]
+  /** The lines off the ridge, west to east: a path from the ridge to the hut and the pitch of each stretch down to the park shelf. */
+  lines: { id: string; name: string; line: Point2[]; stretches: { from: number; to: number; pitchDeg: number }[] }[]
+  /** Built hits out on the mountain: park feature ids on a short line down the fall line. */
+  hits: { name: string; features: string[]; line: Point2[] }[]
   park: { line: Point2[]; halfWidth: number; length: number; drop: number; pitchDeg: number }
   sledTrack: { line: Point2[]; halfWidth: number; length: number; climb: number; maxGradeDeg: number; meanGradeDeg: number }
   hut: { x: number; z: number }
@@ -42,60 +46,89 @@ export interface Mountain {
 }
 
 const deg = (rise: number) => (Math.atan(rise) * 180) / Math.PI
+const tan = (degrees: number) => Math.tan((degrees * Math.PI) / 180)
+
+/** Map length of the upper mountain: every line's segments add up to this. */
+export function upperLength(design: Design): number {
+  return design.lines[0].segments.reduce((sum, segment) => sum + segment.length, 0)
+}
 
 /** The mountain's own frame: metres across from the main line and metres below the summit ridge. */
 export function createFrame(design: Design) {
   const { axisX, ridgeZ, meander, bowl } = design
-  const total = design.zones.reduce((sum, zone) => sum + zone.length, 0)
-  /** Main line x at a map z: a slow S from the summit to the hut. */
+  const upper = upperLength(design)
+  const total = upper + design.zones.reduce((sum, zone) => sum + zone.length, 0)
+  const t0 = upper / total
+  /** Main line x at a map z: straight down to the park shelf, then a slow swing to the hut. */
   const axisAt = (z: number) => {
-    const t = (z - ridgeZ) / total
-    return axisX + meander * Math.sin(t * Math.PI * 1.7) * smoothstep(0.05, 0.3, t)
+    const u = (z - ridgeZ) / total
+    const t = t0 + (u - t0) * smoothstep(t0, t0 + 0.08, u)
+    return axisX + meander * Math.sin(t * Math.PI * 1.7)
   }
+  /** Half-width of the part with no side walls: wide up high, closing in below the park shelf. */
+  const flatAt = (raw: number) => bowl.upperFlat + (bowl.flat - bowl.upperFlat) * smoothstep(upper - 50, upper + 750, raw)
   /** How much further down the map the same ground is, `across` metres from the main line: this is what makes the bowl. */
-  const bow = (across: number) => {
-    const e = Math.max(0, Math.abs(across) - bowl.flat)
+  const bowOf = (across: number, flat: number) => {
+    const e = Math.max(0, Math.abs(across) - flat)
     return bowl.curve * e * e
   }
+  /** Metres down the map from the ridge at this `across`, before squaring up to the wall. */
+  const rawAt = (across: number, z: number) => {
+    const d = z - ridgeZ
+    if (Math.abs(across) <= bowl.flat) return d
+    // raw + bow(raw) = d, and the left side only grows with raw: bisect.
+    let lo = d - bowOf(across, bowl.flat)
+    let hi = d - bowOf(across, bowl.upperFlat)
+    if (hi - lo < 1e-6) return hi
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2
+      if (mid + bowOf(across, flatAt(mid)) < d) lo = mid
+      else hi = mid
+    }
+    return (lo + hi) / 2
+  }
+  const leanAt = (across: number, raw: number) => 2 * bowl.curve * Math.max(0, Math.abs(across) - flatAt(raw))
   const toFrame = (x: number, z: number) => {
     const across = x - axisAt(z)
-    const below = z - ridgeZ - bow(across)
-    if (below <= 0) return { across, below }
+    const raw = rawAt(across, z)
+    const flat = flatAt(raw)
+    if (raw <= 0) return { across, below: raw, flat }
     // Out on the walls the ridge runs at an angle to the map, so measure square to it: the zones keep their width and pitch.
-    const lean = 2 * bowl.curve * Math.max(0, Math.abs(across) - bowl.flat)
-    return { across, below: below / Math.sqrt(1 + lean * lean) }
+    const lean = leanAt(across, raw)
+    return { across, below: raw / Math.sqrt(1 + lean * lean), flat }
   }
   /** Map position of a frame point. */
   const toMap = (across: number, below: number): Point2 => {
-    const lean = 2 * bowl.curve * Math.max(0, Math.abs(across) - bowl.flat)
-    const z = ridgeZ + bow(across) + (below > 0 ? below * Math.sqrt(1 + lean * lean) : below)
+    let raw = below
+    if (below > 0) for (let i = 0; i < 12; i++) raw = below * Math.sqrt(1 + leanAt(across, raw) ** 2)
+    const z = ridgeZ + bowOf(across, flatAt(raw)) + raw
     return [axisAt(z) + across, z]
   }
-  return { axisAt, bow, toFrame, toMap, total }
+  return { axisAt, toFrame, toMap, total, upper }
 }
 
-/** Height lost by `below` metres down the main line, from the zone table with the corners rounded. */
-function createProfile(design: Design) {
-  const total = design.zones.reduce((sum, zone) => sum + zone.length, 0)
+/** Height lost by `below` metres down a line, from its table of stretches with the corners rounded. */
+function createProfile(parts: { id?: string; label?: string; length: number; drop: number }[]) {
+  const total = parts.reduce((sum, part) => sum + part.length, 0)
   const tail = 900
   const n = Math.ceil(total + tail) + 1
   const raw = new Float64Array(n)
   let at = 0
   let lost = 0
   const bands: ZoneBand[] = []
-  for (const zone of design.zones) {
-    for (let i = 0; i <= zone.length; i++) raw[at + i] = lost + (zone.drop * i) / zone.length
-    bands.push({ id: zone.id, label: zone.label, from: at, to: at + zone.length, pitchDeg: deg(zone.drop / zone.length) })
-    at += zone.length
-    lost += zone.drop
+  for (const part of parts) {
+    for (let i = 0; i <= part.length; i++) raw[at + i] = lost + (part.drop * i) / part.length
+    bands.push({ id: part.id ?? '', label: part.label ?? '', from: at, to: at + part.length, pitchDeg: deg(part.drop / part.length) })
+    at += part.length
+    lost += part.drop
   }
   // Below the runout the valley keeps falling gently to the edge of the map.
   for (let i = at; i < n; i++) raw[i] = lost + (i - at) * 0.035
-  // Round the corners: two passes of a 30 m box, with a mirrored start so the ridge itself stays sharp.
+  // Round the corners: two passes of a 20 m box, with a mirrored start so the ridge itself stays sharp.
   let table = raw
   for (let pass = 0; pass < 2; pass++) {
     const next = new Float64Array(n)
-    const half = 15
+    const half = 10
     for (let i = 0; i < n; i++) {
       let sum = 0
       for (let k = -half; k <= half; k++) {
@@ -114,6 +147,19 @@ function createProfile(design: Design) {
   return { lostAt, bands, total, drop: lost }
 }
 
+/** Where a mound field puts its mounds: the same cells the height and the lip blocks both read. */
+function moundIn(seed: number, spec: MoundSpec, salt: number, i: number, j: number) {
+  if (cellRandom(seed, i, j, salt) > spec.chance) return null
+  const size = cellRandom(seed, i, j, salt + 3)
+  return {
+    across: (i + 0.2 + 0.6 * cellRandom(seed, i, j, salt + 1)) * spec.cell,
+    below: (j + 0.2 + 0.6 * cellRandom(seed, i, j, salt + 2)) * spec.cell,
+    radius: spec.radius[0] + (spec.radius[1] - spec.radius[0]) * size,
+    height: spec.height[0] + (spec.height[1] - spec.height[0]) * size,
+    lip: cellRandom(seed, i, j, salt + 4) < (spec.lip ?? 0),
+  }
+}
+
 /**
  * Build the mountain from the designer file. Deterministic: the same design gives the same heights.
  * Heights are metres above `design.originElevation`.
@@ -123,102 +169,148 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
   const columns = Math.round(design.width / step) + 1
   const rows = Math.round(design.depth / step) + 1
   const frame = createFrame(design)
-  const profile = createProfile(design)
+  // The park shelf is a bench at the top of the park only. Elsewhere the same ground keeps falling into the glades, which give the height back.
+  const shelfSpec = design.zones[0]
+  const gladeSpec = design.zones[1]
+  const carried = shelfSpec.length * (gladeSpec.drop / gladeSpec.length) - shelfSpec.drop
+  const openZones = [{ ...shelfSpec, id: '', drop: shelfSpec.drop + carried }, { ...gladeSpec, id: '', drop: gladeSpec.drop - carried }, ...design.zones.slice(2)]
+  // One profile per line: its own stretches down to the park shelf, then the shared lower mountain.
+  const lines = design.lines.map((line) => {
+    const natural = line.segments.reduce((sum, segment) => sum + segment.length * tan(segment.pitch), 0)
+    const scale = design.upperDrop / natural
+    const length = line.segments.reduce((sum, segment) => sum + segment.length, 0)
+    if (length !== frame.upper) throw new Error(`Line ${line.id} is ${length} m long, not ${frame.upper}`)
+    if (Math.abs(scale - 1) > 0.06) log(`line ${line.id}: pitches scaled by ${scale.toFixed(3)} to lose ${design.upperDrop} m`)
+    const profile = createProfile([...line.segments.map((segment) => ({ id: segment.id, label: segment.label, length: segment.length, drop: segment.length * tan(segment.pitch) * scale })), ...(line.shelf === false ? openZones : design.zones)])
+    return { spec: line, profile }
+  })
+  const main = lines.find((line) => line.spec.id === 'main')!
+  const profile = main.profile
   const zone = (id: string) => profile.bands.find((band) => band.id === id)!
-  const chutes = zone('chutes')
-  const face = zone('face')
   const pillows = zone('pillows')
   const glades = zone('glades')
   const gully = zone('gully')
   /** Height of the summit above the bottom of the runout. */
   const top = profile.drop + 40
+  // Beyond the outermost lines the walls hold one steady pitch.
+  const steady = createProfile([{ length: frame.upper, drop: design.upperDrop }, ...openZones])
+  const blend = [
+    { across: lines[0].spec.across - design.bowl.wallBlend, profile: steady },
+    ...lines.map((line) => ({ across: line.spec.across, profile: line.profile })),
+    { across: lines[lines.length - 1].spec.across + design.bowl.wallBlend, profile: steady },
+  ]
+  /** Height lost at a point: the line's own profile, blended with its neighbour between two lines. */
+  const lostAt = (across: number, below: number) => {
+    if (across <= blend[0].across) return steady.lostAt(below)
+    for (let i = 1; i < blend.length; i++) {
+      const b = blend[i]
+      if (across > b.across) continue
+      const a = blend[i - 1]
+      const t = smoothstep(0.12, 0.88, (across - a.across) / (b.across - a.across))
+      const la = a.profile.lostAt(below)
+      return la + (b.profile.lostAt(below) - la) * t
+    }
+    return steady.lostAt(below)
+  }
+  const moundSalt = (index: number) => 100 + index * 10
 
   const heightAt = (x: number, z: number): number => {
     const framed = frame.toFrame(x, z)
     const across = framed.across
     const reach = Math.abs(across)
     // Away from the designed lines the bands wander, so the walls are not ruled arcs.
-    const below = framed.below + (framed.below > 0 ? fbm(seed + 3, x / 800, z / 800, 2) * 70 * smoothstep(800, 1400, reach) * smoothstep(0, 300, framed.below) : 0)
+    const below = framed.below + (framed.below > 0 ? fbm(seed + 3, x / 800, z / 800, 2) * 70 * smoothstep(framed.flat + 580, framed.flat + 1180, reach) * smoothstep(0, 300, framed.below) : 0)
     // The ridge falls away from the summit toward its ends; the effect fades down the hill.
     const ridgeFall = design.bowl.ridgeFall * Math.max(0, reach - design.bowl.flat) * (below > 0 ? Math.exp(-below / 900) : 1)
     let h: number
     if (below >= 0) {
-      h = top - profile.lostAt(below) - ridgeFall
+      // The lines do not meet on ruled edges: where one gives way to the next wanders, and so does how far down each bench sits.
+      const upperOnly = smoothstep(0, 160, below) * (1 - smoothstep(frame.upper - 220, frame.upper - 40, below))
+      const drift = fbm(seed + 5, x / 430, z / 430, 2) * 75 * upperOnly
+      const sag = fbm(seed + 9, x / 460, z / 460, 2) * 26 * upperOnly
+      h = top - lostAt(across + drift, below + sag) - ridgeFall
     } else {
-      // Back of the ridge: a short flat crest, then a steep face easing into the next valley.
-      const t = Math.max(0, -below - 14)
+      // Back of the ridge: a flat crest wide enough for the sled track, then a steep face easing into the next valley.
+      const t = Math.max(0, -below - design.bowl.crest)
       h = top - ridgeFall - 210 * (1 - Math.exp(-t / 260)) - 0.22 * t
     }
-    // Broad shape of the land: quiet on the main line, bigger out on the walls and behind the ridge.
-    const wild = 0.3 + 0.7 * smoothstep(250, 900, reach) + (below < 0 ? 0.5 : 0)
+    // Broad shape of the land: quiet on the designed lines, bigger out on the walls and behind the ridge.
+    const wild = 0.3 + 0.7 * smoothstep(framed.flat + 30, framed.flat + 680, reach) + (below < 0 ? 0.5 : 0)
     h += fbm(seed, x / 950, z / 950, 3) * 55 * wild
     h += fbm(seed + 7, x / 260, z / 260, 3) * 13 * wild
     h += fbm(seed + 13, x / 60, z / 60, 2) * 1.6 * (0.4 + 0.6 * wild)
     if (below < -5) return h
 
-    // Summit chutes: rock ribs run down the fall line with couloirs between them.
-    const ribZone = smoothstep(chutes.from + 12, chutes.from + 50, below) * (1 - smoothstep(chutes.to - 110, chutes.to - 10, below))
-    if (ribZone > 0) {
-      // One rib per `spacing`, each with its own height and width; about one in five is missing, which leaves a wide chute.
-      const warp = fbm(seed + 21, x / 160, z / 300, 2) * 22
-      const lane = (across + warp) / design.ribs.spacing
-      const index = Math.floor(lane)
-      if (cellRandom(seed, index, 0, 22) > 0.12) {
-        const tall = 0.6 + 0.4 * cellRandom(seed, index, 0, 23)
-        const half = 0.2 + 0.1 * cellRandom(seed, index, 0, 24)
-        const centre = 0.5 + (cellRandom(seed, index, 0, 25) - 0.5) * 0.2
-        // Flat-topped with steep rock flanks.
-        const flank = 1 - smoothstep(half * 0.45, half, Math.abs(lane - index - centre))
-        h += flank * design.ribs.height * tall * ribZone
-      }
+    // Chutes: snow between two rock ribs. Each has its own width, bend and narrows.
+    let rib = 0
+    let inside = 0
+    for (const chute of design.chutes) {
+      if (below < chute.from - 40 || below > chute.to + 40) continue
+      const length = chute.to - chute.from
+      const fade = windowed(below, chute.from + 8, chute.to - 45, 36)
+      const centre = chute.across + (chute.bend ?? 0) * Math.sin(((below - chute.from) / (chute.bendLength ?? length)) * Math.PI)
+      let half = chute.width / 2
+      if (chute.choke) half += (chute.choke.width / 2 - half) * Math.exp(-((((below - chute.from) / length - chute.choke.at) / 0.17) ** 2))
+      const q = Math.abs(across - centre)
+      const flank = 9
+      const crest = 13
+      const wall = smoothstep(half, half + flank, q)
+      const shape = wall * (1 - smoothstep(half + flank + crest, half + flank + crest + 18, q))
+      rib = Math.max(rib, chute.wall * fade * shape)
+      inside = Math.max(inside, (1 - wall) * fade)
     }
-    // Spines on the west of the open face.
-    const spineZone = windowed(below, face.from + 40, face.to - 110, 60) * windowed(across, design.spines.from, design.spines.to, 50)
-    if (spineZone > 0) {
-      const wave = 0.5 + 0.5 * Math.cos(((across + fbm(seed + 31, z / 300, 1.3, 2) * 14) / design.spines.spacing) * Math.PI * 2)
-      h += Math.pow(wave, 1.6) * design.spines.height * spineZone
+    if (rib > 0 || inside > 0) {
+      // A broken ridgeline on the ribs, and the chute floor sits a little below the face.
+      h += rib * (1 - inside) * (0.78 + 0.3 * fbm(seed + 21, x / 38, z / 80, 2))
+      h -= 2.5 * inside
     }
-    // Pillows: mounds on a jittered grid, each one steeper on its downhill side.
-    const pillowZone = windowed(below, pillows.from + 25, pillows.to - 30, 40) * (1 - smoothstep(design.pillows.halfWidth - 80, design.pillows.halfWidth, reach))
-    if (pillowZone > 0) {
-      const cell = design.pillows.cell
-      const ci = Math.floor(across / cell)
-      const cj = Math.floor(below / cell)
+    // Spine walls: fall-line spines, no two the same height.
+    design.spineWalls.forEach((spec, index) => {
+      const spineZone = windowed(below, spec.below[0], spec.below[1], 50) * windowed(across, spec.across[0], spec.across[1], 40)
+      if (spineZone <= 0) return
+      const lane = (across + fbm(seed + 31 + index, z / 300, 1.3, 2) * 14) / spec.spacing
+      const wave = 0.5 + 0.5 * Math.cos(lane * Math.PI * 2)
+      const tall = (0.5 + 0.5 * cellRandom(seed, Math.round(lane), index, 33)) * (0.8 + 0.2 * Math.sin(below / 60 + Math.round(lane) * 1.9))
+      h += Math.pow(wave, 1.6) * spec.height * tall * spineZone
+    })
+    // Mounds: pillows, mushrooms and knolls, each one steeper on its downhill side.
+    design.mounds.forEach((spec, index) => {
+      const zoneHere = windowed(below, spec.below[0], spec.below[1], 30) * windowed(across, spec.across[0], spec.across[1], 40)
+      if (zoneHere <= 0) return
+      const ci = Math.floor(across / spec.cell)
+      const cj = Math.floor(below / spec.cell)
       let mound = 0
       for (let j = cj - 1; j <= cj + 1; j++) {
         for (let i = ci - 1; i <= ci + 1; i++) {
-          if (cellRandom(seed, i, j, 40) > design.pillows.chance) continue
-          const px = (i + 0.2 + 0.6 * cellRandom(seed, i, j, 41)) * cell
-          const pz = (j + 0.2 + 0.6 * cellRandom(seed, i, j, 42)) * cell
-          const [h0, h1] = design.pillows.height
-          const [r0, r1] = design.pillows.radius
-          const size = cellRandom(seed, i, j, 43)
-          const radius = r0 + (r1 - r0) * size
-          const dx = (across - px) / radius
-          const dz = below - pz
-          // Downhill of the top the mound ends in 55% of the distance.
-          const dzn = dz / (dz > 0 ? radius * 0.55 : radius)
+          const m = moundIn(seed, spec, moundSalt(index), i, j)
+          if (!m) continue
+          const dx = (across - m.across) / m.radius
+          const dz = below - m.below
+          const dzn = dz / (dz > 0 ? m.radius * spec.nose : m.radius)
           const r2 = dx * dx + dzn * dzn
-          if (r2 < 1) mound = Math.max(mound, (h0 + (h1 - h0) * size) * (1 - r2) * (1 - r2))
+          if (r2 < 1) mound = Math.max(mound, m.height * (1 - r2) * (1 - r2))
         }
       }
-      h += mound * pillowZone
-    }
+      h += mound * zoneHere
+    })
     // Glades: soft rolls to pump through the trees.
     const gladeZone = windowed(below, glades.from + 20, glades.to - 20, 40)
     if (gladeZone > 0) h += fbm(seed + 51, x / 45, z / 45, 2) * 2.2 * gladeZone * (1 - smoothstep(500, 700, reach))
 
-    // The gully: a snaking halfpipe cut into the valley floor.
-    const gullyZone = windowed(below, gully.from + 40, gully.to - 30, 70)
-    if (gullyZone > 0) {
-      const centre = design.gully.swing * Math.sin(((below - gully.from) / design.gully.swingLength) * Math.PI)
-      const q = Math.abs(across - centre)
-      const wall = smoothstep(design.gully.floor, design.gully.floor + design.gully.wall, q)
+    // Gullies: a floor to ride and banks to turn on. Steep ones up high, and the long snaking one down the valley.
+    const carve = (spec: { floor: number; wall: number; depth: number }, q: number, strength: number) => {
+      const wall = smoothstep(spec.floor, spec.floor + spec.wall, q)
       // The rim rolls over into the land either side rather than ending in an edge.
-      const rim = 1 - smoothstep(design.gully.floor + design.gully.wall, design.gully.floor + design.gully.wall + 30, q)
-      h -= design.gully.depth * gullyZone * (1 - wall)
-      h += 1.2 * gullyZone * wall * rim
+      const rim = 1 - smoothstep(spec.floor + spec.wall, spec.floor + spec.wall + 30, q)
+      h -= spec.depth * strength * (1 - wall)
+      h += 1.2 * strength * wall * rim
     }
+    for (const spec of design.steepGullies) {
+      const strength = windowed(below, spec.from + 30, spec.to - 30, 50)
+      if (strength > 0) carve(spec, Math.abs(across - spec.across - spec.swing * Math.sin(((below - spec.from) / spec.swingLength) * Math.PI)), strength)
+    }
+    const gullyZone = windowed(below, gully.from + 40, gully.to - 30, 70)
+    if (gullyZone > 0) carve(design.gully, Math.abs(across - design.gully.swing * Math.sin(((below - gully.from) / design.gully.swingLength) * Math.PI)), gullyZone)
     return h
   }
 
@@ -256,7 +348,7 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
   gradeLine(grid, [[hut[0] - 12, hut[1]], [hut[0] + 12, hut[1]]], [hutHeight, hutHeight], { halfWidth: 14, cutSlope: 0.35, fillSlope: 0.35 })
 
   // The sled track: routed up the west wall and the ridge at a grade a sled can climb, then cut into the hill.
-  const summit = frame.toMap(0, -6)
+  const summit = frame.toMap(0, -design.bowl.crest / 2)
   const trackStart: Point2 = [hut[0] - 40, hut[1] + 10]
   const keepOff = (x: number, z: number) => {
     const { across, below } = frame.toFrame(x, z)
@@ -265,7 +357,9 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     // Not along the very edge of the map.
     const edge = Math.min(x, z, design.width - x, design.depth - z)
     if (edge < 160) cost += 5
-    if (below > 30 && below < glades.from) cost += 8 * (1 - smoothstep(650, 900, Math.abs(across)))
+    if (below > 30 && below < glades.from) cost += 8 * (1 - smoothstep(1000, 1200, Math.abs(across)))
+    // Along the ridge it runs on the crest, behind the drop-ins and the cornices.
+    if (below > -2 && below < 70) cost += 10 * (1 - smoothstep(1000, 1200, Math.abs(across)))
     if (below > 30 && below < gully.to) cost += 4 * (1 - smoothstep(120, 260, Math.abs(across)))
     if (below > 30 && across > -200) cost += 3
     return cost
@@ -301,6 +395,52 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     }
     return out
   }
+  /** Pillow lines: a staircase of drops down the fall line, each a little off the last. */
+  const pillowLines = (): Drop[] =>
+    design.pillowLines.flatMap((spec, index) =>
+      Array.from({ length: spec.count }, (_, k) => {
+        const size = cellRandom(seed, index, k, 70)
+        const [x, z] = frame.toMap(spec.across + (cellRandom(seed, index, k, 71) - 0.5) * spec.width * 0.6, spec.from + k * spec.spacing)
+        return { kind: 'pillow' as const, name: null, x: round(x), z: round(z), width: round(spec.width * (0.8 + 0.4 * cellRandom(seed, index, k, 72))), depth: round(spec.spacing * 0.5), height: round(spec.drop[0] + (spec.drop[1] - spec.drop[0]) * size), marked: false }
+      }),
+    )
+  /** Snow lips on the noses of some mushrooms and knolls, so they throw you instead of rolling you over. */
+  const moundLips = (): Drop[] => {
+    const out: Drop[] = []
+    design.mounds.forEach((spec, index) => {
+      if (!spec.lip) return
+      for (let j = Math.floor(spec.below[0] / spec.cell); j <= Math.floor(spec.below[1] / spec.cell); j++) {
+        for (let i = Math.floor(spec.across[0] / spec.cell); i <= Math.floor(spec.across[1] / spec.cell); i++) {
+          const m = moundIn(seed, spec, moundSalt(index), i, j)
+          if (!m || !m.lip || m.across < spec.across[0] || m.across > spec.across[1] || m.below < spec.below[0] || m.below > spec.below[1]) continue
+          const [x, z] = frame.toMap(m.across, m.below + m.radius * spec.nose * 0.3)
+          out.push({ kind: 'roller', name: null, x: round(x), z: round(z), width: round(m.radius * 0.9), depth: round(m.radius * 0.7), height: round(m.height * 0.5), marked: false })
+        }
+      }
+    })
+    return out
+  }
+  /** Each line as a path on the map: down its own `across` to the park shelf, then in to the hut. */
+  const linePaths = lines.map(({ spec, profile: own }) => {
+    const path: Point2[] = []
+    for (let below = 0; below <= frame.upper; below += 50) path.push(frame.toMap(spec.across, below))
+    // From the shelf the bowl gathers every line: straight across the glades to the hut.
+    const [fromX, fromZ] = path[path.length - 1]
+    const steps = Math.ceil(Math.hypot(hut[0] - fromX, hut[1] - fromZ) / 50)
+    for (let i = 1; i <= steps; i++) path.push([fromX + ((hut[0] - fromX) * i) / steps, fromZ + ((hut[1] - fromZ) * i) / steps])
+    return {
+      id: spec.id,
+      name: spec.name,
+      line: path.map(([x, z]) => [round(x), round(z)] as Point2),
+      stretches: own.bands.filter((band) => band.to <= frame.upper).map((band) => ({ from: band.from, to: band.to, pitchDeg: round(band.pitchDeg) })),
+    }
+  })
+  const hits = design.hits.map((hit) => ({
+    name: hit.name,
+    features: hit.features,
+    // The line the features sit on: it starts above the hit so the first one lands on the spot.
+    line: [frame.toMap(hit.across, hit.below - 32), frame.toMap(hit.across, hit.below + 20), frame.toMap(hit.across, hit.below + 80), frame.toMap(hit.across, hit.below + 150)].map(([x, z]) => [round(x), round(z)] as Point2),
+  }))
   const summitHeight = sample(...frame.toMap(0, 0))
   const features: MountainFeatures = {
     version: 1,
@@ -308,18 +448,22 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     seed,
     originElevation: design.originElevation,
     mainLine: Array.from({ length: Math.floor(design.depth / 50) + 1 }, (_, i) => [round(frame.axisAt(i * 50)), i * 50] as Point2),
-    zones: profile.bands.map((band) => ({ ...band, pitchDeg: round(band.pitchDeg), fromZ: design.ridgeZ + band.from, toZ: design.ridgeZ + band.to })),
+    zones: profile.bands.filter((band) => band.id).map((band) => ({ ...band, pitchDeg: round(band.pitchDeg), fromZ: design.ridgeZ + band.from, toZ: design.ridgeZ + band.to })),
     dropPoints: design.dropPoints.map((point) => {
       const [x, z] = frame.toMap(point.across, point.below)
       return { id: point.id, name: point.name, x: round(x), z: round(z), heading: 0, hidden: Boolean(point.hidden) }
     }),
     drops: [
       ...design.cliffs.map((spec) => dropAt('cliff', spec)),
-      dropAt('cornice', design.cornice),
+      ...design.cornices.map((spec) => dropAt('cornice', spec)),
       ...design.windLips.map((spec) => dropAt('lip', spec)),
       ...design.rollers.map((spec) => dropAt('roller', spec)),
+      ...moundLips(),
       ...pillowDrops(),
+      ...pillowLines(),
     ],
+    lines: linePaths,
+    hits,
     park: { line: thin(parkLine, 4), halfWidth: p.halfWidth, length: parkLength, drop: round(parkTop - parkEnd), pitchDeg: round(deg((parkTop - parkEnd) / parkLength)) },
     sledTrack: { line: thin(trackLine, 4), halfWidth: design.sledTrack.halfWidth, length: trackLength, climb: round(climb), maxGradeDeg: round(deg(maxGrade)), meanGradeDeg: round(deg(climb / trackLength)) },
     hut: { x: round(hut[0]), z: round(hut[1]) },

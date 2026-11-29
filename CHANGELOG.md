@@ -2,6 +2,44 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.72 (unreleased): Backcountry, lines off the ridge
+
+Backcountry phase. Stu, 2026-11-29, after riding the grey mountain: "the mtn could use some more variety of the chutes and steep slopes with different pillows features gullies and natural rolls but keeping things steep ... It just kind of feels like one just flat, big pitch right now with not a lot of options to drop in from." And on the park: "some like park features could be distributed out and about in the natural phase of things. Just a couple more like natural / unnatural looking kind of lips in places would be kind of cool." Still plain grey, still only on the `backcountry` branch. Not played by a person yet. Takes 0.9.72 because 0.9.70 and 0.9.71 are in use on branches headed for main.
+
+### Changed
+
+- **Six lines off the ridge in place of one profile wall to wall.** West spines, The Hourglass, Main face, The Trench, Dogleg couloirs and East shoulder each have their own pitch profile from the ridge to the park shelf, so the pitch changes down a line and from one line to the next. Every line has a stretch over 38 degrees and a bench or roll under 25 to break it up. The ground between two lines blends them, and where one gives way to the next wanders so nothing is a ruled edge.
+- **Taller: 1,680 m from the summit to the hut** (was 1,490). The extra height is all in the upper mountain, which is 1,700 m long on the map at a mean 34.5 degrees. 73% of the snow between the ridge and the shelf is steeper than 30 degrees. The glades, gully, runout and park are as they were.
+- **The upper mountain is a wide face, not a bowl.** The side walls now start 700 m from the main line up high and close in below the park shelf, so the lines run straight down the map and still gather at the hut. The main line no longer wanders above the shelf.
+- **The park shelf is a bench at the top of the park only.** Elsewhere the lines run on into the glades.
+- The sled track runs up the west side and along a wider ridge crest (30 m) to the summit, behind the drop-ins. The crest carries on east past the summit, falling gently, to reach the east lines.
+- Rock shows from 48 degrees (was 43), so the 45 degree chutes hold snow and only the ribs are rock.
+
+### Added
+
+- **A terrain kit in the designer file.** `design.ts` now places shapes by position and size: chutes (width, length, rib height, bend, narrows), steep gullies, spine walls, mound fields (pillows, mushrooms, knolls are one shape at three sizes), pillow lines, wind lips, cornices, cliffs and built hits. A new feature is one line.
+- **Seven chutes, none the same**: three summit chutes of 27 to 58 m, The Hourglass (66 m in, a 22 m narrows, wide out, 436 m long at 45 degrees) and three dogleg couloirs of 24 to 42 m that bend around rock, one with a 4.5 m drop where it lets go.
+- **Two steep gullies**: The Trench, 700 m at 34 degrees from under the ridge with banks to turn on, and a shorter one under the cliff band on the west.
+- **Spine walls** on the west line and the main face, each spine its own height.
+- **Mushrooms and knolls**: bigger separate mounds on the aprons and the snowfield. About half carry a snow lip block on the nose so they throw you (35 of them).
+- **Six pillow lines**: staircases of 5 to 8 drops straight down the fall line. Small pillows carry on into the top of the trees.
+- **Eleven wind lips** where a bench or a roll breaks into the pitch below, four cornices along the ridge, and three more cliffs (8 and 10.5 m under the east snowfield).
+- **Built hits out on the natural lines**: ten park jumps at seven spots, on the benches where a line eases before it drops away (`placeBackcountryFeatures` in `app/backcountryLineup.ts`). They use the park's own jumps, signs and speed cue.
+- **A drop-in for each line** on the ridge, plus starts at the open face, cliff band, pillows and park top. `backcountry.json` gains `lines` (a path and the pitch of each stretch) and `hits`.
+- **Wind crust drawn on the ribs, spines, knolls and roll-overs**, so the shape of the hill can be read. Drawn only: the snow rides the same everywhere until the snow-on-steeps pass.
+
+### Checked
+
+- A test rider goes down each of the six lines from its own drop-in to the hut at a held 70 km/h: 236 to 273 s, 2 to 8 airs each, no crashes. Summit to hut on the main line is 238 s. The marked cliffs give 1.1 to 1.9 s of air and all are ridden away from.
+- In the real game, headless: every drop-in loads and rides, the hits show their signs and speed cue. 160 draw calls and about 600k triangles on Low (was 164 and 540k).
+
+### Known gaps
+
+- Chutes are 20 m and wider: the 5 m grid cannot hold a narrower one.
+- The lips and pillows are still grey rock-topped blocks, and from far off the upper mountain is a white face with grey blocks on it. That is the rock and snow look pass.
+- The camera looks almost straight down in the steepest chutes. That is the steeps feel pass.
+- The sled track is 11.6 km and still long.
+
 ## 0.9.69 (unreleased): The grey backcountry mountain
 
 Backcountry phase, stage 1. Stu, 2026-11-28: "find like some bigger, steeper fall line with some bigger hits and things for the longer run. Some cliffs, just a new location that we can try out, just a steeper, bigger mountain ... a big long mountain that you can rip all the way down." This is that mountain in its first, plain form, to ride before any art goes on it. Load it with `?location=backcountry`. Nothing here has been played by a person yet.
