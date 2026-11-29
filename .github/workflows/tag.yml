@@ -43,7 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          # The pushed commit on main, or the commit a hand run was started from (so a
+          # change to this workflow can be tried from its branch before it merges).
+          ref: ${{ github.sha }}
           # Full history, so the previous push and backfill commits are present.
           fetch-depth: 0
 
