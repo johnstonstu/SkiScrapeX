@@ -192,7 +192,8 @@ describe('music score', () => {
         }
       }
     }
-  })
+    // Nine seeds of full songs: about 3 s here, over the default 5 s on a slow CI runner.
+  }, 20000)
 
   it('gives each mood its character', () => {
     const s = createMusicSession(7)
