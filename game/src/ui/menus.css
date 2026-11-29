@@ -590,3 +590,21 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
 .pad-diagram .pd-ps { display: none; }
 .pad-ps .pad-diagram .pd-ps { display: inline; }
 .pad-ps .pad-diagram .pd-xbox { display: none; }
+/* Keyboard and touch drawings (ui/controlDiagrams.ts), same look as the pad. */
+.pad-diagram .kb-body { fill: #1c2731; stroke: rgba(255, 255, 255, 0.22); stroke-width: 1.5; }
+.pad-diagram .kb-key { fill: #2a3843; stroke: rgba(255, 255, 255, 0.14); stroke-width: 1; }
+.pad-diagram .kb-used { fill: #3a4f5c; stroke: var(--accent); stroke-width: 1.6; }
+.pad-diagram .kb-jump { stroke: #5fc46b; }
+.pad-diagram .kb-grab { stroke: #e6c14a; }
+.pad-diagram .kb-cap { fill: rgba(255, 255, 255, 0.4); font-size: 11px; text-anchor: middle; }
+.pad-diagram .kb-cap-used { fill: var(--text); font-weight: 700; }
+.pad-diagram .ph-body { fill: #1a2631; stroke: rgba(255, 255, 255, 0.3); stroke-width: 1.5; }
+.pad-diagram .ph-screen { fill: #8fb3cf; }
+.pad-diagram .ph-slope { fill: #eef3f7; }
+.pad-diagram .ph-zone { fill: rgba(255, 140, 60, 0.12); stroke: var(--accent); stroke-dasharray: 5 4; stroke-width: 1; }
+.pad-diagram .ph-base { fill: rgba(20, 30, 40, 0.25); stroke: rgba(20, 30, 40, 0.55); stroke-width: 1.5; }
+.pad-diagram .ph-thumb { fill: rgba(20, 30, 40, 0.55); }
+.pad-diagram :is(.ph-btn, .ph-hold) { fill: rgba(20, 30, 40, 0.6); stroke: rgba(255, 255, 255, 0.7); stroke-width: 1.2; }
+.pad-diagram :is(.ph-word, .ph-flag) { fill: #fff; font-size: 9px; font-weight: 700; text-anchor: middle; }
+.pad-diagram .ph-flag { font-size: 11px; }
+.pad-diagram.kb-diagram { max-height: 25rem; }

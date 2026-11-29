@@ -1,4 +1,5 @@
 import { padDiagram } from '../ui/padDiagram'
+import { keyboardDiagram, touchDiagram } from '../ui/controlDiagrams'
 type InputMode = 'keys' | 'pad' | 'touch'
 type Binding = Record<InputMode, string>
 
@@ -47,7 +48,7 @@ export function createPauseGuide(menu: HTMLElement) {
   const groups = [['On the snow', movement], ['Terrain park', park], ['Shortcuts', shortcuts]] as const
   const select = (mode: InputMode) => {
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
-    guide.innerHTML = (mode === 'pad' ? `<figure class="pad-figure">${padDiagram()}</figure>` : '') + groups.map(([title, rows]) => `
+    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram() : touchDiagram()}</figure>` + groups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>
         <dl>${rows.map(({ name, binding, detail }) => `
