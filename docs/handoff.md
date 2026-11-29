@@ -108,10 +108,15 @@ Practical notes for anyone (human or agent) picking up the code. Read them with 
 - Tests: `tests/events.test.ts` races every gated event on the real map with a key-tapping racer plus the assist. `tests/moguls.test.ts` runs the comp with perfect taps (no crash, top speed, air off both ramps) and the Aerial Site kickers.
 - With `?test`, `window.__game.startEvent('kristis-moguls')` starts an event directly (dismiss the title screen first).
 
+## Locations (0.9.65)
+
+Each mountain is a `Location` in `game/src/app/locations.ts`: id, name, data folder, `loadWorld`, `loadStage` (a dynamic import, so each location's code is its own chunk), credits, `ecology` (treeline, species bands, stunted summit; `world/ecology.ts`) and `shadow` (scale on the profile's shadow box, depth along the sun). A stage builder has the `StageBuilder` type and returns a `LocationStage` (`app/stage.ts`). To add one, append a record to `LOCATIONS`; `?location=<id>` loads it, and travelling is a reload to `locationUrl(id, location.href)`. Apex is `APEX`, built by `app/apexStage.ts` from `world/loadWorld.ts`. `tests/locations.test.ts` pins Apex's numbers.
+
 ## URL parameters
 
 | Parameter | Effect |
 |---|---|
+| `?location=apex` | Which mountain to load (`app/locations.ts`); none or an unknown id loads Apex |
 | `?dev` | Test slopes instead of Apex |
 | `?touch` | Force touch controls |
 | `?noshadows` | Shadows off |

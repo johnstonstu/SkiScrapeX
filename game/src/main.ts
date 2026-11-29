@@ -35,7 +35,7 @@ import { createGearDrops } from './player/gearDrops'
 import { createSnowEffects } from './player/effects'
 import { createMinimap } from './ui/minimap'
 import { SKI_MODELS, createStylePanel, readOutfit, writeOutfit } from './ui/riderPanel'
-import { loadWorld, type World } from './world/loadWorld'
+import type { World } from './world/loadWorld'
 import { courseForRun, headingFor, pickableRuns, pointAlong, type Course as RunCourse, type Run } from './world/resort'
 import { approachAim, dropInSpawn, type ParkSite } from './world/park'
 import { resolveTreeContact } from './world/treeSkiing'
@@ -47,9 +47,10 @@ import { createTrickFeed } from './app/tricks'
 import { buildParkMenu, buildRunMenu, renderTrailDetail, syncTrailListSelection } from './app/menus'
 import { createTrailMap, type TrailSelection } from './ui/trailMap'
 import { courseForGlade } from './world/glades'
-import { buildApexStage } from './app/apexStage'
+import { pickLocation, shadowRangeFor } from './app/locations'
 import { loadSceneryAssets, type SceneryAssets } from './render/scenery/sceneryAssets'
 import type { Stage } from './app/stage'
+import type { StageBuilder } from './app/locations'
 import { VERSION } from './app/version'
 import { createFrameWatch } from './app/adaptive'
 import { classifyHardware, probeHardware } from './app/hardware'
@@ -94,6 +95,8 @@ import './ui/hudMinimal.css'
 import './ui/dropIn.css'
 
 const params = new URLSearchParams(location.search)
+/** The mountain this page is on: `?location=<id>`, Apex by default. Travelling is a reload (`locationUrl`). */
+const mountain = pickLocation(params.get('location'))
 const turnModel = (params.get('turns') ?? params.get('turn')) === 'wide' ? 'wide' : 'classic'
 const perf = createPerfProbe(params.has('perf'))
 const ui = getUi()
@@ -150,7 +153,8 @@ const scene = new THREE.Scene()
 if (params.has('perf')) Object.assign(window, { __scene: scene })
 // `?test`: handles for the headless smoke test.
 if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
-const sun = addSceneLights(scene, lighting, quality.shadowRange)
+const shadowRange = shadowRangeFor(mountain, quality.shadowRange)
+const sun = addSceneLights(scene, lighting, shadowRange, mountain.shadow.far)
 sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
 const sky = createSky(lighting)
 // Sky and snow light for the physically based materials (rider, metal, cars).
@@ -374,7 +378,7 @@ function applySetting(key?: keyof Settings) {
 }
 /** Canopy shade on the snow takes over where the shadow map ends (everywhere when shadows are off). */
 function syncForestShade() {
-  if (shadowsOn(settings, quality) && !params.has('noshadows')) setForestShadeRange(quality.shadowRange * 0.55, quality.shadowRange * 0.9)
+  if (shadowsOn(settings, quality) && !params.has('noshadows')) setForestShadeRange(shadowRange * 0.55, shadowRange * 0.9)
   else setForestShadeRange(-1, 0)
 }
 /** The pocket player's screen and lyrics; on lifts the line sits by the rider's ear. */
@@ -536,18 +540,19 @@ async function boot() {
     startDev('pitch')
   } else {
     try {
-      const base = `${import.meta.env.BASE_URL}data/`
-      // Hand-modelled scenery loads alongside the world data; it never rejects.
-      const [world, scenery] = await Promise.all([
-        loadWorld(base, status).finally(releaseRiderAsset),
+      const base = `${import.meta.env.BASE_URL}${mountain.dataFolder}`
+      // Hand-modelled scenery and the location's own code load alongside the world data; scenery never rejects.
+      const [world, scenery, buildStage] = await Promise.all([
+        mountain.loadWorld(base, status).finally(releaseRiderAsset),
         loadSceneryAssets(),
+        mountain.loadStage(),
       ])
       perf.phase('loadWorld')
       // Building the stage blocks the page: paint the message first.
-      status('Building the village…', 0.85)
+      status(mountain.buildingMessage, 0.85)
       await nextPaint()
-      startApex(world, scenery)
-      perf.phase('startApex')
+      startLocation(world, buildStage, scenery)
+      perf.phase('startLocation')
       setTitleStatus(ui.titleScreen, 'Preparing shaders…', 0.95)
       await warmShaders(renderer, scene, camera)
       perf.phase('shaders')
@@ -555,7 +560,7 @@ async function boot() {
     } catch (error) {
       releaseRiderAsset()
       console.error(error)
-      ui.status.textContent = 'Apex data not found. Showing test slopes.'
+      ui.status.textContent = `${mountain.name} data not found. Showing test slopes.`
       startDev('pitch')
       setTimeout(() => (ui.status.textContent = ''), 5000)
     }
@@ -567,10 +572,10 @@ async function boot() {
   })
 }
 
-function startApex(world: World, scenery?: SceneryAssets) {
-  ui.status.textContent = 'Building the village…'
+function startLocation(world: World, buildStage: StageBuilder, scenery?: SceneryAssets) {
+  ui.status.textContent = mountain.buildingMessage
   scene.add(apexRoot)
-  const apex = buildApexStage(world, apexRoot, lighting, { quality, viewDistance: settings.viewDistance, ski: SKI_MODELS[outfit.model], phase: perf.phase, scenery })
+  const apex = buildStage(world, apexRoot, lighting, { quality, viewDistance: settings.viewDistance, ski: SKI_MODELS[outfit.model], location: mountain, phase: perf.phase, scenery })
   game.stage = apex.stage
   game.stage.env.assist = settings.landingAssist
   game.stageReady = true
@@ -585,10 +590,7 @@ function startApex(world: World, scenery?: SceneryAssets) {
   perf.phase('npcs')
   stylePanel.refresh()
   game.course = spawnOverride(world.course, world.resort.runs, apex.surface.runNameAt)
-  ui.credits.innerHTML =
-    'Elevation and canopy: LidarBC, <a href="https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc">OGL-BC</a>' +
-    (world.horizon ? '; horizon: NRCan MRDEM, <a href="https://open.canada.ca/en/open-government-licence-canada">OGL-Canada</a>. ' : '. ') +
-    `Runs, lifts and buildings © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.`
+  ui.credits.innerHTML = mountain.credits(world)
   $('#pause-credits').innerHTML = ui.credits.innerHTML
   ui.mapPanel.hidden = !mapWanted
   const { grid, resort } = world

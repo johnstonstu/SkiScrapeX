@@ -29,7 +29,8 @@ export function createLighting(): Lighting {
 }
 
 /** Scene lights for everything that is not the snow shader (trees, skier, lifts). */
-export function addSceneLights(scene: THREE.Scene, lighting: Lighting, shadowRange = 110): THREE.DirectionalLight {
+/** `shadowFar`: how deep the shadow box reaches along the sun, which a mountain with more relief needs longer. */
+export function addSceneLights(scene: THREE.Scene, lighting: Lighting, shadowRange = 110, shadowFar = 1600): THREE.DirectionalLight {
   scene.add(new THREE.HemisphereLight(lighting.skyColor, lighting.groundColor, 1.1))
   const sun = new THREE.DirectionalLight(lighting.sunColor, 2.0)
   sun.position.copy(lighting.sunDirection).multiplyScalar(1000)
@@ -37,7 +38,7 @@ export function addSceneLights(scene: THREE.Scene, lighting: Lighting, shadowRan
   sun.castShadow = true
   setShadowRange(sun, shadowRange)
   sun.shadow.camera.near = 1
-  sun.shadow.camera.far = 1600
+  sun.shadow.camera.far = shadowFar
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.5
   sun.shadow.radius = 2
