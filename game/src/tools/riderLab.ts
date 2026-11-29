@@ -83,7 +83,7 @@ function runPoses() {
   })
   document.querySelector('#labels')!.innerHTML = shown.map((p) => `<span>${p.label}</span>`).join('')
 
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200)
+  const camera = new THREE.PerspectiveCamera(Number(params.get('fov') ?? 32), 1, 0.02, 200)
   camera.position.set(Number(params.get('cx') ?? 0), Number(params.get('cy') ?? 2.4), Number(params.get('cz') ?? Math.max(6, shown.length * 1.2)))
   const controls = new OrbitControls(camera, canvas)
   controls.target.set(Number(params.get('tx') ?? 0), Number(params.get('ty') ?? 0.9), 0)
@@ -115,6 +115,8 @@ function runPoses() {
   const settle = idleKind ? Math.round(Number(params.get('idlet') ?? 3) * 60) : 180
   for (let i = 0; i < settle; i++) step(1 / 60)
   const clip = params.has('clip') ? createClipView(riders) : null
+  // For capture scripts: aim the camera at a bone or part by name (see docs/handoff.md, rider review sheet).
+  ;(window as unknown as { __lab: unknown }).__lab = { THREE, scene, camera, controls, renderer, riders, sun }
   let last = performance.now()
   let frame = 0
   renderer.setAnimationLoop((now) => {
