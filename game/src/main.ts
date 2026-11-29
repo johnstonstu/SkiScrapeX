@@ -1029,9 +1029,19 @@ function readPlayInput() {
   return input
 }
 
+/**
+ * Seconds since the last lift ride ended. Stepping off a chair drops the rider
+ * onto the ramp, which the sim reads as a small air: it scored points and the
+ * chair cheered before the first turn (Stu, 2026-11-29). Nothing counts as a
+ * trick until UNLOAD_GRACE after the unload.
+ */
+const UNLOAD_GRACE = 3
+let offLift = Infinity
+
 /** Advance play one frame: a lift ride, a fade, the start gate, or the ski sim and what reacts to it. */
 function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps: number; pose: SkierPose } {
   let steps = 0
+  offLift = game.ride ? 0 : offLift + dt
   game.stage.advanceLifts?.(dt, game.ride && input.tuck ? game.ride.lift.id : undefined, game.ride ? { liftId: game.ride.lift.id, s: game.ride.s } : null)
   let pose: SkierPose = 'ski'
   if (game.ride) {
@@ -1066,6 +1076,7 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     const landed = parked ? parkPace.takeLanding() : null
     if (landed) parkHud.landed(landed, performance.now())
     perf.lap('sim')
+    if (offLift < UNLOAD_GRACE && game.skier.trick) tricks.skip(game.skier.trick)
     const newTrick = tricks.onTrick(game.skier.trick, landed?.outcome ?? null)
     if (newTrick && game.skier.trick) game.goals?.onTrick(game.skier.trick)
     if (newTrick && game.skier.trick) chairCrowd.onTrick(game.skier.trick)
