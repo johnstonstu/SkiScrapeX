@@ -20,6 +20,8 @@ export interface DetailOptions {
   coarseStride: 1 | 2
   /** Distances (m) where far coarse tiles halve their detail again; see terrainLod.ts. */
   lodBands?: readonly number[]
+  /** Pitch (degrees) where bare rock starts to show through the snow, and where it is all rock. Apex: 38 to 55. */
+  rockSlopeDeg?: readonly [number, number]
 }
 
 /** How far the LOD skirts hang below a tile edge (m): deeper than any gap between strides. */
@@ -107,8 +109,8 @@ export function createTerrainView(
     groundColor: lighting.groundColor,
     fogColor: lighting.fogColor,
     fogDensity: lighting.fogDensity,
-    slopeStartDeg: 38,
-    slopeFullDeg: 55,
+    slopeStartDeg: options.rockSlopeDeg?.[0] ?? 38,
+    slopeFullDeg: options.rockSlopeDeg?.[1] ?? 55,
   })
   const groomBytes = new Uint8Array(surface.width * surface.height)
   for (let i = 0; i < groomBytes.length; i++) groomBytes[i] = surface.mask[i * 4] === 0 || surface.mask[i * 4] === 160 ? 255 : 0

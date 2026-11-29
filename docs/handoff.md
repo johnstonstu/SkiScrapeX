@@ -112,11 +112,21 @@ Practical notes for anyone (human or agent) picking up the code. Read them with 
 
 Each mountain is a `Location` in `game/src/app/locations.ts`: id, name, data folder, `loadWorld`, `loadStage` (a dynamic import, so each location's code is its own chunk), credits, `ecology` (treeline, species bands, stunted summit; `world/ecology.ts`) and `shadow` (scale on the profile's shadow box, depth along the sun). A stage builder has the `StageBuilder` type and returns a `LocationStage` (`app/stage.ts`). To add one, append a record to `LOCATIONS`; `?location=<id>` loads it, and travelling is a reload to `locationUrl(id, location.href)`. Apex is `APEX`, built by `app/apexStage.ts` from `world/loadWorld.ts`. `tests/locations.test.ts` pins Apex's numbers.
 
+## The backcountry mountain (0.9.68)
+
+`?location=backcountry` loads an invented mountain made by `npm run gen:backcountry` (`game/scripts/gen-backcountry.ts`, bundled with esbuild and run by Node; `predev` and `prebuild` run it). Everything about the mountain is in the designer file `game/src/world/backcountry/design.ts`: the seed, map size, the zone table (length and drop of each zone down the main line), the bowl shape, ribs, spines, steps (cliffs, cornice, wind lips, rollers), pillows, the gully, the park line, the hut, the sled track limits and the drop points. Positions there use the mountain's own frame (`across` metres east of the main line, `below` metres down from the summit ridge on the map); `createFrame` in `generate.ts` converts both ways.
+
+- `generate.ts` builds the heights: a profile from the zone table, bent into a bowl, plus noise, ribs, spines, pillows and the gully; then `route.ts` grades the park shoulder, the hut pad and the sled track into the grid. The sled track is found by a search over a 20 m lattice with the heading in the state (grade limit, cheap on gentle side hills, hairpins at a price).
+- Output in `game/public/data/backcountry/` (ignored by git): `terrain.json` (manifest version 1), `heights.f32`, `heights.f32.bin` (the `plane-delta16-gzip-v1` packing, written by `pack.ts`), `hillshade.png` and `backcountry.json` (`MountainFeatures`: zones, drop points, drops, park line, sled track, hut). `-- --preview <dir>` also writes a pitch map and a main-line table for review.
+- A 5 m grid cannot hold an edge: with smoothed normals a rider follows a 12 m step down without taking off. So steps are not in the grid. `backcountry.json` lists them as `drops` and the stage stands an `Outcrop` on each (`world/cliffs.ts`), the same block Apex uses on The Pit.
+- `world/backcountry/loadWorld.ts` returns a `World` with an empty resort; `mountainFeatures(world)` gives the features. `app/backcountryStage.ts` is the stage: terrain, apron, outcrops, trees (`world/backcountry/forest.ts`), the long park (`app/backcountryLineup.ts`, placed with `placeLineup`), markers and the hut.
+- `tests/backcountry.test.ts` generates the mountain in the test and checks the drop, zone pitches, track grade, park line, packing round trip and trees, then rides it: summit to hut, the hidden west ridge start, and off each marked cliff. Run it with `--silent=false` to see the ride log.
+
 ## URL parameters
 
 | Parameter | Effect |
 |---|---|
-| `?location=apex` | Which mountain to load (`app/locations.ts`); none or an unknown id loads Apex |
+| `?location=apex` | Which mountain to load (`app/locations.ts`): `apex` or `backcountry`; none or an unknown id loads Apex |
 | `?dev` | Test slopes instead of Apex |
 | `?touch` | Force touch controls |
 | `?noshadows` | Shadows off |

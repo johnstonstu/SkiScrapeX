@@ -2,6 +2,30 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.68 (unreleased): The grey backcountry mountain
+
+Backcountry phase, stage 1. Stu, 2026-11-28: "find like some bigger, steeper fall line with some bigger hits and things for the longer run. Some cliffs, just a new location that we can try out, just a steeper, bigger mountain ... a big long mountain that you can rip all the way down." This is that mountain in its first, plain form, to ride before any art goes on it. Load it with `?location=backcountry`. Nothing here has been played by a person yet.
+
+### Added
+
+- **An invented mountain, built from a seed.** `npm run gen:backcountry` turns the designer file (`game/src/world/backcountry/design.ts`) into the same files Apex loads: `terrain.json`, one 5 m height grid (801 by 1,041 cells, 4.0 by 5.2 km) and `backcountry.json`. It is 1,490 m from the summit to the hut, against 577 m of relief on the Apex crop, and downloads as 1.3 MB. The same seed always gives the same mountain; `npm run dev` and `npm run build` run the generator first, so the data never needs committing.
+- **Eight zones down one main line**, each at its planned pitch: summit chutes between rock ribs (42 degrees), an open face with spines and wind lips (35), a bench, the cliff band (31), a pillow field (24), the park shelf, glades (22), a snaking gully (13) and the runout to the hut (6). The whole thing is a bowl, so a drop-in anywhere on the ridge funnels to the same valley.
+- **Cliffs with real edges.** A 5 m grid cannot hold an edge (a test rider slid down a 12 m "cliff" without leaving the snow), so every step is one of the existing rock blocks stood on the hill: five marked cliffs of 3, 5, 7, 9.5 and 12 m with a second tier below, the cornice, four wind lips, three rollers and 59 pillow drops. A bot leaves the marked cliffs at 55 to 60 km/h for 0.9 to 1.8 s of air and rides away from all five.
+- **A long park.** A steady 15.4 degree line 1,810 m long on its own shoulder beside the lower mountain, from the park shelf to the hut, with 78 features in 26 rows of three lanes, placed by the existing park builder. Apex's longest park line is about a fifth of that.
+- **A sled track** from the hut to the summit, routed by a grade-limited search and cut into the hill: 11.4 km, 7.5 degrees on average and never more than 13. It is ground only for now; the sled is a later step.
+- **Trees, markers and a hut.** A belt of trees across the glades with open lanes down the fall line; orange wands down the main line, red poles at the marked cliffs, tall poles at the five drop points (Summit, Open face, Cliff band, Park top and a hidden one on the west ridge), low rock tips above the trees to judge speed against, and a grey box of a hut at the bottom.
+
+### Changed
+
+- `createTerrainView` takes the pitch where bare rock starts to show (`rockSlopeDeg`). Apex keeps 38 to 55 degrees; the backcountry uses 43 to 55 so its steeps hold snow.
+
+### Known gaps
+
+- The main line is about 4.5 km on the snow, not 5: with these pitches, 1,500 m of drop runs out sooner. Longer means flatter zones or a taller mountain.
+- No drop-point menu yet: the game starts at the summit, and other starts are `&at=x,z` links. Trail map, events, lifts and the village are empty here by design.
+- The snow is one even white, so pitch is hard to read on the upper mountain. That is for the rock and alpine look pass.
+- The sled track takes a long way round with tight hairpins near the top of the west wall.
+
 ## 0.9.67 (unreleased): Air control, spin speed and trick flow
 
 Backcountry phase, stage 1. Stu, 2026-11-28: "we could get a little bit more flow in some of our animations ... some different spin speeds, and really start to focus on some of those kind of air controls and tricks and smoothness of those as well." Built on the Apex parks and a new long-air line in the rider lab; the big mountain will use the same code. Every number below is a first guess, not yet played.
