@@ -30,6 +30,21 @@ Backcountry phase, stage 1. Stu, 2026-11-28: "we could get a little bit more flo
 - Flips have no wind-up of their own yet, and the stick-only spin is slower than it was: a 360 on a one second park air now wants a wind-up or a grab.
 - The line pill is the only readout of the open combo. Cliff drops, near misses and airtime do not score yet.
 
+## 0.9.65 (unreleased): Locations, groundwork for a second mountain
+
+First step of the backcountry phase. The game can now hold more than one mountain; Apex is the first and only one so far, and it looks and plays exactly as before (the same 121,946 trees and the same wind scouring, checked against 0.9.62).
+
+### Added
+
+- **A location record** (`game/src/app/locations.ts`): id, name, data folder, how to load its world, its stage builder, its credits line, plus its ecology and shadow range. `?location=<id>` picks one; no parameter, or an unknown id, loads Apex. Switching is a page reload; `locationUrl` builds the link and drops review parameters that name a place on the old mountain (`at`, `park`, `ride`, `demo`).
+- **Per-location ecology** (`game/src/world/ecology.ts`): treeline (where wind scouring starts and is full), the species bands (valley, subalpine, rime ghosts and krummholz) and the stunted-summit height. Apex keeps 2040 to 2150 m, 1900 and 2080 m, and 11 m trees above 2060 m.
+- **Per-location shadows**: a scale on the graphics profile's shadow box and its depth along the sun, for terrain with more relief than Apex.
+
+### Changed
+
+- **Each location's code loads on its own.** The Apex stage builder and world loader are separate chunks fetched alongside the terrain data, so the main bundle drops from 456 kB to 375 kB and a second mountain will not download Apex's code.
+- The apron forest round the crop reads its species from the location's bands and origin instead of a fixed 1600 m.
+
 ## 0.9.62 (unreleased): Course markers, clear park landings, softer Sunbowl bumps
 
 From Stu's playtest of the combined 0.9.60 build: "Shoot the Chute works, but it would be nice to have a corridor for where you have to go. The downhill was really tough to figure out where to go." He also hit a building on a park landing and found the Sunbowl moguls a little hard to ride. No number in `PHYSICS` or `FREESTYLE` changed.

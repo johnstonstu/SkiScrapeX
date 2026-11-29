@@ -2,6 +2,7 @@ import type { TerrainGrid } from './terrainGrid'
 import { nearestOnPolyline, pointAlong, polylineLength, runHalfWidth, type Resort } from './resort'
 import { isClear, type Canopy, type SurfaceField } from './surface'
 import { buildGladeField } from './glades'
+import { APEX_ECOLOGY, type Ecology } from './ecology'
 
 export interface Tree {
   x: number
@@ -29,16 +30,16 @@ export const enum Species {
 }
 export const SPECIES_COUNT = 6
 
-/** Species for a tree at `elevation` metres above sea level with a `height` m crown. */
-export function pickSpecies(elevation: number, height: number, roll: number): Species {
+/** Species for a tree at `elevation` metres above sea level with a `height` m crown, within a location's species bands. */
+export function pickSpecies(elevation: number, height: number, roll: number, bands: Ecology['bands'] = APEX_ECOLOGY.bands): Species {
   if (roll < 0.06) return Species.Snag
   const r = (roll - 0.06) / 0.94
-  if (elevation > 2080) {
+  if (elevation > bands.alpine) {
     // Summit reads as rime pillars in the footage: push short trees toward ghosts.
     if (height < 7) return r < 0.4 ? Species.Krummholz : r < 0.9 ? Species.Ghost : Species.Fir
     return r < 0.6 ? Species.Ghost : r < 0.9 ? Species.Fir : Species.Spruce
   }
-  if (elevation > 1900) {
+  if (elevation > bands.subalpine) {
     if (height < 4.5 && r < 0.3) return Species.Krummholz
     return r < 0.42 ? Species.Fir : r < 0.78 ? Species.Spruce : r < 0.95 ? Species.Pine : Species.Ghost
   }
@@ -68,8 +69,6 @@ const LIFT_CLEARANCE = 14
 const TERMINAL_CLEARANCE = 20
 /** Trees above this are LiDAR artefacts (towers, terminals, hut roofs), and summit trees stay stunted. */
 const MAX_TREE_HEIGHT = 35
-const SUMMIT_ELEVATION = 2060
-const SUMMIT_TREE_HEIGHT = 11
 const MAX_SLOPE_COS = Math.cos((40 * Math.PI) / 180)
 const TRUNK_SPACING = 2.7
 
@@ -100,10 +99,11 @@ export function plantForest(
   resort: Resort,
   surface: SurfaceField,
   canopy: Canopy | null,
-  options: { density?: number; chunkSize?: number; seed?: number; originElevation?: number } = {},
+  options: { density?: number; chunkSize?: number; seed?: number; originElevation?: number; ecology?: Ecology } = {},
 ): Forest {
   const density = options.density ?? 1
   const origin = options.originElevation ?? 1600
+  const ecology = options.ecology ?? APEX_ECOLOGY
   const chunkSize = options.chunkSize ?? 192
   const random = makeRandom(options.seed ?? 48021)
   const chunks = new Map<number, ForestChunk>()
@@ -141,7 +141,7 @@ export function plantForest(
         if ((x - tx) ** 2 + (z - tz) ** 2 < TERMINAL_CLEARANCE * TERMINAL_CLEARANCE) return
       }
     }
-    height = Math.min(height, MAX_TREE_HEIGHT, ground.height + origin > SUMMIT_ELEVATION ? SUMMIT_TREE_HEIGHT : Infinity)
+    height = Math.min(height, MAX_TREE_HEIGHT, ground.height + origin > ecology.summit.elevation ? ecology.summit.treeHeight : Infinity)
     if (edgeSapling) height = Math.min(height, 3.2)
     const tree = {
       x,
@@ -154,7 +154,7 @@ export function plantForest(
         ? random() < 0.55
           ? Species.Krummholz
           : Species.Fir
-        : pickSpecies(ground.height + origin, height, random()),
+        : pickSpecies(ground.height + origin, height, random(), ecology.bands),
     }
     // Glades: open lanes down the fall line between clumps (world/glades.ts). Checked after
     // the random draws above so the forest outside the glades plants exactly as before.
@@ -345,13 +345,15 @@ export function indexTrunks(forest: Forest, cell = 8): TrunkIndex {
 export function plantApronForest(
   apron: { heightAt: (x: number, z: number) => number; coverAt: (x: number, z: number, h: number) => number; outside: (x: number, z: number) => number },
   bounds: { width: number; depth: number },
-  options: { reach?: number; cell?: number; chunkSize?: number; density?: number; seed?: number } = {},
+  options: { reach?: number; cell?: number; chunkSize?: number; density?: number; seed?: number; originElevation?: number; ecology?: Ecology } = {},
 ): Forest {
   const reach = options.reach ?? 1800
   const cell = options.cell ?? 14
   const chunkSize = options.chunkSize ?? 384
   const density = options.density ?? 1
   const random = makeRandom(options.seed ?? 9127)
+  const origin = options.originElevation ?? 1600
+  const bands = (options.ecology ?? APEX_ECOLOGY).bands
   const chunks = new Map<number, ForestChunk>()
   for (let z = -reach; z < bounds.depth + reach; z += cell) {
     for (let x = -reach; x < bounds.width + reach; x += cell) {
@@ -375,7 +377,7 @@ export function plantApronForest(
         height: 9 + 12 * random(),
         rotation: random() * Math.PI * 2,
         tone: 0.75 + 0.25 * random(),
-        species: pickSpecies(y + 1600, 12, random()),
+        species: pickSpecies(y + origin, 12, random(), bands),
       })
     }
   }

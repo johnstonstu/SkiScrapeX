@@ -5,7 +5,7 @@ import { createBoundaryView } from '../render/scenery/boundaryView'
 import * as THREE from 'three'
 import type { Slope } from '../sim'
 import type { World } from '../world/loadWorld'
-import { buildSurface, type SurfaceField } from '../world/surface'
+import { buildSurface } from '../world/surface'
 import { buildExposure } from '../world/exposure'
 import { EXTRA_PEAKS, SUMMIT_HUT_FOOTPRINT } from '../world/corrections'
 import { apexMountainTowers, beaconsfieldTowers } from '../world/telecom'
@@ -20,7 +20,7 @@ import { buildApron } from '../world/apron'
 import { indexTrunks, plantApronForest, plantForest } from '../world/forest'
 import { buildBuildings, indexBuildings, type Building } from '../world/buildings'
 import { buildVillage } from '../world/village'
-import { buildingsClearOfParks, buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
+import { buildingsClearOfParks, buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay } from '../world/park'
 import { pointAlong, runHalfWidth } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
@@ -36,22 +36,13 @@ import { createRoadView } from '../render/scenery/roadView'
 import { createSignView } from '../render/scenery/signView'
 import { createParkView } from '../render/scenery/parkView'
 import { mergeStatic } from '../render/mergeStatic'
-import type { SceneryAssets } from '../render/scenery/sceneryAssets'
 import type { Lighting } from '../render/lighting'
-import type { SkiModelSpec } from '../ui/riderPanel'
 import { KEYS, readJson, writeJson } from './storage'
-import { scaledForest, type QualityProfile } from './settings'
-import type { Stage } from './stage'
+import { scaledForest } from './settings'
+import type { LocationStage, Stage } from './stage'
+import type { StageOptions } from './locations'
 
-export interface ApexStage {
-  stage: Stage
-  surface: SurfaceField
-  parkSites: ParkSite[]
-  /** Swap a park's layout, remember it and rebuild the features. */
-  setLayout(site: ParkSite, layout: string): void
-  /** 0.6 to 1.4: tree reach from the settings. */
-  setViewDistance(scale: number): void
-}
+export type ApexStage = LocationStage
 
 /**
  * Assemble the Apex scene from the loaded world: terrain, forest, lifts,
@@ -62,10 +53,12 @@ export function buildApexStage(
   world: World,
   scene: THREE.Object3D,
   lighting: Lighting,
-  options: { quality: QualityProfile; viewDistance: number; ski: SkiModelSpec; phase?: (name: string) => void; scenery?: SceneryAssets },
+  options: StageOptions,
 ): ApexStage {
   const { grid, resort, canopy } = world
   const { quality } = options
+  const { ecology } = options.location
+  const originElevation = world.manifest.originElevation
   const parkSites = parkSitesFromLines(resort.parks, grid.heightAt)
   // Prospector is the blue run beside Claim Jumper (trace L2), with its own park.
   const prospectorRun = resort.runs.find((run) => run.name === 'Prospector' && run.kind === 'line')
@@ -97,7 +90,10 @@ export function buildApexStage(
       // The drop-in axis and its three lanes are park snow even where it cuts a corner of the mapped way.
       ...(site.featureLine ? [{ name: site.name, line: site.featureLine, halfWidth: 20 }] : []),
     ]),
-    { exposure: buildExposure(grid, { originElevation: world.manifest.originElevation, cover: canopy?.cover }), canopyCover: canopy?.cover },
+    {
+      exposure: buildExposure(grid, { originElevation, fromElevation: ecology.treeline.from, fullElevation: ecology.treeline.full, cover: canopy?.cover }),
+      canopyCover: canopy?.cover,
+    },
   )
   options.phase?.('apex: surface')
   const terrain = createTerrainView(grid, surface, canopy, lighting, quality.terrain)
@@ -120,14 +116,15 @@ export function buildApexStage(
   // Trunk positions are terrain, not a graphics setting.
   const forest = plantForest(grid, resort, surface, canopy, {
     density: quality.forestDensity,
-    originElevation: world.manifest.originElevation,
+    originElevation,
+    ecology,
   })
   // Clean run-ins and landings around the rock drops.
   for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => !nearOutcrop(outcrops, t.x, t.z))
   forest.count = forest.chunks.reduce((n, c) => n + c.trees.length, 0)
   const trunks = indexTrunks(forest)
   options.phase?.('apex: forest')
-  const apronForest = plantApronForest(apron, grid, { density: quality.apronForestDensity, reach: quality.apronForestReach })
+  const apronForest = plantApronForest(apron, grid, { density: quality.apronForestDensity, reach: quality.apronForestReach, originElevation, ecology })
   forest.chunks.push(...apronForest.chunks)
   forest.count += apronForest.count
   // The detail object is live: the view distance setting rewrites it in place.
