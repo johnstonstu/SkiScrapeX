@@ -21,6 +21,8 @@ From Stu, 2026-11-29: "If I turn the sound on, there's like background music, bu
 
 ### Added
 
+- **Send feedback from inside the game, no account needed.** Press N, or Send feedback in the pause menu or on the title menu. The form leads with what this test build most needs (run layout first), then asks a few one-tap questions about the run and the part of the mountain you are on, takes a note and your name if you want, and attaches a small screenshot of your view unless you untick it. Each report carries the build, the run, the mode, skis or board, the input, the device and an `?at=` link to the exact spot. Reports go to a Google Sheet through an Apps Script web app (`tools/feedback/Code.gs`); if that cannot be reached (offline, or inside a sandboxed preview frame) the report waits on the device for the next send, and the form shows it as text to copy or save. The questions and areas live in `game/src/app/feedbackFocus.ts`; how to set up the sheet and what testers and agents are asked: [docs/feedback.md](docs/feedback.md).
+- **README for new players and testers:** how to start, the controls that matter first, and how to give feedback.
 - **Music lab** (`game/music.html`): `renderMusic(script)` renders the synth offline through a scripted run of moods and places, the same every run.
 
 ## 0.9.70 (unreleased): Controller-friendly menus and prompts that follow your input

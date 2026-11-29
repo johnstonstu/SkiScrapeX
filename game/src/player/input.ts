@@ -33,7 +33,7 @@ export interface Controls {
   dispose(): void
 }
 
-export type Action = 'reset' | 'camera' | 'debug' | 'map' | 'runs' | 'skip' | 'style' | 'settings' | 'challenges' | 'title' | 'pause' | 'player' | 'prevTrack' | 'nextTrack' | 'markerSet' | 'markerBack' | `slope${number}`
+export type Action = 'reset' | 'camera' | 'debug' | 'map' | 'runs' | 'skip' | 'style' | 'settings' | 'challenges' | 'title' | 'pause' | 'player' | 'prevTrack' | 'nextTrack' | 'markerSet' | 'markerBack' | 'feedback' | `slope${number}`
 
 /** Full stick deflection, CSS pixels (position control: offset maps straight to edge). */
 const STICK_RANGE_PX = 60
@@ -87,6 +87,7 @@ export function createControls(root: HTMLElement): Controls {
     KeyG: 'settings',
     KeyH: 'challenges',
     KeyP: 'player',
+    KeyN: 'feedback',
     BracketLeft: 'prevTrack',
     BracketRight: 'nextTrack',
     Enter: 'skip',
@@ -106,7 +107,8 @@ export function createControls(root: HTMLElement): Controls {
   let touchMarkerDown = false
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.target instanceof HTMLInputElement && event.code !== 'Escape') return
+    // Typing in a form field (feedback note, name) is not play input; Esc still closes the menu.
+    if ((event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) && event.code !== 'Escape') return
     usingPad = false
     setTouch(touchModeAfter(touch, { kind: 'key', code: event.code }))
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return

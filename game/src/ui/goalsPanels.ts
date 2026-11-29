@@ -72,7 +72,7 @@ export function renderTitle(
   panel: HTMLElement,
   summary: Summary | null,
   ready: boolean,
-  actions: { play: () => void; learn: () => void; challenges: () => void; rider: () => void; settings: () => void },
+  actions: { play: () => void; learn: () => void; challenges: () => void; rider: () => void; settings: () => void; feedback?: () => void },
   learnFirst = false,
 ): void {
   panel.innerHTML =
@@ -100,6 +100,8 @@ export function renderTitle(
   play.disabled = challenges.disabled = learn.disabled = !ready
   if (learnFirst) buttons.append(play, learn, challenges, rider, settings)
   else buttons.append(play, challenges, rider, settings, learn)
+  // Testers: a quiet link at the end, so friends can say what they think without a GitHub account.
+  if (actions.feedback) buttons.append(button('<span><span class="mi-label">Send feedback</span></span>', actions.feedback, 'link'))
   if (ready) play.focus()
 }
 

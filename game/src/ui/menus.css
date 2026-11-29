@@ -177,7 +177,7 @@
 .touch #pause-menu .pause-actions > button { min-height: 2.8rem; }
 
 /* ---------- Menu shells ---------- */
-:is(#runs, #style, #settings, #challenges).menu-shell {
+:is(#runs, #style, #settings, #challenges, #feedback).menu-shell {
   position: fixed;
   z-index: 8;
   inset: 0;
@@ -355,9 +355,9 @@
 .model.locked { opacity: 0.45; cursor: not-allowed; }
 
 /* Settings: label on the left, control on the right, grouped by section. */
-#settings.menu-shell, #challenges.menu-shell { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
-#settings.menu-shell > *, #challenges.menu-shell > * { width: min(46rem, 100%); margin-inline: auto; }
-#settings.menu-shell > :not(header), #challenges.menu-shell > :not(header) { animation: rise-in 0.35s 40ms var(--ease) both; }
+#settings.menu-shell, #challenges.menu-shell, #feedback.menu-shell { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+#settings.menu-shell > *, #challenges.menu-shell > *, #feedback.menu-shell > * { width: min(46rem, 100%); margin-inline: auto; }
+#settings.menu-shell > :not(header), #challenges.menu-shell > :not(header), #feedback.menu-shell > :not(header) { animation: rise-in 0.35s 40ms var(--ease) both; }
 .settings-section { margin: 1.8rem 0 0.2rem; padding: 0 0.2rem; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
 .settings-row {
   display: grid;
