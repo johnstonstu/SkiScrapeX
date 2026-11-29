@@ -28,8 +28,8 @@
     </header>
     <div id="speedo" aria-hidden="true"><span id="speed">0</span><small>km/h</small><i class="speed-bar"></i></div>
     <div id="buttons">
-      <button type="button" id="btn-player" aria-label="Music player" aria-pressed="false"><span aria-hidden="true">♪</span><kbd>P</kbd></button>
-      <button type="button" id="btn-menu" aria-label="Pause" aria-controls="pause-menu" aria-expanded="false"><span class="pause-glyph"></span>Pause<kbd>Esc</kbd></button>
+      <button type="button" id="btn-player" aria-label="Music player" aria-pressed="false"><span aria-hidden="true">♪</span><kbd class="for-keys">P</kbd><kbd class="for-pad" data-btn="r3"></kbd></button>
+      <button type="button" id="btn-menu" aria-label="Pause" aria-controls="pause-menu" aria-expanded="false"><span class="pause-glyph"></span>Pause<kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="start"></kbd></button>
     </div>
     <section id="pause-menu" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="pause-card">
@@ -40,19 +40,19 @@
         <section id="pause-ticket" class="ticket" aria-label="Day ticket" hidden></section>
         <div class="pause-body">
           <nav class="pause-actions" aria-label="Pause actions">
-            <button type="button" id="btn-resume">Resume skiing <kbd>Esc</kbd></button>
-            <button type="button" id="btn-runs">Runs &amp; parks <kbd>T</kbd></button>
+            <button type="button" id="btn-resume">Resume skiing <kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd></button>
+            <button type="button" id="btn-runs">Runs &amp; parks <kbd class="for-keys">T</kbd><kbd class="for-pad" data-btn="view"></kbd></button>
             <button type="button" id="btn-challenges">Challenges <kbd>H</kbd></button>
             <button type="button" id="btn-style">Rider &amp; gear <kbd>O</kbd></button>
             <button type="button" id="btn-settings">Settings <kbd>G</kbd></button>
             <button type="button" id="btn-reset">Restart run <kbd>R</kbd></button>
-            <button type="button" id="btn-marker" hidden>Back to marker <kbd>B</kbd></button>
+            <button type="button" id="btn-marker" hidden>Back to marker <kbd class="for-keys">B</kbd><kbd class="for-pad" data-btn="dpad-up"></kbd></button>
             <div class="pause-toggles">
-              <button type="button" id="btn-camera"><span id="camera-label">Camera · Follow</span> <kbd>C</kbd></button>
-              <button type="button" id="btn-map" aria-pressed="true">Resort map <kbd>M</kbd></button>
+              <button type="button" id="btn-camera"><span id="camera-label">Camera · Follow</span> <kbd class="for-keys">C</kbd><kbd class="for-pad" data-btn="lb"></kbd></button>
+              <button type="button" id="btn-map" aria-pressed="true">Resort map <kbd class="for-keys">M</kbd><kbd class="for-pad" data-btn="dpad-down"></kbd></button>
               <button type="button" id="btn-sound" aria-pressed="true">Sound · On</button>
               <button type="button" id="btn-fullscreen" aria-pressed="false" hidden>Fullscreen</button>
-              <button type="button" id="btn-pause-player">Music player <kbd>P</kbd></button>
+              <button type="button" id="btn-pause-player">Music player <kbd class="for-keys">P</kbd><kbd class="for-pad" data-btn="r3"></kbd></button>
               <button type="button" id="btn-info" aria-pressed="false">Performance info <kbd>I</kbd></button>
             </div>
             <button type="button" id="btn-guide" aria-expanded="false" aria-controls="guide-title">Controls</button>
@@ -82,9 +82,16 @@
       <header>
         <div>
           <h2>Runs &amp; parks</h2>
-          <p class="menu-lead">Hover a trail for its name. Click to go there, or pick one from the list.</p>
+          <p class="menu-lead for-keys">Hover a trail for its name. Click to go there, or pick one from the list.</p>
+          <p class="menu-lead for-touch">Tap a trail on the map to go there, or pick one from the list.</p>
+          <p class="menu-lead prompt-row runs-prompts for-pad">
+            <span><kbd data-btn="dpad"></kbd> Choose</span>
+            <span><kbd data-btn="a"></kbd> Go there</span>
+            <span><kbd data-btn="lb"></kbd><kbd data-btn="rb"></kbd> Jump a section</span>
+            <span><kbd data-btn="b"></kbd> Back</span>
+          </p>
         </div>
-        <button type="button" id="btn-close-runs" class="close" aria-label="Close"><kbd>Esc</kbd><span>Back</span></button>
+        <button type="button" id="btn-close-runs" class="close" aria-label="Close"><kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd><span>Back</span></button>
       </header>
       <div class="runs-view chips" role="group" aria-label="Show">
         <button type="button" data-view="map" aria-pressed="true">Map</button>
@@ -99,6 +106,7 @@
             <li><span class="symbol advanced"></span>Black</li>
             <li><span class="park-dot"></span>Park</li>
             <li><span class="lift-dash"></span>Lift</li>
+            <li><span class="you-dot"></span>You</li>
           </ul>
           <div id="trail-detail" class="trail-detail" hidden></div>
         </div>
@@ -114,7 +122,12 @@
     <aside id="coach" hidden aria-live="polite"></aside>
     <div id="ride" hidden>
       <span id="ride-text">Riding</span>
-      <button type="button" id="btn-skip">Skip ▸▸</button>
+      <span class="ride-fast" id="ride-fast">
+        <span class="for-keys"><kbd>W</kbd> Speed up</span>
+        <span class="for-pad"><kbd data-btn="stick-up"></kbd> Speed up</span>
+        <span class="for-touch">Push up to speed up</span>
+      </span>
+      <button type="button" id="btn-skip" tabindex="-1">Skip <kbd class="for-keys">Enter</kbd><kbd class="for-pad" data-btn="b"></kbd><span class="for-touch" aria-hidden="true">▸▸</span></button>
     </div>
     <div id="trick" aria-live="polite"></div>
     <aside id="hint" class="park-cue" hidden aria-label="Terrain park cue">
@@ -125,7 +138,7 @@
     <div id="cine" aria-hidden="true">
       <div class="cine-wash"></div>
       <div class="cine-card"><p class="eyebrow"></p><h2></h2><p class="cine-sub"></p></div>
-      <button type="button" id="btn-cine-skip" tabindex="-1">Skip <kbd>Enter</kbd></button>
+      <button type="button" id="btn-cine-skip" tabindex="-1">Skip <kbd class="for-keys">Enter</kbd><kbd class="for-pad" data-btn="b"></kbd><span class="for-touch" aria-hidden="true">▸▸</span></button>
     </div>
     <div id="fade"><p id="fade-text"></p></div>
     <script type="module" src="/src/main.ts"></script>

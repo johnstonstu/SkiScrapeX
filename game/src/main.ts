@@ -14,6 +14,7 @@ import * as THREE from 'three'
 import './ui/theme.css'
 import './ui/hud.css'
 import './ui/menus.css'
+import './ui/prompts.css'
 import { PHYSICS, PRESETS, advance, blendState, createClock, createSkiState, createPoseHistory, renderAlpha, createPreset, createSkier, landingSpot, resetSkier, skiFrame, type SkiState, type SurfaceSample } from './sim'
 import { createSkierView, type SkierPose } from './render/rider/skierView'
 import { createLandingMarker } from './render/rider/landingMarker'
@@ -44,7 +45,7 @@ import { $, getUi } from './app/dom'
 import { formatTime } from './app/format'
 import { KEYS, readJson } from './app/storage'
 import { createTrickFeed } from './app/tricks'
-import { buildParkMenu, buildRunMenu, renderTrailDetail, syncTrailListSelection } from './app/menus'
+import { buildParkMenu, buildRunMenu, markRunStart, renderTrailDetail, syncTrailListSelection } from './app/menus'
 import { createTrailMap, type TrailSelection } from './ui/trailMap'
 import { courseForGlade } from './world/glades'
 import { buildApexStage } from './app/apexStage'
@@ -77,6 +78,7 @@ import { createParkHud } from './app/parkHud'
 import { createParkPace } from './app/parkPace'
 import { createPocketPlayer } from './ui/pocketPlayer'
 import { createCinematic } from './ui/cinematic'
+import { padFamily } from './ui/prompts'
 import { createDropIn } from './ui/dropIn'
 import { createHints } from './app/hints'
 import { createGameState } from './app/game/state'
@@ -297,7 +299,6 @@ const lifts = createLiftRides(game, {
     if (!on) cinematic.end()
     else cinematic.start(
       { eyebrow: 'Apex Mountain Resort', title: `Top of ${lift?.name ?? 'the mountain'}`, sub: lift && /quickdraw/i.test(lift.name) ? '2,180 m · Penticton, BC' : '' },
-      game.mobile ? 'Skip ▸▸' : controls.gamepad ? 'Skip <kbd>B</kbd>' : 'Skip <kbd>Enter</kbd>',
     )
   },
 })
@@ -397,9 +398,6 @@ function applyInputMode() {
   hudMin = minimalHud(settings, game.mobile)
   document.body.classList.toggle('hud-min', hudMin)
   guide.select(controls.gamepad ? 'pad' : game.mobile ? 'touch' : 'keys')
-  $('#runs .menu-lead').textContent = game.mobile
-    ? 'Tap a trail on the map to go there, or pick one from the list.'
-    : 'Hover a trail for its name. Click to go there, or pick one from the list.'
 }
 applyInputMode()
 controls.onTouchChange((touch) => {
@@ -412,7 +410,8 @@ function showPadHelp() {
   if (padHelpShown === controls.gamepad) return
   padHelpShown = controls.gamepad
   document.body.classList.toggle('pad-navigation', padHelpShown)
-  $('#btn-resume kbd').textContent = padHelpShown ? 'B / ○' : 'Esc'
+  // Prompts name the buttons of the pad in hand (ui/prompts.css).
+  document.body.classList.toggle('pad-ps', padHelpShown && padFamily(controls.padId) === 'ps')
 }
 
 
@@ -576,7 +575,6 @@ function startApex(world: World, scenery?: SceneryAssets) {
   game.stageReady = true
   applySetting('weather')
   setViewDistance = apex.setViewDistance
-  runNameHere = apex.surface.runNameAt
   perf.phase('stage')
   game.goals = createGoals({ world, stage: game.stage, scene: apexRoot, parkSites: apex.parkSites, runNameAt: apex.surface.runNameAt, version: VERSION })
   perf.phase('goals')
@@ -626,6 +624,7 @@ function startApex(world: World, scenery?: SceneryAssets) {
     onTrip: tripTrail,
   })
   buildRunMenu(ui.runList, runs, skiRun, (run) => selectTrail({ kind: 'run', run }))
+  runNameHere = apex.surface.runNameAt
   apexStage = game.stage
   buildParkMenu(ui.runList, apex.parkSites, startPark, apex.setLayout, enterDemoPark, (site) => selectTrail({ kind: 'park', site }))
   if (params.has('demo')) queueMicrotask(enterDemoPark)
@@ -803,8 +802,13 @@ function openPanel(panel: HTMLElement) {
   for (const other of sidePanels) other.hidden = other !== panel
   panel.hidden = false
   stylePanel.setVisible(panel === ui.style)
-  if (panel === ui.runs) trailMap?.resize()
-  panel.querySelector<HTMLButtonElement>('header button, header .close, #btn-close-runs')?.focus()
+  if (panel === ui.runs) {
+    trailMap?.resize()
+    trailMap?.setPlayer(game.stage.world ? [game.skier.x, game.skier.z] : null)
+    // Open on the run you are on, so the map starts from where you are.
+    markRunStart(ui.runList, (game.stage.world && runNameHere?.(game.skier.x, game.skier.z)) || game.course?.startRun?.name)
+  }
+  menuNavigation.focusStart(panel)
 }
 
 function closeSidePanels() {
@@ -917,6 +921,7 @@ function handleActions() {
         if (!ui.menu.hidden) $('#btn-resume').focus()
       }
     } else if (action === 'skip' && game.ride && !overlaysOpen()) lifts.skipRide()
+    else if (action === 'skip' && !overlaysOpen()) coach.accept()
     else if (action.startsWith('slope') && !game.stage.world) {
       const preset = PRESETS[Number(action.slice(5)) - 1]
       if (preset) startDev(preset.id)

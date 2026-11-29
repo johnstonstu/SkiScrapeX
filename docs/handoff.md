@@ -136,6 +136,13 @@ A build made with `VITE_TELEMETRY=1` records how it is played (inputs, rider sta
 - `app/hints.ts` owns the `#help` line: free-ski prompts, saved under `skiscrapex.hints`. Clear that key to see them again.
 - Capturing the film headless needs frame-stepped time: override `requestAnimationFrame` and `performance.now`, and step `document.getAnimations()` by hand, or the CSS card and bars run on wall-clock time while SwiftShader renders at about one frame a second.
 
+## Menus, controllers and prompts (0.9.70)
+
+- The input last used decides what the screen says. `main.ts` keeps three body classes up to date: `pad-navigation` (a controller was used last), `pad-ps` (it reports itself as a PlayStation pad) and `touch`. `ui/prompts.css` shows or hides on those, so nothing re-renders when the player changes device.
+- Write prompts with `ui/prompts.ts`: `key('Esc', 'b')` for a key cap with its controller button, `padKey('a')` for a controller button alone, `forInput({ keys, pad, touch })` for wording that differs. In static markup use `<kbd class="for-keys">` and `<kbd class="for-pad" data-btn="b">`. A plain `<kbd>` on a button counts as keyboard only and hides on a controller and on touch.
+- Menu focus is in `app/menuNavigation.ts`. By default a direction goes to the nearest control. A long list opts in to row steps with `data-nav="list"` on the container, `data-nav-row` on each row's button (controls after it belong to that row and are reached with right), `data-nav-group` on sections (LB and RB jump between them) and `data-nav-start` on the control to open on. Runs & parks (`app/menus.ts`) is the example.
+- Testing without a pad: override `navigator.getGamepads` in Playwright with an object whose `buttons` and `axes` you set between frames (standard mapping: A 0, B 1, LB 4, RB 5, View 8, Start 9, D-pad 12 to 15). Firefox reports some pads with a non-standard mapping on Linux and macOS; the game assumes the standard one.
+
 ## Music
 
 - `src/player/musicState.ts` picks the mood (pure, thresholds in `MUSIC_TUNING`); `musicClock.ts` is the bar scheduler; `musicScore.ts` the key, progression, patterns and the per-mood stem mix (`MOOD_MIX`); `musicVoices.ts` the synths; `music.ts` the Web Audio graph, track player and settings glue.

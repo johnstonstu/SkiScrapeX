@@ -1,0 +1,55 @@
+/*
+ * Button prompts that follow the input last used (ui/prompts.ts).
+ * body.pad-navigation: a controller was used last. body.pad-ps: it is a PlayStation pad.
+ * body.touch: touch controls are up.
+ */
+body:not(.pad-navigation) .for-pad { display: none !important; }
+body:not(.touch) .for-touch, .pad-navigation .for-touch { display: none !important; }
+.pad-navigation .for-keys, .touch:not(.pad-navigation) .for-keys { display: none !important; }
+/* A keyboard-only cap on a button says nothing to a controller or a thumb. */
+.pad-navigation button kbd:not(.for-pad), .touch:not(.pad-navigation) button kbd { display: none !important; }
+
+kbd[data-btn]::before { content: attr(data-btn); }
+kbd[data-btn="a"]::before { content: "A"; }
+kbd[data-btn="b"]::before { content: "B"; }
+kbd[data-btn="x"]::before { content: "X"; }
+kbd[data-btn="y"]::before { content: "Y"; }
+kbd[data-btn="lb"]::before { content: "LB"; }
+kbd[data-btn="rb"]::before { content: "RB"; }
+kbd[data-btn="lt"]::before { content: "LT"; }
+kbd[data-btn="rt"]::before { content: "RT"; }
+kbd[data-btn="view"]::before { content: "View"; }
+kbd[data-btn="start"]::before { content: "Start"; }
+kbd[data-btn="r3"]::before { content: "R3"; }
+kbd[data-btn="dpad"]::before { content: "D-pad"; }
+kbd[data-btn="dpad-up"]::before { content: "D-pad ↑"; }
+kbd[data-btn="dpad-down"]::before { content: "D-pad ↓"; }
+kbd[data-btn="dpad-sides"]::before { content: "D-pad ← →"; }
+kbd[data-btn="stick"]::before { content: "L stick"; }
+kbd[data-btn="stick-up"]::before { content: "L stick ↑"; }
+.pad-ps kbd[data-btn="a"]::before { content: "✕"; }
+.pad-ps kbd[data-btn="b"]::before { content: "○"; }
+.pad-ps kbd[data-btn="x"]::before { content: "□"; }
+.pad-ps kbd[data-btn="y"]::before { content: "△"; }
+.pad-ps kbd[data-btn="lb"]::before { content: "L1"; }
+.pad-ps kbd[data-btn="rb"]::before { content: "R1"; }
+.pad-ps kbd[data-btn="lt"]::before { content: "L2"; }
+.pad-ps kbd[data-btn="rt"]::before { content: "R2"; }
+.pad-ps kbd[data-btn="view"]::before { content: "Create"; }
+.pad-ps kbd[data-btn="start"]::before { content: "Options"; }
+
+/* Face buttons are round, like the ones under the thumb. */
+kbd:is([data-btn="a"], [data-btn="b"], [data-btn="x"], [data-btn="y"]) {
+  min-width: 1.6em; width: 1.6em; height: 1.6em; padding: 0; border-radius: 50%; border-bottom-width: 1px; font-weight: 700;
+}
+body:not(.pad-ps) kbd[data-btn="a"] { border-color: #5fce7c; color: #8fe5a6; }
+body:not(.pad-ps) kbd[data-btn="b"] { border-color: #ef6a5e; color: #ff9a90; }
+body:not(.pad-ps) kbd[data-btn="x"] { border-color: #5aa2f2; color: #92c3fa; }
+body:not(.pad-ps) kbd[data-btn="y"] { border-color: #e6c14a; color: #f3d877; }
+
+/* On a filled button the cap takes the button's ink. */
+body :is(button.primary, .trail-go, .coach-buttons .next, #ride button) kbd { border-color: rgba(26, 11, 4, 0.4); background: rgba(26, 11, 4, 0.1); color: var(--accent-ink, #1a0b04); }
+
+/* A row of prompts under a menu: what the buttons do here. */
+.prompt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1.1rem; margin: 0; font-size: 0.74rem; font-weight: 500; color: var(--muted); }
+.prompt-row > span { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }

@@ -93,6 +93,7 @@ export function createTrailMap(
   const bg = background.getContext('2d')!
   let selection: TrailSelection = null
   let hover: TrailSelection = null
+  let player: Point2 | null = null
   let ratio = 1
   let scale = 1
   let cssW = 0
@@ -132,12 +133,23 @@ export function createTrailMap(
       target.strokeStyle = RUN_COLOURS[run.difficulty ?? ''] ?? '#5a6f80'
       target.fillStyle = target.strokeStyle
       target.globalAlpha = muted ? 0.28 : run.kind === 'area' ? 0.32 : 0.92
-      target.lineWidth = active ? 28 : 14
+      const colour = target.strokeStyle
       for (const part of run.parts) {
         target.beginPath()
         part.forEach(([x, z], i) => (i ? target.lineTo(x, z) : target.moveTo(x, z)))
-        if (run.kind === 'area') target.fill()
-        else target.stroke()
+        if (run.kind === 'area') {
+          target.fill()
+          continue
+        }
+        if (active && soft) {
+          // A light casing so the chosen run stands out whatever its colour (a black run on shaded ground).
+          target.strokeStyle = '#ffffff'
+          target.lineWidth = 46
+          target.stroke()
+          target.strokeStyle = colour
+        }
+        target.lineWidth = active ? 28 : 14
+        target.stroke()
       }
       target.globalAlpha = 1
     }
@@ -216,6 +228,22 @@ export function createTrailMap(
     context.drawImage(background, 0, 0)
     const focus = hover ?? selection
     if (focus) paintFeatures(context, focus, true)
+    if (player) {
+      // You are here: a ringed dot, sized in screen pixels.
+      context.setTransform(ratio, 0, 0, ratio, 0, 0)
+      const x = player[0] * scale, y = player[1] * scale
+      context.beginPath()
+      context.arc(x, y, 11, 0, Math.PI * 2)
+      context.fillStyle = 'rgba(255, 220, 105, 0.3)'
+      context.fill()
+      context.beginPath()
+      context.arc(x, y, 5.5, 0, Math.PI * 2)
+      context.fillStyle = '#ffdc69'
+      context.strokeStyle = '#132637'
+      context.lineWidth = 2
+      context.fill()
+      context.stroke()
+    }
   }
 
   const worldFromEvent = (event: PointerEvent): Point2 | null => {
@@ -264,6 +292,11 @@ export function createTrailMap(
       selection = next
       hover = null
       tip.hidden = true
+      paint()
+    },
+    /** Where the rider is (world metres), drawn as a "you are here" dot; null hides it. */
+    setPlayer(at: Point2 | null) {
+      player = at
       paint()
     },
     resize: layout,

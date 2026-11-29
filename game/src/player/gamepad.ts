@@ -1,7 +1,8 @@
 import { createHoldTap } from './holdTap'
 import type { Action } from './input'
 
-export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back'
+/** `prevGroup` and `nextGroup` (LB and RB) jump between the sections of a long list. */
+export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevGroup' | 'nextGroup'
 
 /** D-pad up: tap to go back to the session marker, hold to drop one here. */
 const MARKER_BUTTON = 12
@@ -27,6 +28,10 @@ export function createGamepadInput() {
   const marker = createHoldTap()
   return {
     state,
+    /** The active pad's id string (its make and model), or '' with none. */
+    get id() {
+      return active?.id ?? ''
+    },
     /** 0..1 while the marker button is held toward a drop. */
     markerProgress(now: number) {
       return marker.progress(now)
@@ -79,7 +84,11 @@ export function createGamepadInput() {
         direction = nav
         if (pressed(0)) commands.push('accept')
         if (pressed(1)) commands.push('back')
+        if (pressed(4)) commands.push('prevGroup')
+        if (pressed(5)) commands.push('nextGroup')
         if (pressed(9)) actions.add('pause')
+        // View opened the runs from the snow; it closes them again (and opens them from the pause menu).
+        if (pressed(8)) actions.add('runs')
         marker.cancel()
       } else {
         direction = null

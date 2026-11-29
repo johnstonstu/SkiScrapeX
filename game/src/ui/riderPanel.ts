@@ -99,7 +99,7 @@ export function createStylePanel(
     if (controls) return
     panel.innerHTML =
       '<header><div><h2>Rider &amp; gear</h2><p class="menu-lead">Tune the look, then check it on the stand.</p></div>' +
-      '<button type="button" class="close" aria-label="Close"><kbd>Esc</kbd><span>Back</span></button></header>' +
+      '<button type="button" class="close" aria-label="Close"><kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd><span>Back</span></button></header>' +
       '<div class="menu-layout rider-layout"><div class="rider-stage" aria-hidden="true"></div><div class="style-controls menu-side"></div></div>'
     panel.querySelector('.close')!.addEventListener('click', () => {
       panel.hidden = true

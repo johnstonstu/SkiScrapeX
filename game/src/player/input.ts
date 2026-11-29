@@ -16,6 +16,8 @@ export interface Controls {
   setOptions(options: ControlOptions): void
   /** A gamepad is the most recently used input. */
   readonly gamepad: boolean
+  /** The active pad's id string, for naming its buttons (ui/prompts.ts). */
+  readonly padId: string
   /** Dual-rumble on the active pad when supported. */
   rumble(weak: number, strong: number, durationMs?: number): void
   /** Edge-triggered actions, cleared on read. */
@@ -306,6 +308,9 @@ export function createControls(root: HTMLElement): Controls {
     },
     get gamepad() {
       return usingPad
+    },
+    get padId() {
+      return gamepad.id
     },
     rumble(weak, strong, durationMs) {
       gamepad.rumble(weak, strong, durationMs)

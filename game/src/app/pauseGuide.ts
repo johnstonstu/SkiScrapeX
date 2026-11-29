@@ -35,8 +35,8 @@ const shortcuts: ControlRow[] = [
 ]
 
 const menuHint: Record<InputMode, string> = {
-  keys: 'Use Tab to move between controls and Enter to select.',
-  pad: 'Use the D-pad or left stick to move, A / × to select, and B / ○ to go back.',
+  keys: 'Use the arrow keys or Tab to move between controls and Enter to select.',
+  pad: 'Use the D-pad or left stick to move, A / × to select, and B / ○ to go back. In Runs & parks, LB and RB jump between sections.',
   touch: 'Tap a menu option. The floating stick starts wherever you press on the left.',
 }
 

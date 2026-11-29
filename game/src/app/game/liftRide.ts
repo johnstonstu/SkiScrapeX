@@ -10,6 +10,7 @@ import { sampleRide } from '../../render/scenery/liftView'
 import { chooseCourse, nearestOnPolyline, type Lift } from '../../world/resort'
 import type { getUi } from '../dom'
 import { chooseExit } from '../liftExit'
+import { forInput, padKey } from '../../ui/prompts'
 import type { createCoach } from '../tutorial'
 import type { GameState, Ride } from './state'
 import { SHOT_FOV, chairShot, groundLens, groundShotPosition, unloadPath, unloadProgress, unloadSeconds } from './arrival'
@@ -76,7 +77,11 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     if (!opening) coach.tip(
       'lift',
       'Lift ride',
-      game.mobile ? 'Push the stick up to speed the ride up, or tap Skip to go straight to the top.' : controls.gamepad ? 'Hold the stick up to speed up, or press <kbd>B</kbd> to skip to the top.' : 'Hold <kbd>W</kbd> to speed up. Press <kbd>Enter</kbd> or select Skip to go to the top.',
+      forInput({
+        touch: 'Push the stick up to speed the ride up, or tap Skip to go straight to the top.',
+        pad: `Hold the stick up to speed up, or press ${padKey('b')} to skip to the top.`,
+        keys: 'Hold <kbd>W</kbd> to speed up. Press <kbd>Enter</kbd> or click Skip to go to the top.',
+      }),
     )
     const path = game.stage.ride?.(lift) ?? null
     if (!path) {
@@ -88,6 +93,7 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     ui.title.textContent = `Riding ${lift.name}`
     ui.best.textContent = '–'
     ui.ride.hidden = false
+    ui.rideFast.hidden = false
     effects.clear()
     game.stage.snowDeform?.stamper.reset()
     sound.reset()
@@ -174,6 +180,7 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     }
     current.unload = { t: 0, from: from.clone(), to: new THREE.Vector3(stop.x, ground.height, stop.z), yaw, face: spot.face, path, seconds: path ? unloadSeconds(path) : undefined }
     ui.rideText.textContent = `Top of ${current.lift.name}`
+    ui.rideFast.hidden = true
   }
 
   /**
@@ -270,7 +277,8 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
       speed,
       heading: Math.atan2(-Math.sin(yaw), Math.cos(yaw)),
     })
-    ui.rideText.textContent = `Riding ${current.lift.name} · ${Math.ceil(Math.max(0, current.path.total - current.s) / speed)} s${fast ? ' ▸▸' : game.mobile ? ' · push up to speed up' : ' · hold W to speed up'}`
+    ui.rideText.textContent = `Riding ${current.lift.name} · ${Math.ceil(Math.max(0, current.path.total - current.s) / speed)} s${fast ? ' ▸▸' : ''}`
+    ui.rideFast.hidden = fast
     if (current.s >= current.path.total) beginUnload(current)
     return current.path.aerial ? 'sit' : 'stand'
   }

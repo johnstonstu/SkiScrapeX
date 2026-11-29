@@ -26,7 +26,7 @@ export const HINTS: Hint[] = [
     text: {
       keys: '<kbd>A</kbd> <kbd>D</kbd> steer',
       touch: 'Slide the stick left and right to steer',
-      pad: '<kbd>L stick</kbd> steer',
+      pad: '<kbd data-btn="stick"></kbd> steer',
     },
     done: (_s, input, dt, memo) => {
       if (input.steer < -0.3) memo.left = (memo.left ?? 0) + dt
@@ -41,7 +41,7 @@ export const HINTS: Hint[] = [
     text: {
       keys: '<kbd>W</kbd> tuck · <kbd>S</kbd> brake',
       touch: 'Stick up to tuck · down to brake',
-      pad: '<kbd>Stick up</kbd> tuck · <kbd>LT</kbd> brake',
+      pad: '<kbd data-btn="stick-up"></kbd> tuck · <kbd data-btn="lt"></kbd> brake',
     },
     done: (_s, input, dt, memo) => {
       if (input.tuck) memo.tuck = (memo.tuck ?? 0) + dt
@@ -54,7 +54,7 @@ export const HINTS: Hint[] = [
     text: {
       keys: 'Hold <kbd>Space</kbd>, let go to jump',
       touch: 'Hold <b>Jump</b>, let go to pop',
-      pad: 'Hold <kbd>A</kbd>, let go to jump',
+      pad: 'Hold <kbd data-btn="a"></kbd>, let go to jump',
     },
     ready: (s) => s.grounded && s.speed > 5,
     done: (s, input, _dt, memo) => {
@@ -67,7 +67,7 @@ export const HINTS: Hint[] = [
     text: {
       keys: '<kbd>T</kbd> trail map · <kbd>Esc</kbd> pause and all controls',
       touch: 'Pause has the trail map and all controls',
-      pad: '<kbd>Start</kbd> pause, trail map and all controls',
+      pad: '<kbd data-btn="start"></kbd> pause, trail map and all controls',
     },
     done: () => false,
     seconds: 6,
@@ -84,7 +84,7 @@ export const SWITCH_HINT: Hint = {
   text: {
     keys: 'Riding switch: tap <kbd>Space</kbd> with <kbd>A</kbd> or <kbd>D</kbd> to hop round',
     touch: 'Riding switch: tap <b>Jump</b> with the stick left or right to hop round',
-    pad: 'Riding switch: tap <kbd>A</kbd> with the stick left or right to hop round',
+    pad: 'Riding switch: tap <kbd data-btn="a"></kbd> with the stick left or right to hop round',
   },
   done: () => false,
   seconds: 10,
