@@ -62,6 +62,9 @@ float garmentNoise( vec3 x ) {
 /** Top of the boots in the rest pose (the ankle joints), where leg snow starts. */
 const BOOT_TOP = 0.26
 
+/** Rest-pose distance from the spine (m) where a jacket's sleeves begin, just outside the shoulder seam. */
+const SLEEVE_FROM = 0.21
+
 export function createGarmentMaterial(
   maps: { mask: THREE.Texture | null; normal: THREE.Texture | null; normalScale: THREE.Vector2 },
   surface: GarmentSurface,
@@ -82,6 +85,8 @@ export function createGarmentMaterial(
     uLoose: { value: surface.loose ?? 0 },
     uBand: { value: new THREE.Vector2(...(surface.band ?? [0, 0.01])) },
     uSleeve: { value: surface.sleeve ?? 0 },
+    /** 1 drops the body of a jacket and keeps its sleeves: the first-person camera sits inside the chest. */
+    uSleevesOnly: { value: 0 },
   }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, own, weather)
@@ -121,6 +126,7 @@ export function createGarmentMaterial(
         uniform vec3 uAccent;
         uniform vec3 uTrim;
         uniform float uSheen;
+        uniform float uSleevesOnly;
         uniform float uSnowCrash;
         uniform vec3 uSnowSide;
         uniform float uSnowLegHeight;
@@ -128,7 +134,8 @@ export function createGarmentMaterial(
       )
       .replace(
         '#include <map_fragment>',
-        `float snowCover = 0.0;
+        `if ( uSleevesOnly > 0.5 && abs( vRestPos.x ) < ${SLEEVE_FROM.toFixed(2)} ) discard;
+        float snowCover = 0.0;
         #ifdef USE_MAP
           vec4 garmentMask = texture2D( map, vMapUv );
           vec3 garmentColour = mix( mix( uBase, uAccent, garmentMask.r ), uTrim, garmentMask.g );

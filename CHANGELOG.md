@@ -2,6 +2,16 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## Unreleased: first person shows your skis and board
+
+From Stu, 2026-11-29: "I want to be able to like see the skis a little bit more. The first person mode is pretty cool, but ... the field of view maybe changed a bit so you can see some skis and think about when you're doing tricks."
+
+### Changed
+
+- **First person shows the ski tips and the nose of the board.** The view is wider (94° from 85°), looks further down the line of the skis (23° from 14°, easing to 19° at speed so the eyes go down the hill), and sits 30 cm behind the eyes on skis, where only the hands used to be in the picture. The head was already hidden; now the body of the jacket is too, with the sleeves kept, so the camera can sit there without the collar in the way. On a snowboard the camera stays 10 cm behind the eyes and looks 26° down, with the front arm leading in from the edge. The hands ride lower, in the bottom corners with the poles.
+- **In the air the eyes drop to the skis and the landing.** After 0.16 s off the snow (so not over bumps and rollers) the view eases 11° further down, and a little more while a grab is held, so the skis or board come up into the picture with the hand on them, then eases back up after touchdown. The view follows a spin or flip slightly more loosely than it follows the body on snow.
+- Knobs are in `player/firstPersonView.ts` (`FIRST_PERSON`), with `tests/firstPersonView.test.ts`.
+
 ## 0.9.73 (2026-11-29): Triggers are your hands, cleaner mogul airs, controller-friendly menus, one music at a time
 
 From Stu, playing the 0.9.71 test build with a controller: "right trigger will be like your right hand grab, and left trigger will be your left hand grab ... it's really kind of not comfortable to use Y as a grab." And: "when you jump ... over top of mogul bumps, your board or your skis kind of follow the terrain under you", "the layout of them could use like a pass over in their size and kind of rhythm", and "once in a while with the moguls ... you get a really big, huge pop and go humongous off of them."

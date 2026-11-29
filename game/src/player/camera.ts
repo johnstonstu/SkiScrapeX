@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { SampleTerrain, SkiState, TrickEvent } from '../sim'
 import { createFollowCamera, type CameraStyle } from './followCamera'
+import { FIRST_PERSON, createFirstPersonView } from './firstPersonView'
 
 export { followHeading, steadyHeading, type CameraStyle } from './followCamera'
 
@@ -40,7 +41,11 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   let mode: CameraMode = 'follow'
   let style: CameraStyle = 'steady'
   const eyeQuat = new THREE.Quaternion()
-  const lookDown = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.25)
+  const firstPerson = createFirstPersonView()
+  let board = false
+  const lookDown = new THREE.Quaternion()
+  const pitchAxis = new THREE.Vector3(1, 0, 0)
+  const eyeShift = new THREE.Vector3()
   // Three.js cameras look down -Z; the skier faces +Z, so turn the camera around.
   const turnAround = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
   const eyePos = new THREE.Vector3()
@@ -54,7 +59,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
 
   const applyFov = () => {
     if (mode === 'first') {
-      camera.fov = 85
+      camera.fov = FIRST_PERSON.fov
     } else if (mode === 'follow') {
       camera.fov = baseFov + speedFov + lens
     } else {
@@ -74,6 +79,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     },
     setStyle(next: CameraStyle) {
       style = next
+    },
+    /** Skis or a snowboard: the first-person view frames them differently. */
+    setBoard(on: boolean) {
+      board = on
     },
     /** Raise or lower the follow camera, metres. */
     setLift(metres: number) {
@@ -181,15 +190,21 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
       lens = snap || Math.abs(lens) < 0.05 ? 0 : lens * Math.exp(-2.4 * dt)
       applyFov()
       if (mode === 'first' && eye) {
-        // Eyes in the helmet, looking a little down so the hands, poles and
-        // ski tips are in view. Smoothed so body sway does not jitter.
+        // Eyes in the helmet, looking down far enough that the ski tips or the
+        // board's nose, the hands and the poles are in view; further down in the
+        // air, where the skis and the landing are what you watch.
         eye.updateWorldMatrix(true, false)
         eye.getWorldPosition(eyePos)
         // Look along the skis (root), not the torso, so a tuck does not stare at the snow.
         ;(body ?? eye).getWorldQuaternion(eyeQuat)
+        // A little behind and above the eyes, where a helmet camera rides.
+        eyePos.add(eyeShift.set(0, FIRST_PERSON.up, -(board ? FIRST_PERSON.boardBack : FIRST_PERSON.back)).applyQuaternion(eyeQuat))
+        const seen = { speed: state.speed, airTime: state.air && !state.grounded ? state.air.time : null, grab: Boolean(state.air?.grab), board }
+        lookDown.setFromAxisAngle(pitchAxis, -firstPerson.step(seen, dt, snap))
         eyeQuat.multiply(turnAround).multiply(lookDown)
+        // Smoothed so body sway does not jitter, a touch looser through a spin.
         if (snap) smoothQuat.copy(eyeQuat)
-        else smoothQuat.slerp(eyeQuat, 1 - Math.exp(-14 * dt))
+        else smoothQuat.slerp(eyeQuat, 1 - Math.exp(-firstPerson.followRate(seen) * dt))
         camera.position.copy(eyePos)
         camera.quaternion.copy(smoothQuat)
         if (state.chatter > 0.05 && shake > 0) {
