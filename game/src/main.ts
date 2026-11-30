@@ -57,7 +57,7 @@ import { createFrameWatch } from './app/adaptive'
 import { classifyHardware, probeHardware } from './app/hardware'
 import { setForestShadeRange, setSnowDetail } from './fx'
 import { setTextureAnisotropy } from './render/textureBudget'
-import { QUALITY, createSettingsPanel, lighterQuality, minimalHud, readSettings, resolveQuality, shadowsOn, TOUCH_SCALE, writeSettings, type Settings } from './app/settings'
+import { QUALITY, TEXT_SCALE, createSettingsPanel, lighterQuality, minimalHud, readSettings, resolveQuality, shadowsOn, TOUCH_SCALE, writeSettings, type Settings } from './app/settings'
 import { lowerAutoCap, readAutoCap } from './app/autoCap'
 import { createSession } from './app/session'
 import { createRaceDirector } from './app/raceDirector'
@@ -340,6 +340,8 @@ function applySetting(key?: keyof Settings) {
   if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate') {
     controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate })
   }
+  if (all || key === 'keys') controls.setKeyBindings(settings.keys)
+  if (all || key === 'textSize') document.documentElement.style.fontSize = TEXT_SCALE[settings.textSize] === 1 ? '' : `${TEXT_SCALE[settings.textSize] * 100}%`
   if (all || key === 'volume') sound.setVolume(settings.volume)
   if (all || key === 'music') music.setEnabled(settings.music)
   if (all || key === 'radioMix') music.setMix(settings.radioMix)
@@ -402,10 +404,15 @@ function updatePocket() {
   }
   pocket.update({ riding: Boolean(game.ride), head, hideLyrics: menuWasOpen || !ui.titleScreen.hidden, lyricsOn: settings.lyrics })
 }
-createSettingsPanel(ui.settings, settings, quality.level, (next, key) => {
+const settingsPanel = createSettingsPanel(ui.settings, settings, quality.level, (next, key) => {
   writeSettings(next)
   applySetting(key)
 }, hardwareTier?.reason)
+// The credits line under the pause menu opens the full credits and privacy page.
+$('#btn-about').addEventListener('click', () => {
+  openPanel(ui.settings)
+  settingsPanel.showAbout()
+})
 /** Touch or keyboard layout: body class, minimal screen on Auto, hints and the controls guide. */
 function applyInputMode() {
   document.body.classList.toggle('touch', game.mobile)

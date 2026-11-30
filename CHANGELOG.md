@@ -2,6 +2,25 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.76 (unreleased): Remappable keys, text size, credits and privacy, a colour-blind-safe trail map
+
+A bundle of the smaller 1.0 issues: #65 (credits and privacy), #55 (accessibility), nugget hints from #175 and save checks from #66. A test build, not live.
+
+### Added
+
+- **Remappable keys.** Settings > Controls > Keys lists every riding key (steer, tuck, brake, jump, both grab hands, the session marker, restart, camera and map) with two slots each. Pick a slot and press a key; Backspace clears it, Esc keeps it. A key bound to one control leaves any other that had it, including a menu key such as T. Esc, Enter and Tab cannot be bound. Default keys puts them all back. The controls drawing and on-screen prompts still show the default keys. Hidden on touch-only devices.
+- **Text size.** Settings > Screen > Text size: Standard, Large (115%) or Larger (130%). Menus and the screen while skiing scale with it.
+- **Credits and privacy page.** Settings > Credits and privacy, and a link under the pause menu. Data sources and their licences (LidarBC under OGL-BC, NRCan MRDEM under OGL-Canada, OpenStreetMap under the ODbL), code notices (three.js, meshoptimizer, ski-coach), the music, a note that the game is fan-made and not affiliated with Apex Mountain Resort, and a privacy note: no accounts, ads, cookies or analytics; saves stay in the browser. three.js is now in `THIRD_PARTY_NOTICES.md` too.
+- **Gold nugget hints.** Challenges > Gold nuggets now names the runs that still have a nugget beside them, most first.
+
+### Changed
+
+- **Trail signs on the map.** The Runs & parks map draws a trail sign on each named run: green circle, blue square, black diamond, two diamonds for double black. Difficulty no longer rests on colour alone. Freeride lines are dotted on both maps, so they no longer look like the orange park lines or, for many colour-blind players, the green runs. The legend lists double black and freeride.
+
+### Fixed
+
+- **Saves survive damaged data.** A settings save with a value of the wrong type (text where a number goes, a number out of range) now puts just that value back to its default instead of breaking a slider, and a save that is not an object at all is ignored. A progress save keeps its good medals, bests, coverage, nuggets and totals and drops only the bad entries. `tests/saves.test.ts` loads old (0.8-era), partial and damaged saves.
+
 ## 0.9.75 (unreleased): Phone touch controls, a tidier screen, first person shows your skis
 
 A combined test build of three passes. From Stu after 0.9.73: phone controls are "okay-ish" and need more passes (issue #174); the HUD cards overlapped each other and the corners (issue #173); and on first person: "I want to be able to like see the skis a little bit more. The first person mode is pretty cool, but ... the field of view maybe changed a bit so you can see some skis and think about when you're doing tricks."

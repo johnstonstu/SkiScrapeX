@@ -113,7 +113,10 @@ body.hud-min.touch #help {
 /* Data credits: on the title screen and at the foot of the pause menu, not over the run. */
 body.hud-min #credits { display: none; }
 body.hud-min:has(#title-screen:not([hidden])) #credits:not(:empty) { display: block; }
-.pause-credits { display: none; }
-body.hud-min .pause-credits:not(:empty) { display: block; margin: 1.6rem 0 0; font-size: 0.66rem; line-height: 1.4; color: var(--faint); }
+.pause-credits { margin: 1.2rem 0 0; font-size: 0.66rem; line-height: 1.4; color: var(--faint); }
+.pause-credits .about-link { display: inline; margin: 0; font-size: 0.72rem; }
+#pause-credits { display: none; }
+body.hud-min #pause-credits:not(:empty) { display: inline; }
+body.hud-min .pause-credits { margin-top: 1.6rem; }
 .pause-credits a { color: inherit; }
 

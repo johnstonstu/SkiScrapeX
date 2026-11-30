@@ -69,3 +69,9 @@ CC0 tracks from OpenGameArt, each licence checked on its own page on 2026-11-25 
 - "Black Diamond" by Joth, CC0 1.0, https://opengameart.org/content/black-diamond
 - "Happy synths loop with slight christmas feeling" (shown as "Happy Synths") by 3xBlast, CC0 1.0, https://opengameart.org/content/happy-synths-loop-with-slight-christmas-feeling
 - "Funked Up" by Joth, CC0 1.0, https://opengameart.org/content/funked-up
+
+## three.js
+
+The game is built on [three.js](https://threejs.org) (`three` on npm), bundled
+into the build. MIT License, Copyright © 2010-2025 three.js authors. The full
+MIT text is the same as the ski-coach notice above.

@@ -75,3 +75,20 @@ describe('park lane rows', () => {
     expect(Math.abs(kickers[0].x - kickers[1].x)).toBeGreaterThan(5)
   })
 })
+
+describe('trail signs', async () => {
+  const { RUN_SHAPES, midpointOf, runDash } = await import('../src/ui/trailMap')
+  it('gives every difficulty a shape, not only a colour', () => {
+    expect(RUN_SHAPES.easy).toBe('circle')
+    expect(RUN_SHAPES.intermediate).toBe('square')
+    expect(RUN_SHAPES.advanced).toBe('diamond')
+    expect(RUN_SHAPES.expert).toBe('double')
+    expect(runDash('freeride').length).toBe(2)
+    expect(runDash('easy')).toEqual([])
+  })
+  it('puts the sign halfway along the line', () => {
+    expect(midpointOf([[0, 0], [0, 10], [10, 10]])).toEqual([0, 10])
+    expect(midpointOf([[0, 0], [0, 40]])).toEqual([0, 20])
+    expect(midpointOf([])).toBeNull()
+  })
+})
