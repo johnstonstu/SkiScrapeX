@@ -16,6 +16,7 @@ import type { MountainFeatures } from '../world/backcountry/generate'
 import { createTerrainView } from '../render/terrain/terrainView'
 import { createApronView } from '../render/terrain/apronView'
 import { createCliffView } from '../render/terrain/cliffView'
+import { createSnowFormView } from '../render/terrain/snowFormView'
 import { buildCliffs, makeOutcrop } from '../world/cliffs'
 import { createSnowPatchView } from '../render/terrain/snowPatchView'
 import { createForestView } from '../render/scenery/forestView'
@@ -47,9 +48,16 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
   scene.add(createApronView(buildApron(grid, null), lighting).mesh)
 
   // Every step on the mountain is a block with a true edge: the cliff band, the cornice, wind lips, rollers and pillow drops.
-  const outcrops = features.drops.flatMap((drop, i) => makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, features.seed * 0.01 + i * 1.7) ?? [])
+  const steps = features.drops.flatMap((drop, i) => {
+    const outcrop = makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, features.seed * 0.01 + i * 1.7)
+    return outcrop ? [{ outcrop, rock: drop.kind === 'cliff' }] : []
+  })
+  const outcrops = steps.map((s) => s.outcrop)
   const cliffs = buildCliffs(outcrops, grid.sampleTerrain)
-  scene.add(createCliffView(outcrops, grid.heightAt))
+  // Only the cliff band is rock; every other step is a drift of the same snow as the hill.
+  scene.add(createCliffView(steps.filter((s) => s.rock).map((s) => s.outcrop), grid.heightAt))
+  const snowForms = createSnowFormView(steps.filter((s) => !s.rock).map((s) => s.outcrop), grid.heightAt, terrain.material)
+  scene.add(snowForms.mesh)
 
   const forest = plantBackcountryForest(grid, features, { density: quality.forestDensity, ecology: options.location.ecology })
   const trunks = indexTrunks(forest)
