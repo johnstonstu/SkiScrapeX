@@ -52,8 +52,10 @@ export function autopilot(sled: SledState, track: readonly Point2[], from: numbe
   const want = Math.atan2(-(ax - sled.x), az - sled.z)
   const error = Math.atan2(Math.sin(want - sled.heading), Math.cos(want - sled.heading))
   const steer = Math.max(-1, Math.min(1, error * 2.2))
-  // Slow into a tight bend: about 14 m/s through a hairpin, flat out on the straights.
-  const limit = 30 - Math.min(1, turnAhead / 1.6) * 17
+  // Slow into a bend for the grip (the sled drifts wide past about 0.9 g): about 10 m/s through
+  // a hairpin, flat out on the straights, and slow while it is still pointing the wrong way.
+  const radius = AUTO_LOOK / Math.max(0.05, turnAhead)
+  const limit = Math.min(30, Math.sqrt(7 * radius), Math.abs(error) > 0.45 ? 9 : 30)
   const speed = Math.abs(sled.forward)
   const throttle = speed > limit ? 0 : Math.abs(error) > 1.2 ? 0.4 : 1
   const brake = speed > limit + 3 ? 0.6 : 0

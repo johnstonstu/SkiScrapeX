@@ -82,4 +82,41 @@ describe('snowmobile', () => {
     const tree = run(createSled(0, 0, 0, incline(0)), FULL, incline(0), 6, { blocked: (x: number, z: number) => Math.hypot(x, z - 30) < 1 })
     expect(tree.z).toBeLessThan(30)
   })
+
+  it('holds a slow turn and drifts its tail out of a fast one', () => {
+    const flat = incline(0)
+    const slow = run(createSled(0, 0, 0, flat), { throttle: 0.15, brake: 0, steer: 0 }, flat, 4)
+    let slowSlip = 0
+    for (let i = 0; i < 90; i++) (stepSled(slow, { throttle: 0.15, brake: 0, steer: 1 }, flat, 1 / 60), (slowSlip = Math.max(slowSlip, Math.abs(slow.slip))))
+    expect(slowSlip).toBeLessThan(0.5)
+    const fast = run(createSled(0, 0, 0, flat), FULL, flat, 12)
+    let fastSlip = 0
+    for (let i = 0; i < 90; i++) (stepSled(fast, { throttle: 1, brake: 0, steer: 1 }, flat, 1 / 60), (fastSlip = Math.max(fastSlip, Math.abs(fast.slip))))
+    expect(fastSlip).toBeGreaterThan(1)
+    // A drift, not a spin: the tail steps out a few m/s, and it still comes round.
+    expect(fastSlip).toBeLessThan(8)
+    expect(Math.abs(fast.heading)).toBeGreaterThan(0.4)
+  })
+
+  it('lifts its nose on the gas in the air, drops it on the brake, and a big mismatch lands harder', () => {
+    const t = Math.tan((25 * Math.PI) / 180)
+    const l = Math.hypot(t, 1)
+    const ground: SampleTerrain = (x, z) => (z < 0 ? { height: 0, normal: { x: 0, y: 1, z: 0 } } : { height: -z * t, normal: { x: 0, y: 1 / l, z: -t / l } })
+    const jump = (air: SledInput) => {
+      const s = createSled(0, -200, 0, ground)
+      let pitch = 0
+      for (let i = 0; i < 60 * 16; i++) {
+        stepSled(s, s.z < 0 ? FULL : air, ground, 1 / 60)
+        if (!s.grounded) pitch = s.airPitch
+        else if (pitch !== 0) break
+      }
+      return { pitch, impact: s.impact }
+    }
+    const gas = jump(FULL)
+    const brake = jump({ throttle: 0, brake: 1, steer: 0 })
+    const off = jump({ throttle: 0, brake: 0, steer: 0 })
+    expect(gas.pitch).toBeGreaterThan(0.05)
+    expect(brake.pitch).toBeLessThan(-0.05)
+    expect(gas.impact).toBeGreaterThan(off.impact)
+  })
 })

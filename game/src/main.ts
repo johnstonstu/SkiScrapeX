@@ -91,7 +91,7 @@ import { createRenderer, fitToWindow, nextPaint, recompileMaterials, warmShaders
 import { createMarker, dropRefusal, type SessionMarker } from './app/sessionMarker'
 import { createMarkerFlag } from './render/markerFlag'
 import { createMarkerHud } from './ui/markerHud'
-import { createBinoculars } from './app/game/binocularsMode'
+import { createBinoculars, FOV as BINOCULAR_FOV } from './app/game/binocularsMode'
 import type { DropTarget, LookGround } from './app/binoculars'
 import { mountainFeatures } from './world/backcountry/loadWorld'
 import type { Spawn } from './sim/slopes'
@@ -887,6 +887,13 @@ function handleActions() {
       else if (action === 'debug') ui.debug.hidden = !ui.debug.hidden
       continue
     }
+    // From the pause menu on the backcountry, Runs & parks is the binoculars: close the menu and raise them.
+    const onLookout = Boolean(lookout && game.stage === lookout.stage)
+    if ((action === 'binoculars' || action === 'runs') && onLookout && !ui.menu.hidden && !sidePanels.some((panel) => !panel.hidden)) {
+      ui.menu.hidden = true
+      openBinoculars()
+      continue
+    }
     if (action === 'binoculars' || (action === 'runs' && lookout && binocularsAllowed())) {
       openBinoculars()
       continue
@@ -921,6 +928,7 @@ function handleActions() {
         $('#btn-map').setAttribute('aria-pressed', String(!ui.mapPanel.hidden))
         $('#btn-challenges').hidden = !game.goals
         $('#btn-title').hidden = !apexStage
+        $('#btn-runs').innerHTML = lookout && game.stage === lookout.stage ? 'Binoculars <kbd>V</kbd>' : 'Runs &amp; parks <kbd>T</kbd>'
         guide.select(controls.gamepad ? 'pad' : game.mobile ? 'touch' : 'keys')
         $('#btn-resume').focus()
       }
@@ -1200,6 +1208,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   skierView.update(view, input, game.ride ? null : onSled ? sled.seatGround() : game.stage.slope.sampleTerrain(view.x, view.z), pose, dt)
   sled.present(dt)
   const sledNow = sled.state
+  if (!game.pause) effects.sled(dt, sledNow && sledNow.speed > 0.5 ? sledNow : null)
   sound.sled(sledNow && !game.pause ? { rpm: sledNow.rpm, load: sledNow.load, speed: sledNow.speed, distance: onSled ? 2 : Math.hypot(camera.position.x - sledNow.x, camera.position.y - sledNow.y, camera.position.z - sledNow.z) } : null)
   if (!game.pause && !onSled) {
     gearDrops.update(
@@ -1406,6 +1415,8 @@ function openBinoculars() {
 /** A frame with the glasses up: physics waits, the scenery is detailed toward the aim. */
 function drawBinoculars(dt: number) {
   binoculars.frame(dt)
+  // Zoomed in, the glasses cut through the haze, so a far line can be read (to a quarter of the haze at 4x and closer).
+  setHaze(scene, hazeDensity(weatherGust(weatherLive, performance.now() * 0.001).visibility) * Math.max(0.25, Math.min(1, binoculars.fov / BINOCULAR_FOV.start)))
   sky.position.copy(camera.position)
   SIGHT_LINE.from.value.copy(camera.position)
   SIGHT_LINE.to.value.copy(camera.position)

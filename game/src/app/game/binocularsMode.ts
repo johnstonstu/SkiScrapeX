@@ -33,6 +33,8 @@ export interface BinocularsView {
   confirm(): void
   /** Where the scenery should be detailed: between the eye and the aim point as the zoom grows. */
   readonly focus: THREE.Vector3
+  /** Vertical field of view now, degrees (smaller is more zoom). */
+  readonly fov: number
   readonly pick: Pick | null
   /** For tests and captures: aim the glasses straight at a point. */
   lookAt(x: number, y: number, z: number, fovDeg?: number): void
@@ -40,7 +42,7 @@ export interface BinocularsView {
   flick(way: 1 | -1): void
 }
 
-const FOV = { wide: 46, tight: 2.6, start: 34 }
+export const FOV = { wide: 46, tight: 2.6, start: 34 }
 /** Full stick turns this many view-widths a second. */
 const AIM_RATE = 1.05
 /** Full trigger zooms by e^this a second. */
@@ -394,6 +396,10 @@ export function createBinoculars(options: BinocularsOptions): BinocularsView {
     },
     get focus() {
       return focus
+    },
+    /** Vertical field of view now, degrees (smaller is more zoom). */
+    get fov() {
+      return fov
     },
     get pick() {
       return pick

@@ -33,6 +33,23 @@ export const SLED = {
   reversePull: 3,
   /** Sideways hold of the skis and track, as a share of the weight into the snow. */
   sideGrip: 0.95,
+  // Feel (2026-11-30, first guess): sideGrip now also limits turning, so the sled holds a turn
+  // up to about 0.9 g and drifts its tail out past that instead of turning on rails.
+  /** How fast the turn rate follows the bars, 1/s (a sled has weight to swing round). */
+  yawResponse: 7,
+  /** Turning can ask this much more sideways pull than the grip gives: the margin is the drift (first guess). */
+  driftMargin: 1.2,
+  /** A sideways slide scrubs speed: m/s² per m/s of slide (first guess), so a drift costs you. */
+  driftScrub: 0.35,
+  /**
+   * In the air: throttle spins the track and lifts the nose, the brake stops it and drops
+   * the nose (rad/s², first guesses). A nose far from the snow's angle lands hard.
+   */
+  airNoseUp: 1.1,
+  airNoseDown: 1.6,
+  airPitchMax: 0.7,
+  /** Landing knock per radian of nose mismatch per m/s of speed. */
+  pitchKnock: 0.25,
   /** Turn rate at the best speed, rad/s, and the speed where steering reaches it. */
   turnRate: 1.55,
   turnFullSpeed: 7,
@@ -82,6 +99,13 @@ export interface SledState {
   trackTravel: number
   /** Steering shown on the bars, -1..1, smoothed. */
   steerShown: number
+  /** Turn rate now, rad/s (follows the bars with some lag). */
+  yawRate: number
+  /** Sideways speed on the snow, m/s: the tail drifting out of a hard turn. */
+  slip: number
+  /** In the air, the nose above (+) or below (-) where it took off, radians; 0 on the snow. */
+  airPitch: number
+  airPitchRate: number
   /** Up direction of the footprint on the snow (smoothed), for drawing and the rider. */
   up: Vec3
   /** Last landing or knock, m/s into the snow or wall; the view and sound read and clear it. */
@@ -118,6 +142,10 @@ export function createSled(x: number, z: number, heading: number, sample: Sample
     spinning: false,
     trackTravel: 0,
     steerShown: 0,
+    yawRate: 0,
+    slip: 0,
+    airPitch: 0,
+    airPitchRate: 0,
     up: ground ? { ...ground.normal } : { x: 0, y: 1, z: 0 },
     impact: 0,
     blocked: false,
@@ -217,19 +245,24 @@ function substep(s: SledState, input: SledInput, sample: SampleTerrain, h: numbe
       // Stopped: the brake and the track hold it unless gravity beats static grip.
       vf = Math.abs(along) > grip * 0.9 ? vf : 0
     } else vf -= Math.sign(vf) * slow
-    // Sideways: gravity across the slope against the grip of the skis and track.
+    // Sideways: gravity across the slope, and the slide left from turning, against the grip of the skis and track.
     vs += gs * h
     const hold = SLED.sideGrip * press * h
-    vs = Math.abs(vs) <= hold ? 0 : vs - Math.sign(vs) * hold
-    // Steering: needs speed, softer at the top end, reversed in reverse.
+    vs -= Math.sign(vs) * Math.min(hold, Math.abs(vs))
+    s.slip = vs
+    if (vf > 0) vf = Math.max(0, vf - SLED.driftScrub * Math.min(6, Math.abs(vs)) * h)
+    // Back into the world on these axes; the turn below swings the sled under the velocity, so
+    // next step part of it is sideways and the grip has to bring it round.
+    s.vx = forward.x * vf + side.x * vs
+    s.vy = forward.y * vf + side.y * vs
+    s.vz = forward.z * vf + side.z * vs
+    // Steering: needs speed, softer at the top end, reversed in reverse; the turn rate builds and eases.
     const sp = Math.abs(vf)
     const authority = Math.min(1, sp / SLED.turnFullSpeed) * (1 - (1 - SLED.turnAtSpeed) * clamp((sp - SLED.turnFullSpeed) / 21, 0, 1))
-    s.heading = wrap(s.heading + steer * SLED.turnRate * authority * Math.sign(vf || 1) * h)
-    // Back into the world.
-    const axes = sledAxes(s.heading, n)
-    s.vx = axes.forward.x * vf + axes.side.x * vs
-    s.vy = axes.forward.y * vf + axes.side.y * vs
-    s.vz = axes.forward.z * vf + axes.side.z * vs
+    const gripTurn = (SLED.sideGrip * press * SLED.driftMargin) / Math.max(1, sp)
+    const wantYaw = steer * Math.min(SLED.turnRate * authority, gripTurn) * Math.sign(vf || 1)
+    s.yawRate += (wantYaw - s.yawRate) * Math.min(1, h * SLED.yawResponse)
+    s.heading = wrap(s.heading + s.yawRate * h)
     s.forward = vf
     s.trackTravel += (s.spinning ? Math.sign(drive) * Math.max(Math.abs(vf), 6) : vf) * h
   } else {
@@ -239,6 +272,8 @@ function substep(s: SledState, input: SledInput, sample: SampleTerrain, h: numbe
     s.vz -= s.vz * drag * h
     s.airTime += h
     s.spinning = false
+    s.airPitchRate += (throttle * SLED.airNoseUp - brake * SLED.airNoseDown - s.airPitchRate * 1.5) * h
+    s.airPitch = clamp(s.airPitch + s.airPitchRate * h, -SLED.airPitchMax, SLED.airPitchMax)
     s.trackTravel += throttle * 12 * h
   }
 
@@ -280,7 +315,10 @@ function substep(s: SledState, input: SledInput, sample: SampleTerrain, h: numbe
     // Landing: lose the speed into the snow, keep the rest.
     const n = next.normal
     const into = -(s.vx * n.x + s.vy * n.y + s.vz * n.z)
-    s.impact = Math.max(s.impact, into)
+    s.impact = Math.max(s.impact, into + Math.abs(s.airPitch) * SLED.pitchKnock * Math.hypot(s.vx, s.vz))
+    s.airPitch = 0
+    s.airPitchRate = 0
+    s.yawRate = 0
     ny = next.height
     s.grounded = true
     reproject(s, next)

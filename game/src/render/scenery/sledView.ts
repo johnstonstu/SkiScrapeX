@@ -245,6 +245,8 @@ export function createSledView(look: SledLook) {
   const ay = new THREE.Vector3()
   const az = new THREE.Vector3()
   let bob = 0
+  let pitchShown = 0
+  let squat = 0
   let bobV = 0
   return {
     object,
@@ -262,8 +264,13 @@ export function createSledView(look: SledLook) {
       bobV += (-bob * 140 - bobV * 14) * dt
       bob += bobV * dt
       bob = Math.max(-0.12, Math.min(0.08, bob))
-      // Throttle squats the back a little, the brake dips the nose.
-      chassis.rotation.x = THREE.MathUtils.lerp(chassis.rotation.x, -state.load * 0.035 * (state.grounded ? 1 : 0.2), Math.min(1, dt * 6))
+      // Throttle squats the back a little; in the air the nose follows the gas and the brake.
+      pitchShown = THREE.MathUtils.lerp(pitchShown, state.airPitch, Math.min(1, dt * 14))
+      squat = THREE.MathUtils.lerp(squat, -state.load * 0.035 * (state.grounded ? 1 : 0.2), Math.min(1, dt * 6))
+      chassis.rotation.x = squat - pitchShown
+      // The body rolls out of a hard turn on its suspension (first guess: 0.006 rad per m/s² of turn).
+      const turnPull = state.grounded ? state.forward * state.yawRate : 0
+      chassis.rotation.z = THREE.MathUtils.lerp(chassis.rotation.z, THREE.MathUtils.clamp(-turnPull * 0.006, -0.08, 0.08), Math.min(1, dt * 5))
       chassis.position.y = bob
       object.position.set(state.x, state.y - 0.04, state.z)
       // Positive steer turns right; in this frame (+X left) that is a negative turn about +Y.
