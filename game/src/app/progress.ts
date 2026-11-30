@@ -22,6 +22,8 @@ export interface Progress {
   stoke?: number
   /** The day ticket's goals (see ticket.ts). */
   ticket?: TicketState
+  /** Areas (world/areas.ts) whose every run has been skied, each paid for once. */
+  areas?: string[]
 }
 
 export function emptyProgress(): Progress {

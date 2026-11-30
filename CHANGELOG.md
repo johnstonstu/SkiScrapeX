@@ -2,6 +2,25 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.74 (unreleased): Challenges by area
+
+Step 3 of the goals and progression plan. The Challenges menu was one list of 99 medals; it now reads like the trail map. No number in `PHYSICS`, `FREESTYLE` or the medal targets changed.
+
+### Added
+
+- **The mountain in six areas.** Village and T-Bar, Stock's, Quickdraw Front, The Bowls, Wildside and North Side, easiest first. A run belongs to the area its midpoint falls in (`world/areas.ts`), split by the lift lines, and `tests/areas.test.ts` pins the well-known runs to their areas.
+- **A card per area** in the Challenges menu, showing medals won and runs skied there with a progress bar. Open one for its timed runs (easiest first), slalom and parks, then its own run checklist. The first area with something left to do starts open.
+- **Next up.** Each area suggests one challenge: the first without a medal, then the first without gold, with the medal to go for. One click starts it.
+- **Short pitches and cuts fold away.** Timed runs under 300 m and the unnamed cuts sit in a closed list at the bottom of their area. They still count for medals and are never the suggestion.
+- **+300 Stoke for skiing every run in an area**, paid once per area and announced on the hill. Saves that had already finished an area are paid on first load.
+
+- **Built on the 0.9.70 menu controls.** With a controller or the arrow keys, up and down go row to row through the events and the open areas, `A` or `Enter` opens an area or starts the row, and `LB` / `RB` (Page Up / Page Down) jump from area to area. The header shows those buttons on a controller and a tap hint on a touch screen.
+
+### Changed
+
+- Apex events stay in their own section above the areas, since their courses cross areas. Gold nuggets and rewards follow the areas.
+- A slalom is listed as "Rookie's Trail slalom" so it reads apart from the timed run on the same trail, and a park in its default layout is named once.
+
 ## 0.9.77 (unreleased): The Quickdraw summit reads like Apex's
 
 First section of the Apex likeness tracker (#166, summit: #167). The top of Quickdraw is the first thing every player sees, so the Billy Goat Hut now faces the lift and the summit tells you where each run goes.

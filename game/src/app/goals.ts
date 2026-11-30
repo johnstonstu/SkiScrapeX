@@ -29,6 +29,7 @@ import { createCourseView, type CourseView } from '../render/scenery/courseView'
 import { createMogulView } from '../render/terrain/mogulView'
 import { bumpField } from '../world/moguls'
 import { EVENTS, buildEventCourse, isRaceFormat, matchDelta, paceRoute, raceTrack, type EventCourse } from '../world/events'
+import { AREAS, AREA_BONUS, areaOfLine } from '../world/areas'
 import { UNLOCKS, awardMedal, readProgress, recordBest, skiedRuns, unlockedIds, writeProgress } from './progress'
 import { createTargetBook } from './targets'
 import { STOKE, backfillStoke, formatStoke, medalStoke, rankOf } from './stoke'
@@ -38,7 +39,7 @@ import type { Challenge, Session } from './session'
 import type { Stage } from './stage'
 import { formatTime } from './format'
 import { nuggetHints } from './nuggetHints'
-import type { ChallengeData, ChallengeRow, ResultData, Summary } from '../ui/goalsPanels'
+import type { AreaData, ChallengeData, ChallengeRow, ResultData, Summary } from '../ui/goalsPanels'
 
 /** Groomed greens and blues of a slalom-friendly length make the slalom courses. */
 function pickSlalomRuns(runs: Run[]): Run[] {
@@ -62,6 +63,8 @@ const NUGGET_RADIUS = 2.6
 const PUSH_OFF_SPEED = 5
 /** Half width of the flagged lane down a timed run or slalom, metres (narrower on a narrow run). */
 const COURSE_LANE = 10
+/** Timed runs shorter than this are listed after the main ones, metres. */
+const MINOR_LENGTH = 300
 
 /** The park the aerials event uses, switched to its aerial layout while it runs. */
 const AERIAL_SITE = 'Aerial Site'
@@ -242,6 +245,29 @@ export function createGoals(options: {
     unsaved = 0
     const after = unlocked()
     return UNLOCKS.filter((unlock) => after.has(unlock.id) && !before.has(unlock.id)).map((unlock) => unlock.label)
+  }
+
+  /** Which area each run on the checklist belongs to. */
+  const areaOfRun = new Map(runs.filter((run) => lengths.has(run.name)).map((run) => [run.name, areaOfLine(mainLine(run), run.name)]))
+  /**
+   * Pay for each area whose every run is now skied. Announced unless this is
+   * the first load of an older save, which is paid quietly.
+   */
+  const exploreAreas = (announce: boolean) => {
+    const skied = new Set(skiedRuns(progress, lengths, SKIED_SHARE))
+    const paid = (progress.areas ??= [])
+    for (const area of AREAS) {
+      if (paid.includes(area.id)) continue
+      const names = [...areaOfRun].filter(([, id]) => id === area.id).map(([name]) => name)
+      if (!names.length || !names.every((name) => skied.has(name))) continue
+      paid.push(area.id)
+      addStoke(AREA_BONUS)
+      if (announce) news.push({ title: `${area.name} explored`, detail: `Every run skied · +${AREA_BONUS} Stoke` })
+    }
+  }
+  if (!progress.areas) {
+    exploreAreas(false)
+    writeProgress(progress)
   }
 
   return {
@@ -438,6 +464,7 @@ export function createGoals(options: {
             if (before < length * SKIED_SHARE && before + step >= length * SKIED_SHARE) {
               const earlier = unlocked()
               addStoke(STOKE.newRun)
+              exploreAreas(true)
               const newly = commit(earlier)
               message = { title: `Skied ${name}`, detail: `${skiedCount()}/${lengths.size} runs · +${STOKE.newRun} Stoke${newly.length ? ` · unlocked ${newly.join(', ')}` : ''}` }
             }
@@ -601,18 +628,20 @@ export function createGoals(options: {
       // Rows hold lazy challenges: book.ensure only runs when one is started.
       const lazy = (kind: 'time' | 'slalom', run: Run): ChallengeRow => {
         const id = `${kind}:${run.name}`
+        const length = polylineLength(lineOf(run))
         return {
           id,
-          name: run.name,
+          name: kind === 'slalom' ? `${run.name} slalom` : run.name,
           symbol: symbolOf(run),
-          detail: kind === 'slalom' ? `${gatesFor.get(run.name)?.length ?? 0} gates` : `${Math.round(polylineLength(lineOf(run)))} m`,
+          detail: kind === 'slalom' ? `${gatesFor.get(run.name)?.length ?? 0} gates` : `${Math.round(length)} m`,
           targets: book.get(id),
           score: false,
+          // Short pitches and the unnamed cuts sit under the main list.
+          minor: kind === 'time' && (length < MINOR_LENGTH || /^(Unmapped|Unnamed)/.test(run.name)),
           start: () => start(kind === 'time' ? this.timed(run) : this.slalom(run)),
         }
       }
       const skied = new Set(skiedRuns(progress, lengths, SKIED_SHARE))
-      const runRows = runs.filter((run) => lengths.has(run.name)).map((run) => ({ name: run.name, symbol: symbolOf(run), skied: skied.has(run.name) }))
       const eventRows: ChallengeRow[] = events.map((course) => ({
         id: `event:${course.def.id}`,
         name: course.def.name,
@@ -624,14 +653,28 @@ export function createGoals(options: {
         score: ['moguls', 'aerials'].includes(course.def.format),
         start: () => start(this.event(course)),
       }))
+      const areas: AreaData[] = AREAS.map((area) => ({ ...area, rows: [], runs: [], explored: false, bonus: AREA_BONUS }))
+      const areaFor = (line: Point2[], name = '') => areas.find((area) => area.id === areaOfLine(line, name))!
+      // Each area lists its timed runs easiest first, then its slalom and parks.
+      for (const run of timedRuns) areaFor(mainLine(run), run.name).rows.push(lazy('time', run))
+      for (const run of slalomRuns) areaFor(mainLine(run), run.name).rows.push(lazy('slalom', run))
+      for (const site of parkSites) {
+        const layout = LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout
+        // A park in its own layout is named once.
+        areaFor(site.line).rows.push(row(this.park(site) as Exclude<Challenge, { kind: 'free' }>, site.name, 'park', site.name.startsWith(layout) ? 'park' : layout))
+      }
+      for (const run of runs) {
+        if (lengths.has(run.name)) areas.find((area) => area.id === areaOfRun.get(run.name))!.runs.push({ name: run.name, symbol: symbolOf(run), skied: skied.has(run.name) })
+      }
+      for (const area of areas) {
+        area.rows.sort((a, b) => Number(a.minor ?? false) - Number(b.minor ?? false))
+        area.explored = area.runs.length > 0 && area.runs.every((run) => run.skied)
+      }
       return {
         summary: this.summary(),
         ticket: this.ticket(),
         events: eventRows,
-        slalom: slalomRuns.map((run) => lazy('slalom', run)),
-        park: parkSites.map((site) => row(this.park(site) as Exclude<Challenge, { kind: 'free' }>, site.name, 'park', LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout)),
-        timed: timedRuns.map((run) => lazy('time', run)),
-        runs: runRows,
+        areas: areas.filter((area) => area.rows.length || area.runs.length),
         nuggetsLeft: nuggetHints(nuggets, found, nuggetNear),
         unlocked: unlocked(),
       }

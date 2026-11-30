@@ -432,6 +432,49 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
 .rewards li.done strong { color: var(--text); }
 .challenge-group + .challenge-group { padding-top: 0.2rem; }
 
+/* Challenges by area: a card per part of the mountain, opened to show its list. */
+.area { margin: 0.5rem 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
+.area[open] { border-color: var(--line-strong); }
+.area > summary {
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; column-gap: 1.1rem; row-gap: 0.5rem;
+  padding: 0.75rem 0.9rem; cursor: pointer; list-style: none; border-radius: var(--radius-sm);
+}
+.area > summary::-webkit-details-marker { display: none; }
+.area > summary::before { content: "▸"; color: var(--accent); font-size: 0.85rem; margin-right: -0.5rem; transition: transform var(--fast) var(--ease); }
+.area[open] > summary::before { transform: rotate(90deg); }
+.area > summary:hover { background: var(--glass-hover); }
+.area-name { display: flex; flex-direction: column; gap: 0.1rem; font-size: 1.05rem; font-weight: 600; }
+.area-name small { font-size: 0.76rem; font-weight: 400; color: var(--faint); }
+.area-sub { margin: 0.9rem 0 0.2rem; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.area-count { display: flex; align-items: baseline; gap: 0.25rem; font-size: 1.05rem; font-weight: 300; font-variant-numeric: tabular-nums; }
+.area-count em { font-style: normal; color: var(--faint); font-size: 0.8rem; }
+.area-count small { margin-left: 0.15rem; font-size: 0.68rem; color: var(--faint); }
+.area-count .medal { width: 0.9rem; height: 0.9rem; align-self: center; }
+.area-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.area-bar > span { display: block; height: 100%; background: var(--accent); }
+.area.complete .area-bar > span { background: var(--good); }
+.area-body { padding: 0 0.9rem 0.8rem; }
+button.challenge.next-up { grid-template-columns: auto auto 1fr auto; border-color: rgba(255, 122, 69, 0.55); background: var(--accent-soft); }
+button.challenge.next-up .next-label { grid-row: 1 / 3; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0.85rem; color: var(--text); }
+.area-minor { margin: 0.5rem 0 0; }
+.area-minor > summary { padding: 0.35rem 0; font-size: 0.8rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.area-minor > summary small { margin-left: 0.3rem; font-weight: 600; color: var(--accent); }
+.area-runs { margin-top: 0.8rem; }
+.area-reward { margin: 0 0 0.3rem; font-size: 0.8rem; color: var(--muted); }
+.area-reward small { margin-left: 0.3rem; color: var(--accent); font-weight: 600; }
+.area-reward.done { color: var(--good); }
+.touch .area > summary, .touch .area-minor > summary { min-height: 2.75rem; }
+@media (max-width: 760px) {
+  /* Name on its own line, the two counts under it. */
+  .area > summary { display: flex; flex-wrap: wrap; column-gap: 0.9rem; }
+  .area > summary::before { margin-right: -0.3rem; }
+  .area-name { flex: 1 1 calc(100% - 2rem); }
+  .area-bar { flex: 0 0 100%; }
+  button.challenge.next-up .target { grid-column: 3; grid-row: 2; font-size: 0.78rem; }
+  button.challenge.next-up .name { grid-row: 1; }
+}
+
 /* ---------- Results ---------- */
 #results {
   position: fixed;
