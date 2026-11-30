@@ -128,7 +128,10 @@ export function buildSurface(
     })
   }
 
-  // Terrain parks: groomed look, park physics, no trees.
+  // Terrain parks: groomed look, park physics, no trees. Where two parks' corridors overlap
+  // (Prospector's lanes run beside Claim Jumper's), the snow belongs to the nearer park line,
+  // so the map and the screen name the park you are riding, not the one painted last.
+  const parkDistance = new Float32Array(width * height).fill(Infinity)
   for (const park of parks) {
     const location = names.push(park.name ?? 'Terrain park') - 1
     for (let k = 1; k < park.line.length; k++) {
@@ -138,8 +141,10 @@ export function buildSurface(
         const near = nearestOnPolyline(x, z, segment)
         if (near.distanceSq > park.halfWidth * park.halfWidth) return
         clear[index] = 1
-        locations[index] = location
         surface[index] = SurfaceId.park
+        if (near.distanceSq >= parkDistance[index]) return
+        parkDistance[index] = near.distanceSq
+        locations[index] = location
         heading[index] = Math.atan2(near.dirZ, near.dirX)
       })
     }
