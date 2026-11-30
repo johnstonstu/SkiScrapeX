@@ -36,7 +36,7 @@ export interface SledHooks {
 }
 
 /** Close enough to the parked sled to get on, metres. */
-const REACH = 7
+const REACH = 10
 /** Slower than this on foot to get on or call the sled, m/s. */
 const ON_FOOT_SLOW = 2.5
 /** Fast-forward on the sled track ride. */
