@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { SampleTerrain, SkiState, TrickEvent } from '../sim'
 import { createFollowCamera, type CameraStyle } from './followCamera'
-import { FIRST_PERSON, createFirstPersonView } from './firstPersonView'
+import { FIRST_PERSON, createFirstPersonView, firstPersonFov } from './firstPersonView'
 
 export { followHeading, steadyHeading, type CameraStyle } from './followCamera'
 
@@ -59,7 +59,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
 
   const applyFov = () => {
     if (mode === 'first') {
-      camera.fov = FIRST_PERSON.fov
+      camera.fov = firstPersonFov(camera.aspect)
     } else if (mode === 'follow') {
       camera.fov = baseFov + speedFov + lens
     } else {
@@ -198,7 +198,16 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         // Look along the skis (root), not the torso, so a tuck does not stare at the snow.
         ;(body ?? eye).getWorldQuaternion(eyeQuat)
         // A little behind and above the eyes, where a helmet camera rides.
-        eyePos.add(eyeShift.set(0, FIRST_PERSON.up, -(board ? FIRST_PERSON.boardBack : FIRST_PERSON.back)).applyQuaternion(eyeQuat))
+        if (board && body) {
+          // In the body's frame (+Z down the hill, +Y up): in toward the board's centre line, then back toward the tail.
+          body.worldToLocal(eyePos)
+          eyePos.x *= 1 - FIRST_PERSON.boardCentre
+          eyePos.y += FIRST_PERSON.boardUp
+          eyePos.z -= FIRST_PERSON.boardBack
+          body.localToWorld(eyePos)
+        } else {
+          eyePos.add(eyeShift.set(0, FIRST_PERSON.up, -FIRST_PERSON.back).applyQuaternion(eyeQuat))
+        }
         const seen = { speed: state.speed, airTime: state.air && !state.grounded ? state.air.time : null, grab: Boolean(state.air?.grab), board }
         lookDown.setFromAxisAngle(pitchAxis, -firstPerson.step(seen, dt, snap))
         eyeQuat.multiply(turnAround).multiply(lookDown)

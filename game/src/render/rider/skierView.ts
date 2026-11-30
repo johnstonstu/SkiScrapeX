@@ -1115,6 +1115,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // ---- Read the sim ----
       const skiing = pose === 'ski' && state.grounded && !rail && !air
       const stance = state.ridingSwitch ? -1 : 1
+      // First person on a board: the back arm is the right (-X) one riding regular, the left riding switch.
+      rig.setFirstPersonBoard(rig.firstPerson && rig.boarding ? -stance : 0)
       const speed = state.speed
       const still = skiing && speed < 0.5
       stillBlend += ((still ? 1 : 0) - stillBlend) * ease(4, dt)

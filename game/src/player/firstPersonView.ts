@@ -8,10 +8,13 @@
 export const FIRST_PERSON = {
   /** Vertical field of view, degrees. Wide, like a helmet camera, so the tips and both hands fit. */
   fov: 94,
+  /** On a tall phone screen the lens opens up (to at most `maxFov`) so the picture is at least this wide, degrees; otherwise it is a slot. */
+  minWideFov: 76,
+  maxFov: 112,
   /** Look this far below the line of the skis while riding. */
   lookDown: 0.4,
   /** On a snowboard the nose is closer in, so the eyes go a little further down. */
-  boardLookDown: 0.46,
+  boardLookDown: 0.6,
   /** Less of it at speed: the eyes go further down the hill. */
   speedLift: 0.07,
   /** Speeds (m/s) between which `speedLift` comes in. */
@@ -29,8 +32,16 @@ export const FIRST_PERSON = {
   /** The camera sits this far behind and above the eye point, just behind the head. The head and the body of the jacket are not drawn, so nothing is in the way. */
   back: 0.3,
   up: 0.04,
-  /** A snowboarder stands side-on, so the camera stays nearer the eyes and the front arm leads in from the edge of the picture. */
-  boardBack: 0.1,
+  /**
+   * A snowboarder stands side-on with the head over the toe edge and near the
+   * front foot, so from the eyes the nose is under the bottom of the picture. The
+   * camera rides back toward the tail and in over the board (`boardCentre` of the
+   * way from the eyes to the board's centre line), where the board runs up the
+   * middle of the view from the front foot to the nose.
+   */
+  boardBack: 0.45,
+  boardUp: -0.05,
+  boardCentre: 0.5,
   /** How tightly the view follows the body, 1/s: on snow, and a little looser through a spin or flip. */
   follow: 14,
   airFollow: 11,
@@ -48,6 +59,13 @@ export interface FirstPersonInput {
   grab: boolean
   /** Riding a snowboard. */
   board?: boolean
+}
+
+/** Vertical field of view for a screen of this width / height, degrees. */
+export function firstPersonFov(aspect: number, knobs = FIRST_PERSON): number {
+  const toRad = Math.PI / 360
+  const forWidth = Math.atan(Math.tan(knobs.minWideFov * toRad) / Math.max(0.1, aspect)) / toRad
+  return Math.min(knobs.maxFov, Math.max(knobs.fov, forWidth))
 }
 
 /** The pitch the view wants this instant, before easing. */
