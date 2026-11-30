@@ -55,3 +55,7 @@ body.touch #sled-prompt {
   bottom: calc(env(safe-area-inset-bottom, 0px) + 170px);
   font-size: 16px;
 }
+/* Behind the binoculars (their own keys use E and Enter). */
+body:has(#binoculars:not([hidden])) #sled-prompt {
+  display: none;
+}
