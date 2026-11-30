@@ -48,6 +48,32 @@ export const FIRST_PERSON = {
   /** Hands are raised this much (skis, snowboard) so the gloves and poles sit in the lower corners. */
   handRaise: 0.2,
   boardHandRaise: 0.12,
+  /**
+   * Eyes level. The skis roll with every mogul and across a side hill, and the
+   * view used to roll with them (on Kristi's bumps the horizon swung up to 39
+   * degrees, 13 on average). A skier's head stays upright while the legs take
+   * the terrain, so the view takes this share of its roll out, on the snow and
+   * in plain airs: the horizon still leans a little with the hill. Deep tilts,
+   * flips and a view looking almost straight down keep all of it (`level*`), so
+   * tricks still turn the picture.
+   */
+  level: 0.75,
+  /** Roll, radians, over which the levelling lets go (inverts, corks). */
+  levelRollFrom: 0.8,
+  levelRollTo: 1.3,
+  /** Flip turned so far, radians, over which the levelling and the pitch steadying let go, so a flip tumbles the view. */
+  levelFlipFrom: 0.3,
+  levelFlipTo: 0.9,
+  /** How straight up or down the view looks (|up component|) over which the levelling lets go: roll means nothing there. */
+  levelSteepFrom: 0.9,
+  levelSteepTo: 0.98,
+  /**
+   * The skis also pitch up and down over every bump and the head much less: the
+   * view keeps this share of a quick change of pitch. Slow ones, onto a steeper
+   * pitch or over a roll, come through whole within a second (`pitchFollow`, 1/s).
+   */
+  bumpPitch: 0.4,
+  pitchFollow: 3,
 }
 
 export interface FirstPersonInput {
@@ -59,6 +85,24 @@ export interface FirstPersonInput {
   grab: boolean
   /** Riding a snowboard. */
   board?: boolean
+  /** Radians of flip turned so far in this air (0 on the snow). */
+  flip?: number
+}
+
+const ramp = (from: number, to: number, value: number) => {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * Share of the view's roll to take out this instant (0 to `level`). `roll` is the
+ * picture's tilt in radians, `forwardUp` the up component of the line of sight.
+ */
+export function levelShare(roll: number, forwardUp: number, input: FirstPersonInput, knobs = FIRST_PERSON): number {
+  const deep = ramp(knobs.levelRollFrom, knobs.levelRollTo, Math.abs(roll))
+  const steep = ramp(knobs.levelSteepFrom, knobs.levelSteepTo, Math.abs(forwardUp))
+  const flip = ramp(knobs.levelFlipFrom, knobs.levelFlipTo, Math.abs(input.flip ?? 0))
+  return knobs.level * (1 - deep) * (1 - steep) * (1 - flip)
 }
 
 /** Vertical field of view for a screen of this width / height, degrees. */
@@ -79,7 +123,19 @@ export function wantedLookDown(input: FirstPersonInput, knobs = FIRST_PERSON): n
 
 export function createFirstPersonView(knobs = FIRST_PERSON) {
   let down = knobs.lookDown
+  /** The skis' pitch with the bumps taken out, radians. */
+  let slowPitch: number | null = null
   return {
+    /**
+     * Extra radians to look down so the view nods less than the skis over bumps.
+     * `pitch` is how far the skis point above level, radians.
+     */
+    steadyPitch(pitch: number, input: FirstPersonInput, dt: number, snap = false): number {
+      const flip = ramp(knobs.levelFlipFrom, knobs.levelFlipTo, Math.abs(input.flip ?? 0))
+      if (snap || slowPitch === null) slowPitch = pitch
+      else slowPitch += (pitch - slowPitch) * Math.max(flip, 1 - Math.exp(-knobs.pitchFollow * dt))
+      return (1 - knobs.bumpPitch) * (pitch - slowPitch) * (1 - flip)
+    },
     /** Radians to look below the line of the skis, eased. `snap` jumps straight there. */
     step(input: FirstPersonInput, dt: number, snap = false): number {
       const want = wantedLookDown(input, knobs)

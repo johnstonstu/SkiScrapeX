@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PERSON, createFirstPersonView, firstPersonFov, wantedLookDown } from '../src/player/firstPersonView'
+import { FIRST_PERSON, createFirstPersonView, firstPersonFov, levelShare, wantedLookDown } from '../src/player/firstPersonView'
 
 const riding = { speed: 8, airTime: null, grab: false }
 
@@ -68,5 +68,33 @@ describe('first-person view', () => {
     expect(below(0.25)).toBeLessThan(pitch + half)
     // The horizon stays in the top third.
     expect(pitch).toBeLessThan(half * 0.8)
+  })
+
+  it('keeps the eyes level on bumps and side hills, but lets a flip or an invert turn the view', () => {
+    // Riding: a 30 degree tilt looking down the hill loses most of its roll.
+    expect(levelShare(0.5, -0.6, riding)).toBe(FIRST_PERSON.level)
+    expect(FIRST_PERSON.level).toBeGreaterThanOrEqual(0.6)
+    expect(FIRST_PERSON.level).toBeLessThan(1)
+    // Upside down, deep in a flip or looking straight down at the skis: left alone.
+    expect(levelShare(Math.PI, -0.2, riding)).toBe(0)
+    expect(levelShare(0.3, -0.2, { ...riding, airTime: 0.6, flip: 1.2 })).toBe(0)
+    expect(levelShare(0.3, -0.99, riding)).toBe(0)
+    // A plain air (spins included) is levelled like the snow.
+    expect(levelShare(0.3, -0.4, { ...riding, airTime: 0.6, flip: 0 })).toBe(FIRST_PERSON.level)
+  })
+
+  it('takes most of a bump out of the pitch but follows a change of slope', () => {
+    const view = createFirstPersonView()
+    view.steadyPitch(-0.4, riding, 1 / 60, true)
+    // Over a bump the skis tip up 0.3 rad for a moment: the view keeps only part of it.
+    const bump = view.steadyPitch(-0.1, riding, 1 / 60)
+    expect(bump).toBeGreaterThan(0.3 * (1 - FIRST_PERSON.bumpPitch) * 0.9)
+    // Onto a steeper pitch for good: within a second and a half the view follows it all.
+    let settle = 0
+    for (let i = 0; i < 90; i++) settle = view.steadyPitch(-0.6, riding, 1 / 60)
+    expect(Math.abs(settle)).toBeLessThan(0.01)
+    // In a flip the view turns with the skis, and picks up again after landing without a jump.
+    for (let i = 0; i < 30; i++) expect(view.steadyPitch(-0.6 + i * 0.05, { ...riding, airTime: 0.5, flip: 1 + i * 0.1 }, 1 / 60)).toBe(0)
+    expect(Math.abs(view.steadyPitch(0.85, riding, 1 / 60))).toBeLessThan(0.01)
   })
 })

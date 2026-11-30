@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { SampleTerrain, SkiState, TrickEvent } from '../sim'
 import { createFollowCamera, type CameraStyle } from './followCamera'
-import { FIRST_PERSON, createFirstPersonView, firstPersonFov } from './firstPersonView'
+import { FIRST_PERSON, createFirstPersonView, firstPersonFov, levelShare, type FirstPersonInput } from './firstPersonView'
 
 export { followHeading, steadyHeading, type CameraStyle } from './followCamera'
 
@@ -58,6 +58,24 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   const turnAround = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
   const eyePos = new THREE.Vector3()
   const smoothQuat = new THREE.Quaternion()
+  const sight = new THREE.Vector3()
+  const sightRight = new THREE.Vector3()
+  const levelRight = new THREE.Vector3()
+  const rollAxis = new THREE.Vector3()
+  const rollFix = new THREE.Quaternion()
+  /** Eyes level: turn the view about its line of sight to take most of the roll out (FIRST_PERSON.level). */
+  const levelView = (view: THREE.Quaternion, seen: FirstPersonInput) => {
+    sight.set(0, 0, -1).applyQuaternion(view)
+    sightRight.set(1, 0, 0).applyQuaternion(view)
+    // The level right-hand direction for this line of sight: sight x world up.
+    levelRight.set(-sight.z, 0, sight.x)
+    const flat = levelRight.length()
+    if (flat < 1e-3) return
+    levelRight.divideScalar(flat)
+    const roll = Math.atan2(sight.dot(rollAxis.crossVectors(levelRight, sightRight)), levelRight.dot(sightRight))
+    const share = levelShare(roll, sight.y, seen)
+    if (share > 0) view.premultiply(rollFix.setFromAxisAngle(sight, -roll * share))
+  }
   let baseFov = camera.fov
   let shake = 1
   let landing = 0
@@ -236,9 +254,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         } else {
           eyePos.add(eyeShift.set(0, FIRST_PERSON.up, -FIRST_PERSON.back).applyQuaternion(eyeQuat))
         }
-        const seen = { speed: state.speed, airTime: state.air && !state.grounded ? state.air.time : null, grab: Boolean(state.air?.grab), board: board && !seated }
-        lookDown.setFromAxisAngle(pitchAxis, -firstPerson.step(seen, dt, snap))
-        eyeQuat.multiply(turnAround).multiply(lookDown)
+        const flying = Boolean(state.air) && !state.grounded
+        const seen = { speed: state.speed, airTime: flying ? state.air!.time : null, grab: Boolean(state.air?.grab), board: board && !seated, flip: flying ? state.air!.flip : 0 }
+        // The skis pitch over every bump; the eyes much less.
+        sight.set(0, 0, 1).applyQuaternion(eyeQuat)
+        const settle = firstPerson.steadyPitch(Math.asin(THREE.MathUtils.clamp(sight.y, -1, 1)), seen, dt, snap)
+        eyeQuat.multiply(turnAround)
+        levelView(eyeQuat, seen)
+        lookDown.setFromAxisAngle(pitchAxis, -(firstPerson.step(seen, dt, snap) + settle))
+        eyeQuat.multiply(lookDown)
         // Smoothed so body sway does not jitter, a touch looser through a spin.
         if (snap) smoothQuat.copy(eyeQuat)
         else smoothQuat.slerp(eyeQuat, 1 - Math.exp(-firstPerson.followRate(seen) * dt))
