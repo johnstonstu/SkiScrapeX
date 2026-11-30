@@ -39,7 +39,7 @@ import type { Challenge, Session } from './session'
 import type { Stage } from './stage'
 import { formatTime } from './format'
 import { nuggetHints } from './nuggetHints'
-import type { HillStart } from './hillStarts'
+import { wandDistance, type HillStart } from './hillStarts'
 import type { AreaData, ChallengeData, ChallengeRow, ResultData, Summary } from '../ui/goalsPanels'
 
 /** Groomed greens and blues of a slalom-friendly length make the slalom courses. */
@@ -330,9 +330,11 @@ export function createGoals(options: {
      * Stop above one and push through it to start that run (app/hillStarts.ts).
      */
     hillStarts(): { start: HillStart; challenge: () => Challenge }[] {
+      const liftTops = resort.lifts.map((lift) => lift.top)
       const wand = (id: string, kind: HillStart['kind'], name: string, line: Point2[]): HillStart => {
-        const [x, z] = pointAlong(line, 4)
-        const [ax, az] = pointAlong(line, 16)
+        const along = wandDistance(line, liftTops)
+        const [x, z] = pointAlong(line, along)
+        const [ax, az] = pointAlong(line, along + 12)
         const n = Math.hypot(ax - x, az - z) || 1
         return { id, kind, name, x, z, dirX: (ax - x) / n, dirZ: (az - z) / n }
       }

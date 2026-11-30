@@ -1151,7 +1151,7 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     hints.update(game.skier, input, dt, game.challenge.kind === 'free' && !coach.active && !game.tutorialLine && ui.coach.hidden && Boolean(game.stage.world))
     flow.coachTips()
     flow.checkEvents()
-    stepHillStarts()
+    stepHillStarts(dt)
   }
   return { steps, pose }
 }
@@ -1160,10 +1160,10 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
 let hillStarts: ReturnType<typeof createHillStarts> | null = null
 let hillChallenge = new Map<string, () => Challenge>()
 let hillStartView: ReturnType<typeof createHillStartView> | null = null
-function stepHillStarts() {
+function stepHillStarts(dt: number) {
   const free = game.challenge.kind === 'free' && !game.ride && !game.tutorialLine && !coach.active
   if (hillStartView) hillStartView.object.visible = game.challenge.kind === 'free'
-  const hit = hillStarts?.step(game.skier, free)
+  const hit = hillStarts?.step(game.skier, free, dt)
   if (hit?.type === 'primed') {
     tricks.show(hit.start.name, hit.start.kind === 'park' ? 'Push off through the start for a park attack' : 'Push off through the start for a timed run', 'bank')
   } else if (hit?.type === 'go') {
