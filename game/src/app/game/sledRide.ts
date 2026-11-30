@@ -322,6 +322,10 @@ export function createSledRide(game: GameState, hooks: SledHooks) {
     get auto() {
       return auto
     },
+    /** How fast game time runs for the camera: the fast-forward, and a quicker follow at sled speeds. */
+    get cameraPace() {
+      return riding ? (auto ? AUTO_SPEEDUP : 1) * 1.8 : 1
+    },
     get state(): SledState | null {
       return sled
     },

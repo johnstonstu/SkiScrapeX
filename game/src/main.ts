@@ -1179,7 +1179,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   rig.update(
     view,
     game.stage.slope.sampleTerrain,
-    dt,
+    dt * sled.cameraPace,
     game.ride ? undefined : cameraBlocked,
     skierView.eye,
     skierView.object,
