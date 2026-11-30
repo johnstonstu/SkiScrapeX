@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { loadApexWorld } from './apexWorld'
 import { rideMainLine } from './parkBot'
-import { DROP_IN_SPEED, FEATURES, dropInSpawn, jumpOutcome, jumpWindow, landingAt, jumpShape, parkOnRun, parkBeside, parkSitesFromLines, placeFeatures, placeLineup, buildParkOverlay, type PlacedFeature } from '../src/world/park'
+import { DROP_IN_SPEED, FEATURES, LANE_GAP, dropInSpawn, entranceSignSpot, featureWidth, laneOffsets, parkSignSides, rowSignSpots, jumpOutcome, jumpWindow, landingAt, jumpShape, parkOnRun, parkBeside, parkSitesFromLines, placeFeatures, placeLineup, buildParkOverlay, type PlacedFeature } from '../src/world/park'
 import { snapLipSpeed } from '../src/app/parkPace'
 import { createSkiState, createSteadySlope } from '../src/sim'
 import { polylineLength } from '../src/world/resort'
@@ -56,6 +56,16 @@ describe('jump windows from the jump shapes', () => {
     expect(s.speed).toBeLessThan(11)
     expect(s.speed).toBeGreaterThan(8)
     expect(s.vy / s.vz).toBeCloseTo(4 / 15, 6)
+  })
+})
+
+describe('lanes', () => {
+  it('spaces side-by-side features with flat snow between them, lanes no closer than 9 m', () => {
+    const rows = [['kickerPro', 'rail', 'kickerPro'], ['kickerM', 'box', 'kickerS']].map((row) => row.map((id) => FEATURES[id]))
+    const { left, right } = laneOffsets(rows)
+    expect(right - featureWidth(FEATURES.kickerPro)).toBeGreaterThanOrEqual(LANE_GAP)
+    expect(left - featureWidth(FEATURES.kickerPro) / 2 - featureWidth(FEATURES.rail) / 2).toBeGreaterThanOrEqual(LANE_GAP - 1e-9)
+    expect(laneOffsets([[FEATURES.box, FEATURES.rail, FEATURES.box]])).toEqual({ left: 9, right: 9 })
   })
 })
 
@@ -124,6 +134,49 @@ describe.skipIf(!hasData)('Apex park lines', () => {
       if (a.site === b.site) continue
       expect(corners(a.f).some(([x, z]) => inside(b.f, x, z)), `${a.site} ${a.f.spec.label} in ${b.site} ${b.f.spec.label}`).toBe(false)
     }
+  })
+
+  it('rides every side lane hands-off too: no crash, every jump in the sweet spot, rolling all the way', () => {
+    for (const site of sites) {
+      for (const lane of [1, 2]) {
+        const ride = rideMainLine(world, site, site.layout, { lane })
+        if (!ride.main.length) continue
+        const name = `${site.name} lane ${lane}`
+        expect(ride.crashes, name).toBe(0)
+        expect(ride.maxDrift, name).toBeLessThan(3)
+        expect(ride.minKmh, name).toBeGreaterThan(8)
+        for (const hit of ride.hits) expect(hit.outcome, `${name} ${hit.feature.spec.label} at ${hit.lip.toFixed(0)} km/h`).toBe('sweet')
+        expect(ride.hits.length, name).toBe(ride.main.filter((f) => f.lip).length)
+      }
+    }
+  }, 180000)
+
+  it('keeps every sign out of every line: no board in a run-in, takeoff, landing or run-out (Stu, 2026-11-30)', () => {
+    const sides = parkSignSides(sites)
+    const placed = sites.map((site, i) => {
+      const features = placeFeatures(site, site.layout, world.grid.heightAt)
+      for (const f of features) f.row!.signSide = sides[i]
+      return buildParkOverlay(features, world.grid.sampleTerrain, world.grid.heightAt).features
+    })
+    const all = placed.flat()
+    // A feature's line: 12 m of run-in above its takeoff, the feature, 6 m of run-out, its width and a metre either side.
+    const inLine = (x: number, z: number) => all.find((f) => {
+      const u = (x - f.x) * f.dirX + (z - f.z) * f.dirZ
+      const v = -(x - f.x) * f.dirZ + (z - f.z) * f.dirX
+      return u >= -12 && u <= f.footprint + 6 && Math.abs(v) <= featureWidth(f.spec) / 2 + 2
+    })
+    sites.forEach((site, i) => {
+      const boards = rowSignSpots(placed[i])
+      expect(boards.length, site.name).toBe(new Set(placed[i].map((f) => f.row)).size)
+      for (const board of [...boards, entranceSignSpot(site.featureLine!, placed[i])]) {
+        const hit = inLine(board.x, board.z)
+        expect(hit, `${site.name} board in the line of ${hit?.spec.label}`).toBeUndefined()
+      }
+    })
+    // Two parks side by side put their boards on their far sides.
+    const claim = sites.findIndex((s) => s.name === 'Claim Jumper')
+    const prospector = sites.findIndex((s) => s.name === 'Prospector')
+    expect(sides[claim]).toBe(-sides[prospector])
   })
 
   it('lines every park up the same way: three lanes, main line in the middle', () => {
