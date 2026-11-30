@@ -101,8 +101,30 @@ async function play(sc) {
       window.requestAnimationFrame = (cb) => { if (virt) { queue.push(cb); return 0 } return raf(cb) }
       const anims = new Map()
       const syncAnims = () => { for (const a of document.getAnimations()) { if (!anims.has(a)) { anims.set(a, t); a.pause() } try { a.currentTime = t - anims.get(a) } catch {} } }
+      // Timers run on the virtual clock too, so a card shown for 2.2 s stays up for 2.2 s of game time
+      // (on the software GPU a frame takes about a second, so real-time timers hid cards after a frame or two).
+      const realSet = window.setTimeout.bind(window), realClear = window.clearTimeout.bind(window)
+      const realSetInterval = window.setInterval.bind(window), realClearInterval = window.clearInterval.bind(window)
+      const timers = new Map()
+      let nextTimer = 1e7
+      const addTimer = (cb, ms, args, every) => { const id = nextTimer++; timers.set(id, { due: t + Math.max(0, Number(ms) || 0), cb, args, every }); return id }
+      window.setTimeout = (cb, ms, ...args) => (virt ? addTimer(cb, ms, args, 0) : realSet(cb, ms, ...args))
+      window.setInterval = (cb, ms, ...args) => (virt ? addTimer(cb, ms, args, Math.max(1, Number(ms) || 0)) : realSetInterval(cb, ms, ...args))
+      window.clearTimeout = (id) => (timers.delete(id) ? undefined : realClear(id))
+      window.clearInterval = (id) => (timers.delete(id) ? undefined : realClearInterval(id))
+      const fireTimers = () => {
+        for (let guard = 0; guard < 10000; guard++) {
+          let id = null, due = Infinity
+          for (const [k, v] of timers) if (v.due <= t && v.due < due) { id = k; due = v.due }
+          if (id === null) return
+          const timer = timers.get(id)
+          if (timer.every) timer.due += timer.every
+          else timers.delete(id)
+          try { typeof timer.cb === 'function' ? timer.cb(...timer.args) : (0, eval)(String(timer.cb)) } catch (e) { queueMicrotask(() => { throw e }) }
+        }
+      }
       window.__ptVirtual = () => { start = realNow(); t = 0; virt = true }
-      window.__ptStep = () => { t += 1000 / fps; syncAnims(); const q = queue; queue = []; for (const cb of q) cb(start + t); return t / 1000 }
+      window.__ptStep = () => { t += 1000 / fps; syncAnims(); fireTimers(); const q = queue; queue = []; for (const cb of q) cb(start + t); return t / 1000 }
     }, { fps, quality, storage: sc.storage ?? {} })
     await page.goto(base + sc.query + (sc.query.includes('?') ? '&' : '?') + 'test')
     await page.waitForFunction(() => window.__game?.skier && document.querySelector('#status')?.textContent === '' && !document.querySelector('.title-progress'), null, { timeout: 240000 })
@@ -144,6 +166,8 @@ async function play(sc) {
         const off = Math.atan2(Math.sin(want - s.heading), Math.cos(want - s.heading))
         key('ArrowRight', off > 0.1); key('ArrowLeft', off < -0.1)
         key('ArrowDown', !!b.maxSpeed && s.grounded && s.speed > b.maxSpeed)
+        // A player holds tuck to push off a flat or out of deep snow.
+        if (b.tuckBelow) key('ArrowUp', s.grounded && s.speed < b.tuckBelow)
       }, [sc.bot, t])
       await page.evaluate(() => window.__ptStep())
       samples.push(await page.evaluate((t) => {
@@ -154,7 +178,18 @@ async function play(sc) {
           ;(window.__ptTricks ??= []).push({ t: +t.toFixed(2), kind: s.trick.kind, name: s.trick.name, grade: s.trick.grade, points: s.trick.points, air: +(s.trick.airTime ?? 0).toFixed(2) })
         }
         return [+t.toFixed(3), +s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), s.grounded ? 1 : 0, +s.speed.toFixed(2), s.mode, s.crashed > 0 ? 1 : 0, r.calls, g.challenge?.kind ?? null,
-          s.washout > 0 ? 1 : 0, +(s.skid ?? 0).toFixed(2), +(s.gliding ?? 0).toFixed(2), s.boosting ? 1 : 0, s.tuck ? 1 : 0, +((s.heading ?? 0)).toFixed(3)]
+          s.washout > 0 ? 1 : 0, +(s.skid ?? 0).toFixed(2), +(s.gliding ?? 0).toFixed(2), s.boosting ? 1 : 0, s.tuck ? 1 : 0, +((s.heading ?? 0)).toFixed(3),
+          ...viewAngles(g.camera.matrixWorld.elements)]
+        // The picture's tilt (roll of the horizon, + clockwise) and how far the view looks up or down, degrees.
+        function viewAngles(e) {
+          const fx = -e[8], fy = -e[9], fz = -e[10], rx = e[0], ry = e[1], rz = e[2]
+          const pitch = Math.asin(Math.max(-1, Math.min(1, fy))) * 180 / Math.PI
+          const ll = Math.hypot(fx, fz)
+          if (ll < 0.2) return [0, +pitch.toFixed(1)]
+          const lx = -fz / ll, lz = fx / ll
+          const roll = Math.atan2(fx * (-lz * ry) + fy * (lz * rx - lx * rz) + fz * (lx * ry), lx * rx + lz * rz) * 180 / Math.PI
+          return [+roll.toFixed(1), +pitch.toFixed(1)]
+        }
       }, t))
       if (keyframes.length && t >= keyframes[0]) { const kt = keyframes.shift(); const file = join(dir, `still-${kt}s.jpg`); await page.screenshot({ path: file, type: 'jpeg', quality: 90 }); shots.push({ t: kt, file }) }
       if (clips && t >= (sc.from ?? 0)) await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 85 })

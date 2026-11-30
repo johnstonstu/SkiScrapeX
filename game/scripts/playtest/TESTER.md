@@ -14,6 +14,8 @@ How to read it:
 - WebGL warnings such as `GL_INVALID_VALUE ... Offset overflows texture dimensions` appear at random on every build. Only call them out if they become far more frequent or come with visible damage.
 - Snow particles, background skiers and idle animations are not seeded. Small differences there are noise. A consistent difference across scenarios is not.
 - Bots steer a line with arrow keys. A bot getting stuck in the same place on both builds is a bot problem; a new stuck window, crash or lost distance is a finding.
+- Two builds rarely start on exactly the same frame, so a rough bot drifts onto a different line after a few seconds: the sloppy mogul run's distance moves by about 10% between identical builds, from a bump taken or missed. Compare where the two runs part in `frames.json` before calling it a regression.
+- The feel table (edge washouts, skid, glide and booster seconds, tricks and their landings) and the view table (first person only: how far the horizon tilts and how fast the view nods, on the snow) come from every frame. A small change is noise; a doubling, or a new washout or crash, is a finding.
 - `end_hud` is the HUD title on the last frame (for the slalom, the gate count reached).
 
 ## Report back, in this order

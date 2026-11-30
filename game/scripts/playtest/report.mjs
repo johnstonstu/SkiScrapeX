@@ -6,7 +6,7 @@
  */
 
 /** One sample per frame, in this order. */
-export const FRAME_FIELDS = ['t', 'x', 'y', 'z', 'grounded', 'speed', 'mode', 'crashed', 'drawCalls', 'challenge', 'washout', 'skid', 'gliding', 'boosting', 'tuck', 'heading']
+export const FRAME_FIELDS = ['t', 'x', 'y', 'z', 'grounded', 'speed', 'mode', 'crashed', 'drawCalls', 'challenge', 'washout', 'skid', 'gliding', 'boosting', 'tuck', 'heading', 'view_roll', 'view_pitch']
 
 /** Console lines that come from headless Chromium and SwiftShader, not from the game. */
 export const NOISE = [
@@ -29,6 +29,8 @@ export function summarize(samples, { fps, from = 0, stuckSeconds = 2, stuckSpeed
   let distance = 0, air = 0, crashes = 0, top = 0, sum = 0, maxDraw = 0, stuck = 0, still = 0, longestAir = 0, airRun = 0
   // Feel signals (frames recorded since the playtest's second version; older baselines lack them).
   let washouts = 0, skidSum = 0, skidN = 0, glide = 0, boost = 0
+  // View steadiness on the snow (frames carry the picture's roll and pitch since the third version).
+  let rollMax = 0, rollSum = 0, nodSum = 0, viewN = 0
   const stuckAt = []
   for (let i = 0; i < rows.length; i++) {
     const [t, x, , z, grounded, speed, , crashed, draw, , washout, skid, gliding, boosting] = rows[i]
@@ -37,6 +39,13 @@ export function summarize(samples, { fps, from = 0, stuckSeconds = 2, stuckSpeed
     if (grounded && !crashed && speed > 3 && typeof skid === 'number') { skidSum += skid; skidN++ }
     if (gliding > 0.05) glide++
     if (boosting) boost++
+    const roll = rows[i][16], pitch = rows[i][17]
+    if (typeof roll === 'number' && grounded && !crashed && prev && prev[4] && typeof prev[17] === 'number') {
+      rollMax = Math.max(rollMax, Math.abs(roll))
+      rollSum += Math.abs(roll)
+      nodSum += Math.abs(pitch - prev[17]) * fps
+      viewN++
+    }
     if (prev) distance += Math.hypot(x - prev[1], z - prev[3])
     if (!grounded) { air += 1 / fps; airRun += 1 / fps; longestAir = Math.max(longestAir, airRun) } else airRun = 0
     if (crashed && !(prev && prev[7])) crashes++
@@ -68,6 +77,13 @@ export function summarize(samples, { fps, from = 0, stuckSeconds = 2, stuckSpeed
           avg_skid: skidN ? +(skidSum / skidN).toFixed(2) : null,
           glide_s: +(glide / fps).toFixed(2),
           boost_s: +(boost / fps).toFixed(2),
+        }
+      : {}),
+    ...(viewN
+      ? {
+          view_roll_max: +rollMax.toFixed(1),
+          view_roll_avg: +(rollSum / viewN).toFixed(1),
+          view_nod: +(nodSum / viewN).toFixed(1),
         }
       : {}),
     ...trickSummary(tricks.filter((k) => k.t >= from)),
@@ -182,6 +198,18 @@ export function markdown(report) {
       if (s.failed) continue
       const b = s.baseline?.metrics
       L.push(`| ${s.name} | ${feel.map((k) => (b && b[k] !== undefined && b[k] !== s.metrics[k] ? `${cell(b[k])} -> ${cell(s.metrics[k])}` : cell(s.metrics[k]))).join(' | ')} |`)
+    }
+    L.push('')
+  }
+  // Only views that tilt (first person); the follow camera keeps the horizon level by construction.
+  const view = ['view_roll_max', 'view_roll_avg', 'view_nod']
+  const tilted = scenarios.filter((s) => !s.failed && (s.metrics?.view_roll_max > 1 || s.baseline?.metrics?.view_roll_max > 1))
+  if (tilted.length) {
+    L.push('View steadiness on the snow, degrees: the most and the average the horizon tilts, and how fast the view nods up and down (degrees per second).', '')
+    L.push(`| Scenario | ${view.join(' | ')} |`, `| --- | ${view.map(() => '---').join(' | ')} |`)
+    for (const s of tilted) {
+      const b = s.baseline?.metrics
+      L.push(`| ${s.name} | ${view.map((k) => (b && b[k] !== undefined && b[k] !== s.metrics[k] ? `${cell(b[k])} -> ${cell(s.metrics[k])}` : cell(s.metrics[k]))).join(' | ')} |`)
     }
     L.push('')
   }

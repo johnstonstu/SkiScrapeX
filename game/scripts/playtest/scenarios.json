@@ -1,5 +1,5 @@
 {
- "$comment": "Scenarios for npm run playtest. query is appended to the game URL with &test. bot steers a centre line (x,z points, or \"challenge\" for the current event's gates): it aims 3 points ahead, swings +-swing radians every period seconds and brakes above maxSpeed m/s. steps run at t seconds: key/up hold and release a key code, press taps one, eval runs JS in the page. keyframes are seconds to save as full-size stills. storage sets localStorage entries (JSON values) before the page loads, e.g. the outfit for a snowboard.",
+ "$comment": "Scenarios for npm run playtest. query is appended to the game URL with &test. bot steers a centre line (x,z points, or \"challenge\" for the current event's gates): it aims 3 points ahead, swings +-swing radians every period seconds, brakes above maxSpeed m/s and, with tuckBelow, holds tuck (a push) when slower than that. steps run at t seconds: key/up hold and release a key code, press taps one, eval runs JS in the page. keyframes are seconds to save as full-size stills. storage sets localStorage entries (JSON values) before the page loads, e.g. the outfit for a snowboard.",
  "scenarios": [
   {
    "name": "kristis-moguls-clean",
@@ -1582,8 +1582,8 @@
   },
   {
    "name": "glades-any-which-way",
-   "about": "Any Which Way Glades: tight turns between trees, brakes above 36 km/h. Tree brushes, knocks and crashes in the forest.",
-   "query": "?at=1736.0,2076.7,11.7",
+   "about": "Any Which Way Glades from where the trees start: tight turns between trees, brakes above 36 km/h, pushes when slower than 11 km/h. Tree brushes, knocks and crashes in the forest.",
+   "query": "?at=1732.0,2100.2,-10.4",
    "seconds": 16,
    "bot": {
     "start": 1,
@@ -1591,18 +1591,6 @@
     "swing": 0.5,
     "maxSpeed": 10,
     "line": [
-     [
-      1736.0,
-      2076.7
-     ],
-     [
-      1733.6,
-      2084.3
-     ],
-     [
-      1732.8,
-      2092.2
-     ],
      [
       1732.0,
       2100.2
@@ -1722,8 +1710,13 @@
      [
       1863.0,
       2286.1
+     ],
+     [
+      1868.6,
+      2291.7
      ]
-    ]
+    ],
+    "tuckBelow": 3
    },
    "keyframes": [
     5,
@@ -1872,6 +1865,267 @@
    "keyframes": [
     4,
     9
+   ]
+  },
+  {
+   "name": "first-person-board",
+   "about": "Juniper on a snowboard in first person (C at 0.5 s), long turns across the groomer: the nose in view, the horizon on heel and toe turns, no clipping.",
+   "query": "?at=1536.1,1515.5,154.1",
+   "seconds": 16,
+   "storage": {
+    "skiscrapex.outfit": {
+     "model": "snowboard"
+    }
+   },
+   "steps": [
+    {
+     "t": 0.5,
+     "press": "KeyC"
+    }
+   ],
+   "bot": {
+    "start": 1,
+    "period": 1.4,
+    "swing": 0.55,
+    "maxSpeed": 17,
+    "line": [
+     [
+      1536.1,
+      1515.5
+     ],
+     [
+      1532.6,
+      1508.3
+     ],
+     [
+      1529.1,
+      1501.1
+     ],
+     [
+      1525.5,
+      1493.9
+     ],
+     [
+      1522.0,
+      1486.7
+     ],
+     [
+      1518.5,
+      1479.6
+     ],
+     [
+      1515.0,
+      1472.4
+     ],
+     [
+      1511.5,
+      1465.2
+     ],
+     [
+      1507.9,
+      1458.0
+     ],
+     [
+      1505.2,
+      1450.5
+     ],
+     [
+      1502.4,
+      1443.0
+     ],
+     [
+      1499.7,
+      1435.5
+     ],
+     [
+      1497.0,
+      1427.9
+     ],
+     [
+      1494.2,
+      1420.4
+     ],
+     [
+      1491.5,
+      1412.9
+     ],
+     [
+      1488.8,
+      1405.4
+     ],
+     [
+      1486.9,
+      1397.6
+     ],
+     [
+      1485.3,
+      1389.8
+     ],
+     [
+      1483.7,
+      1381.9
+     ],
+     [
+      1482.2,
+      1374.1
+     ],
+     [
+      1481.0,
+      1366.3
+     ],
+     [
+      1482.9,
+      1358.5
+     ],
+     [
+      1484.8,
+      1350.7
+     ],
+     [
+      1487.9,
+      1343.4
+     ],
+     [
+      1491.3,
+      1336.1
+     ],
+     [
+      1494.6,
+      1328.8
+     ],
+     [
+      1497.9,
+      1321.5
+     ],
+     [
+      1501.2,
+      1314.3
+     ],
+     [
+      1504.5,
+      1307.0
+     ],
+     [
+      1507.8,
+      1299.7
+     ],
+     [
+      1511.2,
+      1292.4
+     ],
+     [
+      1514.5,
+      1285.1
+     ],
+     [
+      1515.2,
+      1277.2
+     ],
+     [
+      1515.7,
+      1269.2
+     ],
+     [
+      1516.1,
+      1261.2
+     ],
+     [
+      1516.6,
+      1253.3
+     ],
+     [
+      1516.5,
+      1245.3
+     ],
+     [
+      1515.3,
+      1237.4
+     ],
+     [
+      1514.1,
+      1229.5
+     ],
+     [
+      1513.0,
+      1221.6
+     ],
+     [
+      1511.8,
+      1213.6
+     ],
+     [
+      1510.6,
+      1205.7
+     ],
+     [
+      1509.4,
+      1197.8
+     ],
+     [
+      1509.3,
+      1189.9
+     ],
+     [
+      1509.8,
+      1181.9
+     ],
+     [
+      1510.2,
+      1173.9
+     ],
+     [
+      1510.7,
+      1165.9
+     ],
+     [
+      1511.3,
+      1157.9
+     ],
+     [
+      1513.5,
+      1150.3
+     ],
+     [
+      1515.8,
+      1142.6
+     ],
+     [
+      1520.5,
+      1136.2
+     ],
+     [
+      1525.5,
+      1129.9
+     ],
+     [
+      1530.4,
+      1123.6
+     ],
+     [
+      1535.4,
+      1117.4
+     ],
+     [
+      1540.8,
+      1111.5
+     ],
+     [
+      1546.8,
+      1106.2
+     ],
+     [
+      1552.8,
+      1100.9
+     ],
+     [
+      1558.8,
+      1095.7
+     ]
+    ]
+   },
+   "keyframes": [
+    5,
+    11
    ]
   }
  ]
