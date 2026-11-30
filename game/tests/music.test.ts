@@ -173,6 +173,7 @@ describe('music score', () => {
   const MOODS: MusicMood[] = ['ambient', 'cruise', 'drive', 'freestyle']
   const barNotes = (s: ReturnType<typeof createMusicSession>, mood: MusicMood, b: number, place: MusicPlace = 'open') => Array.from({ length: 16 }, (_, i) => composeStep(s, mood, b, i, place)).flat()
 
+  // Exhaustive (every note of 9 songs in every place and mood), so it gets more than the 5 s default.
   it('keeps one key and tempo per session, repeatable from the seed, every note in key', () => {
     for (const seed of [42, 7, 12, 10, 30, 41, 58, 63, 77]) {
       const a = createMusicSession(seed)
@@ -192,7 +193,7 @@ describe('music score', () => {
         }
       }
     }
-  })
+  }, 30_000)
 
   it('gives each mood its character', () => {
     const s = createMusicSession(7)
