@@ -23,7 +23,7 @@ import { buildVillage, hutRing, hutSled } from '../world/village'
 import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
 import { chooseExit } from './liftExit'
-import { buildingsClearOfParks, buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
+import { buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkSignSides, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
 import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
@@ -230,22 +230,20 @@ export function buildApexStage(
   let parkView: ReturnType<typeof createParkView> | null = null
   let stage: Stage | null = null
   const rebuildParks = () => {
-    const features = parkSites.flatMap((site) => placeFeatures(site, site.layout, grid.heightAt))
+    const perSite = parkSites.map((site) => placeFeatures(site, site.layout, grid.heightAt))
+    // Row boards on the side away from the park next door.
+    const sides = parkSignSides(parkSites)
+    perSite.forEach((placed, i) => placed.forEach((f) => f.row && (f.row.signSide = sides[i])))
+    const features = perSite.flat()
     overlay = buildParkOverlay(features, cliffs.sampleTerrain, grid.heightAt)
     if (parkView) {
       scene.remove(parkView.object)
       parkView.dispose()
     }
-    const parkSigns = parkSites.map((site) => {
-      // At the drop-in, beside the top of the straight line.
-      const axis = site.featureLine ?? site.line
-      const [x, z] = pointAlong(axis, 8)
-      const [ax, az] = pointAlong(axis, 14)
-      const yaw = Math.atan2(x - ax, z - az)
-      return {
-        name: site.name, layout: LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout,
-        x: x + Math.cos(yaw) * 5, z: z - Math.sin(yaw) * 5, yaw,
-      }
+    const parkSigns = parkSites.map((site, i) => {
+      // Beside the drop-in, outside the right edge of the lanes (never in a lane's run-in).
+      const spot = entranceSignSpot(site.featureLine ?? site.line, perSite[i])
+      return { name: site.name, layout: LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout, ...spot }
     })
     parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4)
     scene.add(parkView.object)
