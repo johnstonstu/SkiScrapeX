@@ -61,10 +61,11 @@ Read zone by zone and compared with the game's lines:
 ## Where the game chooses fun over accuracy
 
 1. **The bowl runs are cut lanes.** The LiDAR puts trees over about half of the drawn Essendale Ward 1 and 2, Tooth Tusk and Sweet Sue lines and a quarter of Toilet Bowl. The real runs are a tight tree traverse into an open bowl with saplings (Essendale) and a rock choke into a gully that ends in "steep tight trees" (Tooth, powderhounds). The game clears a 12 to 20 m lane down each so they ski cleanly at speed.
-2. **Tooth Tusk has no rock choke.** The real entrance is a scraped chute with exposed rock where skiers side-slip. The game's is steep (36 degrees) but clean.
+2. **Tooth Tusk's rocks are placed, not surveyed** (0.9.78 bowl pass, #171). The real entrance is a scraped chute with exposed rock where skiers side-slip. The game gives it two rocky gates you can ski through fast or drop off: one about 33 m below the TOOTH/TUSK sign, where the line turns off the traverse and drops in (the LiDAR shows no rock there), and one about 58 m down, where the line drops through a slot in the south wall's rock band (the LiDAR's 56 to 59 degree flanks). Sweet Sue has a rock beside its line at the top of its own band. `RUN_DROPS` in `world/cliffs.ts`.
 3. **Blacks are groomed wall to wall where OSM says groomed.** Chute, Tongue, K and Grouse Gulch are groomed "intermittently" in real life. The game always grooms them, which keeps them fast.
 4. **No poling.** The 0.9.43 and 0.9.50 passes moved run tops onto the lip so nothing needs a push. The real ridge to the far bowl runs is a flat traverse.
 5. **Stock's Traverse and the other cat tracks** stay at cat-track width even where the LiDAR clearing is wider, because that is how they are groomed and filmed. This one is accuracy over fun.
+6. **Cornices and pillows in the bowl are found, not surveyed** (0.9.78 bowl pass, #171). The LiDAR is summer bare earth on a 2 m grid, so a wind lip or a pillow is not in it and the bowl's headwall was one smooth sheet. The game finds the rim where Grandmother's ridge rolls over into the headwall (under 24 degrees behind, over 30 and holding) and builds a cornice up to about 2.3 m high along it, on the lee side of the game's prevailing west-north-west wind, with a clean roll-in at least 6 m either side of every run line. Pillows go on the short, sparse firs (1.5 to 9 m, under about half cover) of the open upper headwall, clear of every run. No source confirms a cornice on Apex's bowl rim. `world/naturalFeatures.ts`; knobs in `NATURAL`.
 
 ## Open questions (need Stu or a newer map)
 
@@ -73,6 +74,11 @@ Read zone by zone and compared with the game's lines:
 - **Gauntlet, Panhandler and Glade-iator** (Wild Side) are not on the 2023 inset and are still unplaced.
 - **Three unnamed OpenStreetMap runs** remain (a blue above Dawdler 1, a green east of Stagecoach and the short link into Gunbarrel).
 - **The bowl lines** follow the map's order, but the map is a painting: which gully each one takes is still a LiDAR fall-line draft.
+- **Tooth and Tusk** (0.9.78 bowl pass): the sign says TOOTH left and TUSK right, but the game has one line. Which gully does each take, do they rejoin, and is the rocky choke right below the sign or further down at the rock band?
+- **A cornice on the bowl rim?** The game builds one along the rim below Grandmother's (between Chaser and Toilet Bowl, and at the Essendale tops). Does the real rim carry one mid-winter, and is it skied or roped off?
+- **Open bowl or lanes?** Below the open headwall the LiDAR shows 15 to 20 m forest, so the lower bowl runs are lanes cut through it. Should the lower bowl read as open glades between the runs instead (#171's last check)?
+- **The Great Wall:** is it the steep open face between Golden Eagle and Sunbowl (where the unnamed cut L13 runs), or the ridge-top line the map draws?
+- **Essendale:** does it start further south, through tight trees, and open lower down?
 
 ## Traverse timing (measured 2026-11-28, for the next pass)
 

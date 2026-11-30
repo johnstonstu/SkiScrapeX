@@ -50,8 +50,13 @@ export function mogulLanes(run: Run): number {
   return Math.max(3, 2 * Math.floor((half * 0.62) / BUMPS.mogul.laneGap) + 1)
 }
 
-/** Staggered, irregular rows along mapped mogul (and chop) runs, with smoother shoulders. */
-export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceField, avoid?: (x: number, z: number) => boolean) {
+/**
+ * Staggered, irregular rows along mapped mogul (and chop) runs, with smoother
+ * shoulders. `extra` bumps join the field as they are: snow features found
+ * elsewhere (the bowl's cornices and pillows, world/naturalFeatures.ts).
+ * Mapped bumps skip whatever `avoid` covers, so pass the features' area there.
+ */
+export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceField, avoid?: (x: number, z: number) => boolean, extra: readonly Mogul[] = []) {
   const bumps: Mogul[] = []
   // Overlap check while placing: one bump where mapped runs share a centreline.
   const placed = new Map<string, Mogul[]>()
@@ -108,6 +113,7 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
       }
     }
   }
+  bumps.push(...extra)
   let field = bumpField(bumps)
   const sampleTerrain: SampleTerrain = (x, z) => {
     const base = grid.sampleTerrain(x, z)

@@ -78,7 +78,7 @@ export function createMogulView(field: MogulField, material: THREE.Material, det
 
 function bumpGeometry(bumps: Mogul[], field: MogulField, detail: MogulDetail): THREE.BufferGeometry {
   const { segments, rings } = detail
-  const positions: number[] = [], normals: number[] = [], indices: number[] = []
+  const positions: number[] = [], normals: number[] = [], grounds: number[] = [], indices: number[] = []
   for (const bump of bumps) {
     const start = positions.length / 3
     for (let ring = 0; ring <= rings; ring++) {
@@ -88,6 +88,9 @@ function bumpGeometry(bumps: Mogul[], field: MogulField, detail: MogulDetail): T
         const ground = field.sampleTerrain(x, z)
         positions.push(x, ground?.height ?? 0, z)
         normals.push(ground?.normal.x ?? 0, ground?.normal.y ?? 1, ground?.normal.z ?? 0)
+        // The slope under the bump, for the material's rock rule (a pillow's face is snow).
+        const under = ground?.baseNormal ?? ground?.normal ?? { x: 0, y: 1, z: 0 }
+        grounds.push(Math.round(under.x * 127), Math.round(under.y * 127), Math.round(under.z * 127))
         if (!ring) continue
         const a = start + ring * segments + j
         const b = start + ring * segments + ((j + 1) % segments)
@@ -99,6 +102,7 @@ function bumpGeometry(bumps: Mogul[], field: MogulField, detail: MogulDetail): T
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('aGround', new THREE.Int8BufferAttribute(grounds, 3, true))
   geometry.setIndex(indices)
   geometry.computeBoundingSphere()
   return geometry

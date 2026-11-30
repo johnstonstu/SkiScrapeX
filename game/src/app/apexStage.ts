@@ -10,9 +10,8 @@ import { buildExposure } from '../world/exposure'
 import { EXTRA_PEAKS, SUMMIT_HUT_FOOTPRINT } from '../world/corrections'
 import { apexMountainTowers, beaconsfieldTowers } from '../world/telecom'
 import { createTelecomView } from '../render/scenery/telecomView'
-import { buildMoguls } from '../world/moguls'
 import { trackMask, type TrackMask } from '../world/raceTrack'
-import { buildCliffs, nearOutcrop, placeRunDrops, placeTowerDrop, TOWER_DROP } from '../world/cliffs'
+import { buildSnowFeatures } from '../world/snowFeatures'
 import { createSnowDeform, createStamper } from '../world/snowDeform'
 import { createSnowPatchView } from '../render/terrain/snowPatchView'
 import { createCliffView } from '../render/terrain/cliffView'
@@ -105,13 +104,9 @@ export function buildApexStage(
   options.phase?.('apex: surface')
   const terrain = createTerrainView(grid, surface, canopy, lighting, quality.terrain)
   options.phase?.('apex: terrain view')
-  // Rock drops on West Bank (beside a Quickdraw tower) and The Pit; moguls stay off the rocks.
-  const quickdraw = resort.lifts.find((l) => TOWER_DROP.lift.test(l.name))
-  const towerDrop = placeTowerDrop(grid, resort.runs, quickdraw?.towers ?? [])
-  const outcrops = [...placeRunDrops(grid, resort.runs), ...(towerDrop ? [towerDrop] : [])]
-  const nearRock = (x: number, z: number) => outcrops.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.width / 2 + 4) ** 2 + (o.depth + 4) ** 2)
-  const moguls = buildMoguls(grid, resort.runs, surface, nearRock)
-  const cliffs = buildCliffs(outcrops, moguls.sampleTerrain)
+  // Rock drops (West Bank beside a Quickdraw tower, The Pit, the Tooth Tusk choke), the bowl's
+  // cornices and pillows, and the moguls, which stay off both.
+  const { quickdraw, outcrops, nearRock, moguls, cliffs, clearOfTrees } = buildSnowFeatures(grid, resort, surface, canopy)
   // Moguls and chop: drawn near the camera only, coarser on Low (the physics keeps every bump).
   const mogulView = createMogulView(moguls, terrain.material, MOGUL_DETAIL[quality.level])
   scene.add(terrain.mesh, mogulView.object, createCliffView(outcrops, grid.heightAt))
@@ -125,8 +120,8 @@ export function buildApexStage(
     density: quality.forestDensity,
     originElevation: world.manifest.originElevation,
   })
-  // Clean run-ins and landings around the rock drops.
-  for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => !nearOutcrop(outcrops, t.x, t.z))
+  // Clean run-ins and landings around the rock drops, and no trunks through a cornice or pillow.
+  for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => clearOfTrees(t.x, t.z))
   forest.count = forest.chunks.reduce((n, c) => n + c.trees.length, 0)
   const trunks = indexTrunks(forest)
   options.phase?.('apex: forest')
