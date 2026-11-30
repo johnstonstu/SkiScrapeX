@@ -87,6 +87,8 @@ export function createGarmentMaterial(
     uSleeve: { value: surface.sleeve ?? 0 },
     /** 1 drops the body of a jacket and keeps its sleeves: the first-person camera sits inside the chest. */
     uSleevesOnly: { value: 0 },
+    /** +1 or -1 drops the glove on that side of the rest pose: the snowboard first-person camera sits over the back hand. */
+    uDropSide: { value: 0 },
   }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, own, weather)
@@ -127,6 +129,7 @@ export function createGarmentMaterial(
         uniform vec3 uTrim;
         uniform float uSheen;
         uniform float uSleevesOnly;
+        uniform float uDropSide;
         uniform float uSnowCrash;
         uniform vec3 uSnowSide;
         uniform float uSnowLegHeight;
@@ -135,6 +138,7 @@ export function createGarmentMaterial(
       .replace(
         '#include <map_fragment>',
         `if ( uSleevesOnly > 0.5 && abs( vRestPos.x ) < ${SLEEVE_FROM.toFixed(2)} ) discard;
+        if ( uDropSide * vRestPos.x > ${SLEEVE_FROM.toFixed(2)} ) discard;
         float snowCover = 0.0;
         #ifdef USE_MAP
           vec4 garmentMask = texture2D( map, vMapUv );

@@ -207,6 +207,12 @@ export interface RiderSkin {
   /** Show one garment per category and colour them. */
   apply(choice: { jacket: JacketStyle; pants: PantsStyle; gloves: GloveStyle; headwear: Headwear }, colours: Record<string, GarmentColours>): void
   setFirstPerson(on: boolean): void
+  /**
+   * First person on a snowboard: the camera rides back over the board, so the
+   * legs, the jacket and the back glove (on this side of the rest pose, +1 left
+   * or -1 right) are not drawn. 0 on skis.
+   */
+  setFirstPersonBoard(backArm: number): void
   /** Show backpack straps shaped to the current jacket. */
   setPack(on: boolean): void
   /** Wind, time and snow for this rider's garments. */
@@ -262,6 +268,7 @@ export function createRiderSkin(
 
   let shown = new Set<string>()
   let firstPerson = false
+  let backArm = 0
   let pack = false
   // Straps per jacket, built the first time a rider wears that jacket with a pack.
   const straps = new Map<string, THREE.SkinnedMesh | null>()
@@ -280,10 +287,16 @@ export function createRiderSkin(
   const refresh = () => {
     for (const [name, list] of meshes) {
       const head = name.startsWith('head_')
-      for (const mesh of list) mesh.visible = shown.has(name) && !(firstPerson && head)
+      // On a board the camera rides back over it: only the front glove is drawn (a sleeve from there is a red slab across the view).
+      const onBoard = firstPerson && backArm !== 0 && (name.startsWith('pants_') || name.startsWith('jacket_'))
+      const arm = name.startsWith('gloves_')
+      for (const mesh of list) mesh.visible = shown.has(name) && !(firstPerson && head) && !onBoard
       // The first-person camera sits just behind the head: keep the sleeves, drop the body of the jacket.
       const slot = uniforms.get(name)
-      if (slot) slot.uSleevesOnly.value = firstPerson && name.startsWith('jacket_') ? 1 : 0
+      if (slot) {
+        slot.uSleevesOnly.value = firstPerson && name.startsWith('jacket_') ? 1 : 0
+        slot.uDropSide.value = firstPerson && arm ? backArm : 0
+      }
     }
     const jacket = [...shown].find((name) => name.startsWith('jacket_'))
     if (pack && jacket) strapsFor(jacket)
@@ -307,6 +320,11 @@ export function createRiderSkin(
     },
     setFirstPerson(on) {
       firstPerson = on
+      refresh()
+    },
+    setFirstPersonBoard(side) {
+      if (side === backArm) return
+      backArm = side
       refresh()
     },
     setPack(on) {

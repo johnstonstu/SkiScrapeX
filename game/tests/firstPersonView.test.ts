@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PERSON, createFirstPersonView, wantedLookDown } from '../src/player/firstPersonView'
+import { FIRST_PERSON, createFirstPersonView, firstPersonFov, wantedLookDown } from '../src/player/firstPersonView'
 
 const riding = { speed: 8, airTime: null, grab: false }
 
@@ -45,5 +45,28 @@ describe('first-person view', () => {
     // Under 1.2 degrees a frame, and settled back on the riding view a second after landing.
     expect(biggest).toBeLessThan(0.021)
     expect(last).toBeCloseTo(wantedLookDown({ speed: 12, airTime: null, grab: false }), 1)
+  })
+
+  it('keeps the lens on a wide screen and opens it on a tall phone screen', () => {
+    expect(firstPersonFov(16 / 9)).toBe(FIRST_PERSON.fov)
+    expect(firstPersonFov(1)).toBe(FIRST_PERSON.fov)
+    const tall = firstPersonFov(390 / 844)
+    expect(tall).toBeGreaterThan(FIRST_PERSON.fov)
+    expect(tall).toBeLessThanOrEqual(FIRST_PERSON.maxFov)
+  })
+
+  it('puts the snowboard between the front foot and the nose in the picture', () => {
+    // Measured in the park: the eyes about 1.9 m over the board, 0.2 m toward the nose and 0.5 m out over the toes.
+    const eyeAhead = 0.2
+    const camAhead = eyeAhead - FIRST_PERSON.boardBack
+    const camUp = 1.9 + FIRST_PERSON.boardUp
+    const pitch = wantedLookDown({ ...riding, board: true })
+    const half = (FIRST_PERSON.fov / 2) * (Math.PI / 180)
+    const below = (ahead: number) => Math.atan2(camUp, ahead - camAhead)
+    // Nose (0.78 m) and front binding (0.25 m) are both above the bottom edge.
+    expect(below(0.78)).toBeLessThan(pitch + half - 0.1)
+    expect(below(0.25)).toBeLessThan(pitch + half)
+    // The horizon stays in the top third.
+    expect(pitch).toBeLessThan(half * 0.8)
   })
 })
