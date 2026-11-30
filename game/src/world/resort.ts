@@ -416,3 +416,12 @@ export function pickableRuns(resort: Resort): Run[] {
   }
   return [...byName.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
 }
+
+/**
+ * Runs with no real name: OSM's "Unnamed run" and the LiDAR traces still
+ * called "Unnamed cut L<n>". They get no trail-head board or label (a sign
+ * reading "Unnamed cut L11" at the summit only confuses).
+ */
+export function isUnnamedRun(name: string | undefined | null): boolean {
+  return !name || /^unnamed\b/i.test(name)
+}

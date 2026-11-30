@@ -3,7 +3,7 @@ import { createBoosterView } from '../render/scenery/boosterView'
 import { buildGlide } from '../world/glide'
 import { createBoundaryView } from '../render/scenery/boundaryView'
 import * as THREE from 'three'
-import type { Slope } from '../sim'
+import type { SampleTerrain, Slope } from '../sim'
 import type { World } from '../world/loadWorld'
 import { buildSurface, type SurfaceField } from '../world/surface'
 import { buildExposure } from '../world/exposure'
@@ -19,9 +19,12 @@ import { createCliffView } from '../render/terrain/cliffView'
 import { buildApron } from '../world/apron'
 import { indexTrunks, plantApronForest, plantForest } from '../world/forest'
 import { buildBuildings, indexBuildings, type Building } from '../world/buildings'
-import { buildVillage } from '../world/village'
+import { buildVillage, hutRing, hutSled } from '../world/village'
+import { placeSummitBoard } from '../world/summitBoard'
+import { createSummitBoardView } from '../render/scenery/summitBoardView'
+import { chooseExit } from './liftExit'
 import { buildingsClearOfParks, buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
-import { pointAlong, runHalfWidth } from '../world/resort'
+import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
 import { createSurfaceSampler } from '../world/snow'
@@ -33,7 +36,7 @@ import { createLiftView } from '../render/scenery/liftView'
 import { createBuildingView } from '../render/scenery/buildingView'
 import { createVillageView } from '../render/scenery/villageView'
 import { createRoadView } from '../render/scenery/roadView'
-import { createSignView } from '../render/scenery/signView'
+import { createSignView, type PlaceLabel } from '../render/scenery/signView'
 import { createParkView } from '../render/scenery/parkView'
 import { mergeStatic } from '../render/mergeStatic'
 import type { SceneryAssets } from '../render/scenery/sceneryAssets'
@@ -155,10 +158,9 @@ export function buildApexStage(
   options.phase?.('apex: village')
   const solid: Building[] = [...buildings]
   if (village.hut) {
-    const { x, z, heading } = village.hut
-    const c = Math.cos(heading), s = Math.sin(heading)
-    const ring = [[-2.7, -2.2], [2.7, -2.2], [2.7, 2.2], [-2.7, 2.2]].map(([px, pz]) => [x + px * c + pz * s, z - px * s + pz * c] as [number, number])
-    solid.push({ id: 'hut', name: 'Billy Goat Hut', kind: 'hut', ring, base: 0, eaves: 0, roof: null, palette: 0 })
+    // The hut with its deck, and the patrol sled parked beside it.
+    solid.push({ id: 'hut', name: 'Billy Goat Hut', kind: 'hut', ring: hutRing(village.hut), base: 0, eaves: 0, roof: null, palette: 0 })
+    solid.push({ id: 'hut-sled', name: 'Patrol snowmobile', kind: 'hut', ring: hutSled(village.hut).ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
 
   const centres = buildings.map((b) => centroid(b.ring))
@@ -168,7 +170,7 @@ export function buildApexStage(
     return Number.isFinite(h) ? h : apron.heightAt(x, z)
   }
   scene.add(createRoadView(resort.roads, anyHeight, nearVillage).object)
-  const places = buildings.filter((b) => b.name).map((b) => {
+  const places: PlaceLabel[] = buildings.filter((b) => b.name).map((b) => {
     const [x, z] = centroid(b.ring)
     return { name: b.name!, x, z, y: b.eaves + (b.roof?.rise ?? 0) + 3 }
   })
@@ -177,7 +179,9 @@ export function buildApexStage(
       name: 'Billy Goat Hut',
       x: village.hut.x,
       z: village.hut.z,
-      y: anyHeight(village.hut.x, village.hut.z) + 5,
+      y: anyHeight(village.hut.x, village.hut.z) + 6.5,
+      // The name is painted under the gable; a ground board would stand inside the hut.
+      board: false,
     })
   }
   // OSM's Beaconsfield node carries Apex Mountain's 2247 m; label peaks from the LiDAR instead.
@@ -213,6 +217,10 @@ export function buildApexStage(
     for (let i = 1; i < line.length; i++) solid.push(wallSolid(`fence-${solid.length}`, line[i - 1], line[i], 0.4))
   }
   if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2))
+  // The direction board at the top of Quickdraw, ahead of where the chair sets riders down.
+  const summitBoard = quickdraw ? summitBoardFor(quickdraw, resort.runs, cliffs.sampleTerrain, indexBuildings(solid), trunks) : null
+  const summitBoardView = summitBoard ? createSummitBoardView(summitBoard, grid.heightAt) : null
+  if (summitBoardView) scene.add(summitBoardView.object)
   let lastFlagTime = performance.now()
 
   // Park features sit on top of the LiDAR ground; rebuilt when a layout changes.
@@ -352,4 +360,32 @@ function wallSolid(id: string, a: [number, number], b: [number, number], half: n
   const nx = (-(b[1] - a[1]) / length) * half, nz = ((b[0] - a[0]) / length) * half
   const ring: [number, number][] = [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]]
   return { id, name: null, kind: 'fence', ring, base: 0, eaves: 0, roof: null, palette: 0 }
+}
+
+/**
+ * The summit board for `lift`: where the chair's unload (`chooseExit`, the
+ * same call the ride makes) leaves the rider, then a few metres ahead of them.
+ */
+function summitBoardFor(
+  lift: Lift,
+  runs: Run[],
+  sample: SampleTerrain,
+  solids: ReturnType<typeof indexBuildings>,
+  trunks: ReturnType<typeof indexTrunks>,
+) {
+  const line = lift.line
+  if (line.length < 2) return null
+  const [ax, az] = line[line.length - 2]
+  const [bx, bz] = line[line.length - 1]
+  const blocked = (x: number, z: number) => Boolean(solids.hit(x, z) || trunks?.hit(x, z, 1.2))
+  const spot = chooseExit(bx, bz, Math.atan2(bx - ax, bz - az), {
+    aerial: true,
+    sample,
+    blocked,
+    lineDistanceSq: (x, z) => nearestOnPolyline(x, z, line).distanceSq,
+  })
+  // Clear of the top station and the chairs coming round the bullwheel,
+  // ...and of the operator hut across the unload, which is not a solid.
+  const nearLine = (x: number, z: number) => nearestOnPolyline(x, z, line).distanceSq < 10 * 10 || Math.hypot(x - bx, z - bz) < 18
+  return placeSummitBoard(runs, lift.top, spot, (x, z) => blocked(x, z) || nearLine(x, z) || !sample(x, z))
 }

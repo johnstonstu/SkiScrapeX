@@ -29,8 +29,11 @@ describe('Apex corrections', () => {
     const hut = placeHut([lift], [], grid, [[20, 20], [26, 20], [26, 26], [20, 26]])
     expect(hut?.x).toBeCloseTo(23)
     expect(hut?.z).toBeCloseTo(23)
-    // Same door convention as the free placement (atan2 of the offset to the lift top).
-    expect(Math.sin(hut!.heading)).toBeLessThan(0)
+    // three.js yaw: the door looks along (sin, cos), out of the east wall toward the lift top
+    // (it used to be mirrored, so the door faced away from the lift).
+    expect(hut!.heading).toBeCloseTo(Math.PI / 2)
+    expect(hut!.width).toBeCloseTo(6)
+    expect(hut!.depth).toBeCloseTo(6)
   })
 
   it('applies official difficulty and adds Apex Mountain', () => {
