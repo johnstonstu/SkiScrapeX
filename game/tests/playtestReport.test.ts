@@ -24,6 +24,27 @@ describe('playtest summarize', () => {
     expect(m.stuck_at[0].t).toBeCloseTo(3.5, 1)
     expect(m.max_draw_calls).toBe(229)
     expect(m.end_mode).toBe('still')
+    // Frames from before the feel signals were recorded give no feel metrics.
+    expect(m.washouts).toBeUndefined()
+  })
+
+  it('counts washouts, skid, glide, boosts and tricks when the frames carry them', () => {
+    const fps = 10
+    const rows = []
+    for (let i = 0; i < 40; i++) {
+      // washout from 1.0 to 1.2 s and again from 2.0 s; skid 0.2 riding; glide for 1 s; boost for 0.5 s
+      const washout = (i >= 10 && i < 12) || (i >= 20 && i < 23) ? 1 : 0
+      rows.push([...row(i / fps, i, 8), washout, 0.2, i >= 25 && i < 35 ? 0.6 : 0, i >= 30 && i < 35 ? 1 : 0, 0, 0])
+    }
+    const tricks = [{ t: 0.5, name: 'Hop', grade: 'clean', points: 50 }, { t: 2.5, name: 'Straight air', grade: 'sketchy', points: 80 }, { t: 3, name: 'Rail', grade: 'clean', points: 120 }]
+    const m = summarize(rows, { fps, from: 1, tricks })
+    expect(m.washouts).toBe(2)
+    expect(m.avg_skid).toBe(0.2)
+    expect(m.glide_s).toBe(1)
+    expect(m.boost_s).toBe(0.5)
+    expect(m.tricks).toBe(2)
+    expect(m.landings).toBe('1 sketchy, 1 clean')
+    expect(m.trick_points).toBe(200)
   })
 })
 

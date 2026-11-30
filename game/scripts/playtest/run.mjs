@@ -34,7 +34,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { classifyConsole, compareScenario, diffSmoke, markdown, summarize, verdict } from './report.mjs'
+import { FRAME_FIELDS, classifyConsole, compareScenario, diffSmoke, markdown, summarize, verdict } from './report.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
@@ -91,8 +91,9 @@ async function play(sc) {
     page.on('pageerror', (e) => lines.push({ type: 'pageerror', text: e.message }))
     page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') lines.push({ type: m.type(), text: m.text() }) })
     page.on('requestfailed', (r) => lines.push({ type: 'requestfailed', text: `${r.failure()?.errorText ?? 'failed'} ${r.url().replace(base, '/')}` }))
-    await page.addInitScript(({ fps, quality }) => {
+    await page.addInitScript(({ fps, quality, storage }) => {
       localStorage.setItem('skiscrapex.settings', JSON.stringify({ quality, npcs: true, music: false }))
+      for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, JSON.stringify(value))
       const raf = window.requestAnimationFrame.bind(window)
       const realNow = performance.now.bind(performance)
       let t = 0, virt = false, start = 0, queue = []
@@ -102,7 +103,7 @@ async function play(sc) {
       const syncAnims = () => { for (const a of document.getAnimations()) { if (!anims.has(a)) { anims.set(a, t); a.pause() } try { a.currentTime = t - anims.get(a) } catch {} } }
       window.__ptVirtual = () => { start = realNow(); t = 0; virt = true }
       window.__ptStep = () => { t += 1000 / fps; syncAnims(); const q = queue; queue = []; for (const cb of q) cb(start + t); return t / 1000 }
-    }, { fps, quality })
+    }, { fps, quality, storage: sc.storage ?? {} })
     await page.goto(base + sc.query + (sc.query.includes('?') ? '&' : '?') + 'test')
     await page.waitForFunction(() => window.__game?.skier && document.querySelector('#status')?.textContent === '' && !document.querySelector('.title-progress'), null, { timeout: 240000 })
     await page.waitForTimeout(1500)
@@ -147,12 +148,19 @@ async function play(sc) {
       await page.evaluate(() => window.__ptStep())
       samples.push(await page.evaluate((t) => {
         const g = window.__game, s = g.skier, r = g.renderer.info.render
-        return [+t.toFixed(3), +s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), s.grounded ? 1 : 0, +s.speed.toFixed(2), s.mode, s.crashed > 0 ? 1 : 0, r.calls, g.challenge?.kind ?? null]
+        // New tricks and rails (with their landing grade) go to a list beside the frames.
+        if (s.trick && s.trick.seq !== window.__ptTrickSeq) {
+          window.__ptTrickSeq = s.trick.seq
+          ;(window.__ptTricks ??= []).push({ t: +t.toFixed(2), kind: s.trick.kind, name: s.trick.name, grade: s.trick.grade, points: s.trick.points, air: +(s.trick.airTime ?? 0).toFixed(2) })
+        }
+        return [+t.toFixed(3), +s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), s.grounded ? 1 : 0, +s.speed.toFixed(2), s.mode, s.crashed > 0 ? 1 : 0, r.calls, g.challenge?.kind ?? null,
+          s.washout > 0 ? 1 : 0, +(s.skid ?? 0).toFixed(2), +(s.gliding ?? 0).toFixed(2), s.boosting ? 1 : 0, s.tuck ? 1 : 0, +((s.heading ?? 0)).toFixed(3)]
       }, t))
       if (keyframes.length && t >= keyframes[0]) { const kt = keyframes.shift(); const file = join(dir, `still-${kt}s.jpg`); await page.screenshot({ path: file, type: 'jpeg', quality: 90 }); shots.push({ t: kt, file }) }
       if (clips && t >= (sc.from ?? 0)) await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 85 })
     }
-    const metrics = summarize(samples, { fps, from: sc.bot?.start ?? sc.from ?? 0 })
+    const tricks = await page.evaluate(() => (window.__ptTricks ?? []).filter((k) => k.t >= 0))
+    const metrics = summarize(samples, { fps, from: sc.bot?.start ?? sc.from ?? 0, tricks })
     metrics.end_hud = await page.evaluate(() => document.querySelector('#run-name')?.textContent?.trim() || null)
     const files = { keyframes: shots.map((s) => ({ t: s.t, file: relative(outDir, s.file) })) }
     if (clips && hasFfmpeg && n) {
@@ -163,7 +171,7 @@ async function play(sc) {
       if (existsSync(sheet)) files.sheet = relative(outDir, sheet)
     }
     rmSync(frames, { recursive: true, force: true })
-    writeFileSync(join(dir, 'frames.json'), JSON.stringify({ fields: ['t', 'x', 'y', 'z', 'grounded', 'speed', 'mode', 'crashed', 'drawCalls', 'challenge'], samples }))
+    writeFileSync(join(dir, 'frames.json'), JSON.stringify({ fields: FRAME_FIELDS, samples, tricks }))
     return { name: sc.name, about: sc.about, metrics, console: classifyConsole(lines), files, renderer }
   } catch (e) {
     return { name: sc.name, about: sc.about, failed: e.message.split('\n')[0], console: classifyConsole(lines), files: {}, renderer }

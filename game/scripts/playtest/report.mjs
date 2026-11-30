@@ -6,7 +6,7 @@
  */
 
 /** One sample per frame, in this order. */
-export const FRAME_FIELDS = ['t', 'x', 'y', 'z', 'grounded', 'speed', 'mode', 'crashed', 'drawCalls', 'challenge']
+export const FRAME_FIELDS = ['t', 'x', 'y', 'z', 'grounded', 'speed', 'mode', 'crashed', 'drawCalls', 'challenge', 'washout', 'skid', 'gliding', 'boosting', 'tuck', 'heading']
 
 /** Console lines that come from headless Chromium and SwiftShader, not from the game. */
 export const NOISE = [
@@ -24,13 +24,19 @@ export const GL_WARNING = /GL_INVALID_|WebGL: INVALID_|CONTEXT_LOST/
  * Metrics for one scenario. `samples` are frame rows (see FRAME_FIELDS),
  * `fps` the virtual frame rate, `from` the time in seconds the bot takes over.
  */
-export function summarize(samples, { fps, from = 0, stuckSeconds = 2, stuckSpeed = 1 }) {
+export function summarize(samples, { fps, from = 0, stuckSeconds = 2, stuckSpeed = 1, tricks = [] }) {
   const rows = samples.filter((r) => r[0] >= from)
   let distance = 0, air = 0, crashes = 0, top = 0, sum = 0, maxDraw = 0, stuck = 0, still = 0, longestAir = 0, airRun = 0
+  // Feel signals (frames recorded since the playtest's second version; older baselines lack them).
+  let washouts = 0, skidSum = 0, skidN = 0, glide = 0, boost = 0
   const stuckAt = []
   for (let i = 0; i < rows.length; i++) {
-    const [t, x, , z, grounded, speed, , crashed, draw] = rows[i]
+    const [t, x, , z, grounded, speed, , crashed, draw, , washout, skid, gliding, boosting] = rows[i]
     const prev = rows[i - 1]
+    if (washout && !(prev && prev[10])) washouts++
+    if (grounded && !crashed && speed > 3 && typeof skid === 'number') { skidSum += skid; skidN++ }
+    if (gliding > 0.05) glide++
+    if (boosting) boost++
     if (prev) distance += Math.hypot(x - prev[1], z - prev[3])
     if (!grounded) { air += 1 / fps; airRun += 1 / fps; longestAir = Math.max(longestAir, airRun) } else airRun = 0
     if (crashed && !(prev && prev[7])) crashes++
@@ -56,6 +62,28 @@ export function summarize(samples, { fps, from = 0, stuckSeconds = 2, stuckSpeed
     max_draw_calls: maxDraw,
     end_mode: last?.[6] ?? null,
     end_challenge: last?.[9] ?? null,
+    ...(rows[0]?.length > 10
+      ? {
+          washouts,
+          avg_skid: skidN ? +(skidSum / skidN).toFixed(2) : null,
+          glide_s: +(glide / fps).toFixed(2),
+          boost_s: +(boost / fps).toFixed(2),
+        }
+      : {}),
+    ...trickSummary(tricks.filter((k) => k.t >= from)),
+  }
+}
+
+/** Tricks and rails scored in the run, with how they landed. */
+export function trickSummary(tricks) {
+  if (!tricks.length) return {}
+  const grades = {}
+  for (const k of tricks) grades[k.grade] = (grades[k.grade] ?? 0) + 1
+  return {
+    tricks: tricks.length,
+    landings: Object.entries(grades).map(([g, n]) => `${n} ${g}`).join(', '),
+    trick_points: tricks.reduce((n, k) => n + (k.points ?? 0), 0),
+    trick_list: tricks.map((k) => `${k.t}s ${k.name} (${k.grade}, ${k.points})`),
   }
 }
 
@@ -99,6 +127,7 @@ export function compareScenario(base, cur) {
   if (cm.crashes > bm.crashes) flags.push({ level: 'regressed', text: `crashes ${bm.crashes} -> ${cm.crashes}` })
   if (cm.stuck_windows > bm.stuck_windows) flags.push({ level: 'regressed', text: `stuck windows ${bm.stuck_windows} -> ${cm.stuck_windows}` })
   if (cm.stuck_windows < bm.stuck_windows) flags.push({ level: 'improved', text: `stuck windows ${bm.stuck_windows} -> ${cm.stuck_windows}` })
+  if (typeof bm.washouts === 'number' && typeof cm.washouts === 'number' && cm.washouts !== bm.washouts) flags.push({ level: cm.washouts > bm.washouts ? 'changed' : 'improved', text: `edge washouts ${bm.washouts} -> ${cm.washouts}` })
   for (const [k, th] of Object.entries(THRESHOLDS)) {
     const a = bm[k], b = cm[k]
     if (typeof a !== 'number' || typeof b !== 'number') continue
@@ -145,9 +174,21 @@ export function markdown(report) {
     L.push(`| ${s.name} | ${vals.join(' | ')} | ${s.console.errors} | ${flags} |`)
   }
   L.push('')
+  const feel = ['washouts', 'avg_skid', 'glide_s', 'boost_s', 'tricks', 'landings', 'end_challenge']
+  if (scenarios.some((s) => s.metrics && feel.some((k) => s.metrics[k] !== undefined))) {
+    L.push('Feel signals: edge washouts (sliding out), average skid while riding (0 carved, 1 sideways), seconds on a glide track or booster, tricks and how they landed.', '')
+    L.push(`| Scenario | ${feel.join(' | ')} |`, `| --- | ${feel.map(() => '---').join(' | ')} |`)
+    for (const s of scenarios) {
+      if (s.failed) continue
+      const b = s.baseline?.metrics
+      L.push(`| ${s.name} | ${feel.map((k) => (b && b[k] !== undefined && b[k] !== s.metrics[k] ? `${cell(b[k])} -> ${cell(s.metrics[k])}` : cell(s.metrics[k]))).join(' | ')} |`)
+    }
+    L.push('')
+  }
   for (const s of scenarios) {
     if (s.failed) continue
     L.push(`### ${s.name}`, '', s.about, '')
+    for (const k of s.metrics.trick_list ?? []) L.push(`- Trick at ${k}`)
     if (s.files.compareSheet) L.push(`- Side by side (baseline on top): \`${s.files.compareSheet}\``)
     if (s.files.compareClip) L.push(`- Clip side by side (baseline left): \`${s.files.compareClip}\``)
     if (s.files.sheet) L.push(`- Contact sheet: \`${s.files.sheet}\``)
