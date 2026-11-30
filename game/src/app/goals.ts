@@ -39,6 +39,7 @@ import type { Challenge, Session } from './session'
 import type { Stage } from './stage'
 import { formatTime } from './format'
 import { nuggetHints } from './nuggetHints'
+import type { HillStart } from './hillStarts'
 import type { AreaData, ChallengeData, ChallengeRow, ResultData, Summary } from '../ui/goalsPanels'
 
 /** Groomed greens and blues of a slalom-friendly length make the slalom courses. */
@@ -322,6 +323,30 @@ export function createGoals(options: {
     park(site: ParkSite): Challenge {
       // The run is the straight drop-in axis: start at its top, finish at its bottom.
       return { kind: 'park', id: `park:${site.name}:${site.layout}`, site, layout: site.layout, line: site.featureLine ?? site.line, targets: parkTargets(site.layout) }
+    },
+
+    /**
+     * Start wands on the hill: the top of every featured timed run and every park's drop-in.
+     * Stop above one and push through it to start that run (app/hillStarts.ts).
+     */
+    hillStarts(): { start: HillStart; challenge: () => Challenge }[] {
+      const wand = (id: string, kind: HillStart['kind'], name: string, line: Point2[]): HillStart => {
+        const [x, z] = pointAlong(line, 4)
+        const [ax, az] = pointAlong(line, 16)
+        const n = Math.hypot(ax - x, az - z) || 1
+        return { id, kind, name, x, z, dirX: (ax - x) / n, dirZ: (az - z) / n }
+      }
+      const all = [
+        ...parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, site.featureLine ?? site.line), challenge: () => this.park(site) })),
+        // Longest runs first, so where two runs share a top the longer one gets the wand.
+        ...[...featuredTimed]
+          .sort((a, b) => polylineLength(lineOf(b)) - polylineLength(lineOf(a)))
+          .map((run) => ({ start: wand(`time:${run.name}`, 'time', run.name, lineOf(run)), challenge: () => this.timed(run) })),
+      ]
+      // Banners closer than this would overlap: keep the first.
+      const kept: typeof all = []
+      for (const one of all) if (kept.every((other) => Math.hypot(other.start.x - one.start.x, other.start.z - one.start.z) > 16)) kept.push(one)
+      return kept
     },
 
     /** Where a challenge starts: the first point of its line, facing down it. */

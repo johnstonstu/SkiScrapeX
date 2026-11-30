@@ -1,5 +1,5 @@
 import { forInput, padKey } from '../../ui/prompts'
-import { beginCrash } from '../../sim'
+import { beginCrash, type Spawn } from '../../sim'
 import { featureAhead } from '../../world/park'
 import { liftAtBottom, pointAlong, type Lift } from '../../world/resort'
 import { pushOutOfRing } from '../../world/buildings'
@@ -35,7 +35,8 @@ export interface ChallengeFlowDeps {
   hideOverlays: () => void
   leaveDemoPark: () => void
   openChallenges: () => void
-  spawn: (keepCamera?: boolean) => void
+  /** `inPlace`: start the run around the rider where they are (a start wand on the hill). */
+  spawn: (keepCamera?: boolean, at?: Spawn, inPlace?: boolean) => void
   startRide: (lift: Lift) => void
   /** A challenge just ended and its results are up. */
   onResult?: (improved: boolean, failed: boolean) => void
@@ -350,6 +351,20 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     spawn()
   }
 
+  /**
+   * Start a timed run or park attack from a start wand on the hill: the rider is already
+   * pushing through it, so the clock starts around them. Restart still goes to the top.
+   */
+  function startHere(next: Challenge) {
+    coach.stop()
+    game.challenge = next
+    game.goals?.activate(next)
+    const start = game.goals?.courseFor(next)
+    if (start) game.course = start
+    spawn(true, undefined, true)
+    tricks.show(next.kind === 'park' ? 'Park attack' : 'Timed run', 'Clock running', 'bank')
+  }
+
   return {
     eventTitle,
     onSessionEvent,
@@ -359,6 +374,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     checkEvents,
     setFreeSki,
     startChallenge,
+    startHere,
     /** The results card's "Keep skiing", from the pause key. */
     dismissResults: () => resultsNext?.(),
   }

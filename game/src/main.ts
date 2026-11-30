@@ -76,6 +76,9 @@ import { createCoach } from './app/tutorial'
 import { createNpcs } from './app/npcs'
 import { createPauseGuide } from './app/pauseGuide'
 import { createKeyLabels } from './ui/keyLabels'
+import { createHillStarts } from './app/hillStarts'
+import { createHillStartView } from './render/scenery/hillStartView'
+import type { Challenge } from './app/session'
 import { createMenuNavigation } from './app/menuNavigation'
 import { createParkHud } from './app/parkHud'
 import { createParkPace } from './app/parkPace'
@@ -604,6 +607,11 @@ function startApex(world: World, scenery?: SceneryAssets) {
   setViewDistance = apex.setViewDistance
   perf.phase('stage')
   game.goals = createGoals({ world, stage: game.stage, scene: apexRoot, parkSites: apex.parkSites, runNameAt: apex.surface.runNameAt, version: VERSION })
+  const wands = game.goals.hillStarts()
+  hillStarts = createHillStarts(wands.map((wand) => wand.start))
+  hillChallenge = new Map(wands.map((wand) => [wand.start.id, wand.challenge]))
+  hillStartView = createHillStartView(hillStarts.starts, (x, z) => game.stage.slope.sampleTerrain(x, z)?.height ?? world.grid.heightAt(x, z))
+  apexRoot.add(hillStartView.object)
   perf.phase('goals')
   game.npcs = createNpcs(apexRoot, game.goals.routes(), game.stage.slope.sampleTerrain, { sampleSurface: game.stage.env.sampleSurface }, quality.npcCount, world.course.spawn)
   game.npcs.setVisible(settings.npcs)
@@ -752,7 +760,11 @@ function startPark(site: ParkSite) {
 }
 
 /** `keepCamera`: coming off a lift, ease the camera from its arrival shot instead of cutting. */
-function spawn(keepCamera = false, at?: Spawn) {
+/**
+ * Start a run from the course start (or `at`). `inPlace`: the rider is already moving through a
+ * start wand on the hill (app/hillStarts.ts), so only the run starts: no reset, no cut.
+ */
+function spawn(keepCamera = false, at?: Spawn, inPlace = false) {
   game.stage.env.turnModel = turnModel
   // Judged comps score every air off their features, even a short straight one.
   game.stage.env.judgedAirs = game.challenge.kind === 'event' && !isRaceFormat(game.challenge.course.def.format)
@@ -760,12 +772,14 @@ function spawn(keepCamera = false, at?: Spawn) {
   ui.ride.hidden = true
   cinematic.end()
   if (game.course) game.stage.slope.spawn = game.course.spawn
-  // A marker return starts there once; the slope keeps its own start for the next restart.
-  const home = game.stage.slope.spawn
-  if (at) game.stage.slope.spawn = at
-  if (game.skier) resetSkier(game.skier, game.stage.slope)
-  else game.skier = createSkier(game.stage.slope)
-  game.stage.slope.spawn = home
+  if (!inPlace || !game.skier) {
+    // A marker return starts there once; the slope keeps its own start for the next restart.
+    const home = game.stage.slope.spawn
+    if (at) game.stage.slope.spawn = at
+    if (game.skier) resetSkier(game.skier, game.stage.slope)
+    else game.skier = createSkier(game.stage.slope)
+    game.stage.slope.spawn = home
+  }
   clock.accumulator = 0
   game.session = createSession(game.challenge)
   runout.cancel()
@@ -778,14 +792,16 @@ function spawn(keepCamera = false, at?: Spawn) {
   parkPace.reset()
   // Races are timed, not judged: no trick cards or combos on the course.
   tricks.setMuted(game.challenge.kind === 'event' && isRaceFormat(game.challenge.course.def.format))
-  effects.clear()
-  game.stage.snowDeform?.stamper.reset()
-  sound.reset()
-  haptics.reset()
-  gearDrops.clear()
-  game.skier.missingSkis = false
-  game.skier.missingPoles = false
-  if (!keepCamera) {
+  if (!inPlace) {
+    effects.clear()
+    game.stage.snowDeform?.stamper.reset()
+    sound.reset()
+    haptics.reset()
+    gearDrops.clear()
+    game.skier.missingSkis = false
+    game.skier.missingPoles = false
+  }
+  if (!keepCamera && !inPlace) {
     // A lift's held shot (arrival or boarding) must not outlive the ride: starting an event from a chair left the camera behind.
     rig.releaseShot()
     rig.snap()
@@ -1135,8 +1151,25 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     hints.update(game.skier, input, dt, game.challenge.kind === 'free' && !coach.active && !game.tutorialLine && ui.coach.hidden && Boolean(game.stage.world))
     flow.coachTips()
     flow.checkEvents()
+    stepHillStarts()
   }
   return { steps, pose }
+}
+
+/** Start wands on the hill: stop above one and push through it to start that run. */
+let hillStarts: ReturnType<typeof createHillStarts> | null = null
+let hillChallenge = new Map<string, () => Challenge>()
+let hillStartView: ReturnType<typeof createHillStartView> | null = null
+function stepHillStarts() {
+  const free = game.challenge.kind === 'free' && !game.ride && !game.tutorialLine && !coach.active
+  if (hillStartView) hillStartView.object.visible = game.challenge.kind === 'free'
+  const hit = hillStarts?.step(game.skier, free)
+  if (hit?.type === 'primed') {
+    tricks.show(hit.start.name, hit.start.kind === 'park' ? 'Push off through the start for a park attack' : 'Push off through the start for a timed run', 'bank')
+  } else if (hit?.type === 'go') {
+    const next = hillChallenge.get(hit.start.id)?.()
+    if (next) flow.startHere(next)
+  }
 }
 
 /** Other skiers, goals and the ghost: they run during rides too, not in a fade. */

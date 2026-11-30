@@ -6,6 +6,16 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 
 One test build of the passes since 0.9.73, for a review before anything goes live: phone touch controls, a tidier screen and first person that shows your skis (0.9.75), remappable keys, text size and credits (0.9.76), the Quickdraw summit (0.9.77) and challenges by area (0.9.74). Their notes follow; this heading lists what was added on top.
 
+### Added
+
+- **Start wands on the hill** (goals plan step 4, issue #175). A blue "TIMED RUN · START" banner hangs over the top of every featured timed run and an orange "PARK ATTACK · START" over each park's drop-in. Stop (or nearly stop) in the few metres above one, and a card names the run; push off through it and the timed run or park attack starts there, with the clock running and no cut or reset. Skiing straight past at speed starts nothing, so a lap off the lift top is never taken over. Where two runs share a top, the longer one gets the banner. Restart still takes you to the top of the course. Hidden during challenges. `app/hillStarts.ts` with `tests/hillStarts.test.ts`; the banners are three draws in all (`render/scenery/hillStartView.ts`).
+
+### Changed
+
+- **Remapped keys show everywhere.** The keyboard drawing on the Controls page lights the keys you picked, and its labels and lines follow them; the guide rows under it, tips, hints, the tutorial and menu key caps show your keys too (`ui/keyLabels.ts`). Before, only the Settings list knew about a remap.
+- **First person in a crash** pulls out to the follow spot and shows the whole rider until they are up, then cuts back into the head. The view from the head tumbled with the body, and on a board, where most of the body is hidden in first person, gloves floated in the air.
+- **First person on a chair with a snowboard** sits at the eyes and shows the legs, as on skis. Before, the camera sat behind the head looking at the seat, with two floating gloves.
+
 ## 0.9.77 (unreleased): The Quickdraw summit reads like Apex's
 
 First section of the Apex likeness tracker (#166, summit: #167). The top of Quickdraw is the first thing every player sees, so the Billy Goat Hut now faces the lift and the summit tells you where each run goes.
@@ -29,7 +39,7 @@ A bundle of the smaller 1.0 issues: #65 (credits and privacy), #55 (accessibilit
 
 ### Added
 
-- **Remappable keys.** Settings > Controls > Keys lists every riding key (steer, tuck, brake, jump, both grab hands, the session marker, restart, camera and map) with two slots each. Pick a slot and press a key; Backspace clears it, Esc keeps it. A key bound to one control leaves any other that had it, including a menu key such as T. Esc, Enter and Tab cannot be bound. Default keys puts them all back. The controls drawing and on-screen prompts still show the default keys. Hidden on touch-only devices.
+- **Remappable keys.** Settings > Controls > Keys lists every riding key (steer, tuck, brake, jump, both grab hands, the session marker, restart, camera and map) with two slots each. Pick a slot and press a key; Backspace clears it, Esc keeps it. A key bound to one control leaves any other that had it, including a menu key such as T. Esc, Enter and Tab cannot be bound. Default keys puts them all back. Hidden on touch-only devices.
 - **Text size.** Settings > Screen > Text size: Standard, Large (115%) or Larger (130%). Menus and the screen while skiing scale with it.
 - **Credits and privacy page.** Settings > Credits and privacy, and a link under the pause menu. Data sources and their licences (LidarBC under OGL-BC, NRCan MRDEM under OGL-Canada, OpenStreetMap under the ODbL), code notices (three.js, meshoptimizer, ski-coach), the music, a note that the game is fan-made and not affiliated with Apex Mountain Resort, and a privacy note: no accounts, ads, cookies or analytics; saves stay in the browser. three.js is now in `THIRD_PARTY_NOTICES.md` too.
 - **Gold nugget hints.** Challenges > Gold nuggets now names the runs that still have a nugget beside them, most first.
