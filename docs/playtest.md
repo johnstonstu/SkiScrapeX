@@ -21,20 +21,20 @@ A baseline for `main` is easiest from a second worktree: `git worktree add ../ma
 
 Needs Playwright's Chromium (`playwright` or `playwright-core` resolvable from the script, as for `scripts/smoke-modes.mjs`) and ffmpeg for clips and contact sheets. Without ffmpeg it keeps the keyframe stills only.
 
-Useful options: `--only a,b` (some scenarios), `--no-clips` (stills only, several times faster), `--no-smoke`, `--jobs n`, `--fps n`, `--size WxH`, `--quality low|medium|high`. The full set takes about 10 to 15 minutes on a software GPU at the defaults (640x360, Low, 15 fps, 3 at a time).
+Useful options: `--only a,b` (some scenarios), `--no-clips` (stills only, several times faster), `--no-smoke`, `--jobs n`, `--fps n`, `--size WxH`, `--quality low|medium|high`. The full set (15 scenarios and the smoke pass) takes about 25 minutes on a software GPU at the defaults (640x360, Low, 15 fps, 3 at a time); `--only a,b --no-smoke` checks a few in about 5. Build a fix into its own folder (`npx vite build --outDir ../builds/x`) and pass `--dist`, so a run in progress keeps serving the build it started with.
 
 The exit code is 1 when the verdict is BROKEN (a page error, a scenario that failed to run, or a failed smoke pass), so it can gate a script or a CI job.
 
 ## What it does
 
-Each scenario in `scripts/playtest/scenarios.json` opens the game at a place (`?at=`, `?park=`, `?ride=`) with `?test`, switches the page to a virtual clock (requestAnimationFrame and performance.now are stepped by hand, so a slow GPU covers the same game time) and then, frame by frame:
+Each scenario in `scripts/playtest/scenarios.json` opens the game at a place (`?at=`, `?park=`, `?ride=`) with `?test`, switches the page to a virtual clock (requestAnimationFrame, performance.now and the page's timers are stepped by hand, so a slow GPU covers the same game time and cards time out on game time) and then, frame by frame:
 
 - runs its steps (keys, or JavaScript such as `__game.startEvent('apex-slalom')`),
-- lets its bot steer: aim a few points ahead along a line of x,z points, swing either side on a period, brake above a speed; `"line": "challenge"` steers through the current event's gates,
-- records the rider (position, grounded, speed, mode, crashed), draw calls and challenge,
+- lets its bot steer: aim a few points ahead along a line of x,z points, swing either side on a period, brake above a speed, and with `tuckBelow` push (hold tuck) when slower than that; `"line": "challenge"` steers through the current event's gates,
+- records the rider (position, grounded, speed, mode, crashed, washout, skid, glide, booster, tuck, heading), draw calls, the challenge running, the picture's roll and pitch, and every trick or rail with its landing grade,
 - saves keyframe stills and, with clips on, every frame for the clip and contact sheet.
 
-Scenarios today: Kristi's moguls with a steady and a sloppy bot, Gunbarrel moguls, the Claim Jumper park line, the Quickdraw chair, and the Apex slalom start. Add one by appending to `scenarios.json`.
+Scenarios today: Kristi's moguls with a steady and a sloppy bot, Gunbarrel moguls, the Claim Jumper and Prospector park lines, the Quickdraw chair and its arrival (skip, step off, ski away), the Apex slalom start, Juniper on skis and on a snowboard, a start wand (stop, push through), Stock's Traverse, Any Which Way Glades, and first person on Kristi's moguls and on a board down Juniper. `storage` sets saved settings before the page loads (the snowboard outfit, say). Add one by appending to `scenarios.json`.
 
 After the scenarios it runs `scripts/smoke-modes.mjs` (title, free ski, pause, lift ride, event, park, test slopes, tutorial) and diffs its state against the baseline's.
 
@@ -47,9 +47,9 @@ After the scenarios it runs `scripts/smoke-modes.mjs` (title, free ski, pause, l
 - `smoke.json`: the smoke pass state.
 - per scenario: `frames.json` (every frame sample), `still-<t>s.jpg`, `sheet.jpg`, `clip.mp4`, and with a baseline `compare-sheet.jpg` (baseline on top) and `compare-clip.mp4` (baseline on the left).
 
-Metrics: distance, average and top speed, airtime and longest air, crashes, stuck windows (2 s under 1 m/s while not crashed, with where), max draw calls, end mode, end HUD title. Console lines are grouped into errors, WebGL warnings, other warnings and capture noise (ReadPixels stalls, wake lock and the like, which come from the headless browser).
+Metrics: distance, average and top speed, airtime and longest air, crashes, stuck windows (2 s under 1 m/s while not crashed, with where), max draw calls, end mode, end HUD title. Feel signals: edge washouts, average skid while riding (0 carved, 1 sideways), seconds on a glide track or booster, tricks with their landings, and the challenge running at the end. View steadiness, for views that tilt (first person): the most and the average the horizon tilts on the snow, and how fast the view nods. Console lines are grouped into errors, WebGL warnings, other warnings and capture noise (ReadPixels stalls, wake lock and the like, which come from the headless browser).
 
-Flags against the baseline: any error is BROKEN; more crashes or stuck windows, distance or average speed down more than 10%, or draw calls up more than 4% are REGRESSED. The thresholds sit above the run-to-run noise measured between 0.9.62 and 0.9.71 (distance within 3%, top speed within 9%), and live in `THRESHOLDS` in `scripts/playtest/report.mjs`, which `tests/playtestReport.test.ts` covers.
+Flags against the baseline: any error is BROKEN; more crashes or stuck windows, distance or average speed down more than 10%, or draw calls up more than 4% are REGRESSED; a change in edge washouts is flagged as changed (more) or improved (fewer). The thresholds sit above the run-to-run noise measured between 0.9.62 and 0.9.71 (distance within 3%, top speed within 9%), and live in `THRESHOLDS` in `scripts/playtest/report.mjs`, which `tests/playtestReport.test.ts` covers.
 
 ## Known limits
 
@@ -57,6 +57,7 @@ Flags against the baseline: any error is BROKEN; more crashes or stuck windows, 
 - WebGL validation warnings (`GL_INVALID_VALUE ... Offset overflows texture dimensions`) show up at random on both 0.9.62 and 0.9.71 under SwiftShader; they are reported but not flagged.
 - Snow particles, NPCs, the chair crowd and idles use unseeded randomness, so stills differ slightly run to run.
 - Bots find breakage and regressions. They do not play well, so a bot crash is a lead, not a verdict.
+- Two builds rarely start on exactly the same frame, so a rough bot drifts onto a different line after a few seconds: the sloppy mogul run's distance moves by about 10% between identical builds. Find where two runs part in `frames.json` before calling it a regression.
 
 ## The tester agent
 
