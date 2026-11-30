@@ -2,6 +2,19 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## Unreleased (backcountry): Binoculars
+
+Backcountry phase. Stu, 2026-11-30: "some sort of like binocular feature that lets you look and like teleport to where you're looking kind of thing and then drop in from there." Only on the `backcountry` branch; takes the next free version number when it merges. Not played by a person yet.
+
+### Added
+
+- **Binoculars on the backcountry.** Raise them anywhere you are standing in free ride (V, Back/View or L3 on a pad, the binoculars button on touch; T and Back open them in place of the runs list there). Physics waits while they are up. They open looking at the summit from below, or down the fall line from up top.
+- **Scan and zoom**: 1.3x to 22x. Keys: WASD or arrows, or drag with the mouse; Z / X or the wheel zoom. Pad: either stick, RT / LT zoom. Touch: drag, pinch or the - / + buttons. Aim slows as you zoom in.
+- **Flick between starts**: Q / E, LB / RB, or the arrow buttons on touch swing the glasses to the next start round the circle and frame it. The reticle snaps to a start when the aim passes close to it, even one behind a ridge (the card says so). Hidden starts are left out of the flick but snap when you can see them ("Spotted").
+- **Or pick any open snow.** The aim is cast onto the snow; a spot that is too flat (under 8 degrees), rock (over 47), on or just below a cliff, lip or pillow drop, on a built hit, in the park lane, in the trees, or off the map moves to the nearest safe snow within 36 m, or turns the reticle red with the reason. The card names the zone ("Pillows · Off piste · 33° · 640 m").
+- **Drop in** (Enter, Space, A, or the Drop in button): a short fade, then you start there facing down the fall line at a roll. R restarts from that spot, so a line found through the glasses can be lapped.
+- `app/binoculars.ts` holds the aiming and safety rules with no screen in them; `app/game/binocularsMode.ts` is the screen. `tests/binoculars.test.ts` aims at every start from the hut, flicks round all of them, finds the hidden start from where it can be seen, and drops a test rider at every spot from a sweep of aims from three places: all safe by the rules, and all ride away.
+
 ## 0.9.72 (unreleased): Backcountry, lines off the ridge
 
 Backcountry phase. Stu, 2026-11-29, after riding the grey mountain: "the mtn could use some more variety of the chutes and steep slopes with different pillows features gullies and natural rolls but keeping things steep ... It just kind of feels like one just flat, big pitch right now with not a lot of options to drop in from." And on the park: "some like park features could be distributed out and about in the natural phase of things. Just a couple more like natural / unnatural looking kind of lips in places would be kind of cool." Still plain grey, still only on the `backcountry` branch. Not played by a person yet. Takes 0.9.72 because 0.9.70 and 0.9.71 are in use on branches headed for main.
