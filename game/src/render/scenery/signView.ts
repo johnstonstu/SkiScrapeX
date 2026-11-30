@@ -2,10 +2,10 @@ import * as THREE from 'three'
 import { applyTextureBudget } from '../textureBudget'
 import { createStaticBatch } from './mergeStatic'
 import type { Peak, Run } from '../../world/resort'
-import { pointAlong } from '../../world/resort'
+import { isUnnamedRun, pointAlong } from '../../world/resort'
 import { gladeEntry } from '../../world/glades'
 
-const SYMBOL: Record<string, { shape: 'circle' | 'square' | 'diamond' | 'double'; color: string }> = {
+export const SYMBOL: Record<string, { shape: 'circle' | 'square' | 'diamond' | 'double'; color: string }> = {
   novice: { shape: 'circle', color: '#2e9e4a' },
   easy: { shape: 'circle', color: '#2e9e4a' },
   intermediate: { shape: 'square', color: '#2266c4' },
@@ -21,6 +21,8 @@ export interface PlaceLabel {
   z: number
   /** Height to float the label at, metres in the local frame. */
   y: number
+  /** False: only the floating label, no timber board on the ground (the place carries its own name). */
+  board?: boolean
 }
 
 /** How far down its run a trail-head board stands, and how far to the skier's right, metres. */
@@ -38,7 +40,7 @@ export function trailSignSpots(runs: readonly Run[]): Map<string, { x: number; z
   const heads: { name: string; line: [number, number][] }[] = []
   const seen = new Set<string>()
   for (const run of runs) {
-    if (run.kind !== 'line' || !run.name || run.name === 'Unnamed run' || seen.has(run.name) || !run.parts[0] || run.parts[0].length < 2) continue
+    if (run.kind !== 'line' || isUnnamedRun(run.name) || seen.has(run.name) || !run.parts[0] || run.parts[0].length < 2) continue
     seen.add(run.name)
     heads.push({ name: run.name, line: run.parts[0] })
   }
@@ -95,7 +97,7 @@ export function createSignView(
 
   const spots = trailSignSpots(runs)
   for (const run of runs) {
-    if (run.kind !== 'line' || !run.name || run.name === 'Unnamed run' || seen.has(run.name)) continue
+    if (run.kind !== 'line' || isUnnamedRun(run.name) || seen.has(run.name)) continue
     seen.add(run.name)
     const spot = spots.get(run.name)
     if (!spot) continue
@@ -131,6 +133,7 @@ export function createSignView(
   // Village place names: timber board at the doorline (same kit as trail heads),
   // with the floating label for distance. Faces the approach from +Z by default.
   for (const place of places) {
+    if (place.board === false) continue
     const ground = heightAt(place.x, place.z)
     if (Number.isFinite(ground)) {
       const face = trailBoard(

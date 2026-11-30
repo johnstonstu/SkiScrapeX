@@ -2,6 +2,23 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.77 (unreleased): The Quickdraw summit reads like Apex's
+
+First section of the Apex likeness tracker (#166, summit: #167). The top of Quickdraw is the first thing every player sees, so the Billy Goat Hut now faces the lift and the summit tells you where each run goes.
+
+### Fixed
+
+- **The Billy Goat Hut faces the lift.** Its door, window and patrol sign faced away from the Quickdraw unload (the hut's yaw was mirrored), so riders coming off the chair saw its back wall. The hut now stands square on its OSM footprint (way/171556503, about 6.2 by 7.1 m, 46 m from the lift top) with the door in the wall that looks toward the lift.
+
+### Added
+
+- **A hut that reads as the patrol hut.** A log cabin built to the footprint, with "BILLY GOAT HUT" under the gable, a "SKI PATROL / FIRST AID" board with a red cross beside the door, a snowy plank deck with a railing and steps, a pair of patrol skis in the snow and the patrol snowmobile parked alongside. The deck and the snowmobile are solid. The floating "Billy Goat Hut" label stays; the ground board that stood inside the hut is gone.
+- **A direction board at the top of Quickdraw.** One tall timber board about 16 m past the unload, ahead and to the left, facing riders as they come off the chair: "TOP OF QUICKDRAW", then every named run leaving the summit (Golden Eagle, Grandmother's Trail, Grandfather's Trail, Juniper, Grouse Gulch, West Bank, Ridge Run, The Great Wall) with its difficulty symbol and an arrow the way that run goes from where you stand, sorted from behind you on the left round to behind you on the right. The chair sets you down facing north over the front face, so Golden Eagle, Grandmother's and The Great Wall point back past you. It stands at least 5 m off every run line, 18 m from the top station (clear of the operator hut and of the arrival camera) and is placed from the same unload spot the chair uses (`world/summitBoard.ts`, `render/scenery/summitBoardView.ts`).
+
+### Changed
+
+- **No signs for runs without a name.** LiDAR traces still called "Unnamed cut L<n>" no longer get trail-head boards or floating labels (`isUnnamedRun`).
+
 ## 0.9.73 (2026-11-29): Triggers are your hands, cleaner mogul airs, controller-friendly menus, one music at a time
 
 From Stu, playing the 0.9.71 test build with a controller: "right trigger will be like your right hand grab, and left trigger will be your left hand grab ... it's really kind of not comfortable to use Y as a grab." And: "when you jump ... over top of mogul bumps, your board or your skis kind of follow the terrain under you", "the layout of them could use like a pass over in their size and kind of rhythm", and "once in a while with the moguls ... you get a really big, huge pop and go humongous off of them."
