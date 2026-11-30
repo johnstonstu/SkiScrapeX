@@ -10,11 +10,20 @@ export interface Hit { feature: PlacedFeature; lip: number; outcome: string | nu
  * steering, no tuck or brake) with the park assist, as a player who just
  * points it down the main line. Optionally pops at each lip.
  */
-export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.layout, opts: { pop?: boolean; seconds?: number; pace?: number; onStep?: (s: SkiState, terrain: SampleTerrain, features: PlacedFeature[]) => void } = {}) {
+export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.layout, opts: { pop?: boolean; seconds?: number; pace?: number; lane?: number; onStep?: (s: SkiState, terrain: SampleTerrain, features: PlacedFeature[]) => void } = {}) {
   const features = placeFeatures(site, layout, world.grid.heightAt)
   const overlay = buildParkOverlay(features, world.grid.sampleTerrain, world.grid.heightAt)
   const env: SkiEnv = { rails: overlay.rails, sampleSurface: () => SURFACES.park }
+  const lane = opts.lane ?? 0
   const spawn = dropInSpawn(site)
+  // A side lane: drop in on the main axis and line up with the lane before its first feature, as a player would.
+  const laneSide = lane ? features.find((f) => f.lane === lane) : undefined
+  if (laneSide) {
+    const sx = -Math.cos(spawn.heading), sz = -Math.sin(spawn.heading)
+    const off = (laneSide.x - spawn.x) * sx + (laneSide.z - spawn.z) * sz
+    spawn.x += sx * off
+    spawn.z += sz * off
+  }
   const s = createSkiState(spawn)
   const g = overlay.sampleTerrain(s.x, s.z)!
   s.y = g.height
@@ -24,14 +33,15 @@ export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.lay
   const len = Math.hypot(fwd.x, slopeY, fwd.z)
   s.vx = (fwd.x / len) * spawn.speed; s.vy = (slopeY / len) * spawn.speed; s.vz = (fwd.z / len) * spawn.speed; s.speed = spawn.speed
   const axis = site.featureLine!
-  const [ax, az] = axis[0]
-  const dx = axis[1][0] - ax, dz = axis[1][1] - az
+  const dx = axis[1][0] - axis[0][0], dz = axis[1][1] - axis[0][1]
+  const [ax, az] = laneSide ? [spawn.x, spawn.z] : axis[0]
   const L = Math.hypot(dx, dz)
-  const main = features.filter((f) => f.lane === 0)
+  const main = features.filter((f) => (f.lane ?? 0) === lane)
   const hits: Hit[] = []
   let crashes = 0, maxDrift = 0, minKmh = Infinity, rails = 0
   const pace = createParkPace()
   let lastSeq = 0
+  let wasDown = false
   const input: SkiInput = { steer: 0, brake: 0, tuck: false }
   let t = 0
   for (; t < (opts.seconds ?? 120); t += FIXED_DT) {
@@ -47,13 +57,14 @@ export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.lay
     stepSkier(s, input, overlay.sampleTerrain, FIXED_DT, env)
     pace.step(s, input, features, overlay.rails, FIXED_DT, opts.pace ?? 1)
     const landed = pace.takeLanding()
-    if (landed && landed.feature.lane === 0) hits.push({ feature: landed.feature, lip: landed.lipSpeed * 3.6, outcome: landed.outcome, grade: null })
+    if (landed && (landed.feature.lane ?? 0) === lane) hits.push({ feature: landed.feature, lip: landed.lipSpeed * 3.6, outcome: landed.outcome, grade: null })
     opts.onStep?.(s, overlay.sampleTerrain, features)
+    if (s.crashed > 0 && !wasDown) crashes++
+    wasDown = s.crashed > 0
     if (s.rail) rails++
     if (s.trick && s.trick.seq !== lastSeq) {
       lastSeq = s.trick.seq
       if (s.trick.kind === 'air' && hits.length) hits[hits.length - 1].grade = s.trick.grade
-      if (s.trick.grade === 'crash') crashes++
     }
   }
   return { features, main, hits, crashes, maxDrift, minKmh, rails, time: t, end: s }

@@ -41,6 +41,8 @@ export interface PlacedFeature {
   baseDeg?: number
   /** Lane: 0 is the main line on the park's drop-in axis, 1 left of it, 2 right. */
   lane?: number
+  /** The row this feature stands in, shared by the side-by-side choices (see `ParkRow`). */
+  row?: ParkRow
   /** Jumps, set when the overlay is built: the lip in world space, where the deck ends (knuckle) and the landing ends (toe), metres along the axis. */
   lip?: { x: number; y: number; z: number }
   knuckle?: number
@@ -335,8 +337,8 @@ export function parkBeside(
   return site
 }
 
-/** No building stands within this many metres of a park's drop-in axis: the outer lanes are 9 m out and their widest jumps 4.5 m more. */
-export const PARK_BUILDING_CLEARANCE = 20
+/** No building stands within this many metres of a park's drop-in axis: the widest park (Claim Jumper) reaches 17.5 m out, plus room for the run-out beside it. */
+export const PARK_BUILDING_CLEARANCE = 22
 /** The clear zone runs from this far above the top of the axis to this far past its end (the run-out), metres. */
 const PARK_ZONE_ABOVE = 10
 const PARK_ZONE_BELOW = 40
@@ -423,12 +425,60 @@ export const DEMO_LINEUP: LayoutSlot[] = [
   'flatDownRail', 'kickerXL', 'rollerS', 'kickerXL',
 ]
 
-/** Lateral gap between side-by-side lane choices, metres. */
+/** Least lateral gap between side-by-side lane choices, metres (centre to centre). */
 export const LANE_SPACING = 9
 
-/** Offset of a lane from the main line, metres to the rider's right: main 0, left -9, right +9. */
-export function laneOffset(lane: number): number {
-  return lane === 0 ? 0 : lane === 1 ? -LANE_SPACING : LANE_SPACING
+/**
+ * Least flat snow between the edges of two side-by-side features, metres.
+ * Stu (2026-11-30): park flow. A real park keeps a few metres of flat between
+ * side-by-side jumps so each line reads on its own; at 9 m a Pro table and
+ * the Pro table beside it touched, one wide kicker of snow.
+ */
+export const LANE_GAP = 4
+
+/** Width of a feature's snow across its axis, metres: a jump or roller's width, a rail or box's take-on ramp. */
+export function featureWidth(spec: FeatureSpec): number {
+  return isSlide(spec) ? 2.8 : spec.width ?? 6
+}
+
+/** One row of side-by-side choices along a park's axis. */
+export interface ParkRow {
+  /** Row number down the park, from 0. */
+  index: number
+  /** Where the row starts on the axis, and the axis direction there. */
+  x: number
+  z: number
+  dirX: number
+  dirZ: number
+  /** Lane offsets for the whole park, metres: left lane to the left, right lane to the right of the axis. */
+  left: number
+  right: number
+  /** The park's outer edges, metres left and right of the axis: the widest snow of any row's outer lane. */
+  leftEdge: number
+  rightEdge: number
+  /** The side the row boards stand on: -1 left of the axis (the default), 1 right. See `parkSignSides`. */
+  signSide?: -1 | 1
+}
+
+/**
+ * Lane offsets for a lineup: as close as `LANE_SPACING`, as far apart as the
+ * widest row needs for `LANE_GAP` of flat between neighbours. Lanes stay
+ * straight down the whole park, so a lane is one line from top to bottom.
+ */
+export function laneOffsets(rows: FeatureSpec[][]): { left: number; right: number } {
+  let left = LANE_SPACING
+  let right = LANE_SPACING
+  for (const [main, l, r] of rows) {
+    const half = featureWidth(main) / 2
+    if (l) left = Math.max(left, half + featureWidth(l) / 2 + LANE_GAP)
+    if (r) right = Math.max(right, half + featureWidth(r) / 2 + LANE_GAP)
+  }
+  return { left, right }
+}
+
+/** Offset of a lane from the main line, metres to the rider's right: main 0, left lane negative, right lane positive. */
+export function laneOffset(lane: number, offsets: { left: number; right: number } = { left: LANE_SPACING, right: LANE_SPACING }): number {
+  return lane === 0 ? 0 : lane === 1 ? -offsets.left : offsets.right
 }
 
 /** Pacing input for `placeLineup`: the ground under the line and the speed the rider starts with. */
@@ -465,6 +515,11 @@ export function placeLineup(line: Point2[], featureIds: LayoutSlot[], gap?: numb
       at += footprints[i] + gap
     }
   }
+  const offsets = laneOffsets(rows)
+  const edge = (lane: number) =>
+    Math.max(...rows.map((row) => (row[lane] ? Math.abs(laneOffset(lane, offsets)) + featureWidth(row[lane]) / 2 : featureWidth(row[0]) / 2)))
+  const leftEdge = edge(1)
+  const rightEdge = edge(2)
   const placed: PlacedFeature[] = []
   starts.forEach((at, i) => {
     const row = rows[i]
@@ -475,8 +530,9 @@ export function placeLineup(line: Point2[], featureIds: LayoutSlot[], gap?: numb
     const dirZ = (z2 - z) / length
     const sideX = -dirZ
     const sideZ = dirX
+    const shared: ParkRow = { index: i, x, z, dirX, dirZ, ...offsets, leftEdge, rightEdge }
     row.forEach((spec, lane) => {
-      const lateral = laneOffset(lane)
+      const lateral = laneOffset(lane, offsets)
       placed.push({
         spec,
         x: x + sideX * lateral,
@@ -484,6 +540,7 @@ export function placeLineup(line: Point2[], featureIds: LayoutSlot[], gap?: numb
         dirX,
         dirZ,
         lane,
+        row: shared,
         footprint: footprints[i],
         halfWidth: (spec.kind === 'box' || spec.kind.toLowerCase().includes('rail') ? 2.5 : (spec.width ?? 6)) / 2 + 2,
       })
@@ -654,6 +711,96 @@ export function featureSign(f: PlacedFeature): [string, string] {
   return [f.spec.label, 'Absorb the crest']
 }
 
+/** A park sign: where it stands, the way it faces (yaw, facing up the hill toward riders), and what it says. */
+export interface ParkSignSpot {
+  x: number
+  z: number
+  yaw: number
+  /** Left to right as the rider sees them: lane, feature name, how to ride it. */
+  columns: { lane: number; name: string; detail: string; slide: boolean }[]
+}
+
+/** Row boards stand this far above the row's takeoffs and this far outside the park's edge, metres. */
+export const ROW_SIGN = { above: 10, outside: 3 } as const
+
+/**
+ * One board per row, at the park's left edge a few metres above the row
+ * (Stu, 2026-11-30: no signs in the middle of the jumps). It lists the row's
+ * choices left to right, so the rider reads the row before picking a lane, and
+ * stands outside every lane's run-in, takeoff and landing, like the feature
+ * boards along the edge of a real park.
+ */
+export function rowSignSpots(features: readonly PlacedFeature[]): ParkSignSpot[] {
+  const rows = new Map<ParkRow, PlacedFeature[]>()
+  for (const f of features) {
+    if (!f.row) continue
+    const list = rows.get(f.row)
+    if (list) list.push(f)
+    else rows.set(f.row, [f])
+  }
+  const spots: ParkSignSpot[] = []
+  for (const [row, members] of rows) {
+    const u = -ROW_SIGN.above
+    const v = (row.signSide ?? -1) > 0 ? row.rightEdge + ROW_SIGN.outside : -(row.leftEdge + ROW_SIGN.outside)
+    const order = [1, 0, 2]
+    spots.push({
+      x: row.x + row.dirX * u - row.dirZ * v,
+      z: row.z + row.dirZ * u + row.dirX * v,
+      yaw: Math.atan2(-row.dirX, -row.dirZ),
+      columns: members
+        .slice()
+        .sort((a, b) => order.indexOf(a.lane ?? 0) - order.indexOf(b.lane ?? 0))
+        .map((f) => {
+          const [name, detail] = featureSign(f)
+          return { lane: f.lane ?? 0, name, detail, slide: isSlide(f.spec) }
+        }),
+    })
+  }
+  return spots
+}
+
+/** The park's name board: beside the drop-in, outside the lanes on the same side as the row boards, facing riders coming to the start. */
+export function entranceSignSpot(axis: Point2[], features: readonly PlacedFeature[]): { x: number; z: number; yaw: number } {
+  const [x, z] = pointAlong(axis, 6)
+  const [ax, az] = pointAlong(axis, 16)
+  const length = Math.hypot(ax - x, az - z) || 1
+  const dirX = (ax - x) / length
+  const dirZ = (az - z) / length
+  const row = features.find((f) => f.row)?.row
+  const side = row?.signSide ?? -1
+  const edge = Math.max(LANE_SPACING, row ? (side > 0 ? row.rightEdge : row.leftEdge) : 0) + ROW_SIGN.outside + 1
+  return { x: x - dirZ * edge * side, z: z + dirX * edge * side, yaw: Math.atan2(-dirX, -dirZ) }
+}
+
+/**
+ * Which side of each park its boards stand on: away from the nearest other
+ * park, so two parks side by side (Prospector beside Claim Jumper) never get
+ * a line of boards between them that reads as part of either park.
+ */
+export function parkSignSides(sites: readonly Pick<ParkSite, 'line' | 'featureLine'>[]): (-1 | 1)[] {
+  const axes = sites.map((site) => site.featureLine ?? [site.line[0], site.line[site.line.length - 1]])
+  return axes.map((axis, i) => {
+    const [ax, az] = axis[0]
+    const [bx, bz] = axis[axis.length - 1]
+    const length = Math.hypot(bx - ax, bz - az) || 1
+    const midX = (ax + bx) / 2
+    const midZ = (az + bz) / 2
+    let nearest = Infinity
+    let side: -1 | 1 = -1
+    axes.forEach((other, j) => {
+      if (j === i) return
+      for (const [ox, oz] of [other[0], other[other.length - 1], [(other[0][0] + other[other.length - 1][0]) / 2, (other[0][1] + other[other.length - 1][1]) / 2]]) {
+        const d = Math.hypot(ox - midX, oz - midZ)
+        if (d >= nearest || d > 150) continue
+        nearest = d
+        // Right of travel is (-dz, dx): a neighbour on the left puts the boards on the right.
+        side = -(ox - midX) * (bz - az) / length + (oz - midZ) * (bx - ax) / length < 0 ? 1 : -1
+      }
+    })
+    return side
+  })
+}
+
 export function footprintOf(spec: FeatureSpec, baseDeg = 0): number {
   const h = spec.height ?? 1
   switch (spec.kind) {
@@ -731,7 +878,10 @@ export function overlayHeight(f: PlacedFeature, u: number, v: number): number {
       const ramp = railRampLength(spec)
       const top = (spec.kind === 'box' ? spec.height ?? 0.6 : spec.height ?? 0.8) - 0.1
       halfWidth = 1.4
-      h = u <= ramp ? (u / ramp) * top : 0
+      // Eased in and out (Stu, 2026-11-30, park flow): the ramp leaves you running parallel to the slope, so
+      // on a steep pitch you slide onto the rail instead of kicking up off a flat-topped ramp and missing it.
+      const t = Math.min(1, u / ramp)
+      h = u <= ramp ? top * t * t * (3 - 2 * t) : 0
       if (u > ramp + 0.3) return 0
     }
   }

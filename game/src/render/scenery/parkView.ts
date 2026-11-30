@@ -1,15 +1,15 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Rail } from '../../sim'
-import { featureSign, type ParkOverlay, type PlacedFeature } from '../../world/park'
+import { rowSignSpots, type ParkOverlay, type ParkSignSpot, type PlacedFeature } from '../../world/park'
 import { SnowMaterial } from '../../fx'
 import type { Lighting } from '../lighting'
 import { createStaticBatch } from './mergeStatic'
 
 /**
  * Meshes for terrain-park features: snow shapes sampled from the overlay,
- * rails as metal tubes on posts, boxes as plastic-topped slabs, and a sign
- * at each feature with its name and design speed.
+ * rails as metal tubes on posts, boxes as plastic-topped slabs, and a board
+ * at the park's edge above each row listing its choices (never in a lane).
  */
 export function createParkView(
   overlay: ParkOverlay,
@@ -32,14 +32,16 @@ export function createParkView(
   const backing = new THREE.BoxGeometry(1, 1, 0.08)
   const timber = new THREE.MeshLambertMaterial({ color: 0x47372d })
   disposables.push(face, frame, backing, timber)
-  const addSign = (name: string, detail: string, tone: string, x: number, z: number, yaw: number, entrance = false) => {
+  const addSign = (texture: THREE.CanvasTexture, x: number, z: number, yaw: number, entrance = false) => {
     const ground = baseHeight(x, z)
-    if (!Number.isFinite(ground)) return
-    const texture = parkSignTexture(name, detail, tone)
+    if (!Number.isFinite(ground)) {
+      texture.dispose()
+      return
+    }
     const paint = new THREE.MeshBasicMaterial({ map: texture })
-    const width = entrance ? 4.2 : 2.15
-    const height = entrance ? 1 : 0.55
-    const rise = entrance ? 2.15 : 1.2
+    const width = entrance ? 4.2 : 3.4
+    const height = entrance ? 1 : 0.62
+    const rise = entrance ? 2.15 : 1.35
     const board = new THREE.Group()
     board.position.set(x, ground, z)
     board.rotation.y = yaw
@@ -79,13 +81,8 @@ export function createParkView(
       mesh.castShadow = true
       group.add(mesh)
     }
-    const signX = feature.x - feature.dirZ * (feature.halfWidth + 3)
-    const signZ = feature.z + feature.dirX * (feature.halfWidth + 3)
-    const [name, detail] = featureSign(feature)
-    const slide = feature.spec.kind === 'box' || feature.spec.kind.toLowerCase().includes('rail')
-    addSign(name, detail, slide ? '#96dfd7' : '#ffdc69',
-      signX, signZ, Math.atan2(-feature.dirX, -feature.dirZ))
   }
+  for (const spot of rowSignSpots(overlay.features)) addSign(rowSignTexture(spot), spot.x, spot.z, spot.yaw)
 
   const metal = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, metalness: 0.85, roughness: 0.3 })
   const post = new THREE.MeshStandardMaterial({ color: 0x2b2f35, metalness: 0.4, roughness: 0.6 })
@@ -107,7 +104,7 @@ export function createParkView(
   }
 
   for (const site of siteSigns) {
-    addSign(site.name, site.layout, '#ffdc69', site.x, site.z, site.yaw, true)
+    addSign(parkSignTexture(site.name, site.layout, '#ffdc69'), site.x, site.z, site.yaw, true)
   }
 
   return {
@@ -141,6 +138,60 @@ function parkSignTexture(name: string, detail: string, tone: string) {
   ctx.fillText(detail, 32, 99, 455)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+const JUMP_TONE = '#ffdc69'
+const SLIDE_TONE = '#96dfd7'
+
+/**
+ * A row board: one column per lane, left to right as the rider sees them, a
+ * little arrow for the way to the lane, the feature, and how to ride it. The
+ * main line's column is lit.
+ */
+function rowSignTexture(spot: ParkSignSpot) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 188
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#0e2c3c'
+  ctx.fillRect(0, 0, 1024, 188)
+  ctx.strokeStyle = '#7da2ae'
+  ctx.lineWidth = 3
+  ctx.strokeRect(6, 6, 1012, 176)
+  const n = Math.max(1, spot.columns.length)
+  const w = 1012 / n
+  spot.columns.forEach((column, i) => {
+    const x0 = 6 + i * w
+    const tone = column.slide ? SLIDE_TONE : JUMP_TONE
+    if (column.lane === 0 && n > 1) {
+      ctx.fillStyle = '#163f54'
+      ctx.fillRect(x0 + 3, 9, w - 6, 170)
+    }
+    if (i > 0) {
+      ctx.fillStyle = '#7da2ae'
+      ctx.fillRect(x0 - 1, 24, 3, 140)
+    }
+    // Which way the lane is: left, straight on, right.
+    const ax = x0 + 34
+    const ay = 62
+    ctx.fillStyle = tone
+    ctx.beginPath()
+    if (column.lane === 1) (ctx.moveTo(ax - 14, ay), ctx.lineTo(ax + 12, ay - 15), ctx.lineTo(ax + 12, ay + 15))
+    else if (column.lane === 2) (ctx.moveTo(ax + 14, ay), ctx.lineTo(ax - 12, ay - 15), ctx.lineTo(ax - 12, ay + 15))
+    else (ctx.moveTo(ax, ay - 15), ctx.lineTo(ax - 15, ay + 13), ctx.lineTo(ax + 15, ay + 13))
+    ctx.closePath()
+    ctx.fill()
+    ctx.fillStyle = '#eff9fb'
+    ctx.font = `750 ${n > 2 ? 44 : 52}px system-ui`
+    ctx.fillText(column.name, x0 + 62, 78, w - 78)
+    ctx.fillStyle = tone
+    ctx.font = `650 ${n > 2 ? 32 : 36}px system-ui`
+    ctx.fillText(column.detail, x0 + 24, 146, w - 40)
+  })
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
   return texture
 }
 
