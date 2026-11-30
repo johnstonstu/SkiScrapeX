@@ -14,6 +14,7 @@ One test build of the passes since 0.9.73, for a review before anything goes liv
 
 - **Remapped keys show everywhere.** The keyboard drawing on the Controls page lights the keys you picked, and its labels and lines follow them; the guide rows under it, tips, hints, the tutorial and menu key caps show your keys too (`ui/keyLabels.ts`). Before, only the Settings list knew about a remap.
 - **First person in a crash** pulls out to the follow spot and shows the whole rider until they are up, then cuts back into the head. The view from the head tumbled with the body, and on a board, where most of the body is hidden in first person, gloves floated in the air.
+- The closed music player's buttons are out of the keyboard tab order (an automated WCAG check of the menus and screen found nothing else).
 - **First person on a chair with a snowboard** sits at the eyes and shows the legs, as on skis. Before, the camera sat behind the head looking at the seat, with two floating gloves.
 
 ## 0.9.77 (unreleased): The Quickdraw summit reads like Apex's
