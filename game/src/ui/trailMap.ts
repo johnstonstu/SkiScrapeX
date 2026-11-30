@@ -11,6 +11,67 @@ export const RUN_COLOURS: Record<string, string> = {
   freeride: '#e0782f',
 }
 
+/**
+ * Trail sign shape per difficulty, so the map does not lean on colour alone
+ * (green and blue, or green and orange, are hard to tell apart for many
+ * colour-blind players): circle, square, diamond, double diamond.
+ */
+export type TrailShape = 'circle' | 'square' | 'diamond' | 'double'
+export const RUN_SHAPES: Record<string, TrailShape> = {
+  novice: 'circle',
+  easy: 'circle',
+  intermediate: 'square',
+  advanced: 'diamond',
+  expert: 'double',
+  freeride: 'double',
+}
+
+/** Freeride lines are dotted: the same orange as the parks otherwise, and a colour-blind green. */
+export function runDash(difficulty: string | null): number[] {
+  return difficulty === 'freeride' ? [0.1, 26] : []
+}
+
+/** A point halfway along a polyline, for the run's sign. */
+export function midpointOf(line: readonly Point2[]): Point2 | null {
+  if (!line.length) return null
+  const half = polylineLength(line as Point2[]) / 2
+  let walked = 0
+  for (let i = 1; i < line.length; i++) {
+    const step = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])
+    if (walked + step >= half && step > 0) {
+      const t = (half - walked) / step
+      return [line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t, line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t]
+    }
+    walked += step
+  }
+  return line[0]
+}
+
+/** Draw a trail sign centred on (x, y), `size` its half width, in the current transform. */
+export function drawTrailSign(target: CanvasRenderingContext2D, shape: TrailShape, colour: string, x: number, y: number, size: number, outline: number): void {
+  const one = (cx: number, cy: number) => {
+    target.beginPath()
+    if (shape === 'circle') target.arc(cx, cy, size, 0, Math.PI * 2)
+    else if (shape === 'square') target.rect(cx - size * 0.9, cy - size * 0.9, size * 1.8, size * 1.8)
+    else {
+      target.moveTo(cx, cy - size * 1.15)
+      target.lineTo(cx + size * 1.15, cy)
+      target.lineTo(cx, cy + size * 1.15)
+      target.lineTo(cx - size * 1.15, cy)
+      target.closePath()
+    }
+    target.fill()
+    target.stroke()
+  }
+  target.fillStyle = colour
+  target.strokeStyle = '#ffffff'
+  target.lineWidth = outline
+  if (shape === 'double') {
+    one(x - size * 1.05, y)
+    one(x + size * 1.05, y)
+  } else one(x, y)
+}
+
 export type TrailSelection =
   | { kind: 'run'; run: Run }
   | { kind: 'park'; site: ParkSite }
@@ -149,9 +210,23 @@ export function createTrailMap(
           target.strokeStyle = colour
         }
         target.lineWidth = active ? 28 : 14
+        target.setLineDash(runDash(run.difficulty))
         target.stroke()
+        target.setLineDash([])
       }
       target.globalAlpha = 1
+    }
+    // A trail sign on each named run, at the middle of its longest line.
+    for (const run of world.resort.runs) {
+      if (run.kind === 'area' || /^(Unnamed|Unmapped)/.test(run.name)) continue
+      const shape = RUN_SHAPES[run.difficulty ?? '']
+      if (!shape) continue
+      const active = selected?.kind === 'run' && selected.run.name === run.name
+      if (soft && !active) continue
+      const longest = run.parts.reduce<Point2[]>((best, part) => (polylineLength(part) > polylineLength(best) ? part : best), [])
+      const mid = midpointOf(longest)
+      if (!mid) continue
+      drawTrailSign(target, shape, RUN_COLOURS[run.difficulty ?? ''] ?? '#5a6f80', mid[0], mid[1], (active ? 6 : 4.2) / scale, 1.3 / scale)
     }
     target.strokeStyle = '#d0302a'
     target.lineWidth = 9

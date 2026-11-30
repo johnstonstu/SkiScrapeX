@@ -138,6 +138,8 @@ export interface ChallengeData {
   slalom: ChallengeRow[]
   park: ChallengeRow[]
   runs: { name: string; symbol: string; skied: boolean }[]
+  /** Nuggets still to find, by the run each is beside. */
+  nuggetsLeft?: { near: string; count: number }[]
   unlocked: Set<string>
 }
 
@@ -202,6 +204,9 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
       .map((run) => `<li class="${run.skied ? 'done' : ''}">${symbol(run.symbol)}${escapeHtml(run.name)}</li>`)
       .join('')}</ul>` +
     `<h3>Gold nuggets <small>${progress.nuggets.length}/${data.summary.nuggetCount}</small></h3><p class="note">Hidden just off the edges of the runs, in the trees and margins. Ski into one to pick it up.</p>` +
+    (data.nuggetsLeft?.length
+      ? `<p class="note nugget-hints">Still out there, beside: ${data.nuggetsLeft.map((hint) => `${escapeHtml(hint.near)}${hint.count > 1 ? ` (${hint.count})` : ''}`).join(', ')}.</p>`
+      : progress.nuggets.length ? '<p class="note nugget-hints">You have found every nugget.</p>' : '') +
     `<h3>Rewards</h3><ul class="rewards">${UNLOCKS.map(
       (unlock) => `<li class="${data.unlocked.has(unlock.id) ? 'done' : ''}"><strong>${unlock.label}</strong> ${data.unlocked.has(unlock.id) ? 'unlocked in Rider' : unlock.hint}</li>`,
     ).join('')}</ul>`

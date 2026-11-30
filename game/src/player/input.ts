@@ -2,6 +2,7 @@ import type { GrabKind, SkiInput } from '../sim'
 import { createGamepadInput, type MenuCommand } from './gamepad'
 import { createHoldTap } from './holdTap'
 import { rampKeySteer, type KeyChange } from './keySteer'
+import { createKeyMap, type KeyBindings } from './keyBindings'
 import { touchModeAfter } from './touchMode'
 
 export interface ControlOptions {
@@ -14,6 +15,8 @@ export interface Controls {
   read(): SkiInput
   pollGamepad(inMenu: boolean): MenuCommand[]
   setOptions(options: ControlOptions): void
+  /** Remapped keys (Settings > Controls > Keys). */
+  setKeyBindings(bindings: KeyBindings): void
   /** A gamepad is the most recently used input. */
   readonly gamepad: boolean
   /** The active pad's id string, for naming its buttons (ui/prompts.ts). */
@@ -106,26 +109,32 @@ export function createControls(root: HTMLElement): Controls {
   const touchMarker = createHoldTap()
   let touchMarkerDown = false
 
+  // Remapped keys arrive as the key code the code below reads (keyBindings.ts).
+  let keyMap = createKeyMap({})
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.target instanceof HTMLInputElement && event.code !== 'Escape') return
+    const code = keyMap(event.code)
+    if (code === null) return
     usingPad = false
-    setTouch(touchModeAfter(touch, { kind: 'key', code: event.code }))
+    setTouch(touchModeAfter(touch, { kind: 'key', code }))
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
     if (event.code === 'Enter' && event.target instanceof HTMLButtonElement) return
-    if (!keys.has(event.code)) {
-      keys.add(event.code)
-      noteSteerKey(event.code)
+    if (!keys.has(code)) {
+      keys.add(code)
+      noteSteerKey(code)
     }
-    tapped.add(event.code)
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault()
+    tapped.add(code)
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) event.preventDefault()
     if (event.repeat) return
-    const action = keyActions[event.code]
+    const action = keyActions[code]
     if (action) actions.add(action)
-    if (/^Digit[1-9]$/.test(event.code)) actions.add(`slope${Number(event.code.slice(5))}`)
+    if (/^Digit[1-9]$/.test(code)) actions.add(`slope${Number(code.slice(5))}`)
   }
   const onKeyUp = (event: KeyboardEvent) => {
-    keys.delete(event.code)
-    noteSteerKey(event.code)
+    const code = keyMap(event.code)
+    if (code === null) return
+    keys.delete(code)
+    noteSteerKey(code)
   }
   const onPointer = (event: PointerEvent) => {
     usingPad = false
@@ -318,6 +327,10 @@ export function createControls(root: HTMLElement): Controls {
     },
     setOptions(next) {
       Object.assign(options, next)
+    },
+    setKeyBindings(bindings) {
+      keyMap = createKeyMap(bindings)
+      onBlur()
     },
     get gamepad() {
       return usingPad

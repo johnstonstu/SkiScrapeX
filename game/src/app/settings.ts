@@ -1,4 +1,6 @@
 import { KEYS, readJson, writeJson } from './storage'
+import { CONTROLS, RESERVED, SLOTS, bindKey, cleanBindings, keyName, keysFor, unbindKey, type ControlId, type KeyBindings } from '../player/keyBindings'
+import { aboutHtml } from '../ui/about'
 import type { ForestDetail } from '../render/scenery/forestView'
 import type { DetailOptions } from '../render/terrain/terrainView'
 import type { WeatherId } from '../render/weather'
@@ -15,6 +17,10 @@ export interface Settings {
   /** 0.5 to 1.5: how quickly keys and sticks reach full edge. */
   steering: number
   invertPitch: boolean
+  /** Remapped keyboard controls; a control left out keeps its default keys (player/keyBindings.ts). */
+  keys: KeyBindings
+  /** Menu and screen text size. */
+  textSize: 'standard' | 'large' | 'larger'
   /** 0 to 1. */
   volume: number
   /**
@@ -54,6 +60,8 @@ export const DEFAULT_SETTINGS: Settings = {
   viewDistance: 1,
   steering: 1,
   invertPitch: false,
+  keys: {},
+  textSize: 'standard',
   volume: 0.8,
   music: true,
   lyrics: true,
@@ -85,8 +93,23 @@ export function readSettings(): Settings {
   if (typeof settings.musicVolume !== 'number' || !Number.isFinite(settings.musicVolume)) settings.musicVolume = DEFAULT_SETTINGS.musicVolume
   if (!['auto', 'minimal', 'full'].includes(settings.hud)) settings.hud = DEFAULT_SETTINGS.hud
   if (!settings.weather || !['clear', 'snow', 'storm', 'flat'].includes(settings.weather)) settings.weather = 'snow'
+  settings.keys = cleanBindings(settings.keys)
+  if (!['standard', 'large', 'larger'].includes(settings.textSize)) settings.textSize = DEFAULT_SETTINGS.textSize
+  // A damaged or hand-edited save: anything of the wrong type goes back to its default.
+  const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>
+  const loose = settings as unknown as Record<string, unknown>
+  for (const key of Object.keys(DEFAULT_SETTINGS)) {
+    const want = typeof defaults[key]
+    if (typeof loose[key] !== want || (want === 'number' && !Number.isFinite(loose[key]))) loose[key] = defaults[key]
+  }
+  for (const [key, min, max] of [['viewDistance', 0.6, 1.4], ['steering', 0.5, 1.5], ['volume', 0, 1], ['musicVolume', 0, 1], ['fov', 48, 75]] as const) {
+    settings[key] = Math.min(max, Math.max(min, settings[key]))
+  }
   return settings
 }
+
+/** Root font size for the text size setting: menus and the screen are sized in rem. */
+export const TEXT_SCALE: Record<Settings['textSize'], number> = { standard: 1, large: 1.15, larger: 1.3 }
 
 /** Whether the minimal in-run screen is used: speed and pause only, everything else when it matters. */
 export function minimalHud(settings: Pick<Settings, 'hud'>, touch: boolean): boolean {
@@ -246,8 +269,39 @@ export function scaledForest(base: ForestDetail, viewDistance: number): ForestDe
 type Changed = (settings: Settings, key: keyof Settings) => void
 
 /** Settings panel: chip groups, sliders and toggles; calls `onChange` after every edit. */
-export function createSettingsPanel(panel: HTMLElement, settings: Settings, appliedQuality: QualityLevel, onChange: Changed, autoReason = ''): void {
+export function createSettingsPanel(panel: HTMLElement, settings: Settings, appliedQuality: QualityLevel, onChange: Changed, autoReason = ''): { showAbout(): void } {
+  /** The settings list, or the credits and privacy page. */
+  let view: 'settings' | 'about' = 'settings'
+  /** The key slot waiting for a press, if any. */
+  let listening: { id: ControlId; slot: number } | null = null
+  // While a slot listens, the next key press is taken here before the game or the menus see it.
+  window.addEventListener('keydown', (event) => {
+    if (!listening || panel.hidden) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (event.repeat) return
+    const { id, slot } = listening
+    listening = null
+    if (event.code === 'Backspace' || event.code === 'Delete') settings.keys = unbindKey(settings.keys, id, slot)
+    else if (event.code !== 'Escape' && !RESERVED.has(event.code)) settings.keys = bindKey(settings.keys, id, slot, event.code)
+    onChange(settings, 'keys')
+    render()
+    panel.querySelector<HTMLElement>(`[data-key-slot="${id}:${slot}"]`)?.focus()
+  }, { capture: true })
+  const renderAbout = () => {
+    panel.innerHTML =
+      '<header><div><h2>Credits and privacy</h2><p class="menu-lead">Who made the mountain, what it is built from, and what the game keeps.</p></div>' +
+      '<button type="button" class="close" aria-label="Back to settings"><kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd><span>Back</span></button></header>' +
+      aboutHtml()
+    panel.querySelector('.close')!.addEventListener('click', () => {
+      view = 'settings'
+      render()
+      panel.querySelector<HTMLElement>('.about-open')?.focus()
+    })
+    panel.querySelector<HTMLElement>('.close')?.focus()
+  }
   const render = () => {
+    if (view === 'about') return renderAbout()
     panel.innerHTML =
       '<header><div><h2>Settings</h2><p class="menu-lead">Graphics, camera, sound and assists.</p></div>' +
       '<button type="button" class="close" aria-label="Close"><kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd><span>Back</span></button></header>'
@@ -331,6 +385,7 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     chips('Other skiers', 'npcs', [[true, 'On'], [false, 'Off']])
     heading('Screen')
     chips('Screen while skiing', 'hud', [['auto', 'Auto'], ['minimal', 'Minimal'], ['full', 'Full']], 'Minimal shows speed and pause; the run, clock and map appear when they matter. Auto is minimal on touch screens')
+    chips('Text size', 'textSize', [['standard', 'Standard'], ['large', 'Large'], ['larger', 'Larger']])
     heading('Camera')
     slider('Field of view', 'fov', 48, 75, 1, (v) => `${v}°`)
     chips('Camera follow', 'cameraStyle', [['steady', 'Steady'], ['tight', 'Tight']], 'Steady looks down the hill, tight turns with the skis')
@@ -339,6 +394,7 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     heading('Controls')
     slider('Steering sensitivity', 'steering', 0.5, 1.5, 0.05, percent)
     chips('Flip controls (up and down)', 'invertPitch', [[false, 'Normal'], [true, 'Inverted']])
+    if (!matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: fine)').matches) keyList(row)
     heading('Sound')
     slider('Volume', 'volume', 0, 1, 0.05, percent)
     chips('Music', 'music', [[true, 'On'], [false, 'Off']], 'A synth that follows how you ski and where you are. Songs with lyrics are on the music player (P, R3 or ♪)')
@@ -356,12 +412,78 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     reset.textContent = 'Reset to defaults'
     reset.addEventListener('click', () => {
       for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
-        ;(settings as unknown as Record<string, unknown>)[key] = DEFAULT_SETTINGS[key]
+        ;(settings as unknown as Record<string, unknown>)[key] = key === 'keys' ? {} : DEFAULT_SETTINGS[key]
         onChange(settings, key)
       }
       render()
     })
     panel.append(reset)
+    const about = document.createElement('button')
+    about.type = 'button'
+    about.className = 'about-open'
+    about.textContent = 'Credits and privacy'
+    about.addEventListener('click', () => {
+      view = 'about'
+      render()
+    })
+    panel.append(about)
+  }
+  /** Keys: two slots per control. Pick a slot, then press the key for it. */
+  const keyList = (row: (title: string, note?: string) => HTMLElement) => {
+    const element = row('Keys', 'Pick a slot and press a key. Backspace clears it, Esc keeps it. A key moves off any other control that had it. The controls drawing and on-screen prompts still show the default keys')
+    element.classList.add('keys-row')
+    const list = document.createElement('div')
+    list.className = 'key-list'
+    for (const control of CONTROLS) {
+      const line = document.createElement('div')
+      line.className = 'key-line'
+      const name = document.createElement('span')
+      name.textContent = control.label
+      line.append(name)
+      const keys = keysFor(settings.keys, control.id)
+      for (let slot = 0; slot < Math.max(SLOTS, keys.length); slot++) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.dataset.keySlot = `${control.id}:${slot}`
+        const waiting = listening?.id === control.id && listening.slot === slot
+        button.textContent = waiting ? 'Press a key…' : keys[slot] ? keyName(keys[slot]) : '·'
+        button.setAttribute('aria-label', `${control.label}, key ${slot + 1}: ${keys[slot] ? keyName(keys[slot]) : 'none'}`)
+        button.setAttribute('aria-pressed', String(waiting))
+        button.addEventListener('click', () => {
+          listening = waiting ? null : { id: control.id, slot }
+          render()
+          panel.querySelector<HTMLElement>(`[data-key-slot="${control.id}:${slot}"]`)?.focus()
+        })
+        line.append(button)
+      }
+      list.append(line)
+    }
+    const reset = document.createElement('button')
+    reset.type = 'button'
+    reset.className = 'key-reset'
+    reset.textContent = 'Default keys'
+    reset.disabled = Object.keys(settings.keys).length === 0
+    reset.addEventListener('click', () => {
+      settings.keys = {}
+      listening = null
+      onChange(settings, 'keys')
+      render()
+    })
+    list.append(reset)
+    element.append(list)
   }
   render()
+  // Closing the panel leaves the credits page and any waiting key slot.
+  new MutationObserver(() => {
+    if (!panel.hidden || (view === 'settings' && !listening)) return
+    view = 'settings'
+    listening = null
+    render()
+  }).observe(panel, { attributes: true, attributeFilter: ['hidden'] })
+  return {
+    showAbout() {
+      view = 'about'
+      render()
+    },
+  }
 }

@@ -37,6 +37,7 @@ import type { TrickEvent } from '../sim'
 import type { Challenge, Session } from './session'
 import type { Stage } from './stage'
 import { formatTime } from './format'
+import { nuggetHints } from './nuggetHints'
 import type { ChallengeData, ChallengeRow, ResultData, Summary } from '../ui/goalsPanels'
 
 /** Groomed greens and blues of a slalom-friendly length make the slalom courses. */
@@ -631,6 +632,7 @@ export function createGoals(options: {
         park: parkSites.map((site) => row(this.park(site) as Exclude<Challenge, { kind: 'free' }>, site.name, 'park', LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout)),
         timed: timedRuns.map((run) => lazy('time', run)),
         runs: runRows,
+        nuggetsLeft: nuggetHints(nuggets, found, nuggetNear),
         unlocked: unlocked(),
       }
     },
