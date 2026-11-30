@@ -90,6 +90,9 @@ import { createRenderer, fitToWindow, nextPaint, recompileMaterials, warmShaders
 import { createMarker, dropRefusal, type SessionMarker } from './app/sessionMarker'
 import { createMarkerFlag } from './render/markerFlag'
 import { createMarkerHud } from './ui/markerHud'
+import { createBinoculars } from './app/game/binocularsMode'
+import type { DropTarget, LookGround } from './app/binoculars'
+import { mountainFeatures } from './world/backcountry/loadWorld'
 import type { Spawn } from './sim/slopes'
 import './ui/hudMinimal.css'
 import './ui/dropIn.css'
@@ -152,7 +155,7 @@ const lighting = createLighting()
 const scene = new THREE.Scene()
 if (params.has('perf')) Object.assign(window, { __scene: scene })
 // `?test`: handles for the headless smoke test.
-if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, get effects() { return effects }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
+if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, get effects() { return effects }, get binoculars() { return binoculars }, openBinoculars: () => openBinoculars(), startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
 const shadowRange = shadowRangeFor(mountain, quality.shadowRange)
 const sun = addSceneLights(scene, lighting, shadowRange, mountain.shadow.far)
 sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
@@ -173,6 +176,29 @@ const landingMarker = createLandingMarker()
 let sessionMarker: SessionMarker | null = null
 const markerFlag = createMarkerFlag(scene)
 const markerHud = createMarkerHud(document.body)
+/** Binoculars on a mountain with drop-in starts (the backcountry): look, aim, drop in there. */
+let lookout: { ground: LookGround; targets: DropTarget[]; summit: { x: number; y: number; z: number }; stage: Stage } | null = null
+const binoculars = createBinoculars({
+  camera,
+  root: document.body,
+  rider: skierView.object,
+  sound: (kind) => sound.ui(kind),
+  onClose() {
+    document.body.classList.remove('binoculars')
+    sound.pause(false)
+    controls.clear()
+    rig.snap()
+  },
+  onDrop(drop) {
+    const at = { x: drop.x, z: drop.z, heading: drop.heading, speed: 2 }
+    flow.transition(`Dropping in\n${drop.name}`, 0.8, () => {
+      // R restarts from here, so a line found through the glasses can be lapped.
+      game.course = { spawn: at, startLift: null, startRun: null }
+      spawn(false, at)
+      ui.title.textContent = drop.name
+    })
+  },
+})
 scene.add(landingMarker.object)
 const sunFocus = new THREE.Vector3()
 const outfit = readOutfit()
@@ -590,6 +616,8 @@ function startLocation(world: World, buildStage: StageBuilder, scenery?: Scenery
   perf.phase('npcs')
   stylePanel.refresh()
   game.course = spawnOverride(world.course, world.resort.runs, apex.surface.runNameAt)
+  lookout = mountain.id === 'backcountry' ? createLookout(world, game.stage) : null
+  controls.setBinoculars(Boolean(lookout))
   ui.credits.innerHTML = mountain.credits(world)
   $('#pause-credits').innerHTML = ui.credits.innerHTML
   ui.mapPanel.hidden = !mapWanted
@@ -836,6 +864,17 @@ function openChallenges() {
 
 function handleActions() {
   for (const action of controls.takeActions()) {
+    if (binoculars.open) {
+      // While the glasses are up: Esc / V / Start put them away, Enter drops in, the rest waits.
+      if (action === 'pause' || action === 'binoculars' || action === 'runs') binoculars.hide()
+      else if (action === 'skip') binoculars.confirm()
+      else if (action === 'debug') ui.debug.hidden = !ui.debug.hidden
+      continue
+    }
+    if (action === 'binoculars' || (action === 'runs' && lookout && binocularsAllowed())) {
+      openBinoculars()
+      continue
+    }
     if (action === 'pause') {
       const side = sidePanels.find((panel) => !panel.hidden)
       if (side) {
@@ -941,6 +980,10 @@ function tick(dt: number, frameMs: number) {
     renderer.render(scene, camera)
     return
   }
+  if (binoculars.open) {
+    drawBinoculars(dt)
+    return
+  }
   if (titleWasShown) {
     titleWasShown = false
     rig.snap()
@@ -957,8 +1000,11 @@ function tick(dt: number, frameMs: number) {
 function syncMenus(): boolean {
   const overlay = activeOverlay()
   menuNavigation.sync(overlay)
-  for (const command of controls.pollGamepad(Boolean(overlay))) {
-    if (command === 'back') controls.push('pause')
+  for (const command of controls.pollGamepad(Boolean(overlay) || binoculars.open)) {
+    if (binoculars.open) {
+      if (command === 'accept') binoculars.confirm()
+      else if (command === 'back') binoculars.hide()
+    } else if (command === 'back') controls.push('pause')
     else menuNavigation.move(command)
   }
   handleActions()
@@ -1260,6 +1306,74 @@ function checkTreeContact(fromX: number, fromZ: number) {
 
 
 /** The place name for marker notes: the run underfoot, else the stage title. */
+/** The backcountry's starts and what makes a spot unsafe, for the binoculars. */
+function createLookout(world: World, stage: Stage): NonNullable<typeof lookout> {
+  const features = mountainFeatures(world)
+  const { grid } = world
+  const ground: LookGround = {
+    width: grid.width,
+    depth: grid.depth,
+    heightAt: grid.heightAt,
+    treeAt: (x, z, radius) => Boolean(stage.trunks?.hit(x, z, radius)),
+    hazards: features.drops,
+    keepClear: [
+      ...features.hits.flatMap((hit) => hit.line.map(([x, z]) => ({ x, z, r: 16, reason: 'On a built hit' }))),
+      ...features.park.line.map(([x, z]) => ({ x, z, r: features.park.halfWidth, reason: 'In the park: pick Park top' })),
+    ],
+    placeName: (x, z) => {
+      // The zone down the main line at this height of the map, by name; the far walls are just off piste.
+      const axis = features.mainLine[Math.max(0, Math.min(features.mainLine.length - 1, Math.round(z / 50)))]?.[0] ?? x
+      if (Math.abs(x - axis) > 900) return null
+      return features.zones.find((zone) => z >= zone.fromZ && z < zone.toZ)?.label || null
+    },
+  }
+  return {
+    ground,
+    targets: features.dropPoints,
+    summit: { x: features.summit.x, y: features.summit.height, z: features.summit.z },
+    stage,
+  }
+}
+
+/** Free skiing on the mountain the binoculars belong to, on the snow, with nothing else on screen. */
+function binocularsAllowed(): boolean {
+  return Boolean(lookout && game.stage === lookout.stage && game.challenge.kind === 'free' && !game.ride && !game.pause && ui.titleScreen.hidden && !overlaysOpen())
+}
+
+function openBinoculars() {
+  if (!lookout || binoculars.open) return
+  if (!binocularsAllowed()) {
+    if (lookout && game.stage === lookout.stage && game.challenge.kind !== 'free' && ui.titleScreen.hidden) markerHud.show('info', 'Binoculars work in free ride', 'Leave the challenge first')
+    return
+  }
+  if (!game.skier.grounded && !game.skier.rail) {
+    markerHud.show('info', 'Land first', 'Then raise the binoculars')
+    return
+  }
+  const eye = { x: game.skier.x, y: game.skier.y + 1.75, z: game.skier.z }
+  // Look up at the summit from below; from up top, look out down the fall line.
+  const { summit } = lookout
+  const far = Math.hypot(summit.x - eye.x, summit.z - eye.z) > 450
+  const look = far
+    ? summit
+    : { x: eye.x - Math.sin(game.skier.heading) * 600, y: eye.y - 260, z: eye.z + Math.cos(game.skier.heading) * 600 }
+  document.body.classList.add('binoculars')
+  sound.pause(true)
+  hints.clear()
+  binoculars.show(eye, look, lookout.ground, lookout.targets)
+}
+
+/** A frame with the glasses up: physics waits, the scenery is detailed toward the aim. */
+function drawBinoculars(dt: number) {
+  binoculars.frame(dt)
+  sky.position.copy(camera.position)
+  SIGHT_LINE.from.value.copy(camera.position)
+  SIGHT_LINE.to.value.copy(camera.position)
+  game.stage.update(binoculars.focus)
+  markerHud.update(0)
+  renderer.render(scene, camera)
+}
+
 function placeHere(): string {
   return (game.stage.world && runNameHere?.(game.skier.x, game.skier.z)) || ui.title.textContent || ''
 }
