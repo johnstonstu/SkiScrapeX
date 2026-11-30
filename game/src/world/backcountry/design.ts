@@ -123,6 +123,46 @@ export interface HitSpec {
   features: string[]
 }
 
+/**
+ * Fall-line relief over the upper mountain: ribs and runnels that run down the hill, so no stretch of a line is flat
+ * from one side to the other. Two scales: broad ribs `spacing` metres apart, and finer runnels inside them.
+ */
+export interface ReliefSpec {
+  /** Rib height, metres, and how far apart they sit across the hill and run down it. */
+  height: number
+  spacing: number
+  length: number
+  /** 0 is rounded swells, 1 is sharp crests with rounded troughs between. */
+  sharp: number
+  runnels: { height: number; spacing: number; length: number }
+  /** Metres either side of the main line it reaches; past that it fades out on the walls. */
+  reach: number
+  /** Kept off the built hits by this many metres, so their benches stay benches. */
+  clearOfHits: number
+}
+
+/**
+ * Natural lips, found rather than placed: the generator looks for roll-overs on the finished ground, where the
+ * hill breaks away steeper, and stands a lip block there. A share of them are short and tall, like a kicker
+ * someone shaped. One try per cell at most.
+ */
+export interface NaturalLipSpec {
+  cell: number
+  chance: number
+  across: [number, number]
+  below: [number, number]
+  /** The hill below must be at least this many degrees steeper than above. */
+  minBreakDeg: number
+  /** Pitch of the landing below the lip, degrees. */
+  landing: [number, number]
+  width: [number, number]
+  height: [number, number]
+  /** Share that are kickers: narrow, taller and with a short run-in. */
+  kickers: number
+  /** Metres to keep from any other drop, hit, drop-in, the park and the sled track. */
+  clear: number
+}
+
 export interface DropPointSpec {
   id: string
   name: string
@@ -213,18 +253,31 @@ export const DESIGN = {
     { across: -150, from: 26, to: 200, width: 34, wall: 22, bend: 8, bendLength: 170 },
     { across: -42, from: 22, to: 190, width: 58, wall: 20 },
     { across: 96, from: 28, to: 215, width: 27, wall: 26, bend: 12, bendLength: 190, choke: { at: 0.55, width: 20 } },
+    { across: -252, from: 30, to: 175, width: 21, wall: 18, bend: 6, bendLength: 145 },
     // The Hourglass: wide in, a narrows in the middle, wide out.
     { across: -380, from: 44, to: 480, width: 66, wall: 30, bend: 16, bendLength: 440, choke: { at: 0.5, width: 22 } },
     // The dogleg couloirs: three that bend around rock.
     { across: 452, from: 44, to: 400, width: 24, wall: 28, bend: 16, bendLength: 180 },
     { across: 540, from: 40, to: 430, width: 42, wall: 26, bend: 24, bendLength: 390 },
     { across: 634, from: 48, to: 415, width: 30, wall: 30, bend: 12, bendLength: 240, choke: { at: 0.8, width: 21 } },
+
+    // Out on the walls, past the outermost lines: a narrow couloir each side, off its own drop-in.
+    { across: -1010, from: 30, to: 540, width: 23, wall: 28, bend: 14, bendLength: 260, choke: { at: 0.62, width: 20 } },
+    { across: 1080, from: 32, to: 470, width: 26, wall: 26, bend: 18, bendLength: 470 },
+    // A short dogleg off the West spines bench, and a slot through the Hourglass's lower pitch.
+    { across: -880, from: 600, to: 930, width: 22, wall: 18, bend: 20, bendLength: 330 },
+    { across: -470, from: 640, to: 900, width: 30, wall: 16, choke: { at: 0.45, width: 21 } },
   ] as ChuteSpec[],
 
   /** Steep gullies up high. */
   steepGullies: [
     { across: 290, from: 70, to: 775, floor: 9, wall: 26, depth: 12, swing: 38, swingLength: 200 },
     { across: -330, from: 1090, to: 1630, floor: 8, wall: 20, depth: 8, swing: 34, swingLength: 170 },
+    // The far walls: a gully each side that carries on below the wall couloirs.
+    { across: -1000, from: 600, to: 1320, floor: 7, wall: 22, depth: 10, swing: 30, swingLength: 230 },
+    { across: 1060, from: 540, to: 1250, floor: 8, wall: 24, depth: 11, swing: 42, swingLength: 260 },
+    // A shallow one down the East shoulder's lower pitch, through the knolls.
+    { across: 700, from: 1090, to: 1600, floor: 7, wall: 18, depth: 6, swing: 26, swingLength: 150 },
   ] as GullySpec[],
 
   /** Spine walls. */
@@ -255,6 +308,12 @@ export const DESIGN = {
     { across: 805, from: 720, count: 6, spacing: 27, width: 15, drop: [2, 3.4] },
     { across: 880, from: 700, count: 7, spacing: 23, width: 13, drop: [1.6, 2.8] },
   ] as PillowLineSpec[],
+
+  /** Ribs and runnels down the whole upper mountain. */
+  relief: { height: 7, spacing: 95, length: 380, sharp: 0.65, runnels: { height: 2, spacing: 38, length: 150 }, reach: 1080, clearOfHits: 120 } as ReliefSpec,
+
+  /** Lips found on the roll-overs, all over the upper mountain. */
+  naturalLips: { cell: 58, chance: 0.8, across: [-1150, 1150], below: [70, 1660], minBreakDeg: 5, landing: [24, 44], width: [10, 32], height: [1.3, 3.2], kickers: 0.25, clear: 32 } as NaturalLipSpec,
 
   /** Wind lips and roll-overs: low steps where a bench or a roll breaks into the pitch below. */
   windLips: [
@@ -346,6 +405,14 @@ export const DESIGN = {
     { id: 'pillows', name: 'Pillows', across: 0, below: 1365 },
     { id: 'park', name: 'Park top', across: 250, below: 1735 },
     { id: 'west-ridge', name: 'West ridge', across: -980, below: 9, hidden: true },
+    // Second-tier starts: the wall couloirs, and a start above each bench so its hits can be lapped.
+    { id: 'west-couloir', name: 'West wall couloir', across: -1010, below: 12 },
+    { id: 'east-couloir', name: 'East wall couloir', across: 1080, below: 12 },
+    { id: 'slot', name: 'The Slot', across: -252, below: 12 },
+    { id: 'spine-bench', name: 'Spine bench', across: -640, below: 520 },
+    { id: 'hanging-snowfield', name: 'Hanging snowfield', across: 800, below: 455 },
+    { id: 'trench-bench', name: 'Trench bench', across: 290, below: 720 },
+    { id: 'far-east', name: 'Far east gully', across: 1060, below: 500, hidden: true },
   ] as DropPointSpec[],
 }
 

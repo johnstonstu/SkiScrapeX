@@ -1,5 +1,5 @@
 import { DESIGN, type Design, type MoundSpec, type StepSpec } from './design'
-import { cellRandom, fbm, smoothstep, windowed } from './noise'
+import { cellRandom, fbm, ridged, smoothstep, valueNoise, windowed } from './noise'
 import { gradeLine, resample, routeTrack, smoothLine, type Point2 } from './route'
 
 export interface ZoneBand {
@@ -21,11 +21,11 @@ export interface MountainFeatures {
   zones: (ZoneBand & { fromZ: number; toZ: number })[]
   dropPoints: { id: string; name: string; x: number; z: number; heading: number; hidden: boolean }[]
   /**
-   * Steps to ride off: the cliff band, the cornice, wind lips, rollers and pillow drops. The height grid is smooth
+   * Steps to ride off: the cliff band, the cornice, wind lips, rollers, pillow drops, and the natural lips and kickers found on roll-overs. The height grid is smooth
    * here; the game stands a block on each one (world/cliffs.ts), because a 5 m grid cannot hold an edge.
    * `depth` is how far uphill the block reaches before it meets the snow, `height` the face at the lip.
    */
-  drops: { kind: 'cliff' | 'cornice' | 'lip' | 'roller' | 'pillow'; name: string | null; x: number; z: number; width: number; depth: number; height: number; marked: boolean }[]
+  drops: { kind: 'cliff' | 'cornice' | 'lip' | 'roller' | 'pillow' | 'natural' | 'kicker'; name: string | null; x: number; z: number; width: number; depth: number; height: number; marked: boolean }[]
   /** The lines off the ridge, west to east: a path from the ridge to the hut and the pitch of each stretch down to the park shelf. */
   lines: { id: string; name: string; line: Point2[]; stretches: { from: number; to: number; pitchDeg: number }[] }[]
   /** Built hits out on the mountain: park feature ids on a short line down the fall line. */
@@ -213,6 +213,15 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     return steady.lostAt(below)
   }
   const moundSalt = (index: number) => 100 + index * 10
+  /** 1 away from the built hits, 0 on them: their benches keep their shape. */
+  const clearOfHits = (across: number, below: number) => {
+    let clear = 1
+    for (const hit of design.hits) {
+      const d = Math.hypot(across - hit.across, (below - hit.below - 60) * 0.6)
+      clear = Math.min(clear, smoothstep(design.relief.clearOfHits * 0.6, design.relief.clearOfHits, d))
+    }
+    return clear
+  }
 
   const heightAt = (x: number, z: number): number => {
     const framed = frame.toFrame(x, z)
@@ -240,6 +249,19 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     h += fbm(seed + 7, x / 260, z / 260, 3) * 13 * wild
     h += fbm(seed + 13, x / 60, z / 60, 2) * 1.6 * (0.4 + 0.6 * wild)
     if (below < -5) return h
+
+    // Ribs and runnels down the fall line over the upper mountain, so a line is never one flat sheet across.
+    const reliefHere = smoothstep(25, 110, below) * (1 - smoothstep(frame.upper - 140, frame.upper - 20, below)) * windowed(across, -design.relief.reach, design.relief.reach, 220) * clearOfHits(across, below)
+    if (reliefHere > 0) {
+      const r = design.relief
+      const wander = fbm(seed + 45, x / 300, z / 300, 2) * r.spacing * 0.45
+      const u = (across + wander) / r.spacing
+      const v = below / r.length
+      const crest = ridged(seed + 41, u, v) * 2 - 1
+      const swell = valueNoise(seed + 43, u * 0.7, v * 0.7) * 2 - 1
+      const runnel = ridged(seed + 47, (across + wander * 0.5) / r.runnels.spacing, below / r.runnels.length) * 2 - 1
+      h += ((r.sharp * crest + (1 - r.sharp) * swell) * r.height + runnel * r.runnels.height) * reliefHere
+    }
 
     // Chutes: snow between two rock ribs. Each has its own width, bend and narrows.
     let rib = 0
@@ -420,6 +442,80 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     })
     return out
   }
+  /**
+   * Natural lips: one try per cell, at the sharpest roll-over of a few spots in it, judged on the finished ground.
+   * Only where the hill breaks away steeper onto a landing, and clear of every other drop, hit, start, the park and the track.
+   */
+  const naturalLips = (taken: Drop[]): Drop[] => {
+    const spec = design.naturalLips
+    const out: Drop[] = []
+    const keepOut: { x: number; z: number; r: number }[] = [
+      ...taken.map((drop) => ({ x: drop.x, z: drop.z, r: drop.width / 2 + spec.clear })),
+      ...design.dropPoints.map((point) => { const [x, z] = frame.toMap(point.across, point.below); return { x, z, r: 55 } }),
+      ...design.hits.flatMap((hit) => [-20, 40, 100, 160].map((d) => { const [x, z] = frame.toMap(hit.across, hit.below + d); return { x, z, r: 45 } })),
+      ...thin(parkLine, 2).map(([x, z]) => ({ x, z, r: p.halfWidth + 40 })),
+      ...thin(trackLine, 4).map(([x, z]) => ({ x, z, r: design.sledTrack.halfWidth + 30 })),
+    ]
+    const blocked = (x: number, z: number, r: number) => keepOut.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r)
+    const pitchDeg = (ax: number, az: number, bx: number, bz: number) => deg((sample(ax, az) - sample(bx, bz)) / Math.hypot(bx - ax, bz - az))
+    for (let j = Math.floor(spec.below[0] / spec.cell); j * spec.cell < spec.below[1]; j++) {
+      for (let i = Math.floor(spec.across[0] / spec.cell); i * spec.cell < spec.across[1]; i++) {
+        if (cellRandom(seed, i, j, 80) > spec.chance) continue
+        let best: { x: number; z: number; across: number; below: number; dir: Point2; breakDeg: number; landing: number } | null = null
+        for (let k = 0; k < 5; k++) {
+          const across = (i + 0.1 + 0.8 * cellRandom(seed, i, j, 81 + k * 2)) * spec.cell
+          const below = (j + 0.1 + 0.8 * cellRandom(seed, i, j, 82 + k * 2)) * spec.cell
+          if (below < spec.below[0] || below > spec.below[1] || across < spec.across[0] || across > spec.across[1]) continue
+          const [x, z] = frame.toMap(across, below)
+          // Out on the walls the bowl curls down the map: stop level with the park shelf, above the trees.
+          if (z > design.ridgeZ + frame.upper - 40) continue
+          // The fall line here, from the ground itself.
+          const gx = sample(x + 5, z) - sample(x - 5, z)
+          const gz = sample(x, z + 5) - sample(x, z - 5)
+          const g = Math.hypot(gx, gz)
+          if (g < 1e-3) continue
+          const dir: Point2 = [-gx / g, -gz / g]
+          const above = pitchDeg(x - dir[0] * 22, z - dir[1] * 22, x, z)
+          const landing = pitchDeg(x, z, x + dir[0] * 22, z + dir[1] * 22)
+          const breakDeg = landing - above
+          if (above < 12 || breakDeg < spec.minBreakDeg || landing < spec.landing[0] || landing > spec.landing[1]) continue
+          // Not across a chute wall or a spine: the ground either side has to be rideable.
+          // Nor at the foot of one: the run-in above has to be open, falling snow too.
+          const sideAt = (back: number) => {
+            const [cx, cz] = [x - dir[0] * back, z - dir[1] * back]
+            return Math.abs(sample(cx - dir[1] * 10, cz + dir[0] * 10) - sample(cx + dir[1] * 10, cz - dir[0] * 10)) / 20
+          }
+          if (sideAt(0) > 0.35 || sideAt(25) > 0.45 || sideAt(50) > 0.45) continue
+          if (pitchDeg(x - dir[0] * 60, z - dir[1] * 60, x - dir[0] * 22, z - dir[1] * 22) < 10) continue
+          if (!best || breakDeg > best.breakDeg) best = { x, z, across, below, dir, breakDeg, landing }
+        }
+        if (!best) continue
+        const size = cellRandom(seed, i, j, 95)
+        const kicker = cellRandom(seed, i, j, 96) < spec.kickers
+        const width = kicker ? 6 + 4 * size : spec.width[0] + (spec.width[1] - spec.width[0]) * size
+        // A sharper break gets a bigger lip.
+        const sharpness = Math.min(1, (best.breakDeg - spec.minBreakDeg) / 12)
+        const height = kicker ? 2.4 + 1.2 * size : spec.height[0] + (spec.height[1] - spec.height[0]) * (0.4 * size + 0.6 * sharpness)
+        if (blocked(best.x, best.z, width / 2)) continue
+        const drop: Drop = { kind: kicker ? 'kicker' : 'natural', name: null, x: round(best.x), z: round(best.z), width: round(width), depth: round(kicker ? 6 + 2 * size : 10 + 8 * size), height: round(height), marked: false }
+        out.push(drop)
+        keepOut.push({ x: drop.x, z: drop.z, r: drop.width / 2 + spec.clear })
+      }
+    }
+    return out
+  }
+  const placedDrops: Drop[] = [
+    ...design.cliffs.map((spec) => dropAt('cliff', spec)),
+    ...design.cornices.map((spec) => dropAt('cornice', spec)),
+    ...design.windLips.map((spec) => dropAt('lip', spec)),
+    ...design.rollers.map((spec) => dropAt('roller', spec)),
+    ...moundLips(),
+    ...pillowDrops(),
+    ...pillowLines(),
+  ]
+  const foundLips = naturalLips(placedDrops)
+  log(`natural lips: ${foundLips.length} found on roll-overs (${foundLips.filter((lip) => lip.kind === 'kicker').length} kickers)`)
+
   /** Each line as a path on the map: down its own `across` to the park shelf, then in to the hut. */
   const linePaths = lines.map(({ spec, profile: own }) => {
     const path: Point2[] = []
@@ -453,15 +549,7 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
       const [x, z] = frame.toMap(point.across, point.below)
       return { id: point.id, name: point.name, x: round(x), z: round(z), heading: 0, hidden: Boolean(point.hidden) }
     }),
-    drops: [
-      ...design.cliffs.map((spec) => dropAt('cliff', spec)),
-      ...design.cornices.map((spec) => dropAt('cornice', spec)),
-      ...design.windLips.map((spec) => dropAt('lip', spec)),
-      ...design.rollers.map((spec) => dropAt('roller', spec)),
-      ...moundLips(),
-      ...pillowDrops(),
-      ...pillowLines(),
-    ],
+    drops: [...placedDrops, ...foundLips],
     lines: linePaths,
     hits,
     park: { line: thin(parkLine, 4), halfWidth: p.halfWidth, length: parkLength, drop: round(parkTop - parkEnd), pitchDeg: round(deg((parkTop - parkEnd) / parkLength)) },

@@ -33,6 +33,17 @@ Backcountry phase. Stu, 2026-11-29, after riding the grey mountain: "the mtn cou
 - A test rider goes down each of the six lines from its own drop-in to the hut at a held 70 km/h: 236 to 273 s, 2 to 8 airs each, no crashes. Summit to hut on the main line is 238 s. The marked cliffs give 1.1 to 1.9 s of air and all are ridden away from.
 - In the real game, headless: every drop-in loads and rides, the hits show their signs and speed cue. 160 draw calls and about 600k triangles on Low (was 164 and 540k).
 
+### Second pass: ribs, natural lips, more ways in
+
+Built 2026-11-30 on top of the above, before anyone has ridden it, to push further on "one flat big pitch" and "not a lot of options to drop in from".
+
+- **Ribs and runnels down the whole upper mountain.** Fall-line ribs about 95 m apart and up to 7 m high, with finer 2 m runnels inside them, so no line is one flat sheet from side to side. Every cross-section of every line now has 4 m or more of relief. They fade out on the built hits' benches and past 1,080 m out on the walls.
+- **70 natural lips found on the roll-overs.** The generator looks for spots where the finished hill breaks away at least 5 degrees steeper onto a 24 to 44 degree landing, with an open run-in above, and stands a lip there: 1.3 to 3.2 m high and 10 to 32 m wide, a sharper break getting a bigger lip. 24 of them are kickers (6 to 10 m wide, 2.4 to 3.6 m tall, short run-in), the "unnatural looking" ones. They keep clear of every other drop, hit, start, the park and the sled track. New drop kinds `natural` and `kicker` in `backcountry.json`.
+- **Five more chutes**: a narrow couloir out on each wall past the outermost lines (23 m with a 20 m choke on the west, 26 m on the east), The Slot (21 m) off the ridge between the West spines and the summit chutes, a dogleg off the West spines bench and a choked slot through the Hourglass's lower pitch.
+- **Three more steep gullies**: one under each wall couloir and a shallow one through the East shoulder's knolls.
+- **Seven more starts**: West wall couloir, East wall couloir, The Slot, Spine bench, Hanging snowfield, Trench bench, and a hidden one at the far east gully. The bench starts sit above the built hits so they can be lapped. 17 starts in all.
+- Checked: all 20 backcountry tests pass (5 new). A rider aimed at each natural lip at riding speed is thrown off all 70 (up to 2.7 s of air) with no crashes. Every new start rides to the valley with no crashes. The six lines, summit to hut and the marked cliffs ride as before. In the real game, headless: the wall couloir and The Slot load and ride.
+
 ### Known gaps
 
 - Chutes are 20 m and wider: the 5 m grid cannot hold a narrower one.

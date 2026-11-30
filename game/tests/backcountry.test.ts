@@ -124,6 +124,54 @@ describe('backcountry generator', () => {
     expect(features.drops.filter((drop) => drop.kind === 'lip' || drop.kind === 'roller').length).toBeGreaterThan(20)
   })
 
+  it('breaks every line up across the hill with ribs and runnels', () => {
+    // Across 300 m of each line, at every 100 m down the steep part: the ground left after taking out the straight tilt.
+    const report: string[] = []
+    for (const line of features.lines) {
+      let ribbed = 0
+      let rows = 0
+      for (let i = 2; i < 24; i += 2) {
+        const [cx, z] = line.line[i]
+        const xs: number[] = []
+        const hs: number[] = []
+        for (let x = cx - 150; x <= cx + 150; x += 5) {
+          xs.push(x)
+          hs.push(grid.heightAt(x, z))
+        }
+        const mx = xs.reduce((a, b) => a + b) / xs.length
+        const mh = hs.reduce((a, b) => a + b) / hs.length
+        const slope = xs.reduce((sum, x, k) => sum + (x - mx) * (hs[k] - mh), 0) / xs.reduce((sum, x) => sum + (x - mx) ** 2, 0)
+        const left = hs.map((h, k) => h - mh - slope * (xs[k] - mx))
+        rows++
+        if (Math.max(...left) - Math.min(...left) > 4) ribbed++
+      }
+      report.push(`${line.name}: ${ribbed} of ${rows}`)
+      expect(ribbed / rows, line.name).toBeGreaterThan(0.6)
+    }
+    console.log(`cross-sections with 4 m or more of relief: ${report.join(', ')}`)
+  })
+
+  it('finds natural lips on roll-overs all over the upper mountain, a few of them kickers', () => {
+    const shelf = features.zones.find((zone) => zone.id === 'shelf')!
+    const found = features.drops.filter((drop) => drop.kind === 'natural' || drop.kind === 'kicker')
+    expect(found.length).toBeGreaterThan(50)
+    for (const lip of found) expect(lip.z, 'above the park shelf').toBeLessThan(shelf.fromZ)
+    // Spread across the hill, not bunched on one line.
+    const xs = found.map((drop) => drop.x)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(1600)
+    expect(found.filter((drop) => drop.kind === 'kicker').length).toBeGreaterThanOrEqual(8)
+    // None of them sits on a start, or on another drop.
+    for (const lip of found) {
+      for (const point of features.dropPoints) expect(Math.hypot(lip.x - point.x, lip.z - point.z)).toBeGreaterThan(50)
+    }
+  })
+
+  it('has a drop-in for every chute that starts at the ridge, and starts above the benches', () => {
+    expect(features.dropPoints.filter((point) => !point.hidden).length).toBeGreaterThanOrEqual(15)
+    const ids = features.dropPoints.map((point) => point.id)
+    for (const id of ['west-couloir', 'east-couloir', 'slot', 'spine-bench', 'hanging-snowfield', 'trench-bench']) expect(ids).toContain(id)
+  })
+
   it('packs to the download format and back without losing a millimetre', () => {
     const exact = Float32Array.from(heights, (h) => Math.round(h * 8192) / 8192)
     const packed = gzipSync(packHeights(exact, columns, rows))
@@ -239,6 +287,70 @@ describe('riding the backcountry', () => {
     console.log(`west ridge: ${run.t.toFixed(0)} s, top ${run.top.toFixed(0)} km/h, ended at ${run.s.x.toFixed(0)}, ${run.s.z.toFixed(0)}`)
     expect(run.s.offMap).toBe(false)
     expect(run.s.z).toBeGreaterThan(features.hut.z - 400)
+  })
+
+  it('rides from every other start to the valley', () => {
+    const lineStarts = features.lines.map((line) => line.line[0])
+    const report: string[] = []
+    for (const point of features.dropPoints) {
+      if (lineStarts.some(([x, z]) => Math.hypot(point.x - x, point.z - z) < 40) || point.id === 'summit' || point.hidden) continue
+      const run = ride(point.x, point.z + 12, (z) => (z < features.zones.find((zone) => zone.id === 'shelf')!.fromZ ? point.x : features.hut.x), 70)
+      report.push(`${point.name}: ${run.t.toFixed(0)} s, top ${run.top.toFixed(0)} km/h, ${run.airs} airs (longest ${run.bigAir.toFixed(1)} s), ${run.crashes} crashes`)
+      expect(run.s.offMap, point.name).toBe(false)
+      expect(run.s.z, point.name).toBeGreaterThan(features.hut.z - 400)
+      expect(run.crashes, point.name).toBeLessThanOrEqual(1)
+    }
+    console.log(report.join('\n'))
+  })
+
+  it('throws a rider off most natural lips and lands them', () => {
+    const found = features.drops.filter((drop) => drop.kind === 'natural' || drop.kind === 'kicker')
+    const misses: string[] = []
+    let thrown = 0
+    let crashed = 0
+    let longest = 0
+    for (const lip of found) {
+      // Straight at it down the fall line from 50 m above, at a held riding speed.
+      const gx = grid.heightAt(lip.x + 5, lip.z) - grid.heightAt(lip.x - 5, lip.z)
+      const gz = grid.heightAt(lip.x, lip.z + 5) - grid.heightAt(lip.x, lip.z - 5)
+      const g = Math.hypot(gx, gz)
+      const [dx, dz] = [-gx / g, -gz / g]
+      const [x, z] = [lip.x - dx * (lip.depth + 45), lip.z - dz * (lip.depth + 45)]
+      const s: SkiState = createSkiState({ x, z, heading: Math.atan2(-dx, dz) })
+      s.y = overlay.sampleTerrain(x, z)!.height
+      // Arriving at a riding speed, as a rider coming down the line would.
+      s.speed = 45 / 3.6
+      s.vx = dx * s.speed
+      s.vz = dz * s.speed
+      let air = 0
+      let most = 0
+      let lastSeq = 0
+      let crash = false
+      let closest = Infinity
+      for (let t = 0; t < 7; t += FIXED_DT) {
+        // Aim at the lip until over it, as a rider picking it out would; hands off in the air.
+        const ahead = (s.x - lip.x) * dx + (s.z - lip.z) * dz
+        const [tx, tz] = ahead < -6 ? [lip.x, lip.z] : [lip.x + dx * 40, lip.z + dz * 40]
+        const err = Math.atan2(Math.sin(Math.atan2(-(tx - s.x), tz - s.z) - s.heading), Math.cos(Math.atan2(-(tx - s.x), tz - s.z) - s.heading))
+        const steer = s.grounded ? Math.max(-1, Math.min(1, err * 2.5)) : 0
+        stepSkier(s, { steer, brake: s.speed > 16 ? 0.6 : 0, tuck: s.speed < 11 }, overlay.sampleTerrain, FIXED_DT, env)
+        air = s.grounded ? 0 : air + FIXED_DT
+        most = Math.max(most, air)
+        closest = Math.min(closest, Math.hypot(s.x - lip.x, s.z - lip.z))
+        if (s.trick && s.trick.seq !== lastSeq) {
+          lastSeq = s.trick.seq
+          if (s.trick.grade === 'crash') crash = true
+        }
+      }
+      if (most > 0.4) thrown++
+      else misses.push(`${lip.kind} ${lip.height} m x ${lip.width} m at ${lip.x}, ${lip.z}: ${most.toFixed(2)} s, ${(s.speed * 3.6).toFixed(0)} km/h, passed ${closest.toFixed(1)} m from the lip, lip ground ${(grid.heightAt(lip.x, lip.z) - overlay.sampleTerrain(lip.x, lip.z)!.height).toFixed(1)}`)
+      if (crash) crashed++
+      longest = Math.max(longest, most)
+    }
+    console.log(`natural lips: ${thrown} of ${found.length} threw the rider (longest ${longest.toFixed(1)} s), ${crashed} crashes`)
+    if (process.env.TRACE === 'lips') console.log(misses.join('\n'))
+    expect(thrown / found.length).toBeGreaterThan(0.85)
+    expect(crashed / found.length).toBeLessThan(0.05)
   })
 
   it('sends a rider off every marked cliff into the air and lets them ride away', () => {
