@@ -6,7 +6,7 @@ import { backcountryWorld } from '../src/world/backcountry/loadWorld'
 import { plantBackcountryForest } from '../src/world/backcountry/forest'
 import { indexTrunks } from '../src/world/forest'
 import { buildSurface } from '../src/world/surface'
-import { buildCliffs, makeOutcrop } from '../src/world/cliffs'
+import { buildCliffs, makeOutcrop, pillowShape } from '../src/world/cliffs'
 import { createSurfaceSampler } from '../src/world/snow'
 import { buildParkOverlay } from '../src/world/park'
 import { placeBackcountryFeatures } from '../src/app/backcountryLineup'
@@ -114,7 +114,7 @@ describe('binoculars: snapping to starts', () => {
 describe('binoculars: dropping in anywhere', () => {
   const surface = buildSurface(grid, world.resort, 5, [{ name: 'Long park', line: features.park.line, halfWidth: features.park.halfWidth - 2 }])
   const built = placeBackcountryFeatures(features, grid.heightAt)
-  const outcrops = features.drops.flatMap((drop, i) => makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, i) ?? [])
+  const outcrops = features.drops.flatMap((drop, i) => makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, i, pillowShape(drop)) ?? [])
   const overlay = buildParkOverlay([...built.park, ...built.hits], buildCliffs(outcrops, grid.sampleTerrain).sampleTerrain, grid.heightAt)
   const env: SkiEnv = { sampleSurface: createSurfaceSampler(grid, surface, null, { inPark: (x, z) => overlay.inside(x, z) }), rails: overlay.rails, assist: true }
 

@@ -6,7 +6,7 @@ import { generateMountain } from '../src/world/backcountry/generate'
 import { backcountryWorld } from '../src/world/backcountry/loadWorld'
 import { plantBackcountryForest } from '../src/world/backcountry/forest'
 import { indexTrunks } from '../src/world/forest'
-import { buildCliffs, makeOutcrop } from '../src/world/cliffs'
+import { buildCliffs, makeOutcrop, pillowShape } from '../src/world/cliffs'
 import { BACKCOUNTRY } from '../src/app/locations'
 import type { TerrainManifest } from '../src/world/loadWorld'
 
@@ -15,7 +15,7 @@ const { columns, rows, step, heights, features } = mountain
 const manifest = { version: 1, columns, rows, stepMetres: step, originElevation: DESIGN.originElevation, heightEncoding: 'float32-le', attribution: 'test' } as TerrainManifest
 const world = backcountryWorld(manifest, heights, features, null)
 const { grid } = world
-const outcrops = features.drops.flatMap((drop, i) => makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, i) ?? [])
+const outcrops = features.drops.flatMap((drop, i) => makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, i, pillowShape(drop)) ?? [])
 const sample = buildCliffs(outcrops, grid.sampleTerrain).sampleTerrain
 const trunks = indexTrunks(plantBackcountryForest(grid, features, { ecology: BACKCOUNTRY.ecology }))
 const blocked = (x: number, z: number, r: number) => Boolean(trunks.hit(x, z, r))

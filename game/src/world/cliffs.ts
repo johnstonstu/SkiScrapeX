@@ -28,6 +28,18 @@ export interface Outcrop {
   lipGround: number
   backGround: number
   seed: number
+  /**
+   * A pillow: a round footprint and a domed top (crown in metres at the middle) instead of a
+   * block with a straight lip, so it pops you a little as you ride over it. First guess, 2026-11-30.
+   */
+  round?: { crown: number }
+}
+
+/** The domed share of a pillow at a local point: 1 in the middle, 0 at the rim, below 0 outside. */
+function pillowR(o: Outcrop, back: number, across: number): number {
+  const a = across / (o.width / 2)
+  const b = (back - o.depth / 2) / (o.depth / 2)
+  return 1 - a * a - b * b
 }
 
 /** Where to put a drop on a run: metres along its line, metres across (right of downhill), size. */
@@ -80,7 +92,22 @@ function local(o: Outcrop, x: number, z: number) {
 /** Height of the rock top at a point (no footprint test). Falls from the back edge to the lip. */
 export function topHeight(o: Outcrop, back: number, across = 0): number {
   const lipTop = o.lipGround + faceHeight(o, across)
-  return lipTop + (o.backGround - lipTop) * (back / o.depth)
+  const plane = lipTop + (o.backGround - lipTop) * (back / o.depth)
+  return o.round ? plane + o.round.crown * Math.max(0, pillowR(o, back, across)) : plane
+}
+
+/** Where the top starts at the downhill edge, metres uphill of the lip centre (the footprint's front). */
+export function lipBackAt(o: Outcrop, across: number): number {
+  const half = o.width / 2
+  if (o.round) return (o.depth / 2) * (1 - Math.sqrt(Math.max(0, 1 - (across / half) ** 2)))
+  return lipWobble(o, across)
+}
+
+/** The footprint's back edge, metres uphill of the lip centre. */
+export function backEdgeAt(o: Outcrop, across: number): number {
+  const half = o.width / 2
+  if (o.round) return (o.depth / 2) * (1 + Math.sqrt(Math.max(0, 1 - (across / half) ** 2)))
+  return o.depth * (1 - 0.35 * (across / half) ** 4)
 }
 
 /** Rock top height at (x, z), or null when the point is off the outcrop. */
@@ -88,6 +115,7 @@ export function outcropTop(o: Outcrop, x: number, z: number): number | null {
   const { across, back } = local(o, x, z)
   const half = o.width / 2
   if (Math.abs(across) > half) return null
+  if (o.round) return pillowR(o, back, across) >= 0 ? topHeight(o, back, across) : null
   // Rounded corners: the footprint narrows toward the back edge.
   const lip = lipWobble(o, across)
   if (back < lip || back > o.depth * (1 - 0.35 * (across / half) ** 4)) return null
@@ -106,7 +134,7 @@ export function nearOutcrop(outcrops: Outcrop[], x: number, z: number): boolean 
   return false
 }
 
-export function makeOutcrop(grid: TerrainGrid, x: number, z: number, width: number, depth: number, height: number, seed: number): Outcrop | null {
+export function makeOutcrop(grid: TerrainGrid, x: number, z: number, width: number, depth: number, height: number, seed: number, round?: { crown: number }): Outcrop | null {
   const ground = grid.sampleTerrain(x, z)
   if (!ground) return null
   const fall = Math.hypot(ground.normal.x, ground.normal.z)
@@ -115,7 +143,7 @@ export function makeOutcrop(grid: TerrainGrid, x: number, z: number, width: numb
   const dirZ = ground.normal.z / fall
   const backGround = grid.heightAt(x - dirX * depth, z - dirZ * depth)
   if (!Number.isFinite(backGround)) return null
-  return { x, z, dirX, dirZ, width, depth, height, lipGround: ground.height, backGround, seed }
+  return { x, z, dirX, dirZ, width, depth, height, lipGround: ground.height, backGround, seed, ...(round ? { round } : {}) }
 }
 
 export function placeRunDrops(grid: TerrainGrid, runs: Run[], drops = RUN_DROPS): Outcrop[] {
@@ -174,6 +202,15 @@ export function buildCliffs(outcrops: Outcrop[], base: SampleTerrain) {
       if (h !== null && h > top) ((top = h), (best = o))
     }
     if (!best || top <= ground.height) return ground
+    if (best.round) {
+      // A dome: the normal from the shape itself.
+      const o = best
+      const e = 0.3
+      const hx = (outcropTop(o, x + e, z) ?? top) - (outcropTop(o, x - e, z) ?? top)
+      const hz = (outcropTop(o, x, z + e) ?? top) - (outcropTop(o, x, z - e) ?? top)
+      const l = Math.hypot(hx, 2 * e, hz)
+      return { ...ground, height: top, normal: { x: -hx / l, y: (2 * e) / l, z: -hz / l } }
+    }
     // The top is a plane falling from the back edge to the lip along the fall line.
     // Height rises uphill (against dir) by `slope` per metre, so the normal leans downhill.
     const slope = (best.backGround - (best.lipGround + faceHeight(best, local(best, x, z).across))) / best.depth
@@ -182,4 +219,9 @@ export function buildCliffs(outcrops: Outcrop[], base: SampleTerrain) {
   }
   const inside = (x: number, z: number) => outcrops.some((o) => outcropTop(o, x, z) !== null)
   return { outcrops, sampleTerrain, inside }
+}
+
+/** Pillow drops on the backcountry are round domes (crown about a quarter of the drop, first guess); every other step is a block. */
+export function pillowShape(drop: { kind: string; height: number }): { crown: number } | undefined {
+  return drop.kind === 'pillow' ? { crown: Math.min(0.9, drop.height * 0.25) } : undefined
 }

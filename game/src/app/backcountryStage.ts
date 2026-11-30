@@ -17,7 +17,7 @@ import { createTerrainView } from '../render/terrain/terrainView'
 import { createApronView } from '../render/terrain/apronView'
 import { createCliffView } from '../render/terrain/cliffView'
 import { createSnowFormView } from '../render/terrain/snowFormView'
-import { buildCliffs, makeOutcrop } from '../world/cliffs'
+import { buildCliffs, makeOutcrop, pillowShape } from '../world/cliffs'
 import { createSnowPatchView } from '../render/terrain/snowPatchView'
 import { createForestView } from '../render/scenery/forestView'
 import { createParkView } from '../render/scenery/parkView'
@@ -49,7 +49,7 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
 
   // Every step on the mountain is a block with a true edge: the cliff band, the cornice, wind lips, rollers and pillow drops.
   const steps = features.drops.flatMap((drop, i) => {
-    const outcrop = makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, features.seed * 0.01 + i * 1.7)
+    const outcrop = makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, features.seed * 0.01 + i * 1.7, pillowShape(drop))
     return outcrop ? [{ outcrop, rock: drop.kind === 'cliff' }] : []
   })
   const outcrops = steps.map((s) => s.outcrop)

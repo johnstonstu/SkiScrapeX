@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { faceHeight, outcropTop, topHeight, type Outcrop } from '../../world/cliffs'
+import { backEdgeAt, faceHeight, lipBackAt, outcropTop, topHeight, type Outcrop } from '../../world/cliffs'
 
 /**
  * Snow steps: wind lips, cornices, rollers, pillows and the natural lips and
@@ -62,15 +62,20 @@ export function createSnowFormView(outcrops: Outcrop[], heightAt: (x: number, z:
       const h = heightAt(x, z)
       return Number.isFinite(h) ? h : o.lipGround
     }
+    if (o.round) {
+      roundPillow(o, world, ground)
+      continue
+    }
     // Same lip and back edges as the physics footprint (outcropTop).
     const lipBack = (across: number) => {
+      if (o.round) return lipBackAt(o, across)
       for (let b = -1; b <= o.depth; b += 0.1) {
         const [x, , z] = world(across, b, 0)
         if (outcropTop(o, x, z) !== null) return b
       }
       return 0
     }
-    const backEdge = (across: number) => o.depth * (1 - 0.35 * (across / half) ** 4)
+    const backEdge = (across: number) => backEdgeAt(o, across)
 
     const edgeHeight = faceHeight(o, half)
     const sideReach = SNOW_FORM.sideReach + SNOW_FORM.sideReachPerHeight * edgeHeight
@@ -129,6 +134,50 @@ export function createSnowFormView(outcrops: Outcrop[], heightAt: (x: number, z:
         const a = start + i * rows + r
         const b = a + rows
         // Counter-clockwise from above: rows run downhill, columns run to the rider's right.
+        indices.push(a, b, a + 1, b, b + 1, a + 1)
+      }
+    }
+  }
+
+  /**
+   * A pillow: rings round its middle. The dome is the physics top out to the rim; past the rim
+   * the snow falls away all round, steep where the rim stands proud (the downhill side) and
+   * flush where the top meets the hill (uphill).
+   */
+  function roundPillow(o: Outcrop, world: (a: number, b: number, y: number) => number[], ground: (a: number, b: number) => number) {
+    const half = o.width / 2
+    const mid = o.depth / 2
+    const segments = 28
+    const top = [0, 0.3, 0.55, 0.75, 0.88, 0.96, 1]
+    const face = [0.15, 0.35, 0.55, 0.75, 1]
+    const rings = top.length + face.length + 1
+    const start = positions.length / 3
+    for (let j = 0; j < segments; j++) {
+      const a = (j / segments) * Math.PI * 2
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const rimU = half * ca, rimB = mid + mid * sa
+      const rimLift = Math.max(0, topHeight(o, rimB, rimU) - ground(rimU, rimB))
+      // Outward on the ellipse, metres.
+      const nl = Math.hypot(ca / half, sa / mid) || 1
+      const ou = ca / half / nl, ob = sa / mid / nl
+      const reach = Math.max(SNOW_FORM.faceReachMin, SNOW_FORM.faceReach * rimLift)
+      const put = (u: number, b: number, lift: number, edge: boolean) => {
+        shades.push(0)
+        if (edge || lift < 0.05) seams.push(positions.length / 3)
+        positions.push(...world(u, b, ground(u, b) + lift + (edge ? -SNOW_FORM.bury : SNOW_FORM.proud)))
+      }
+      for (const t of top) {
+        const u = rimU * t, b = mid + (rimB - mid) * t
+        put(u, b, Math.max(0, topHeight(o, b, u) - ground(u, b)), false)
+      }
+      for (const f of face) put(rimU + ou * reach * f, rimB + ob * reach * f, rimLift * (1 - smooth(f)), false)
+      put(rimU + ou * (reach + SNOW_FORM.edgeRun), rimB + ob * (reach + SNOW_FORM.edgeRun), 0, true)
+    }
+    for (let j = 0; j < segments; j++) {
+      const k = (j + 1) % segments
+      for (let r = 0; r < rings - 1; r++) {
+        const a = start + j * rings + r
+        const b = start + k * rings + r
         indices.push(a, b, a + 1, b, b + 1, a + 1)
       }
     }
