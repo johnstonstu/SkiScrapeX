@@ -291,7 +291,46 @@ export function createSnowEffects(
     puffs.update(dt)
   }
 
+  // The snowmobile's roost: snow thrown up and back off the track, a fan off the skis in a drift, a bloom on landing.
+  const roostAt = new THREE.Vector3()
+  const roostV = new THREE.Vector3()
+  let roostDebt = 0
+  let sledWasAir = false
+  function sledRoost(dt: number, sled: SledFx) {
+    const fx = -Math.sin(sled.heading)
+    const fz = Math.cos(sled.heading)
+    if (!sled.grounded) {
+      sledWasAir = true
+      return
+    }
+    if (sledWasAir) {
+      sledWasAir = false
+      const v = Math.min(1, sled.speed / 20)
+      puffs.burst(roostAt.set(sled.x, sled.y, sled.z), roostV.set(fx * sled.forward, 0, fz * sled.forward), { count: 6 + v * 10, size: 0.7 + v * 0.6, spread: 2 + v * 3, rise: 1 + v, life: 1.3 + v * 0.8, opacity: 0.7, carry: 0.6 })
+    }
+    // ROOST (first guesses): clouds per second from the track working and from a sideways drift.
+    const work = sled.spinning ? 1 : sled.load * Math.min(1, Math.abs(sled.forward) / 4)
+    const drift = Math.min(1, Math.abs(sled.slip) / 4)
+    roostDebt += (work * 14 + drift * 18) * Math.min(dt, 0.05)
+    while (roostDebt >= 1) {
+      roostDebt -= 1
+      const fromSkis = drift > work * 0.5 && Math.random() < 0.6
+      const back = fromSkis ? -0.9 : 1.75
+      const across = (Math.random() - 0.5) * (fromSkis ? 1.1 : 0.5)
+      roostAt.set(sled.x - fx * back + fz * across, sled.y + 0.15, sled.z - fz * back - fx * across)
+      // Thrown back off the track (faster when it spins), or out to the outside of the drift.
+      const throwBack = fromSkis ? 0 : 2 + work * 5
+      const side = fromSkis ? Math.sign(sled.slip) * (2 + drift * 4) : 0
+      roostV.set(fx * (sled.forward - throwBack) - fz * side, 0, fz * (sled.forward - throwBack) + fx * side)
+      puffs.burst(roostAt, roostV, { count: 1, size: 0.35 + work * 0.3, spread: 0.8, rise: 1.2 + work * 1.6, life: 0.8 + work * 0.6, opacity: 0.55, carry: 0.55 })
+    }
+  }
+
   return {
+    /** The snowmobile's snow: call every frame while a sled is out (puffs move on in `update`). */
+    sled(dt: number, sled: SledFx | null) {
+      if (sled) sledRoost(dt, sled)
+    },
     /** One wide track for a snowboard, two narrow ones for skis. */
     setBoard(on: boolean) {
       tracks.stance = on ? 0 : 0.28
@@ -429,6 +468,20 @@ const SHADE_NOON = new THREE.Color(0.74, 0.81, 0.89)
 const lit = new THREE.Color()
 const shade = new THREE.Color()
 const puffShade = new THREE.Color()
+
+/** What the snowmobile's snow reads from its state. */
+export interface SledFx {
+  x: number
+  y: number
+  z: number
+  heading: number
+  forward: number
+  speed: number
+  load: number
+  slip: number
+  spinning: boolean
+  grounded: boolean
+}
 const PUFF_SHADE_SCALE = new THREE.Color(0.5, 0.58, 0.72)
 
 /** A soft ground-contact cue for rendering without the directional shadow map. */

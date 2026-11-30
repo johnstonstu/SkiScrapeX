@@ -2,6 +2,95 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## Unreleased (backcountry): Binoculars
+
+Backcountry phase. Stu, 2026-11-30: "some sort of like binocular feature that lets you look and like teleport to where you're looking kind of thing and then drop in from there." Only on the `backcountry` branch; takes the next free version number when it merges. Not played by a person yet.
+
+### Added
+
+- **Binoculars on the backcountry.** Raise them anywhere you are standing in free ride (V, Back/View or L3 on a pad, the binoculars button on touch; T and Back open them in place of the runs list there). Physics waits while they are up. They open looking at the summit from below, or down the fall line from up top.
+- **Scan and zoom**: 1.3x to 22x. Keys: WASD or arrows, or drag with the mouse; Z / X or the wheel zoom. Pad: either stick, RT / LT zoom. Touch: drag, pinch or the - / + buttons. Aim slows as you zoom in.
+- **Flick between starts**: Q / E, LB / RB, or the arrow buttons on touch swing the glasses to the next start round the circle and frame it. The reticle snaps to a start when the aim passes close to it, even one behind a ridge (the card says so). Hidden starts are left out of the flick but snap when you can see them ("Spotted").
+- **Or pick any open snow.** The aim is cast onto the snow; a spot that is too flat (under 8 degrees), rock (over 47), on or just below a cliff, lip or pillow drop, on a built hit, in the park lane, in the trees, or off the map moves to the nearest safe snow within 36 m, or turns the reticle red with the reason. The card names the zone ("Pillows · Off piste · 33° · 640 m").
+- **Drop in** (Enter, Space, A, or the Drop in button): a short fade, then you start there facing down the fall line at a roll. R restarts from that spot, so a line found through the glasses can be lapped.
+- `app/binoculars.ts` holds the aiming and safety rules with no screen in them; `app/game/binocularsMode.ts` is the screen. `tests/binoculars.test.ts` aims at every start from the hut, flicks round all of them, finds the hidden start from where it can be seen, and drops a test rider at every spot from a sweep of aims from three places: all safe by the rules, and all ride away.
+
+## 0.9.72 (unreleased): Backcountry, lines off the ridge
+
+Backcountry phase. Stu, 2026-11-29, after riding the grey mountain: "the mtn could use some more variety of the chutes and steep slopes with different pillows features gullies and natural rolls but keeping things steep ... It just kind of feels like one just flat, big pitch right now with not a lot of options to drop in from." And on the park: "some like park features could be distributed out and about in the natural phase of things. Just a couple more like natural / unnatural looking kind of lips in places would be kind of cool." Still plain grey, still only on the `backcountry` branch. Not played by a person yet. Takes 0.9.72 because 0.9.70 and 0.9.71 are in use on branches headed for main.
+
+### Changed
+
+- **Six lines off the ridge in place of one profile wall to wall.** West spines, The Hourglass, Main face, The Trench, Dogleg couloirs and East shoulder each have their own pitch profile from the ridge to the park shelf, so the pitch changes down a line and from one line to the next. Every line has a stretch over 38 degrees and a bench or roll under 25 to break it up. The ground between two lines blends them, and where one gives way to the next wanders so nothing is a ruled edge.
+- **Taller: 1,680 m from the summit to the hut** (was 1,490). The extra height is all in the upper mountain, which is 1,700 m long on the map at a mean 34.5 degrees. 73% of the snow between the ridge and the shelf is steeper than 30 degrees. The glades, gully, runout and park are as they were.
+- **The upper mountain is a wide face, not a bowl.** The side walls now start 700 m from the main line up high and close in below the park shelf, so the lines run straight down the map and still gather at the hut. The main line no longer wanders above the shelf.
+- **The park shelf is a bench at the top of the park only.** Elsewhere the lines run on into the glades.
+- The sled track runs up the west side and along a wider ridge crest (30 m) to the summit, behind the drop-ins. The crest carries on east past the summit, falling gently, to reach the east lines.
+- Rock shows from 48 degrees (was 43), so the 45 degree chutes hold snow and only the ribs are rock.
+
+### Added
+
+- **A terrain kit in the designer file.** `design.ts` now places shapes by position and size: chutes (width, length, rib height, bend, narrows), steep gullies, spine walls, mound fields (pillows, mushrooms, knolls are one shape at three sizes), pillow lines, wind lips, cornices, cliffs and built hits. A new feature is one line.
+- **Seven chutes, none the same**: three summit chutes of 27 to 58 m, The Hourglass (66 m in, a 22 m narrows, wide out, 436 m long at 45 degrees) and three dogleg couloirs of 24 to 42 m that bend around rock, one with a 4.5 m drop where it lets go.
+- **Two steep gullies**: The Trench, 700 m at 34 degrees from under the ridge with banks to turn on, and a shorter one under the cliff band on the west.
+- **Spine walls** on the west line and the main face, each spine its own height.
+- **Mushrooms and knolls**: bigger separate mounds on the aprons and the snowfield. About half carry a snow lip block on the nose so they throw you (35 of them).
+- **Six pillow lines**: staircases of 5 to 8 drops straight down the fall line. Small pillows carry on into the top of the trees.
+- **Eleven wind lips** where a bench or a roll breaks into the pitch below, four cornices along the ridge, and three more cliffs (8 and 10.5 m under the east snowfield).
+- **Built hits out on the natural lines**: ten park jumps at seven spots, on the benches where a line eases before it drops away (`placeBackcountryFeatures` in `app/backcountryLineup.ts`). They use the park's own jumps, signs and speed cue.
+- **A drop-in for each line** on the ridge, plus starts at the open face, cliff band, pillows and park top. `backcountry.json` gains `lines` (a path and the pitch of each stretch) and `hits`.
+- **Wind crust drawn on the ribs, spines, knolls and roll-overs**, so the shape of the hill can be read. Drawn only: the snow rides the same everywhere until the snow-on-steeps pass.
+
+### Checked
+
+- A test rider goes down each of the six lines from its own drop-in to the hut at a held 70 km/h: 236 to 273 s, 2 to 8 airs each, no crashes. Summit to hut on the main line is 238 s. The marked cliffs give 1.1 to 1.9 s of air and all are ridden away from.
+- In the real game, headless: every drop-in loads and rides, the hits show their signs and speed cue. 160 draw calls and about 600k triangles on Low (was 164 and 540k).
+
+### Second pass: ribs, natural lips, more ways in
+
+Built 2026-11-30 on top of the above, before anyone has ridden it, to push further on "one flat big pitch" and "not a lot of options to drop in from".
+
+- **Ribs and runnels down the whole upper mountain.** Fall-line ribs about 95 m apart and up to 7 m high, with finer 2 m runnels inside them, so no line is one flat sheet from side to side. Every cross-section of every line now has 4 m or more of relief. They fade out on the built hits' benches and past 1,080 m out on the walls.
+- **70 natural lips found on the roll-overs.** The generator looks for spots where the finished hill breaks away at least 5 degrees steeper onto a 24 to 44 degree landing, with an open run-in above, and stands a lip there: 1.3 to 3.2 m high and 10 to 32 m wide, a sharper break getting a bigger lip. 24 of them are kickers (6 to 10 m wide, 2.4 to 3.6 m tall, short run-in), the "unnatural looking" ones. They keep clear of every other drop, hit, start, the park and the sled track. New drop kinds `natural` and `kicker` in `backcountry.json`.
+- **Five more chutes**: a narrow couloir out on each wall past the outermost lines (23 m with a 20 m choke on the west, 26 m on the east), The Slot (21 m) off the ridge between the West spines and the summit chutes, a dogleg off the West spines bench and a choked slot through the Hourglass's lower pitch.
+- **Three more steep gullies**: one under each wall couloir and a shallow one through the East shoulder's knolls.
+- **Seven more starts**: West wall couloir, East wall couloir, The Slot, Spine bench, Hanging snowfield, Trench bench, and a hidden one at the far east gully. The bench starts sit above the built hits so they can be lapped. 17 starts in all.
+- Checked: all 20 backcountry tests pass (5 new). A rider aimed at each natural lip at riding speed is thrown off all 70 (up to 2.7 s of air) with no crashes. Every new start rides to the valley with no crashes. The six lines, summit to hut and the marked cliffs ride as before. In the real game, headless: the wall couloir and The Slot load and ride.
+
+### Third pass: the snowmobile
+
+Stu, 2026-11-30: "for the backcountry, I think that we need to add the snowmobile, get that going into it." Built in code (no Blender model yet), not played by a person yet.
+
+- **A snowmobile to get back up.** It waits at the hut at the foot of the sled track. Stop next to it and press E (controller Y / △, or tap the prompt) to get on; stop anywhere else and the same button calls it to you after a short fade. Stop and press it again to get off: you step off beside it facing downhill, and it stays parked where you left it. Any restart, marker return or drop-in ends a ride the same way.
+- **It drives anywhere the snow allows.** W / RT / stick up is throttle, S / LT / stick down brakes, and from a stop reverses. Power limited (about 110 km/h on the flat, 70 on the sled track grade, 50 up a 30 degree face) and grip limited: past about 35 degrees the track spins and it slides back, so the chutes stay out of reach. It needs speed to turn, holds a side slope to about 43 degrees, flies off crests, stops dead at trees, cliff faces and blocks, and stops at the map edge.
+- **Ride up the track.** Enter (controller B / ○, or the prompt) drives the sled track by itself at four times speed, slowing for the hairpins: hut to summit in about two minutes of play. Steer or brake to take over.
+- **The sled**: a long-track mountain sled built from shapes (hood, windscreen, bars, seat, tunnel, running boards, two skis on spindles, a track whose lugs move with it), with the rider's own skis or board strapped on a rack on the tunnel. The bars and skis turn with the steering; landings compress the suspension. The rider sits astride, boots on the boards, hands on the grips, leaning into turns.
+- **Sound**: a synthesized two-stroke that revs with the track speed and throttle, plus track noise; heard from a parked or nearby sled too.
+- **It leaves a track** in the deformable snow (Medium and up).
+- The follow camera turns with the sled while you drive (the steady style holds the view down the hill, which is wrong going up). The controls guide has a Snowmobile row.
+- Checked: 9 new tests. On the generated mountain the autopilot rides the whole 11.8 km track from the hut to the summit in 458 s of game time with no knocks and never stalls; with the throttle pinned it climbs the open face from the park top by more than 150 m in a minute.
+
+### Fourth pass: one combined build, snow lips, sled feel
+
+Stu, 2026-11-30: "keep working on the new terrain and the snowmobile and everything else". The terrain passes, the snowmobile and the binoculars in one build. Not played by a person yet; every new feel number below is a first guess for the review pass.
+
+- **Lips, cornices, rollers, pillows and the natural lips and kickers are snow now**, not grey blocks. Each is drawn as a drift in the hill's own snow (same light, sparkle, wind crust and fog as the slope): it follows the top you ride exactly, rolls over the lip into a steep rounded face and flares into the landing, and its sides fall away into the snow. Steep parts take a cool tint so a lip reads from below. Only the cliff band is rock. The physics is unchanged (`render/terrain/snowFormView.ts`, numbers in `SNOW_FORM`).
+- **The snowmobile turns on its grip.** It used to turn on rails at any speed. Now the skis and track bring it round up to about 0.9 g, the bars can ask 20% more, and the rest is a drift: the tail steps out, snow fans off the skis, and the slide scrubs speed. At walking pace nothing changes; flat out a full-lock turn drifts 3 to 8 m/s sideways. The turn rate builds and eases instead of snapping (`SLED.yawResponse`, `driftMargin`, `driftScrub`).
+- **In the air the gas lifts the sled's nose and the brake drops it**; land with the nose far off and it lands harder (`airNoseUp`, `airNoseDown`, `pitchKnock`). The body rolls a little out of hard turns.
+- **Pillows are round snow domes.** The 55 pillow drops have a round footprint and a domed top (crown about a quarter of the drop, up to 0.9 m) so they pop you as you ride over, drawn as rounded mounds of snow (`pillowShape` in `world/cliffs.ts`).
+- **Roost**: snow thrown up and back off the track with the throttle (more when it spins), and a bloom on landing.
+- The autopilot slows for bends by the grip: hut to summit in 498 s of game time (was 458), no knocks.
+- **Binoculars from the pause menu**: on the backcountry, Runs & parks becomes Binoculars. Zoomed in, the glasses cut the haze (a quarter of it at 4x and closer), so far lines can be read.
+- Checked: 643 tests pass (2 new for the sled, 1 for pillows). Captures of the lips and a test drive in project files `backcountry-combined/`.
+
+### Known gaps
+
+- Chutes are 20 m and wider: the 5 m grid cannot hold a narrower one.
+- The snow lips can be hard to see from above on a flat-lit face (only their tinted faces show from below). Shadows help; a readability pass may want a faint edge line.
+- The camera looks almost straight down in the steepest chutes. That is the steeps feel pass.
+- The sled track is 11.8 km and still long; the sled's Ride up the track covers it in about two minutes, and driving straight up the face is quicker.
+- The snowmobile is built from shapes in code; a Blender model is the art pass.
+
 ## 0.9.69 (unreleased): The grey backcountry mountain
 
 Backcountry phase, stage 1. Stu, 2026-11-28: "find like some bigger, steeper fall line with some bigger hits and things for the longer run. Some cliffs, just a new location that we can try out, just a steeper, bigger mountain ... a big long mountain that you can rip all the way down." This is that mountain in its first, plain form, to ride before any art goes on it. Load it with `?location=backcountry`. Nothing here has been played by a person yet.

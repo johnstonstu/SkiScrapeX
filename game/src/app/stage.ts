@@ -42,6 +42,8 @@ export interface Stage {
   setRaceTrack?(track: { line: readonly [number, number][]; halfWidth: number } | null): void
   /** Use a park layout for an event without saving it (null puts the player's layout back). */
   eventLayout?(siteName: string, layout: string | null): void
+  /** A snowmobile parked here (the backcountry): where it waits, and the track it can ride up by itself. */
+  sled?: import('./game/sledRide').SledHome
   /** Per-frame scenery update around the camera. */
   update(camera: THREE.Vector3): void
   /** One line for the info overlay. */

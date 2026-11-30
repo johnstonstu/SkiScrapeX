@@ -122,6 +122,16 @@ Each mountain is a `Location` in `game/src/app/locations.ts`: id, name, data fol
 - `world/backcountry/loadWorld.ts` returns a `World` with an empty resort; `mountainFeatures(world)` gives the features. `app/backcountryStage.ts` is the stage: terrain, apron, outcrops, trees (`world/backcountry/forest.ts`), the long park (`app/backcountryLineup.ts`, placed with `placeLineup`), markers and the hut.
 - `tests/backcountry.test.ts` generates the mountain in the test and checks the drop, zone pitches, track grade, park line, packing round trip and trees, then rides it: summit to hut, the hidden west ridge start, and off each marked cliff. Run it with `--silent=false` to see the ride log.
 
+Since 0.9.72 the upper mountain is built from lines and a kit of shapes, all in `design.ts`:
+
+- `lines`: one entry per line off the ridge with its `across` and a list of stretches (length and pitch). Every line must add up to the same length, and is scaled a little so they all lose `upperDrop` by the park shelf (the generator logs a scale beyond 6%). `zones` is now only the shared lower mountain. A line with `shelf: false` has no flat park shelf under it.
+- The frame: `across` is metres east of the main line, `below` metres down from the ridge. Above the shelf the main line is straight and the walls start `bowl.upperFlat` out, so within that `below` is simply map z minus the ridge. The walls close to `bowl.flat` below the shelf; `createFrame` solves that by bisection.
+- Shapes: `chutes`, `steepGullies`, `spineWalls`, `mounds`, `pillowLines`, `windLips`, `cornices`, `cliffs`, `rollers`, `hits`. Chutes, gullies, spines and mounds are in the height grid. Everything with an edge is still a block in `drops`. A mound field with `lip` puts a block on the nose of that share of its mounds.
+- `hits` are park features on a short line (`placeBackcountryFeatures`); the stage and the test both place them through it.
+- A grid roll gives no air on its own at riding speed (it would need a radius under about 30 m at 60 km/h), so a roll that should throw the rider needs a wind lip on its edge.
+- The test rider must keep its hands off in the air (steer there is a spin since 0.9.67) and turn round if it lands backwards.
+- The stage draws wind crust from `buildExposure` but does not give it to the surface sampler, so it does not change how the snow rides.
+
 ## URL parameters
 
 | Parameter | Effect |

@@ -27,11 +27,13 @@ export interface Controls {
   readonly touch: boolean
   /** Called when `touch` changes. */
   onTouchChange(listener: (touch: boolean) => void): void
+  /** Show the touch button that raises the binoculars (the backcountry has them). */
+  setBinoculars(available: boolean): void
   clear(): void
   dispose(): void
 }
 
-export type Action = 'reset' | 'camera' | 'debug' | 'map' | 'runs' | 'skip' | 'style' | 'settings' | 'challenges' | 'title' | 'pause' | 'player' | 'prevTrack' | 'nextTrack' | 'markerSet' | 'markerBack' | `slope${number}`
+export type Action = 'reset' | 'camera' | 'debug' | 'map' | 'runs' | 'skip' | 'style' | 'settings' | 'challenges' | 'title' | 'pause' | 'player' | 'prevTrack' | 'nextTrack' | 'markerSet' | 'markerBack' | 'binoculars' | 'sled' | `slope${number}`
 
 /** Full stick deflection, CSS pixels (position control: offset maps straight to edge). */
 const STICK_RANGE_PX = 60
@@ -85,10 +87,12 @@ export function createControls(root: HTMLElement): Controls {
     KeyG: 'settings',
     KeyH: 'challenges',
     KeyP: 'player',
+    KeyE: 'sled',
     BracketLeft: 'prevTrack',
     BracketRight: 'nextTrack',
     Enter: 'skip',
     Escape: 'pause',
+    KeyV: 'binoculars',
   }
   let keySteer = 0
   let lastRead = performance.now()
@@ -161,6 +165,7 @@ export function createControls(root: HTMLElement): Controls {
     <button type="button" class="hold jump" data-hold="jump">Jump</button>
     <button type="button" class="hold grab" data-hold="grab">Grab</button>
     <button type="button" class="marker" aria-label="Session marker: tap to go back, hold to drop one here"><span aria-hidden="true">⚑</span></button>
+    <button type="button" class="binoculars-button" aria-label="Binoculars: look for a place to drop in" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6.5" cy="15" r="4"/><circle cx="17.5" cy="15" r="4"/><path d="M10.5 15h3M4 12l2-6h3l1 6M20 12l-2-6h-3l-1 6"/></g></svg></button>
   `
   root.append(layer)
   const zone = layer.querySelector<HTMLElement>('.steer-zone')!
@@ -229,6 +234,8 @@ export function createControls(root: HTMLElement): Controls {
   markerButton.addEventListener('pointerup', releaseMarker)
   markerButton.addEventListener('pointercancel', releaseMarker)
   markerButton.addEventListener('contextmenu', (event) => event.preventDefault())
+  const binocularsButton = layer.querySelector<HTMLButtonElement>('.binoculars-button')!
+  binocularsButton.addEventListener('click', () => actions.add('binoculars'))
 
   return {
     get touch() {
@@ -236,6 +243,9 @@ export function createControls(root: HTMLElement): Controls {
     },
     onTouchChange(listener) {
       touchListeners.push(listener)
+    },
+    setBinoculars(available) {
+      binocularsButton.hidden = !available
     },
     pollGamepad(inMenu) {
       const now = performance.now()

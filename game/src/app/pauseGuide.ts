@@ -31,6 +31,7 @@ const shortcuts: ControlRow[] = [
   } },
   { name: 'Camera and map', binding: { keys: 'C · M', pad: 'LB / L1 · D-pad ↓', touch: 'Pause → Camera or Map' }, detail: 'Cycle follow, first-person, and orbit cameras. Toggle the resort map.' },
   { name: 'Session marker', binding: { keys: 'Hold B · tap B', pad: 'Hold D-pad ↑ · tap D-pad ↑', touch: 'Hold ⚑ · tap ⚑' }, detail: 'Hold to drop a marker where you stand (the top of a park, say). Tap to go straight back to it, facing the way you were going. Free ski only; it lasts until you reload.' },
+  { name: 'Snowmobile (backcountry)', binding: { keys: 'E · W / S · Enter', pad: 'Y / △ · RT / LT · B / ○', touch: 'Tap the sled prompt · stick' }, detail: 'Stopped by the sled, get on; stopped anywhere else, it comes to you. Throttle and brake (brake from a stop reverses); it needs speed to turn and cannot climb past about 35 degrees. Ride up the track drives the sled track for you, fast; steer or brake to take over. Stop to get off.' },
   { name: 'Restart or skip lift', binding: { keys: 'R · Enter', pad: 'Pause → Restart · B / ○', touch: 'Pause → Restart · Skip' }, detail: 'Restart the current run. Skip takes you to the top during a lift ride.' },
   { name: 'Music player', binding: { keys: 'P · [ ]', pad: 'R3 · D-pad ← →', touch: 'Pause → Music player' }, detail: 'Open the pocket player. Skip back or forward a song, with the player open or closed.' },
 ]

@@ -65,4 +65,23 @@ describe('rock drops', () => {
     expect(tower.x).toBeLessThanOrEqual(100)
     expect(Math.abs(tower.z - 150)).toBeLessThan(5)
   })
+
+  it('makes a pillow a round dome that pops a rider over it', () => {
+    const pillow = makeOutcrop(grid, 150, 150, 12, 10, 2.4, 2, { crown: 0.6 })!
+    const plain = { ...pillow, round: undefined }
+    // Domed: higher in the middle than the block's plane, round at the corners.
+    expect(outcropTop(pillow, 150, 145)! - outcropTop(plain, 150, 145)!).toBeGreaterThan(0.5)
+    expect(outcropTop(pillow, 150 + 5.5, 150 - 1)).toBeNull()
+    const cliffs = buildCliffs([pillow], grid.sampleTerrain)
+    const state = createSkiState({ x: 150, z: 150 - 25, heading: 0 })
+    state.y = cliffs.sampleTerrain(150, 125)!.height
+    state.vz = 10
+    let air = 0
+    for (let t = 0; t < 3; t += FIXED_DT) {
+      stepSkier(state, { steer: 0, brake: 0, tuck: false }, cliffs.sampleTerrain, FIXED_DT)
+      if (!state.grounded) air += FIXED_DT
+    }
+    expect(air).toBeGreaterThan(0.4)
+    expect(state.crashed).toBeLessThanOrEqual(0)
+  })
 })

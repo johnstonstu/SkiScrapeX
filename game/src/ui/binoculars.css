@@ -1,0 +1,77 @@
+/* Binoculars on the backcountry: twin lenses, a reticle, and a card saying where you would drop in. */
+#binoculars { position: fixed; inset: 0; z-index: 4; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; color: var(--text); font-family: var(--font); }
+#binoculars:active { cursor: grabbing; }
+#binoculars[hidden] { display: none; }
+#binoculars.up .bino-mask { animation: bino-raise 260ms var(--ease) both; }
+@keyframes bino-raise { from { transform: scale(1.25); opacity: 0; } to { transform: none; opacity: 1; } }
+.bino-mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* While the glasses are up the riding HUD steps aside. */
+body.binoculars :is(#hud, #buttons, #help, #hint, #coach, #trick, #trick-line, #speedo, #map-panel, #credits, #touch, #marker-ring) { visibility: hidden; }
+
+.bino-reticle { position: absolute; left: 50%; top: 50%; width: 3.4rem; height: 3.4rem; transform: translate(-50%, -50%); pointer-events: none; --c: rgba(255, 255, 255, 0.85); }
+.bino-reticle .ring { position: absolute; inset: 0.7rem; border-radius: 50%; border: 1.5px solid var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); transition: border-color var(--fast), inset var(--fast); }
+.bino-reticle .tick { position: absolute; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2); }
+.bino-reticle .tick.n, .bino-reticle .tick.s { left: 50%; width: 1.5px; height: 0.7rem; margin-left: -0.75px; }
+.bino-reticle .tick.n { top: 0; }
+.bino-reticle .tick.s { bottom: 0; }
+.bino-reticle .tick.e, .bino-reticle .tick.w { top: 50%; height: 1.5px; width: 0.7rem; margin-top: -0.75px; }
+.bino-reticle .tick.e { right: 0; }
+.bino-reticle .tick.w { left: 0; }
+.bino-reticle[data-pick="start"] { --c: var(--good); }
+.bino-reticle[data-pick="start"] .ring { inset: 0.45rem; }
+.bino-reticle[data-pick="none"] { --c: var(--bad); }
+
+/* Where you would land on the snow: a start snaps off the reticle's centre. */
+.bino-mark { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.bino-mark::before { content: ""; position: absolute; left: -0.5rem; top: -0.5rem; width: 1rem; height: 1rem; transform: rotate(45deg); border: 2px solid var(--warn); background: rgba(255, 210, 122, 0.2); }
+#binoculars[data-pick="start"] .bino-mark::before { border-color: var(--good); background: rgba(126, 226, 168, 0.22); }
+
+.bino-zoom { position: absolute; right: calc(50% - 15rem); top: calc(50% - 0.7rem); font: 600 0.95rem var(--mono); color: rgba(255, 255, 255, 0.7); text-shadow: 0 1px 2px #000; pointer-events: none; }
+
+.bino-card {
+  position: absolute; left: 50%; bottom: calc(var(--safe-b, 1rem) + 4.4rem); transform: translateX(-50%);
+  display: grid; justify-items: center; gap: 0.15rem; min-width: 14rem; padding: 0.55rem 1.1rem; border-radius: var(--radius);
+  background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: none; text-align: center;
+}
+.bino-name { font-size: 1.15rem; font-weight: 650; letter-spacing: -0.01em; }
+.bino-detail { font-size: 0.85rem; color: var(--muted); }
+#binoculars[data-pick="start"] .bino-name { color: var(--good); }
+#binoculars[data-pick="none"] .bino-name { color: var(--bad); }
+.bino-card.shake { animation: bino-shake 280ms var(--ease); }
+@keyframes bino-shake { 0%, 100% { translate: 0; } 25% { translate: -6px; } 75% { translate: 6px; } }
+
+.bino-prompts { position: absolute; left: 50%; bottom: calc(var(--safe-b, 1rem) + 1.2rem); transform: translateX(-50%); margin: 0; font-size: 0.8rem; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.bino-prompts kbd { display: inline-block; min-width: 1.3em; padding: 0.05em 0.35em; margin: 0 0.1em; border-radius: 5px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.08); font: 600 0.75rem var(--mono); color: var(--text); text-align: center; }
+.bino-prompts .for-pad { display: none; }
+body.pad-navigation .bino-prompts .for-keys { display: none; }
+body.pad-navigation .bino-prompts .for-pad { display: inline; }
+body.touch .bino-prompts { display: none; }
+
+/* Touch: buttons round the lenses. */
+.bino-touch { display: none; }
+body.touch .bino-touch { display: block; }
+.bino-touch button {
+  position: absolute; display: grid; place-items: center; border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--glass-strong); color: var(--text); font: 600 1.4rem var(--font); touch-action: none;
+}
+.bino-touch button:active { background: var(--glass-press); }
+.bino-close { top: calc(var(--safe-t, 1rem) + 0.2rem); right: calc(var(--safe-r, 1rem) + 0.2rem); width: 3rem; height: 3rem; font-size: 1.1rem !important; }
+.bino-zoom-buttons { position: absolute; right: calc(var(--safe-r, 1rem) + 0.2rem); top: 50%; transform: translateY(-50%); display: grid; gap: 0.6rem; }
+.bino-zoom-buttons button, .bino-flick button { position: static; width: 3.3rem; height: 3.3rem; }
+.bino-flick { position: absolute; left: calc(var(--safe-l, 1rem) + 0.2rem); bottom: calc(var(--safe-b, 1rem) + 0.4rem); display: flex; gap: 0.6rem; }
+.bino-drop { right: calc(var(--safe-r, 1rem) + 0.2rem); bottom: calc(var(--safe-b, 1rem) + 0.4rem); padding: 0 1.4rem; height: 3.6rem; font-size: 1.05rem !important; background: var(--accent) !important; color: var(--accent-ink) !important; border-color: transparent !important; }
+.bino-drop:disabled { opacity: 0.4; }
+body.touch .bino-card { bottom: calc(var(--safe-b, 1rem) + 4.8rem); }
+
+@media (max-height: 460px) {
+  body.touch .bino-card { bottom: calc(var(--safe-b, 1rem) + 0.3rem); padding: 0.4rem 0.9rem; }
+}
+@media (max-width: 640px) {
+  .bino-zoom { right: 1rem; top: calc(var(--safe-t, 1rem) + 0.6rem); }
+}
+
+/* The touch button that raises them, beside the marker flag. */
+#touch .binoculars-button { position: absolute; pointer-events: auto; right: calc(max(1rem, env(safe-area-inset-right)) + 0.4rem); bottom: calc(19.3rem + env(safe-area-inset-bottom)); width: 2.9rem; height: 2.9rem; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.45); background: rgba(8, 18, 28, 0.3); color: var(--text); font-size: 1.3rem; display: grid; place-items: center; touch-action: none; }
+#touch .binoculars-button[hidden] { display: none; }
+body.airborne #touch .binoculars-button { opacity: 0; pointer-events: none; }

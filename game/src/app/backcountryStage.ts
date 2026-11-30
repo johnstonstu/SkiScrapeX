@@ -2,10 +2,11 @@ import * as THREE from 'three'
 import type { Slope } from '../sim'
 import { buildSurface } from '../world/surface'
 import { buildApron } from '../world/apron'
+import { buildExposure } from '../world/exposure'
 import { indexTrunks, makeRandom } from '../world/forest'
 import { indexBuildings, type Building } from '../world/buildings'
-import { buildParkOverlay, placeLineup, DROP_IN_SPEED, type ParkOverlay, type ParkSite } from '../world/park'
-import { LONG_PARK } from './backcountryLineup'
+import { buildParkOverlay, type ParkOverlay, type ParkSite } from '../world/park'
+import { placeBackcountryFeatures } from './backcountryLineup'
 import { pointAlong } from '../world/resort'
 import { createSurfaceSampler } from '../world/snow'
 import { createSnowDeform, createStamper } from '../world/snowDeform'
@@ -15,7 +16,8 @@ import type { MountainFeatures } from '../world/backcountry/generate'
 import { createTerrainView } from '../render/terrain/terrainView'
 import { createApronView } from '../render/terrain/apronView'
 import { createCliffView } from '../render/terrain/cliffView'
-import { buildCliffs, makeOutcrop } from '../world/cliffs'
+import { createSnowFormView } from '../render/terrain/snowFormView'
+import { buildCliffs, makeOutcrop, pillowShape } from '../world/cliffs'
 import { createSnowPatchView } from '../render/terrain/snowPatchView'
 import { createForestView } from '../render/scenery/forestView'
 import { createParkView } from '../render/scenery/parkView'
@@ -37,15 +39,25 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
   const surface = buildSurface(grid, resort, 2.5, [{ name: parkSite.name, line: parkLine, halfWidth: features.park.halfWidth - 2 }])
   options.phase?.('backcountry: surface')
   // Snow holds on this mountain's steeps; rock shows only on the cliff faces and the sides of the ribs.
-  const terrain = createTerrainView(grid, surface, null, lighting, { ...quality.terrain, rockSlopeDeg: [43, 55] })
+  // Wind crust on the ribs, spines, knolls and roll-overs, so the shape of the hill can be read from above it.
+  // Drawn only: the snow rides the same everywhere until the snow-on-steeps pass.
+  const exposure = buildExposure(grid, { originElevation: features.originElevation, fromElevation: features.originElevation + TREE_BAND.to, fullElevation: features.originElevation + TREE_BAND.top + 80 })
+  const terrain = createTerrainView(grid, { ...surface, exposure }, null, lighting, { ...quality.terrain, rockSlopeDeg: [48, 58] })
   scene.add(terrain.mesh)
   options.phase?.('backcountry: terrain view')
   scene.add(createApronView(buildApron(grid, null), lighting).mesh)
 
   // Every step on the mountain is a block with a true edge: the cliff band, the cornice, wind lips, rollers and pillow drops.
-  const outcrops = features.drops.flatMap((drop, i) => makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, features.seed * 0.01 + i * 1.7) ?? [])
+  const steps = features.drops.flatMap((drop, i) => {
+    const outcrop = makeOutcrop(grid, drop.x, drop.z, drop.width, drop.depth, drop.height, features.seed * 0.01 + i * 1.7, pillowShape(drop))
+    return outcrop ? [{ outcrop, rock: drop.kind === 'cliff' }] : []
+  })
+  const outcrops = steps.map((s) => s.outcrop)
   const cliffs = buildCliffs(outcrops, grid.sampleTerrain)
-  scene.add(createCliffView(outcrops, grid.heightAt))
+  // Only the cliff band is rock; every other step is a drift of the same snow as the hill.
+  scene.add(createCliffView(steps.filter((s) => s.rock).map((s) => s.outcrop), grid.heightAt))
+  const snowForms = createSnowFormView(steps.filter((s) => !s.rock).map((s) => s.outcrop), grid.heightAt, terrain.material)
+  scene.add(snowForms.mesh)
 
   const forest = plantBackcountryForest(grid, features, { density: quality.forestDensity, ecology: options.location.ecology })
   const trunks = indexTrunks(forest)
@@ -54,12 +66,13 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
   scene.add(forestView.object)
   options.phase?.('backcountry: forest')
 
-  const placed = placeLineup(parkLine, LONG_PARK, undefined, { heightAt: grid.heightAt, entrySpeed: DROP_IN_SPEED })
+  const built = placeBackcountryFeatures(features, grid.heightAt)
+  const placed = [...built.park, ...built.hits]
   const overlay: ParkOverlay = buildParkOverlay(placed, cliffs.sampleTerrain, grid.heightAt)
   const [sx, sz] = pointAlong(parkLine, 8)
   const [ax, az] = pointAlong(parkLine, 14)
   const yaw = Math.atan2(sx - ax, sz - az)
-  const parkView = createParkView(overlay, grid.heightAt, lighting, [{ name: parkSite.name, layout: `${placed.length} features`, x: sx + Math.cos(yaw) * 5, z: sz - Math.sin(yaw) * 5, yaw }], quality.level === 'low' ? 0.55 : 0.4)
+  const parkView = createParkView(overlay, grid.heightAt, lighting, [{ name: parkSite.name, layout: `${built.park.length} features`, x: sx + Math.cos(yaw) * 5, z: sz - Math.sin(yaw) * 5, yaw }], quality.level === 'low' ? 0.55 : 0.4)
   scene.add(parkView.object)
   options.phase?.('backcountry: park')
 
@@ -91,6 +104,7 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
     snow: terrain.material,
     ride: null,
     features: () => overlay.features,
+    sled: sledHome(features),
     env: { sampleSurface, rails: overlay.rails, assist: true, ski: options.ski },
     snowDeform: { stamper, patch: snowPatch },
     update(camera) {
@@ -99,7 +113,7 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
       parkView.update(camera)
     },
     describe: () =>
-      `${features.name} · seed ${features.seed} · ${features.drop.toFixed(0)} m drop · ${forestView.drawn.toLocaleString()} / ${forest.count.toLocaleString()} trees · ${placed.length} park features · ${outcrops.length} drops`,
+      `${features.name} · seed ${features.seed} · ${features.drop.toFixed(0)} m drop · ${forestView.drawn.toLocaleString()} / ${forest.count.toLocaleString()} trees · ${built.park.length} park features · ${built.hits.length} hits · ${outcrops.length} drops`,
   }
   return {
     stage,
@@ -110,6 +124,16 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
       Object.assign(forestDetail, scaledForest(quality.forest, scale))
     },
   }
+}
+
+/** The sled waits at the foot of the sled track by the hut, pointing up it. */
+function sledHome(features: MountainFeatures) {
+  const track = features.sledTrack.line
+  const [x0, z0] = track[0]
+  const [x1, z1] = track[Math.min(3, track.length - 1)]
+  const heading = Math.atan2(-(x1 - x0), z1 - z0)
+  // A few metres off the track's start, beside it.
+  return { home: { x: x0 - Math.cos(heading) * 4, z: z0 - Math.sin(heading) * 4, heading }, track }
 }
 
 /** Poles and the hut: plain shapes that say where things are until the art pass. */

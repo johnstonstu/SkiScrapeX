@@ -2,6 +2,7 @@ import type { SkiState } from '../sim'
 import { createSfxEngine, type PlacedSound, type SampleKind, type SfxEngine, type UiSound } from './sfx/engine'
 import type { CheerPlan } from './sfx/crowd'
 import type { ChimeKey, SfxRide, SfxScene } from './sfx/mix'
+import { createSledEngine, type SledSound } from './sfx/sledEngine'
 
 /** Optional one-shot WAVs under `public/audio/` layered on the synthesized sounds (missing files are fine). */
 const SAMPLE_URLS: Record<SampleKind, string> = {
@@ -26,6 +27,7 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
   let ctx: AudioContext | undefined
   let master: GainNode | undefined
   let engine: SfxEngine | undefined
+  let sledEngine: ReturnType<typeof createSledEngine> | undefined
   let muted = false
   let paused = false
   let level = 0.8
@@ -67,6 +69,7 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
       master.gain.value = 0
       master.connect(ctx.destination)
       engine = createSfxEngine(ctx, master, { onImpact: hooks.onImpact, samples })
+      sledEngine = createSledEngine(ctx, master)
       engine.setPaused(paused)
       engine.setScene(scene)
       engine.setKey(key)
@@ -123,6 +126,10 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
     },
     update(s: SkiState, ride: SfxRide | null) {
       if (engine && ctx?.state === 'running') engine.update(s, ride)
+    },
+    /** The snowmobile's engine: the sled to hear (null: none near, or a menu is open). */
+    sled(state: SledSound | null) {
+      if (sledEngine && ctx?.state === 'running') sledEngine.update(paused ? null : state)
     },
   }
 }
