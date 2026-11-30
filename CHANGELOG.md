@@ -77,10 +77,11 @@ Stu, 2026-11-30: "keep working on the new terrain and the snowmobile and everyth
 - **Lips, cornices, rollers, pillows and the natural lips and kickers are snow now**, not grey blocks. Each is drawn as a drift in the hill's own snow (same light, sparkle, wind crust and fog as the slope): it follows the top you ride exactly, rolls over the lip into a steep rounded face and flares into the landing, and its sides fall away into the snow. Steep parts take a cool tint so a lip reads from below. Only the cliff band is rock. The physics is unchanged (`render/terrain/snowFormView.ts`, numbers in `SNOW_FORM`).
 - **The snowmobile turns on its grip.** It used to turn on rails at any speed. Now the skis and track bring it round up to about 0.9 g, the bars can ask 20% more, and the rest is a drift: the tail steps out, snow fans off the skis, and the slide scrubs speed. At walking pace nothing changes; flat out a full-lock turn drifts 3 to 8 m/s sideways. The turn rate builds and eases instead of snapping (`SLED.yawResponse`, `driftMargin`, `driftScrub`).
 - **In the air the gas lifts the sled's nose and the brake drops it**; land with the nose far off and it lands harder (`airNoseUp`, `airNoseDown`, `pitchKnock`). The body rolls a little out of hard turns.
+- **Pillows are round snow domes.** The 55 pillow drops have a round footprint and a domed top (crown about a quarter of the drop, up to 0.9 m) so they pop you as you ride over, drawn as rounded mounds of snow (`pillowShape` in `world/cliffs.ts`).
 - **Roost**: snow thrown up and back off the track with the throttle (more when it spins), and a bloom on landing.
 - The autopilot slows for bends by the grip: hut to summit in 498 s of game time (was 458), no knocks.
 - **Binoculars from the pause menu**: on the backcountry, Runs & parks becomes Binoculars. Zoomed in, the glasses cut the haze (a quarter of it at 4x and closer), so far lines can be read.
-- Checked: 642 tests pass (2 new for the sled). Captures of the lips and a test drive in project files `backcountry-combined/`.
+- Checked: 643 tests pass (2 new for the sled, 1 for pillows). Captures of the lips and a test drive in project files `backcountry-combined/`.
 
 ### Known gaps
 
