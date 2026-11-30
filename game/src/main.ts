@@ -75,6 +75,7 @@ import { holdRiderAsset } from './render/rider/riderSkin'
 import { createCoach } from './app/tutorial'
 import { createNpcs } from './app/npcs'
 import { createPauseGuide } from './app/pauseGuide'
+import { createKeyLabels } from './ui/keyLabels'
 import { createMenuNavigation } from './app/menuNavigation'
 import { createParkHud } from './app/parkHud'
 import { createParkPace } from './app/parkPace'
@@ -215,7 +216,8 @@ let riderPicked = false
 const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges]
 const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
 const overlaysOpen = () => Boolean(activeOverlay())
-const guide = createPauseGuide(ui.menu)
+const guide = createPauseGuide(ui.menu, () => settings.keys)
+const keyLabels = createKeyLabels(document.body)
 const menuNavigation = createMenuNavigation()
 const parkHud = createParkHud(ui.hint)
 const hideOverlays = () => {
@@ -340,7 +342,11 @@ function applySetting(key?: keyof Settings) {
   if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate') {
     controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate })
   }
-  if (all || key === 'keys') controls.setKeyBindings(settings.keys)
+  if (all || key === 'keys') {
+    controls.setKeyBindings(settings.keys)
+    keyLabels.set(settings.keys)
+    guide.refresh()
+  }
   if (all || key === 'textSize') document.documentElement.style.fontSize = TEXT_SCALE[settings.textSize] === 1 ? '' : `${TEXT_SCALE[settings.textSize] * 100}%`
   if (all || key === 'volume') sound.setVolume(settings.volume)
   if (all || key === 'music') music.setEnabled(settings.music)
@@ -1183,6 +1189,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
           40,
         )
       : null
+  rig.setSeated(Boolean(game.ride))
   rig.update(
     view,
     game.stage.slope.sampleTerrain,
@@ -1192,6 +1199,9 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
     skierView.object,
     approach ? { x: approach.x, z: approach.z, strength: approach.kind === 'rail' ? 0.2 : 0.14, distance: approach.distance, jump: approach.kind === 'jump' } : null,
   )
+  // A crash in first person is watched from behind: draw the whole rider until they are up.
+  const drawFirstPerson = rig.mode === 'first' && !rig.wipeout
+  if (drawFirstPerson !== skierView.firstPersonDrawn) skierView.setFirstPerson(drawFirstPerson)
   sky.position.copy(camera.position)
   // Shadow box sits ahead of the skier along the view.
   sunFocus.set(view.x - camera.position.x, 0, view.z - camera.position.z).setLength(35)

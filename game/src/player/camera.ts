@@ -43,6 +43,14 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   const eyeQuat = new THREE.Quaternion()
   const firstPerson = createFirstPersonView()
   let board = false
+  /** On a chair: the board hangs under the rider, so the eyes frame the ride as they do on skis. */
+  let seated = false
+  /**
+   * First person stood down for a crash: the camera pulls out of the head and watches the
+   * wipeout from behind, then cuts back in once the rider is up (a view from the head
+   * tumbles with it, and on a board most of the body is hidden from there).
+   */
+  let wipeout = false
   const lookDown = new THREE.Quaternion()
   const pitchAxis = new THREE.Vector3(1, 0, 0)
   const eyeShift = new THREE.Vector3()
@@ -58,7 +66,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
   const applyFov = () => {
-    if (mode === 'first') {
+    if (mode === 'first' && !wipeout) {
       camera.fov = firstPersonFov(camera.aspect)
     } else if (mode === 'follow') {
       camera.fov = baseFov + speedFov + lens
@@ -83,6 +91,14 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     /** Skis or a snowboard: the first-person view frames them differently. */
     setBoard(on: boolean) {
       board = on
+    },
+    /** Riding a chair (first person then frames a board as it does skis). */
+    setSeated(on: boolean) {
+      seated = on
+    },
+    /** First person is on but stood down for a crash: the rider should be drawn whole. */
+    get wipeout() {
+      return wipeout
     },
     /** Raise or lower the follow camera, metres. */
     setLift(metres: number) {
@@ -189,7 +205,19 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
       speedFov = snap ? wantFov : THREE.MathUtils.lerp(speedFov, wantFov, 1 - Math.exp(-2.2 * dt))
       lens = snap || Math.abs(lens) < 0.05 ? 0 : lens * Math.exp(-2.4 * dt)
       applyFov()
-      if (mode === 'first' && eye) {
+      const down = mode === 'first' && state.crashed > 0 && state.mode === 'crashed'
+      if (down !== wipeout) {
+        wipeout = down
+        if (down) {
+          // Ease out of the head to the follow spot.
+          ease = true
+          easeTime = 0
+        } else {
+          snap = true
+        }
+        applyFov()
+      }
+      if (mode === 'first' && eye && !wipeout) {
         // Eyes in the helmet, looking down far enough that the ski tips or the
         // board's nose, the hands and the poles are in view; further down in the
         // air, where the skis and the landing are what you watch.
@@ -198,7 +226,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         // Look along the skis (root), not the torso, so a tuck does not stare at the snow.
         ;(body ?? eye).getWorldQuaternion(eyeQuat)
         // A little behind and above the eyes, where a helmet camera rides.
-        if (board && body) {
+        if (board && body && !seated) {
           // In the body's frame (+Z down the hill, +Y up): in toward the board's centre line, then back toward the tail.
           body.worldToLocal(eyePos)
           eyePos.x *= 1 - FIRST_PERSON.boardCentre
@@ -208,7 +236,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         } else {
           eyePos.add(eyeShift.set(0, FIRST_PERSON.up, -FIRST_PERSON.back).applyQuaternion(eyeQuat))
         }
-        const seen = { speed: state.speed, airTime: state.air && !state.grounded ? state.air.time : null, grab: Boolean(state.air?.grab), board }
+        const seen = { speed: state.speed, airTime: state.air && !state.grounded ? state.air.time : null, grab: Boolean(state.air?.grab), board: board && !seated }
         lookDown.setFromAxisAngle(pitchAxis, -firstPerson.step(seen, dt, snap))
         eyeQuat.multiply(turnAround).multiply(lookDown)
         // Smoothed so body sway does not jitter, a touch looser through a spin.

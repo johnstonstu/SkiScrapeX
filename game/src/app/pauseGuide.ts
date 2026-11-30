@@ -1,5 +1,7 @@
 import { padDiagram } from '../ui/padDiagram'
 import { keyboardDiagram, touchDiagram, touchDiagramCompact } from '../ui/controlDiagrams'
+import type { KeyBindings } from '../player/keyBindings'
+import { swapKeyText } from '../ui/keyLabels'
 type InputMode = 'keys' | 'pad' | 'touch'
 type Binding = Record<InputMode, string>
 
@@ -42,23 +44,29 @@ const menuHint: Record<InputMode, string> = {
   touch: 'Tap a menu option. The floating stick starts wherever you press on the steering side and follows your thumb. Settings > Controls has a left-thumb layout and button sizes.',
 }
 
-export function createPauseGuide(menu: HTMLElement) {
+/** `bindings`: the keys from Settings > Controls > Keys, so the Keyboard tab shows the player's own. */
+export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings = () => ({})) {
   const tabs = [...menu.querySelectorAll<HTMLButtonElement>('button[data-guide]')]
   const guide = menu.querySelector<HTMLElement>('#control-guide')!
   const groups = [['On the snow', movement], ['Terrain park', park], ['Shortcuts', shortcuts]] as const
+  let shown: InputMode = 'keys'
   const select = (mode: InputMode) => {
+    shown = mode
+    const keys = bindings()
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
-    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram() : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + groups.map(([title, rows]) => `
+    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram(keys) : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + groups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>
         <dl>${rows.map(({ name, binding, detail }) => `
           <div class="control-row">
-            <dt>${name}<kbd>${binding[mode]}</kbd></dt>
+            <dt>${name}<kbd class="key-fixed">${mode === 'keys' ? swapKeyText(binding.keys, keys) : binding[mode]}</kbd></dt>
             <dd>${mode === 'touch' && name === 'Grabs' ? 'In the air, L grabs with the left hand (mute, up nose, down Japan) and R with the right (safety, up critical, down tail). Your thumb on the gap between them is both hands: truck driver. Slide straight off Jump onto a grab.' : typeof detail === 'string' ? detail : detail[mode]}</dd>
           </div>`).join('')}</dl>
       </section>`).join('') + `<p class="guide-hint">${menuHint[mode]}</p>`
   }
   for (const tab of tabs) tab.addEventListener('click', () => select(tab.dataset.guide as InputMode))
   select('keys')
-  return { select }
+  /** Redraw after the keys change. */
+  const refresh = () => select(shown)
+  return { select, refresh }
 }

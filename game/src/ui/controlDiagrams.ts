@@ -5,6 +5,9 @@
  * maybe the touch as well?"). Keep the labels in step with player/input.ts and pauseGuide.ts.
  */
 
+import type { KeyBindings } from '../player/keyBindings'
+import { codeSwaps, swapKeyText } from './keyLabels'
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 type Point = [number, number]
@@ -78,8 +81,18 @@ function keyboardLayout() {
   return keys
 }
 
-export function keyboardDiagram(): string {
+/**
+ * The keyboard drawing. With keys remapped in Settings, the caps light up where the controls
+ * now are and each label's name and lines follow them (the labels stay where they are).
+ */
+export function keyboardDiagram(bindings: KeyBindings = {}): string {
   const keys = keyboardLayout()
+  const swaps = codeSwaps(bindings)
+  const groups: Record<string, string> = { ...KEY_GROUP }
+  for (const code of swaps.keys()) delete groups[code]
+  for (const [from, to] of swaps) if (to && KEY_GROUP[from]) groups[to] = KEY_GROUP[from]
+  /** Where a default key's job is now: its own code, the key it moved to, or nowhere. */
+  const moved = (code: string): string | null => (swaps.has(code) ? swaps.get(code)! : code)
   const c = (code: string): Point => {
     const k = keys.get(code)!
     return [k.x + k.w / 2, k.y + U / 2]
@@ -87,24 +100,28 @@ export function keyboardDiagram(): string {
   const top = (code: string): Point => [c(code)[0], keys.get(code)!.y + 3]
   const under = (code: string): Point => [c(code)[0], keys.get(code)!.y + U - 3]
   const caps = [...keys.entries()].map(([code, k]) => {
-    const group = KEY_GROUP[code]
+    const group = groups[code]
     return `<rect class="kb-key${group ? ` kb-used kb-${group}` : ''}" x="${k.x}" y="${k.y}" width="${k.w}" height="${U}" rx="6" />` +
       (k.cap ? `<text class="kb-cap${group ? ' kb-cap-used' : ''}" x="${k.x + k.w / 2}" y="${k.y + U / 2 + 4}">${esc(k.cap)}</text>` : '')
   }).join('')
+  /** Points at each key, after any remap; a job moved off the drawn keys (the number pad, say) gets no line. */
+  const at = (side: (code: string) => Point, codes: string[]): Point[] =>
+    [...new Set(codes.map(moved))].filter((code): code is string => code !== null && keys.has(code)).map(side)
+  const name = (text: string) => swapKeyText(text, bindings)
   const labels: Label[] = [
     // Above the keyboard: keys in the top rows.
     { x: 8, y: 22, align: 'start', name: 'Esc', does: 'Pause', from: [24, 50], to: [top('Escape')] },
-    { x: 104, y: 22, align: 'start', name: 'R', does: 'Restart the run', from: [150, 50], to: [top('KeyR')] },
+    { x: 104, y: 22, align: 'start', name: name('R'), does: 'Restart the run', from: [150, 50], to: at(top, ['KeyR']) },
     { x: 246, y: 22, align: 'start', name: 'T · O · G · H', does: 'Runs & parks · rider · settings · challenges', from: [290, 50], to: [top('KeyT'), top('KeyO')] },
     { x: 556, y: 22, align: 'start', name: 'P · [ ]', does: 'Music player · songs', from: [576, 50], to: [top('KeyP'), top('BracketRight')] },
     // Below the keyboard, two rows of labels, each line rising from the label to its keys.
-    { x: 8, y: R1, align: 'start', name: 'Shift', does: 'Left-hand grab', from: [30, R1 - 14], to: [under('ShiftLeft')] },
-    { x: 160, y: R1, align: 'start', name: 'C · M · B', does: 'Camera · map · marker', from: [200, R1 - 14], to: [under('KeyC'), under('KeyB'), under('KeyM')] },
-    { x: 380, y: R1, align: 'start', name: 'J · K', does: 'Left-hand · right-hand grab', from: [396, R1 - 14], to: [under('KeyJ'), under('KeyK')] },
+    { x: 8, y: R1, align: 'start', name: name('Shift'), does: 'Left-hand grab', from: [30, R1 - 14], to: at(under, ['ShiftLeft']) },
+    { x: 160, y: R1, align: 'start', name: name('C · M · B'), does: 'Camera · map · marker', from: [200, R1 - 14], to: at(under, ['KeyC', 'KeyB', 'KeyM']) },
+    { x: 380, y: R1, align: 'start', name: name('J · K'), does: 'Left-hand · right-hand grab', from: [396, R1 - 14], to: at(under, ['KeyJ', 'KeyK']) },
     { x: 574, y: R1, align: 'start', name: 'Enter', does: 'Skip a lift ride', from: [590, R1 - 14], to: [under('Enter')] },
-    { x: 8, y: R2, align: 'start', name: 'W A S D', does: 'Steer · W tuck · S brake\nIn the air: spin and flip', from: [130, R2 - 14], to: [under('KeyA'), under('KeyS'), under('KeyD')] },
-    { x: 270, y: R2, align: 'start', name: 'Space', does: 'Crouch, release to jump', from: [c('Space')[0], R2 - 14], to: [under('Space')] },
-    { x: 574, y: R2, align: 'start', name: '↑ ↓ ← →', does: 'Same as W A S D', from: [c('ArrowDown')[0], R2 - 14], to: [under('ArrowDown')] },
+    { x: 8, y: R2, align: 'start', name: name('W A S D'), does: `Steer · ${name('W')} tuck · ${name('S')} brake\nIn the air: spin and flip`, from: [130, R2 - 14], to: at(under, ['KeyA', 'KeyS', 'KeyD', ...(swaps.has('KeyW') ? ['KeyW'] : [])]) },
+    { x: 270, y: R2, align: 'start', name: name('Space'), does: 'Crouch, release to jump', from: [c('Space')[0], R2 - 14], to: at(under, ['Space']) },
+    { x: 574, y: R2, align: 'start', name: name('↑ ↓ ← →'), does: `Same as ${name('W A S D')}`, from: [c('ArrowDown')[0], R2 - 14], to: at(under, ['ArrowDown', ...['ArrowUp', 'ArrowLeft', 'ArrowRight'].filter((code) => swaps.has(code))]) },
   ]
   return `<svg class="pad-diagram kb-diagram" viewBox="0 0 760 476" role="img" aria-label="Keyboard layout: ${labels.map((l) => `${l.name}, ${l.does.replace('\n', ' ')}`).join('; ')}">
   <rect class="kb-body" x="${KB_X - 12}" y="${KB_Y - 18}" width="${15 * (U + GAP) + 6 + 3 * (U + GAP) + 20}" height="${6 * (U + GAP) + 18}" rx="14" />

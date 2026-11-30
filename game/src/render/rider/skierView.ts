@@ -218,6 +218,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   eye: THREE.Object3D
   /** Hide the head and torso so a first-person camera sees only hands, poles and skis. */
   setFirstPerson: (on: boolean) => void
+  /** Whether the rider is drawn for a first-person camera now. */
+  readonly firstPersonDrawn: boolean
   setColours: (look: RiderLook) => void
   /** Snow stuck to the clothes (read-only; for tests and tuning). */
   snow: RiderSnow
@@ -937,6 +939,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
     snow,
     eye: rig.eye,
     setFirstPerson: rig.setFirstPerson,
+    get firstPersonDrawn() {
+      return rig.firstPerson
+    },
     setColours: rig.setColours,
     bones: rig.bones,
     skis: rig.skis,
@@ -1054,6 +1059,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         elbowDrop = 0
       }
       if (pose === 'sit') {
+        // On a chair the camera frames a board rider as it does a skier: legs and board in view.
+        rig.setFirstPersonBoard(0)
         ridePhase += dt * 1.55
         applySitPose({
           ridePhase,

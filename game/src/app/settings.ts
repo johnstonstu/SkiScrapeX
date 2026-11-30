@@ -455,7 +455,7 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
   }
   /** Keys: two slots per control. Pick a slot, then press the key for it. */
   const keyList = (row: (title: string, note?: string) => HTMLElement) => {
-    const element = row('Keys', 'Pick a slot and press a key. Backspace clears it, Esc keeps it. A key moves off any other control that had it. The controls drawing and on-screen prompts still show the default keys')
+    const element = row('Keys', 'Pick a slot and press a key. Backspace clears it, Esc keeps it. A key moves off any other control that had it. The controls drawing, tips and prompts show your keys')
     element.classList.add('keys-row')
     const list = document.createElement('div')
     list.className = 'key-list'
