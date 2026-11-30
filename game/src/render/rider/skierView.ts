@@ -5,7 +5,7 @@ import { Spring } from './spring'
 import { RiderSnow } from './riderSnow'
 import { DOUBLE_POLE_CYCLE, doublePolePose } from './doublePole'
 import { applyCrashPose, crashSpin } from './skierCrashPose'
-import { applySitPose } from './skierLiftPose'
+import { applySitPose, applySledPose } from './skierLiftPose'
 import type { RiderAsset } from './riderSkin'
 import { createIdlePlayer, type IdlePose } from './idles'
 
@@ -14,7 +14,8 @@ export { Spring } from './spring'
 export { doublePolePose } from './doublePole'
 
 /** `ski` follows the sim; `sit` is on a chair; `stand` is upright on a surface lift. */
-export type SkierPose = 'ski' | 'sit' | 'stand'
+/** `sled`: driving the snowmobile (the ground passed in is the sled's tilt under the seat). */
+export type SkierPose = 'ski' | 'sit' | 'stand' | 'sled'
 
 /** Grip to tip, metres. */
 const POLE_REACH = 1.1
@@ -240,6 +241,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const { root, skis, boardGroup, body, hips, spine, chest, head, legs, arms } = rig
   const idles = createIdlePlayer()
   let cruiseTime = 0
+  let sledBump = 0
   const props = createIdleProps(arms[1].hand)
 
   // ---- Working state --------------------------------------------------------
@@ -950,10 +952,15 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // World pickups hide attached gear until the piece is collected.
       const showSkis = !state.missingSkis
       const showPoles = !boarding && !state.missingPoles
-      for (const ski of skis) ski.visible = showSkis && !boarding
-      boardGroup.visible = boarding && showSkis
-      for (const arm of arms) arm.pole.visible = showPoles
-      const up = ground && pose === 'ski' ? ground.normal : { x: 0, y: 1, z: 0 }
+      // On the sled the skis or board are on its rack: only the boots stay on.
+      const sled = pose === 'sled'
+      for (const ski of skis) {
+        ski.visible = sled || (showSkis && !boarding)
+        for (let c = 0; c < ski.children.length - 1; c++) ski.children[c].visible = !sled
+      }
+      boardGroup.visible = !sled && boarding && showSkis
+      for (const arm of arms) arm.pole.visible = showPoles && !sled
+      const up = ground && (pose === 'ski' || sled) ? ground.normal : { x: 0, y: 1, z: 0 }
       const frame = skiFrame(state.heading, up)
       basis.makeBasis(
         ax.set(-frame.side.x, -frame.side.y, -frame.side.z),
@@ -992,7 +999,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       packBounce.step(-accel.dot(bodyUp.set(0, 1, 0).applyQuaternion(root.quaternion)) * 0.0012, dt, 2.4, 0.3)
       rig.bouncePack(packBounce.x)
 
-      const nextMode: Mode = pose === 'sit' ? 'sit' : pose === 'stand' ? 'stand' : crashed ? 'crash' : rail ? 'rail' : 'ski'
+      const nextMode: Mode = pose === 'sit' || pose === 'sled' ? 'sit' : pose === 'stand' ? 'stand' : crashed ? 'crash' : rail ? 'rail' : 'ski'
       if (nextMode !== mode) startFade(nextMode)
 
       // Rail entry: crouch → hop-extend while the skis swing onto the feature.
@@ -1038,11 +1045,20 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const ip = idles.step(dt, { active: !rig.firstPerson && (pose === 'sit' || stopped || ridingIdle), sitting: pose === 'sit', boarding, riding: ridingIdle })
       props.show(ip)
 
-      if (pose === 'sit' || crashed) {
+      if (pose === 'sit' || pose === 'sled' || crashed) {
         boardSkate.x = 0
         boardSkate.v = 0
         handSpringsLive = false
         elbowDrop = 0
+      }
+      if (sled) {
+        sledBump = Math.max(0, sledBump - dt * 4)
+        if (!state.grounded) sledBump = 1
+        applySledPose({ steer: THREE.MathUtils.clamp(input.steer, -1, 1), squat: input.tuck ? 1 : 0, bump: sledBump, hips, spine, chest, head, skis, placeArm, fitLegs })
+        applyFade(dt)
+        syncBackBoot()
+        rig.applyCloth()
+        return
       }
       if (pose === 'sit') {
         ridePhase += dt * 1.55

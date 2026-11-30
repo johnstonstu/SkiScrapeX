@@ -1,0 +1,57 @@
+/* The snowmobile prompt: a row of choices above the bottom edge. Each is a button, so a tap works on touch screens. */
+#sled-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  padding: 0.3em;
+  border-radius: 999px;
+  background: rgba(16, 22, 28, 0.66);
+  color: #fff;
+  font: 600 15px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+#sled-prompt[hidden] {
+  display: none;
+}
+#sled-prompt > span {
+  padding: 0 0.6em;
+}
+#sled-prompt button {
+  padding: 0.4em 0.9em;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#sled-prompt button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+#sled-prompt kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-right: 0.4em;
+  padding: 0.05em 0.35em;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+  font: 700 13px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+#sled-prompt.sled-auto {
+  background: rgba(216, 68, 42, 0.8);
+}
+body.paused #sled-prompt {
+  display: none;
+}
+body.touch #sled-prompt {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 170px);
+  font-size: 16px;
+}

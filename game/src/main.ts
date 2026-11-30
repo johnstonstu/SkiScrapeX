@@ -83,6 +83,7 @@ import { createHints } from './app/hints'
 import { createGameState } from './app/game/state'
 import { createLiftRides } from './app/game/liftRide'
 import { createChallengeFlow } from './app/game/challengeFlow'
+import { createSledRide } from './app/game/sledRide'
 import { createHud } from './app/game/hud'
 import { startFrameLoop } from './app/game/frameLoop'
 import { loadTelemetry, type Telemetry } from './telemetry'
@@ -152,7 +153,7 @@ const lighting = createLighting()
 const scene = new THREE.Scene()
 if (params.has('perf')) Object.assign(window, { __scene: scene })
 // `?test`: handles for the headless smoke test.
-if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, get effects() { return effects }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
+if (params.has('test')) Object.assign(window, { __game: { scene, three: THREE, renderer, get camera() { return camera }, get rider() { return skierView.object }, get skier() { return game.skier }, get challenge() { return game.challenge }, get goals() { return game.goals }, get npcs() { return game.npcs }, get snowDeform() { return game.stage.snowDeform }, get tricks() { return tricks }, get stage() { return game.stage }, get chairCrowd() { return chairCrowd }, get effects() { return effects }, get sled() { return sled }, startEvent(id: string) { const next = game.goals?.eventById(id); if (next) flow.startChallenge(next); return Boolean(next) }, startRun(kind: 'time' | 'slalom', name: string) { const run = game.stage.world?.resort.runs.find((r) => r.name === name && r.kind === 'line'); const next = run && game.goals ? (kind === 'time' ? game.goals.timed(run) : game.goals.slalom(run)) : null; if (next) flow.startChallenge(next); return Boolean(next) } } })
 const shadowRange = shadowRangeFor(mountain, quality.shadowRange)
 const sun = addSceneLights(scene, lighting, shadowRange, mountain.shadow.far)
 sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
@@ -307,6 +308,18 @@ const lifts = createLiftRides(game, {
 })
 const chairCrowd = createChairCrowd(game, sound, camera)
 const flow = createChallengeFlow(game, { ui, controls, tricks, race, comp, runout, coach, stylePanel, bests, hideOverlays, leaveDemoPark, openChallenges, spawn, startRide: (lift) => lifts.startRide(lift), onResult: (improved, failed) => sound.ui(failed ? 'fail' : improved ? 'best' : 'finish') })
+/** The snowmobile, on a location that has one (the backcountry). */
+const sled = createSledRide(game, {
+  root: () => apexRoot,
+  spawnAt: (at) => spawn(true, at),
+  transition: (message, seconds, then) => flow.transition(message, seconds, then),
+  show: (title, detail) => tricks.show(title, detail, 'bank'),
+  input: () => inputMode(),
+  setDriving: (on) => rig.setStyle(on ? 'tight' : settings.cameraStyle),
+  blocked: (x, z, radius) => Boolean(game.stage.trunks?.hit(x, z, radius) || game.stage.buildings?.hit(x, z)),
+  gear: () => ({ kind: outfit.model === 'snowboard' ? 'snowboard' : 'skis', colour: outfit.skis }),
+  press: () => controls.push('sled'),
+})
 const hud = createHud(game, { ui, renderer, parkHud, hudPeek, quality, qualityReason, hardware })
 let setViewDistance: ((scale: number) => void) | null = null
 /**
@@ -431,6 +444,7 @@ const viewState = createSkiState()
 const viewAir = {} as NonNullable<SkiState['air']>
 /** The skier as drawn this frame: the sim state with motion blended between steps. */
 function skierForView(): SkiState {
+  if (sled.riding) return game.skier
   return smoothMotion ?  blendState(clock.history!, game.skier, renderAlpha(clock), viewState, viewAir) : game.skier
 }
 let menuWasOpen = false
@@ -578,6 +592,7 @@ function startLocation(world: World, buildStage: StageBuilder, scenery?: Scenery
   const apex = buildStage(world, apexRoot, lighting, { quality, viewDistance: settings.viewDistance, ski: SKI_MODELS[outfit.model], location: mountain, phase: perf.phase, scenery })
   game.stage = apex.stage
   game.stage.env.assist = settings.landingAssist
+  sled.setStage(game.stage.sled ?? null, game.stage.slope.sampleTerrain)
   game.stageReady = true
   applySetting('weather')
   setViewDistance = apex.setViewDistance
@@ -733,6 +748,7 @@ function spawn(keepCamera = false, at?: Spawn) {
   // Judged comps score every air off their features, even a short straight one.
   game.stage.env.judgedAirs = game.challenge.kind === 'event' && !isRaceFormat(game.challenge.course.def.format)
   game.ride = null
+  sled.end()
   ui.ride.hidden = true
   cinematic.end()
   if (game.course) game.stage.slope.spawn = game.course.spawn
@@ -918,6 +934,10 @@ function handleActions() {
         closeSidePanels()
         if (!ui.menu.hidden) $('#btn-resume').focus()
       }
+    } else if (action === 'sled' && ui.titleScreen.hidden && !overlaysOpen()) {
+      sled.press()
+    } else if (action === 'skip' && sled.riding && !overlaysOpen()) {
+      sled.toggleAuto()
     } else if (action === 'skip' && game.ride && !overlaysOpen()) lifts.skipRide()
     else if (action.startsWith('slope') && !game.stage.world) {
       const preset = PRESETS[Number(action.slice(5)) - 1]
@@ -1046,6 +1066,10 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
       game.pause = null
       done()
     }
+  } else if (sled.riding) {
+    hints.clear()
+    sled.step(dt, input)
+    pose = 'sled'
   } else if ((race.input(input, game.skier, dt), comp.input(input, game.skier, race.holding, dt), runout.input(input), race.holding)) {
     // Held in the start gate until GO.
   } else {
@@ -1113,7 +1137,7 @@ function stepWorld(dt: number) {
   }
   game.goals?.setGhost(race.ghost())
   if (game.goals && !game.pause) {
-    const found = game.goals.frame(game.skier, dt, Boolean(game.ride), camera.position)
+    const found = game.goals.frame(game.skier, dt, Boolean(game.ride) || sled.riding, camera.position)
     if (found) {
       tricks.show(found.title, found.detail, 'bank')
       if (found.detail.includes('unlocked')) stylePanel.refresh()
@@ -1124,10 +1148,14 @@ function stepWorld(dt: number) {
 
 /** Everything drawn this frame, from the smoothed skier: rider, gear, camera, light, scenery, sound, effects, HUD. */
 function present(dt: number, frameMs: number, input: ReturnType<typeof controls.read>, pose: SkierPose, steps: number) {
-  const ground = game.ride ? null : game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
+  const onSled = sled.riding
+  const ground = game.ride || onSled ? null : game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
   const view = skierForView()
-  skierView.update(view, input, game.ride ? null : game.stage.slope.sampleTerrain(view.x, view.z), pose, dt)
-  if (!game.pause) {
+  skierView.update(view, input, game.ride ? null : onSled ? sled.seatGround() : game.stage.slope.sampleTerrain(view.x, view.z), pose, dt)
+  sled.present(dt)
+  const sledNow = sled.state
+  sound.sled(sledNow && !game.pause ? { rpm: sledNow.rpm, load: sledNow.load, speed: sledNow.speed, distance: onSled ? 2 : Math.hypot(camera.position.x - sledNow.x, camera.position.y - sledNow.y, camera.position.z - sledNow.z) } : null)
+  if (!game.pause && !onSled) {
     gearDrops.update(
       game.skier,
       (x, z) => game.stage.slope.sampleTerrain(x, z)?.height ?? null,
@@ -1189,7 +1217,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   driftClouds(dt, gust.windEast, gust.windSouth)
   effects.setWorld(game.ride ? null : game.stage.slope.sampleTerrain, game.stage.snowDeform?.stamper.field ?? null, game.stage.trunks)
   effects.update(dt, view, game.ride ? null : ground, camera, game.stage.snow, !renderer.shadowMap.enabled && rig.mode !== 'first')
-  stepDeepSnow(dt, game.ride ? null : ground)
+  stepDeepSnow(dt, game.ride ? null : onSled ? sledTrackGround() : ground)
   // The landing ring is a third-person aid; in first person it fills the view.
   landingMarker.update(settings.landingRing && rig.mode !== 'first' && game.skier.air && !game.ride ? landingSpot(game.skier, game.skier.air, game.stage.slope.sampleTerrain, PHYSICS.gravity) : null, game.skier.air?.time ?? 0, dt)
   if (!ui.mapPanel.hidden) {
@@ -1209,11 +1237,23 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   perf.end(renderer, frameMs)
 }
 
+/** Under the sled: the snow its track presses (null in the air). */
+function sledTrackGround(): SurfaceSample | null {
+  const state = sled.state
+  if (!state || !state.grounded) return null
+  return game.stage.slope.sampleTerrain(state.x, state.z)
+}
+
 /** Ski imprints into the deformable snow field, and the patch that draws them. */
 function stepDeepSnow(dt: number, ground: SurfaceSample | null) {
   const deep = game.stage.snowDeform
   if (!deep) return
-  if (ground && !game.skier.offMap) {
+  const onSled = sled.riding && sled.state
+  if (onSled && ground) {
+    // The sled's track: one wide, packed band down the middle, like a very wide board.
+    const { side } = skiFrame(onSled.heading, ground.normal)
+    deep.stamper.push({ x: onSled.x, z: onSled.z, sideX: side.x, sideZ: side.z, stance: 0, boardWidth: 0.42, sink: 0.12, loose: game.skier.surface.depth, skid: onSled.spinning ? 0.6 : 0, grounded: true, crashed: false })
+  } else if (ground && !game.skier.offMap) {
     const board = outfit.model === 'snowboard'
     const { side } = skiFrame(game.skier.heading, ground.normal)
     const fast = Math.min(1, game.skier.speed / 6)

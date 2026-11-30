@@ -44,12 +44,26 @@ Built 2026-11-30 on top of the above, before anyone has ridden it, to push furth
 - **Seven more starts**: West wall couloir, East wall couloir, The Slot, Spine bench, Hanging snowfield, Trench bench, and a hidden one at the far east gully. The bench starts sit above the built hits so they can be lapped. 17 starts in all.
 - Checked: all 20 backcountry tests pass (5 new). A rider aimed at each natural lip at riding speed is thrown off all 70 (up to 2.7 s of air) with no crashes. Every new start rides to the valley with no crashes. The six lines, summit to hut and the marked cliffs ride as before. In the real game, headless: the wall couloir and The Slot load and ride.
 
+### Third pass: the snowmobile
+
+Stu, 2026-11-30: "for the backcountry, I think that we need to add the snowmobile, get that going into it." Built in code (no Blender model yet), not played by a person yet.
+
+- **A snowmobile to get back up.** It waits at the hut at the foot of the sled track. Stop next to it and press E (controller Y / △, or tap the prompt) to get on; stop anywhere else and the same button calls it to you after a short fade. Stop and press it again to get off: you step off beside it facing downhill, and it stays parked where you left it. Any restart, marker return or drop-in ends a ride the same way.
+- **It drives anywhere the snow allows.** W / RT / stick up is throttle, S / LT / stick down brakes, and from a stop reverses. Power limited (about 110 km/h on the flat, 70 on the sled track grade, 50 up a 30 degree face) and grip limited: past about 35 degrees the track spins and it slides back, so the chutes stay out of reach. It needs speed to turn, holds a side slope to about 43 degrees, flies off crests, stops dead at trees, cliff faces and blocks, and stops at the map edge.
+- **Ride up the track.** Enter (controller B / ○, or the prompt) drives the sled track by itself at four times speed, slowing for the hairpins: hut to summit in about two minutes of play. Steer or brake to take over.
+- **The sled**: a long-track mountain sled built from shapes (hood, windscreen, bars, seat, tunnel, running boards, two skis on spindles, a track whose lugs move with it), with the rider's own skis or board strapped on a rack on the tunnel. The bars and skis turn with the steering; landings compress the suspension. The rider sits astride, boots on the boards, hands on the grips, leaning into turns.
+- **Sound**: a synthesized two-stroke that revs with the track speed and throttle, plus track noise; heard from a parked or nearby sled too.
+- **It leaves a track** in the deformable snow (Medium and up).
+- The follow camera turns with the sled while you drive (the steady style holds the view down the hill, which is wrong going up). The controls guide has a Snowmobile row.
+- Checked: 9 new tests. On the generated mountain the autopilot rides the whole 11.8 km track from the hut to the summit in 458 s of game time with no knocks and never stalls; with the throttle pinned it climbs the open face from the park top by more than 150 m in a minute.
+
 ### Known gaps
 
 - Chutes are 20 m and wider: the 5 m grid cannot hold a narrower one.
 - The lips and pillows are still grey rock-topped blocks, and from far off the upper mountain is a white face with grey blocks on it. That is the rock and snow look pass.
 - The camera looks almost straight down in the steepest chutes. That is the steeps feel pass.
-- The sled track is 11.6 km and still long.
+- The sled track is 11.8 km and still long; the sled's Ride up the track covers it in about two minutes, and driving straight up the face is quicker.
+- The snowmobile is built from shapes in code; a Blender model is the art pass. No snow spray behind it yet.
 
 ## 0.9.69 (unreleased): The grey backcountry mountain
 

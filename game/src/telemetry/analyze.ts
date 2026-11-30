@@ -81,7 +81,7 @@ export const KEY_BITS = [
 ] as const
 
 /** Keys the game uses besides KEY_BITS (menus, camera, restart, the mark key), so they are not reported as guesses. */
-export const MAPPED_KEYS = new Set(['KeyR', 'KeyC', 'Backquote', 'KeyI', 'KeyM', 'KeyT', 'KeyO', 'KeyG', 'KeyH', 'KeyP', 'BracketLeft', 'BracketRight', 'Enter', 'Escape', 'KeyF'])
+export const MAPPED_KEYS = new Set(['KeyR', 'KeyC', 'Backquote', 'KeyI', 'KeyM', 'KeyT', 'KeyO', 'KeyG', 'KeyH', 'KeyP', 'BracketLeft', 'BracketRight', 'Enter', 'Escape', 'KeyF', 'KeyE'])
 
 /** Standard-mapping gamepad button names, and what the game does with each while skiing. */
 export const PAD_BUTTONS: readonly { name: string; does: string }[] = [

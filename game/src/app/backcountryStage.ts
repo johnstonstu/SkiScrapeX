@@ -96,6 +96,7 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
     snow: terrain.material,
     ride: null,
     features: () => overlay.features,
+    sled: sledHome(features),
     env: { sampleSurface, rails: overlay.rails, assist: true, ski: options.ski },
     snowDeform: { stamper, patch: snowPatch },
     update(camera) {
@@ -115,6 +116,16 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
       Object.assign(forestDetail, scaledForest(quality.forest, scale))
     },
   }
+}
+
+/** The sled waits at the foot of the sled track by the hut, pointing up it. */
+function sledHome(features: MountainFeatures) {
+  const track = features.sledTrack.line
+  const [x0, z0] = track[0]
+  const [x1, z1] = track[Math.min(3, track.length - 1)]
+  const heading = Math.atan2(-(x1 - x0), z1 - z0)
+  // A few metres off the track's start, beside it.
+  return { home: { x: x0 - Math.cos(heading) * 4, z: z0 - Math.sin(heading) * 4, heading }, track }
 }
 
 /** Poles and the hut: plain shapes that say where things are until the art pass. */

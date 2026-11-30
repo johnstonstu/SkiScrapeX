@@ -6,7 +6,7 @@ export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back'
 /** D-pad up: tap to go back to the session marker, hold to drop one here. */
 const MARKER_BUTTON = 12
 
-const shortcuts: Record<number, Action> = { 9: 'pause', 8: 'runs', 4: 'camera', 1: 'skip', 13: 'map', 14: 'prevTrack', 15: 'nextTrack', 11: 'player' }
+const shortcuts: Record<number, Action> = { 9: 'pause', 8: 'runs', 4: 'camera', 1: 'skip', 13: 'map', 14: 'prevTrack', 15: 'nextTrack', 11: 'player', 3: 'sled' }
 
 type VibrationActuator = { playEffect(type: 'dual-rumble', params: {
   startDelay: number
