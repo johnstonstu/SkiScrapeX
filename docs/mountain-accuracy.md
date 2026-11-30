@@ -47,6 +47,23 @@ Published elevations sit about 20 to 30 m below the LiDAR everywhere while verti
 | Adrian's Alley | 112 m | 28 m | 64 m | LiDAR only: the open T-Bar face |
 | West Bank (moguls) | 49 m | 30 m | 40 m | "Wide-open bumps such as those under the quad chair" |
 
+## Run character pass (0.9.78, 2026-11-30)
+
+The bump runs off Quickdraw and the T-Bar were one even mogul field each (or smooth). The run footage in `docs/review/apex-video` tells them apart, so each now gets its own field or features (`tests/runCharacter.test.ts`):
+
+| Run | Footage | Before | Now |
+|---|---|---|---|
+| Gunbarrel | "Heavily moguled ... a real Gunbarrel", long and narrow | Even field: crests about 0.66 m, rows 4.6 m apart | Heavy bumps: crests about 0.8 m, rows 5.4 m apart, deeper troughs |
+| Mini-Colorado (L12) | "A tight glade with deep soft moguls", double black | Smooth | Deep bumps (about 0.74 m) in short 4.2 m rows and narrow lanes |
+| Hanks | "A narrow corridor ... medium soft moguls"; soft bumps and chop on a powder day | Low chop (0.2 to 0.4 m) | Soft moguls, four fifths of full height like Sunbowl's (crests about 0.53 m) |
+| The Pit | "Chopped powder with small-to-medium moguls, ungroomed" | Smooth powder round the drops | Chop, clear of the cliff and the rock band |
+| West Bank | Under the chair: "soft irregular traffic bumps (not zipper lines)" | Even field | The same rows (one turn each) with lanes that wander across the run; no taller crests |
+| Kristi's Run | "Two jumps built into the course", rebuilt each season (Castanet) | Even field; the comp course only while the event ran | The comp lane, its bumps and the top and bottom airs stand all season |
+| Chute | "Lots of little booters everywhere", "small booters at the sides" | Smooth corduroy | Twelve side hits at the edges of the steep hallway |
+| Old aerial site (L5) | Local knowledge: "the old aerial site with rollers" | Smooth corduroy | Five rollers on its upper half |
+
+Left as they are, though the footage differs: Tongue (spaced snow-ghost glades, light powder) and Grouse Gulch (an upper bowl funnelling into a gully, ungroomed chop) stay groomed wall to wall (item 3 below). Gunbarrel's "exposed rocks and stumps" are not placed: the Apex Downhill race runs down Gunbarrel and needs a clean line. Under 1% of the run is steeper than 45°, so the steep-face rock in the snow shader hardly shows there either; rocks beside the trail would be a later, separate choice.
+
 ## Trail map check (2023 map)
 
 Read zone by zone and compared with the game's lines:
@@ -66,6 +83,7 @@ Read zone by zone and compared with the game's lines:
 4. **No poling.** The 0.9.43 and 0.9.50 passes moved run tops onto the lip so nothing needs a push. The real ridge to the far bowl runs is a flat traverse.
 5. **Stock's Traverse and the other cat tracks** stay at cat-track width even where the LiDAR clearing is wider, because that is how they are groomed and filmed. This one is accuracy over fun.
 6. **Cornices and pillows in the bowl are found, not surveyed** (0.9.78 bowl pass, #171). The LiDAR is summer bare earth on a 2 m grid, so a wind lip or a pillow is not in it and the bowl's headwall was one smooth sheet. The game finds the rim where Grandmother's ridge rolls over into the headwall (under 24 degrees behind, over 30 and holding) and builds a cornice up to about 2.3 m high along it, on the lee side of the game's prevailing west-north-west wind, with a clean roll-in at least 6 m either side of every run line. Pillows go on the short, sparse firs (1.5 to 9 m, under about half cover) of the open upper headwall, clear of every run. No source confirms a cornice on Apex's bowl rim. `world/naturalFeatures.ts`; knobs in `NATURAL`.
+7. **Chute's booters and the aerial site's rollers are placed, not surveyed** (0.9.78 run character pass). The Chute footage shows "lots of little booters everywhere" without saying where, so the game puts twelve small side hits (0.55 to 0.85 m) at the edges of its corduroy, every 37 m and alternating sides, down the steep hallway below the blind rollover, clear of Shoot the Chute's track. Local knowledge calls trace L5 "the old aerial site with rollers"; the game puts five 1.4 m rollers 20 m apart on its moderate upper half, above the Aerial Site park. Their number, size and spacing are guesses. `NATURAL.sideHits` and `NATURAL.rollers` in `world/naturalFeatures.ts`.
 
 ## Open questions (need Stu or a newer map)
 

@@ -1,11 +1,12 @@
 import { hash2 } from './glades'
 import type { Mogul } from './moguls'
-import { nearestOnPolyline, pointInRing, runHalfWidth, type Point2, type Run } from './resort'
+import { nearestOnPolyline, pointAlong, pointInRing, polylineLength, runHalfWidth, type Point2, type Run } from './resort'
 import type { Canopy } from './surface'
 import type { TerrainGrid } from './terrainGrid'
 
 /**
- * Snow features the LiDAR cannot hold, for the Quickdraw bowl (issue #171).
+ * Snow features the LiDAR cannot hold: the Quickdraw bowl's cornices and
+ * pillows (issue #171), and the booters and rollers on runs elsewhere.
  *
  * The terrain is summer bare earth on a 2 m grid smoothed over 1.5 m, so a
  * wind lip or a pillow (a few metres across) is simply not in it: the bowl's
@@ -23,7 +24,13 @@ import type { TerrainGrid } from './terrainGrid'
  *   are rounded mounds you can pop off. Each pillow replaces the trees planted
  *   beside it, and pillows stay out of every run corridor.
  *
- * Both are ramp bumps in the mogul field (world/moguls.ts): the physics
+ * - Side hits: little booters at the edge of a run, alternating sides down
+ *   its steep stretch (Chute: "lots of little booters everywhere" in the run
+ *   footage, #168), clear of the middle a racer holds.
+ * - Rollers: rounded swells across a run's line (the old aerial site lane,
+ *   known locally as "the old aerial site with rollers", #172).
+ *
+ * All are ramp bumps in the mogul field (world/moguls.ts): the physics
  * launches off them instead of soaking them up, and the mogul view draws them
  * in the terrain's snow. Knobs are first guesses (2026-11-30), unplayed.
  */
@@ -42,6 +49,37 @@ export interface Rim {
 export interface PillowArea {
   name: string
   ring: Point2[]
+}
+
+/** Little kickers at the sides of a run, alternating sides down a stretch of its line. */
+export interface SideHits {
+  run: string
+  /** Metres along the run's line of the first and last hit, and between hits. */
+  from: number
+  to: number
+  spacing: number
+  /** Metres from the centreline, and the turn of each hit toward the middle, degrees. */
+  offset: number
+  inward: number
+  /** Lip height range (each hit picks one), half width across, run-up and lip, metres. */
+  height: readonly [number, number]
+  width: number
+  uphill: number
+  downhill: number
+}
+
+/** A row of rollers across a run's line. */
+export interface Rollers {
+  run: string
+  /** Metres along the run's line of the first roller, how many, and crest to crest. */
+  from: number
+  count: number
+  spacing: number
+  /** Crest height, half width across, and the up and down sides, metres. */
+  height: number
+  width: number
+  uphill: number
+  downhill: number
 }
 
 export const NATURAL = {
@@ -99,11 +137,25 @@ export const NATURAL = {
     runClear: 3,
     lipClear: 10,
   },
+  sideHits: [
+    // Chute's steep hallway below the blind rollover. The hits sit at the edge of its 30 m of corduroy,
+    // where Shoot the Chute's track (10 m either side of the line) never reaches.
+    { run: 'Chute', from: 268, to: 712, spacing: 37, offset: 13.2, inward: 8, height: [0.55, 0.85], width: 1.7, uphill: 3.6, downhill: 0.9 },
+  ] as SideHits[],
+  /** Side hits stay out of the trees (canopy cover at the hit and its landing). */
+  sideHitCover: 0.3,
+  rollers: [
+    // The old aerial site lane (trace L5): five rollers on its moderate upper half, above the Aerial Site park.
+    // Rounded enough to roll over at an easy speed; above about 55 km/h, or with a pop at the crest, they throw you.
+    { run: 'Unnamed cut L5', from: 74, count: 5, spacing: 20, height: 1.4, width: 7, uphill: 6, downhill: 3.6 },
+  ] as Rollers[],
 }
 
 export interface NaturalFeatures {
   cornices: Mogul[]
   pillows: Mogul[]
+  sideHits: Mogul[]
+  rollers: Mogul[]
   /** Every feature, for the mogul field. */
   bumps: Mogul[]
   /** The rollover points found on each rim, before gaps (for maps and tests). */
@@ -316,7 +368,56 @@ export function areaPillows(
   return pillows
 }
 
-/** The bowl's cornices and pillows. `avoid` keeps them off rock drops and other solids. */
+/** A run's longest line, and the point and downhill direction `s` metres along it (null past its end). */
+function along(run: Run, s: number): { x: number; z: number; dirX: number; dirZ: number } | null {
+  const line = run.parts.reduce((a, b) => (polylineLength(b) > polylineLength(a) ? b : a))
+  if (s < 0 || s + 1 > polylineLength(line)) return null
+  const [x, z] = pointAlong(line, s)
+  const [nx, nz] = pointAlong(line, s + 1)
+  const length = Math.hypot(nx - x, nz - z) || 1
+  return { x, z, dirX: (nx - x) / length, dirZ: (nz - z) / length }
+}
+
+/** Side hits down a run: alternating sides, turned a little toward the middle, out of the trees. */
+export function runSideHits(
+  grid: Pick<TerrainGrid, 'sampleTerrain' | 'columns' | 'rows' | 'step' | 'coarse'>,
+  canopy: Canopy | null,
+  run: Run,
+  spec: SideHits,
+  avoid: (x: number, z: number) => boolean = () => false,
+  maxCover = NATURAL.sideHitCover,
+): Mogul[] {
+  const hits: Mogul[] = []
+  for (let s = spec.from, i = 0; s <= spec.to; s += spec.spacing, i++) {
+    const at = along(run, s)
+    if (!at) break
+    // Left (-1) and right (+1) of downhill in turn; right of travel is (-dirZ, dirX).
+    const side = i % 2 ? 1 : -1
+    const x = at.x - at.dirZ * spec.offset * side
+    const z = at.z + at.dirX * spec.offset * side
+    if (!grid.sampleTerrain(x, z) || avoid(x, z)) continue
+    if ([0, 4, 8].some((t) => canopyAt(grid, canopy, x + at.dirX * t, z + at.dirZ * t).cover > maxCover)) continue
+    // Turned toward the middle: a hit on the left (side -1) turns right, toward (-dirZ, dirX), and the other way round.
+    const turn = (side * spec.inward * Math.PI) / 180
+    const dirX = at.dirX * Math.cos(turn) + at.dirZ * Math.sin(turn)
+    const dirZ = -at.dirX * Math.sin(turn) + at.dirZ * Math.cos(turn)
+    hits.push({ x, z, dirX, dirZ, height: lerp(spec.height[0], spec.height[1], hash2(x * 0.7, z * 1.3)), width: spec.width, uphill: spec.uphill, downhill: spec.downhill, ramp: true })
+  }
+  return hits
+}
+
+/** A row of rollers centred on a run's line. */
+export function runRollers(run: Run, spec: Rollers): Mogul[] {
+  const rollers: Mogul[] = []
+  for (let k = 0; k < spec.count; k++) {
+    const at = along(run, spec.from + k * spec.spacing)
+    if (!at) break
+    rollers.push({ x: at.x, z: at.z, dirX: at.dirX, dirZ: at.dirZ, height: spec.height, width: spec.width, uphill: spec.uphill, downhill: spec.downhill, ramp: true })
+  }
+  return rollers
+}
+
+/** The bowl's cornices and pillows, the side hits and the rollers. `avoid` keeps them off rock drops and other solids. */
 export function buildNaturalFeatures(
   grid: Pick<TerrainGrid, 'sampleTerrain' | 'columns' | 'rows' | 'step' | 'coarse'>,
   canopy: Canopy | null,
@@ -336,7 +437,16 @@ export function buildNaturalFeatures(
     cornices.push(...rimCornices(grid, canopy, points, lineRuns, avoid, config.cornice))
   }
   const pillows = config.pillowAreas.flatMap((area) => areaPillows(grid, canopy, area, lineRuns, cornices, avoid, config.pillow))
-  const bumps = [...cornices, ...pillows]
+  const named = (name: string) => lineRuns.find((run) => run.name === name)
+  const sideHits = config.sideHits.flatMap((spec) => {
+    const run = named(spec.run)
+    return run ? runSideHits(grid, canopy, run, spec, avoid, config.sideHitCover) : []
+  })
+  const rollers = config.rollers.flatMap((spec) => {
+    const run = named(spec.run)
+    return run ? runRollers(run, spec).filter((b) => !avoid(b.x, b.z)) : []
+  })
+  const bumps = [...cornices, ...pillows, ...sideHits, ...rollers]
   // An 8 m cell index for the tree filter.
   const cells = new Map<number, Mogul[]>()
   const key = (cx: number, cz: number) => cx + cz * 65536
@@ -357,5 +467,5 @@ export function buildNaturalFeatures(
     }
     return false
   }
-  return { cornices, pillows, bumps, rims, near }
+  return { cornices, pillows, sideHits, rollers, bumps, rims, near }
 }
