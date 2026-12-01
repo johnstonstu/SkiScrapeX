@@ -47,13 +47,15 @@ the skis with it.
 
 ### Still to hammer out
 
-- Snowboard: the lean and the weight work through the same model, but the board has no pose of
-  its own for them yet beyond the press and the body roll. Board air tweaks on the right stick.
+- Snowboard: it has its own shapes now (a lean in sinks the knees and drives the legs over the
+  edge, a lean out stands up and opens the shoulders, the hips slide along the board with the
+  weight; `BOARD_LEAN_*`, `BOARD_SKID_OPEN`, `BOARD_FORE_SHIFT` in `skierView.ts`), unseen in
+  motion. Board air tweaks on the right stick are still to do.
 - Rails: the right stick presses and balances; the press and the crouch share its up and down.
 - The readout still draws two skis; it wants a weight dot on one pad.
 - Whether a hop 180 should need the held crouch (0.2 s) or any flick with the left stick over.
-- Animation in-betweens: the hands and poles through a lean, butter and press body shapes, the
-  weight moving through a turn. (Only the tails load crouches now: weight on the tips stays
+- Animation in-betweens: butter and press body shapes, the weight moving through a turn. (The
+  hands follow the lean now: inside hand down on a lean in, both up and wide on a lean out.) (Only the tails load crouches now: weight on the tips stays
   standing and a nollie pops from the flick, `LEGS.nollieCharge`.)
 
 ## The ski model, as one stick per ski drives it
