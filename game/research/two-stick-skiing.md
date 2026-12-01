@@ -52,7 +52,6 @@ the skis with it.
   weight; `BOARD_LEAN_*`, `BOARD_SKID_OPEN`, `BOARD_FORE_SHIFT` in `skierView.ts`), unseen in
   motion. Board air tweaks on the right stick are still to do.
 - Rails: the right stick presses and balances; the press and the crouch share its up and down.
-- The readout still draws two skis; it wants a weight dot on one pad.
 - Whether a hop 180 should need the held crouch (0.2 s) or any flick with the left stick over.
 - Animation in-betweens: butter and press body shapes, the weight moving through a turn. (The
   hands follow the lean now: inside hand down on a lean in, both up and wide on a lean out.) (Only the tails load crouches now: weight on the tips stays
@@ -83,9 +82,9 @@ going). Sticks apart pose the legs: tips in an Iron Cross, tips out a Spread Eag
 down a Daffy, scored like grabs. Triggers still grab and RB still brakes.
 
 Presses score by time (Nose Press, Tail Press) and butters by how far round they went (Nose
-Butter 180 to 540). The readout bottom left (`ui/legsHud.ts`) draws both skis from above with the
-lit edge, a weight dot, a gold tick for where the weight works best in this part of the turn, one
-word for what the sticks are doing and the grip and turn rate against the sticks held together.
+Butter 180 to 540). The readout bottom left (`ui/legsHud.ts`) is one pad from above: the dot is the weight (the right
+stick), the lit side is the inside of the turn, the yellow tick is where the weight works best in
+this part of the turn, and under it one word and the grip and turn rate the weight gives.
 
 ## Knobs
 

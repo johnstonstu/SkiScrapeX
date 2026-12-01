@@ -86,6 +86,7 @@ export function createTwoStick() {
   let side = 0
   let leftAt = 0
   let loadedAt = 0
+  let weight: [number, number] = [0, 0]
   let poseArmedX = false
   let poseArmedY = false
   let popUntil = -Infinity
@@ -112,6 +113,7 @@ export function createTwoStick() {
         mean = by
         sideways = steer
         railLean = where === 'rail' ? bx : 0
+        weight = [bx, by]
         if (airborne) {
           // Right stick left crosses the tips (Iron Cross), right spreads them (Spread Eagle), down is a Daffy.
           // The stick is still where the flick (or a lean) left it at takeoff: each way poses only once
@@ -138,6 +140,7 @@ export function createTwoStick() {
         fore = [clamp1(-sticks.ly), clamp1(-sticks.ry)]
         mean = (fore[0] + fore[1]) / 2
         sideways = (tip[0] + tip[1]) / 2
+        weight = [0, mean]
       }
       if (phase === 'idle') {
         if (Math.abs(mean) >= FLICK.load) {
@@ -201,6 +204,11 @@ export function createTwoStick() {
       side = 0
       popUntil = -Infinity
       standUntil = -Infinity
+      weight = [0, 0]
+    },
+    /** Steer + body: where the right stick has the weight, [sideways, tail to tip], each -1 to 1, for the readout. */
+    get weight(): readonly [number, number] {
+      return weight
     },
     /** 'tails' or 'tips' while a pop is loaded, for the readout. */
     get loaded(): 'tails' | 'tips' | null {

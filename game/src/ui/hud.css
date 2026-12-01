@@ -83,9 +83,9 @@
 }
 
 /*
- * Two-stick skis readout (experimental): the skis from above, over the speed. The ski
- * outline takes the colour of what they are doing; the dots are the weight, the yellow tick
- * where the weight works best in this part of the turn.
+ * Steer + body readout (experimental): a pad from above, over the speed. The dot is the
+ * rider's weight (the right stick); the lit side is the inside of the turn, the yellow tick
+ * where the weight works best in this part of it. The pad takes the colour of what it is doing.
  */
 #legs-hud {
   position: fixed; z-index: 2; left: calc(var(--safe-l) + 0.2rem); bottom: calc(var(--safe-b) + 6.6rem);
@@ -96,9 +96,11 @@
 }
 #legs-hud[hidden] { display: none; }
 #legs-hud svg { overflow: visible; }
-#legs-hud.board .legs-ski:first-child { display: none; }
-#legs-hud rect { fill: rgba(244, 248, 251, 0.12); stroke: var(--ski); stroke-width: 1.6; transition: stroke var(--fast); }
-#legs-hud .legs-edge { stroke: var(--ski); stroke-width: 2.4; stroke-linecap: round; opacity: 0; }
+#legs-hud .legs-pad { fill: rgba(244, 248, 251, 0.08); stroke: var(--ski); stroke-width: 1.6; transition: stroke var(--fast); }
+#legs-hud :is(.legs-ski, .legs-board) { fill: rgba(244, 248, 251, 0.2); }
+#legs-hud .legs-board, #legs-hud.board .legs-ski { display: none; }
+#legs-hud.board .legs-board { display: inline; }
+#legs-hud .legs-in { stroke: var(--ski); stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity var(--fast); }
 #legs-hud .legs-target { stroke: var(--gold); stroke-width: 2; stroke-linecap: round; opacity: 0; transition: opacity var(--fast); }
 #legs-hud.turning .legs-target { opacity: 0.85; }
 #legs-hud .legs-weight { fill: var(--snow); transition: fill var(--fast); }

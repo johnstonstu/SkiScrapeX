@@ -15,7 +15,7 @@ An opt-in controller mode for skis and the snowboard, off by default: Settings >
 - **On a rail** the right stick presses the nose or tail and helps the balance.
 - **Tuck on X / Square** (and left stick up).
 - **The rider shows the weight:** the body rolls further into a turn with a lean in and stands up over the outside ski with a lean out, and the hips move with the weight on the tips or tails.
-- **A readout** bottom left (edge, weight, the best place for the weight in this part of the turn, and one word for what you are doing), and a page on the pause guide's Controller tab.
+- **A readout** bottom left: one pad with a dot for your weight, the inside of the turn lit, a tick for the best place for the weight in this part of the turn, and one word for what you are doing, and a page on the pause guide's Controller tab.
 
 An earlier version of this build gave each stick one ski. It was dropped after play: it was hard to jump and choose a direction.
 

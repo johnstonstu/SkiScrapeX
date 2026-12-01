@@ -57,6 +57,8 @@ export interface Controls {
   readonly twoStick: boolean
   /** Two-stick skis: a flick pop loaded on the tails or the tips, for the readout. */
   readonly flickLoaded: 'tails' | 'tips' | null
+  /** Steer + body: where the right stick has the weight, [sideways, tail to tip], for the readout. */
+  readonly bodyWeight: readonly [number, number]
   clear(): void
   dispose(): void
 }
@@ -347,6 +349,9 @@ export function createControls(root: HTMLElement): Controls {
     },
     get flickLoaded() {
       return twoStick.loaded
+    },
+    get bodyWeight() {
+      return twoStick.weight
     },
     setRiding(next) {
       if (next === riding) return

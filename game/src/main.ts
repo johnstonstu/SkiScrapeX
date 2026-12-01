@@ -1287,7 +1287,7 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   }
   hud.update(frameMs, steps)
   // Two-stick skis (experimental): the two skis and what they are doing, off the lift.
-  legsHud.update({ show: controls.twoStick && !game.ride, legs: input.legs, state: game.skier, loaded: controls.flickLoaded, board: outfit.model === 'snowboard' })
+  legsHud.update({ show: controls.twoStick && !game.ride, legs: input.legs, state: game.skier, loaded: controls.flickLoaded, weight: controls.bodyWeight, board: outfit.model === 'snowboard' })
   // The flag belongs to the stage it was dropped on (the demo park and test slopes have their own coordinates).
   markerFlag.update(dt, game.skier.x, game.skier.z, camera.position, sessionMarker?.stage === game.stage)
   controls.setRiding(Boolean(game.ride))

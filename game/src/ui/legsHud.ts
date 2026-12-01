@@ -2,25 +2,29 @@ import { LEGS, POSE_NAMES, type LegInput } from '../sim/legs'
 import type { SkiState } from '../sim/skier'
 
 /**
- * Two-stick skis readout (experimental; shown only while it is on and the controller is the
- * input). The two skis from above, over the speed. Each ski turns with its stick's sideways,
- * so a wedge shows the tips together, and its dot is the weight from tail to tip. In a turn a
- * tick marks where the weight works best for that part of it: on the tips as the edges bite,
- * easing back through the finish (the dots light up on it). Under the skis, one word for what
- * the sticks are doing and the grip and turn rate it gives next to the sticks held together.
+ * Steer + body readout (experimental; shown only while it is on and the controller is the
+ * input). A pad seen from above with the skis or the board faint in the middle, turning with
+ * the steer. The dot is the rider's weight, where the right stick has it: sideways across the
+ * pad, tail to tip up it. In a turn the side of the pad on the inside of the turn lights up
+ * (lean the dot toward it to tighten, away to skid) and a tick marks where the weight works
+ * best for that part of the turn: on the tips as the edges bite, easing back through the finish
+ * (the dot lights up on it). Under the pad, one word for what the weight is doing and the grip
+ * and turn rate it gives.
  */
-const SKEW_DEG = 18
-/** How far the weight dot travels from the middle of a ski, in the drawing's units. */
-const TRAVEL = 20
-const X = [-11, 11] as const
+const STEER_DEG = 22
+/** How far the weight dot travels from the middle of the pad, in the drawing's units. */
+const TRAVEL_X = 18
+const TRAVEL_Y = 20
 
 export interface LegsHudFrame {
-  /** Two-stick skis are on and the controller is in use. */
+  /** Steer + body controls are on and the controller is in use. */
   show: boolean
   legs: LegInput | undefined
   state: SkiState
   /** A flick pop loaded on the tails or the tips. */
   loaded: 'tails' | 'tips' | null
+  /** Where the right stick has the weight: [sideways, tail to tip], each -1 to 1. */
+  weight?: readonly [number, number]
   /** On a snowboard: one board is drawn. */
   board?: boolean
 }
@@ -30,17 +34,19 @@ export function createLegsHud(root: HTMLElement) {
   el.id = 'legs-hud'
   el.hidden = true
   el.setAttribute('aria-hidden', 'true')
-  const ski = (x: number) =>
-    `<g class="legs-ski"><rect x="${x - 4.5}" y="-28" width="9" height="56" rx="4.5"/>` +
-    `<line class="legs-edge" x1="${x}" y1="-21" x2="${x}" y2="21"/>` +
-    `<line class="legs-target" x1="${x - 7.5}" y1="0" x2="${x + 7.5}" y2="0"/>` +
-    `<circle class="legs-weight" cx="${x}" cy="0" r="4"/></g>`
-  el.innerHTML = `<svg viewBox="-34 -32 68 64" width="68" height="64">${ski(X[0])}${ski(X[1])}</svg><b></b><small></small>`
+  const ski = (x: number, cls: string) => `<rect class="${cls}" x="${x - 2.5}" y="-19" width="5" height="38" rx="2.5"/>`
+  el.innerHTML =
+    `<svg viewBox="-34 -32 68 64" width="68" height="64">` +
+    `<rect class="legs-pad" x="-26" y="-28" width="52" height="56" rx="10"/>` +
+    `<line class="legs-in" x1="0" y1="-17" x2="0" y2="17"/>` +
+    `<g class="legs-gear">${ski(-5, 'legs-ski')}${ski(5, 'legs-ski')}<rect class="legs-board" x="-5" y="-21" width="10" height="42" rx="5"/></g>` +
+    `<line class="legs-target" x1="-20" y1="0" x2="20" y2="0"/>` +
+    `<circle class="legs-weight" cx="0" cy="0" r="4.5"/></svg><b></b><small></small>`
   root.append(el)
-  const groups = Array.from(el.querySelectorAll<SVGGElement>('.legs-ski'))
-  const edges = Array.from(el.querySelectorAll<SVGLineElement>('.legs-edge'))
-  const targets = Array.from(el.querySelectorAll<SVGLineElement>('.legs-target'))
-  const dots = Array.from(el.querySelectorAll<SVGCircleElement>('.legs-weight'))
+  const gear = el.querySelector<SVGGElement>('.legs-gear')!
+  const inside = el.querySelector<SVGLineElement>('.legs-in')!
+  const target = el.querySelector<SVGLineElement>('.legs-target')!
+  const dot = el.querySelector<SVGCircleElement>('.legs-weight')!
   const word = el.querySelector('b')!
   const detail = el.querySelector('small')!
   const last = new Map<object, string>()
@@ -51,7 +57,7 @@ export function createLegsHud(root: HTMLElement) {
   }
 
   return {
-    update({ show, legs, state, loaded, board = false }: LegsHudFrame) {
+    update({ show, legs, state, loaded, weight = [0, 0], board = false }: LegsHudFrame) {
       if (!show || !legs) {
         if (!el.hidden) el.hidden = true
         return
@@ -60,41 +66,35 @@ export function createLegsHud(root: HTMLElement) {
       el.classList.toggle('board', board)
       const ls = state.legs
       const grounded = state.grounded && !state.rail && state.crashed <= 0
-      for (let i = 0; i < 2; i++) {
-        const tip = Math.max(-1, Math.min(1, legs.tip[i]))
-        const fore = Math.max(-1, Math.min(1, legs.fore[i]))
-        const deg = (tip * SKEW_DEG).toFixed(1)
-        set(groups[i], deg, () => groups[i].setAttribute('transform', `rotate(${deg} ${X[i]} 0)`))
-        const cy = (-fore * TRAVEL).toFixed(1)
-        set(dots[i], cy, () => dots[i].setAttribute('cy', cy))
-        // The edge it is tipped onto lights along that side, brighter the further over.
-        const edge = Math.abs(tip) < 0.08 ? 'off' : `${X[i] + Math.sign(tip) * 3.4} ${Math.abs(tip).toFixed(2)}`
-        set(edges[i], edge, () => {
-          const on = edge !== 'off'
-          edges[i].style.opacity = on ? String(0.25 + 0.75 * Math.abs(tip)) : '0'
-          if (on) {
-            const x = String(X[i] + Math.sign(tip) * 3.4)
-            edges[i].setAttribute('x1', x)
-            edges[i].setAttribute('x2', x)
-          }
-        })
-      }
+      const steer = Math.max(-1, Math.min(1, (legs.tip[0] + legs.tip[1]) / 2))
+      const deg = (steer * STEER_DEG).toFixed(1)
+      set(gear, deg, () => gear.setAttribute('transform', `rotate(${deg})`))
+      const cx = (Math.max(-1, Math.min(1, weight[0])) * TRAVEL_X).toFixed(1)
+      const cy = (-Math.max(-1, Math.min(1, weight[1])) * TRAVEL_Y).toFixed(1)
+      set(dot, `${cx} ${cy}`, () => {
+        dot.setAttribute('cx', cx)
+        dot.setAttribute('cy', cy)
+      })
       const [text, sub, kind] = describe(state, ls, loaded, grounded)
       set(word, text, () => (word.textContent = text))
       set(detail, sub, () => (detail.textContent = sub))
       set(el, kind, () => (el.dataset.state = kind))
-      // Where the weight works best in this part of the turn.
+      // The inside of the turn, and where the weight works best in this part of it.
       const tech = ls?.tech
       const turning = Boolean(grounded && tech && tech.turning > 0.5 && tech.press === 0 && !ls?.buttering)
-      const target = turning && ls ? phaseTarget(ls.progress) : 0
-      const onTarget = turning && tech ? Math.abs(tech.fore - target) < 0.2 : false
-      const ty = (-target * TRAVEL).toFixed(1)
-      for (const line of targets) {
-        set(line, ty, () => {
-          line.setAttribute('y1', ty)
-          line.setAttribute('y2', ty)
-        })
-      }
+      const side = turning && Math.abs(steer) > 0.05 ? Math.sign(steer) : 0
+      set(inside, String(side), () => {
+        inside.setAttribute('x1', String(side * 23))
+        inside.setAttribute('x2', String(side * 23))
+        inside.style.opacity = side === 0 ? '0' : '0.9'
+      })
+      const aim = turning && ls ? phaseTarget(ls.progress) : 0
+      const onTarget = turning && tech ? Math.abs(tech.fore - aim) < 0.2 : false
+      const ty = (-aim * TRAVEL_Y).toFixed(1)
+      set(target, ty, () => {
+        target.setAttribute('y1', ty)
+        target.setAttribute('y2', ty)
+      })
       el.classList.toggle('turning', turning)
       el.classList.toggle('on-target', onTarget)
     },
