@@ -1,51 +1,77 @@
 {
-    "date":  "2026-12-01",
-    "codex_version":  "codex-cli 0.147.0",
-    "model":  "gpt-5.6-sol (passed with -m; CLI default gpt-6.2-sol was rejected for ChatGPT accounts)",
-    "auth":  "ChatGPT login, OPENAI_API_KEY unset",
-    "command":  "codex exec -m gpt-5.6-sol -C \u003cSkiScrapeX-assets\u003e -s workspace-write --skip-git-repo-check \"\u003cprompt\u003e\"",
-    "images":  [
-                   {
-                       "file":  "01-buffalo-check.png",
-                       "prompt":  "$imagegen Buffalo check / lumberjack flannel plaid fabric pattern in pure greyscale only: black, mid grey and white blocks, with faint woven twill thread texture. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
-                       "seconds":  165.8,
-                       "bytes":  4145545,
-                       "pixels":  "1254x1254"
-                   },
-                   {
-                       "file":  "02-woodland-camo.png",
-                       "prompt":  "$imagegen Woodland camouflage fabric print in four flat greyscale tones (black, dark grey, light grey, white), organic blob shapes of mixed sizes, crisp edges, no gradients. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
-                       "seconds":  130,
-                       "bytes":  1320142,
-                       "pixels":  "1254x1254"
-                   },
-                   {
-                       "file":  "03-nordic-knit.png",
-                       "prompt":  "$imagegen Nordic knitted sweater pattern in two tones, white stitches on black: rows of small snowflakes, zigzag bands and dotted lines, visible knit V-stitch texture. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
-                       "seconds":  45.1,
-                       "bytes":  3227777,
-                       "pixels":  "1254x1254"
-                   },
-                   {
-                       "file":  "04-retro-90s.png",
-                       "prompt":  "$imagegen Bold 1990s retro ski jacket print in three flat greyscale tones (black, mid grey, white): zigzag lightning bolts, triangles, squiggles and confetti dots, scattered evenly. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
-                       "seconds":  150,
-                       "bytes":  1398187,
-                       "pixels":  "1254x1254"
-                   },
-                   {
-                       "file":  "05-quilt-stitch.png",
-                       "prompt":  "$imagegen Height map for a quilted puffer jacket: greyscale where white is high and black is low, soft rounded pillow-like diamond quilting cells separated by thin dark stitched seam lines, about 6 cells across. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
-                       "seconds":  335.1,
-                       "bytes":  2030621,
-                       "pixels":  "1254x1254"
-                   },
-                   {
-                       "file":  "06-ripstop.png",
-                       "prompt":  "$imagegen Height map for ripstop nylon fabric: greyscale where white is high and black is low, fine plain weave with a thicker reinforcement thread grid in small squares, about 24 squares across. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
-                       "seconds":  80,
-                       "bytes":  4089415,
-                       "pixels":  "1254x1254"
-                   }
-               ]
+    "date": "2026-12-01",
+    "codex_version": "codex-cli 0.147.0",
+    "model": "gpt-5.6-sol (passed with -m; CLI default gpt-6.2-sol was rejected for ChatGPT accounts)",
+    "auth": "ChatGPT login, OPENAI_API_KEY unset",
+    "command": "codex exec -m gpt-5.6-sol -C <SkiScrapeX-assets> -s workspace-write --skip-git-repo-check \"<prompt>\"",
+    "images": [
+        {
+            "file": "01-buffalo-check.png",
+            "prompt": "$imagegen Buffalo check / lumberjack flannel plaid fabric pattern in pure greyscale only: black, mid grey and white blocks, with faint woven twill thread texture. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
+            "seconds": 165.8,
+            "bytes": 4145545,
+            "pixels": "1254x1254"
+        },
+        {
+            "file": "02-woodland-camo.png",
+            "prompt": "$imagegen Woodland camouflage fabric print in four flat greyscale tones (black, dark grey, light grey, white), organic blob shapes of mixed sizes, crisp edges, no gradients. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
+            "seconds": 130,
+            "bytes": 1320142,
+            "pixels": "1254x1254"
+        },
+        {
+            "file": "03-nordic-knit.png",
+            "prompt": "$imagegen Nordic knitted sweater pattern in two tones, white stitches on black: rows of small snowflakes, zigzag bands and dotted lines, visible knit V-stitch texture. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
+            "seconds": 45.1,
+            "bytes": 3227777,
+            "pixels": "1254x1254"
+        },
+        {
+            "file": "04-retro-90s.png",
+            "prompt": "$imagegen Bold 1990s retro ski jacket print in three flat greyscale tones (black, mid grey, white): zigzag lightning bolts, triangles, squiggles and confetti dots, scattered evenly. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
+            "seconds": 150,
+            "bytes": 1398187,
+            "pixels": "1254x1254"
+        },
+        {
+            "file": "05-quilt-stitch.png",
+            "prompt": "$imagegen Height map for a quilted puffer jacket: greyscale where white is high and black is low, soft rounded pillow-like diamond quilting cells separated by thin dark stitched seam lines, about 6 cells across. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
+            "seconds": 335.1,
+            "bytes": 2030621,
+            "pixels": "1254x1254"
+        },
+        {
+            "file": "06-ripstop.png",
+            "prompt": "$imagegen Height map for ripstop nylon fabric: greyscale where white is high and black is low, fine plain weave with a thicker reinforcement thread grid in small squares, about 24 squares across. Seamless tileable texture: the left edge continues the right edge and the top continues the bottom. Flat orthographic top-down view of fabric laid flat, even flat lighting, no shadows, no perspective, no folds, no text, no logos, no border, pattern fills the whole square. Square 1024x1024.",
+            "seconds": 80,
+            "bytes": 4089415,
+            "pixels": "1254x1254"
+        },
+        {
+            "file": "02b-woodland-camo.png",
+            "prompt": "$imagegen Woodland camouflage fabric print in exactly four flat solid greyscale tones (black, dark grey, light grey, white), organic blob shapes of mixed sizes, crisp hard edges, no gradients, no shading, no texture. This is a repeating textile swatch: every shape that touches the left edge continues on the right edge, and every shape touching the top continues at the bottom, so it tiles with no visible seam. Flat top-down, fills the whole square, no text, no border. Square 1024x1024.",
+            "seconds": 130.2,
+            "bytes": 1280030,
+            "pixels": "1254x1254",
+            "date": "2026-12-01",
+            "codex_version": "codex-cli 0.147.0",
+            "model": "gpt-5.6-sol",
+            "raw_seam": 2.84,
+            "used_for": null,
+            "note": "camo re-roll"
+        },
+        {
+            "file": "02c-woodland-camo.png",
+            "prompt": "$imagegen Woodland camouflage fabric print in exactly four flat solid greyscale tones (black, dark grey, light grey, white), organic blob shapes of mixed sizes, crisp hard edges, no gradients, no shading, no texture. This is a repeating textile swatch: every shape that touches the left edge continues on the right edge, and every shape touching the top continues at the bottom, so it tiles with no visible seam. Flat top-down, fills the whole square, no text, no border. Square 1024x1024.",
+            "seconds": 87,
+            "bytes": 1284248,
+            "pixels": "1254x1254",
+            "date": "2026-12-01",
+            "codex_version": "codex-cli 0.147.0",
+            "model": "gpt-5.6-sol",
+            "raw_seam": 1.12,
+            "used_for": "camo.jpg",
+            "note": "camo re-roll"
+        }
+    ]
 }
