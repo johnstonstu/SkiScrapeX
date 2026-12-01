@@ -57,6 +57,8 @@ const BOARD_FORE_SHIFT = 0.11
 const KNEE_ANGULATION = 0.12
 /** Skating: how far the hips move from the middle of the stance over the gliding ski (0 to 1). */
 const SKATE_WEIGHT_SHIFT = 0.7
+/** Furthest the skating foot may sit from its hip socket: just short of a straight leg, metres. */
+const SKATE_LEG_REACH = (THIGH_LENGTH + SHIN_LENGTH) * 0.985
 /** How far below the chest's rest height the carried hands sit, metres. */
 const HAND_DROP = 0.1
 /** Skis ride this far above the root; the ankle sits ANKLE_IN_SKI above that. */
@@ -1732,6 +1734,22 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // Toes forward, a little out; the heel comes up as the push finishes.
         qFoot.setFromEuler(new THREE.Euler(pushing > 0.6 ? (pushing - 0.6) * 0.9 : swinging > 0 ? 0.36 * (1 - swinging) : 0, -0.2, 0, 'YXZ'))
         skis[1].quaternion.slerp(qFoot, smooth(bSkate))
+        // The end of the push is further back and out than the leg is long, and the shin then
+        // stopped short of the boot. Slide the foot in along the snow, under the hip, until the
+        // leg just reaches it (straight toward the hip only if the hip is too high for that).
+        root.updateMatrixWorld(true)
+        pointInRoot(legs[1].thigh, ORIGIN, socketAt)
+        const toFoot = v1.copy(ANKLE_IN_SKI).applyQuaternion(skis[1].quaternion).add(skis[1].position).sub(socketAt)
+        const far = toFoot.length()
+        if (far > SKATE_LEG_REACH) {
+          const flat = Math.hypot(toFoot.x, toFoot.z)
+          const room = SKATE_LEG_REACH * SKATE_LEG_REACH - toFoot.y * toFoot.y
+          if (room > 0 && flat > 1e-4) {
+            const pull = Math.sqrt(room) / flat - 1
+            skis[1].position.x += toFoot.x * pull
+            skis[1].position.z += toFoot.z * pull
+          } else skis[1].position.addScaledVector(toFoot, (SKATE_LEG_REACH - far) / far)
+        }
       }
       fitLegs(boarding)
 
