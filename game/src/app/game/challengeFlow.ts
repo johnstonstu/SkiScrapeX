@@ -2,7 +2,7 @@ import { forInput, padKey } from '../../ui/prompts'
 import { beginCrash, type Spawn } from '../../sim'
 import { featureAhead } from '../../world/park'
 import { liftAtBottom, pointAlong, type Lift } from '../../world/resort'
-import { pushOutOfRing } from '../../world/buildings'
+import { pushOutOfRing, solidWipeout } from '../../world/buildings'
 import { GATE_PENALTY, progressAlong } from '../../world/challenges'
 import { renderResults } from '../../ui/goalsPanels'
 import type { createStylePanel } from '../../ui/riderPanel'
@@ -263,11 +263,12 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       game.skier.z = out.z
       const ground = game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
       if (ground && game.skier.grounded) game.skier.y = ground.height
-      if (into * 3.6 > 15) {
-        wipe(building.kind === 'prop' && building.name ? `Ran into a ${building.name.toLowerCase()}` : 'Ran into a building', into)
+      const crash = solidWipeout(building, into * 3.6)
+      if (crash) {
+        wipe(crash, into)
         return
       }
-      // Slow: lose the speed into the wall and slide along it.
+      // Slow, or a fence brushed: lose the speed into it and slide along it.
       if (into > 0) {
         game.skier.vx += out.nx * into
         game.skier.vz += out.nz * into

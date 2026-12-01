@@ -236,7 +236,7 @@ export function buildApexStage(
   for (const line of [...fences, ...(course ? [course.fence] : [])]) {
     for (let i = 1; i < line.length; i++) solid.push(wallSolid(`fence-${solid.length}`, line[i - 1], line[i], 0.4))
   }
-  if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2))
+  if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2, 'post'))
   // The direction board at the top of Quickdraw, ahead of where the chair sets riders down.
   const summitBoard = quickdraw ? summitBoardFor(quickdraw, resort.runs, cliffs.sampleTerrain, indexBuildings(solid), trunks) : null
   const summitBoardView = summitBoard ? createSummitBoardView(summitBoard, grid.heightAt) : null
@@ -372,12 +372,12 @@ function centroid(ring: [number, number][]): [number, number] {
   return [x / ring.length, z / ring.length]
 }
 
-/** A thin solid along a wall or fence from `a` to `b`, `half` metres either side. */
-function wallSolid(id: string, a: [number, number], b: [number, number], half: number): Building {
+/** A thin solid from `a` to `b`, `half` metres either side: a run of fence, or a post. */
+function wallSolid(id: string, a: [number, number], b: [number, number], half: number, kind: 'fence' | 'post' = 'fence'): Building {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
   const nx = (-(b[1] - a[1]) / length) * half, nz = ((b[0] - a[0]) / length) * half
   const ring: [number, number][] = [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]]
-  return { id, name: null, kind: 'fence', type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 }
+  return { id, name: kind === 'post' ? 'Signpost' : null, kind, type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 }
 }
 
 /**

@@ -218,6 +218,23 @@ export function indexBuildings(buildings: Building[], cell = 32) {
 }
 
 /**
+ * Speed into a solid, km/h along its normal, past which a rider wipes out; at
+ * or under it they lose that speed and slide along. Walls, props and posts stop you.
+ * A fence is netting or snow fence: brushing it slides you along it, and only
+ * riding hard into it is a crash (a rider weaving down Kristi's at 43 km/h
+ * caught the course fence at about 19 km/h into it and went down).
+ */
+export const WIPEOUT_INTO_KMH = { solid: 15, fence: 30 }
+
+/** The crash line for running into `solid` at `intoKmh` along its normal, or null when the rider slides along it. */
+export function solidWipeout(solid: Pick<Building, 'kind' | 'name'>, intoKmh: number): string | null {
+  const fence = solid.kind === 'fence'
+  if (intoKmh <= (fence ? WIPEOUT_INTO_KMH.fence : WIPEOUT_INTO_KMH.solid)) return null
+  if (fence) return 'Ran into the fence'
+  return (solid.kind === 'prop' || solid.kind === 'post') && solid.name ? `Ran into a ${solid.name.toLowerCase()}` : 'Ran into a building'
+}
+
+/**
  * The nearest point just outside a building's wall, and the wall's outward
  * normal there, for a point inside the footprint.
  */
