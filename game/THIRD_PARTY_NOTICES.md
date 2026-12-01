@@ -70,6 +70,16 @@ CC0 tracks from OpenGameArt, each licence checked on its own page on 2026-11-25 
 - "Happy synths loop with slight christmas feeling" (shown as "Happy Synths") by 3xBlast, CC0 1.0, https://opengameart.org/content/happy-synths-loop-with-slight-christmas-feeling
 - "Funked Up" by Joth, CC0 1.0, https://opengameart.org/content/funked-up
 
+## AI-generated textures
+
+The jacket prints in `public/models/rider/patterns/` and the rock tile in
+`public/textures/rock/` were generated with OpenAI image generation through the
+Codex CLI (December 2026) and processed by `tools/assets/tile_texture.py`
+(greyscale, made seamless, resized). Under OpenAI's Terms of Use the output is
+assigned to the user; it is shipped here under the project's MIT licence.
+Outputs are not guaranteed unique. The exact prompts, model and dates are in
+`tools/assets/prompts/`. Raw generations are not kept in the repository.
+
 ## three.js
 
 The game is built on [three.js](https://threejs.org) (`three` on npm), bundled

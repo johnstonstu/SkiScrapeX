@@ -413,6 +413,7 @@ void main() {
       vec2 side = abs(N.xz) + 1e-3;
       side /= side.x + side.y;
       float tile = textureGrad(uRockDetail, rockUvA, dAx, dAy).r * side.x + textureGrad(uRockDetail, rockUvB, dBx, dBy).r * side.y;
+      tile = clamp((tile - 0.5) * 2.2 + 0.5, 0.0, 1.0); // the tile is mid-grey and soft: stretch it to the strata range
       strata = mix(strata, tile, rockNear * 0.8);
       cracks = mix(cracks, smoothstep(0.32, 0.12, tile), rockNear * 0.8);
     }

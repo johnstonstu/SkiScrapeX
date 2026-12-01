@@ -23,6 +23,12 @@ export function aboutHtml(): string {
       ]),
     ) +
     group(
+      'Art',
+      list([
+        'Jacket prints and the close-up rock texture were generated with OpenAI image generation (through Codex), then made tileable and edited for the game. Prompts are kept in the repository under tools/assets/prompts/.',
+      ]),
+    ) +
+    group(
       'Code',
       list([
         `${link('https://threejs.org', 'three.js')}, MIT License, © 2010-2025 three.js authors.`,
