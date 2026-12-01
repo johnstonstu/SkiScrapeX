@@ -150,6 +150,16 @@ await shot('01-start')
     await gameWait(0.3); log.slash = await state(); await shot('05-slash')
     await pad(0, 0, 0, 0); await gameWait(1.2)
     log.afterSlash = await state()
+    // A butter out of a manual at speed: left stick right over swivels the board on its tail.
+    await place(60)
+    await pad(0, 0, 0, 0.55); await gameWait(0.5)
+    await pad(1, 0, 0, 0.55); await gameWait(0.45)
+    log.manualButter = await state(); await shot('05-manual-butter'); await sideShot('05-manual-butter-side')
+    await gameWait(1.0)
+    log.manualButterLate = await state()
+    await pad(0, 0, 0, 0); await gameWait(1.5)
+    log.afterManualButter = await state()
+    log.manualButterTrick = await page.evaluate(() => window.__game.skier.trick?.name ?? null)
   }
   // Nose press on the right stick, butter with the left, flick the right stick down out of it.
   await place(20)

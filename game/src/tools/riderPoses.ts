@@ -3,7 +3,7 @@
  * (tests/riderClipping.test.ts) so both look at the same bodies. No DOM.
  */
 import { newPressState, type Rail, type RailPress, type SkiInput, type SkiState, type SurfaceSample } from '../sim'
-import { newLegState, readLegs, type LegInput } from '../sim/legs'
+import { LEGS, newLegState, readLegs, type LegInput } from '../sim/legs'
 import type { SkierPose } from '../render/rider/skierView'
 
 export interface LabPose {
@@ -96,6 +96,16 @@ export const LAB_POSES: LabPose[] = [
       return { ...idle, legs }
     },
   })),
+  {
+    label: 'Tail butter',
+    animated: true,
+    setup: (s: SkiState, t: number) => {
+      s.speed = 14
+      const legs: LegInput = { tip: [1, 1], fore: [-0.6, -0.6], manual: 0 }
+      s.legs = { ...newLegState(readLegs(legs)), press: -1, pressTime: 1 + t, pressHeld: 1, manual: true, buttering: true, pivotRate: LEGS.butterRate, butter: 1 }
+      return { ...idle, legs }
+    },
+  },
   {
     label: 'Crash',
     setup: (s) => {

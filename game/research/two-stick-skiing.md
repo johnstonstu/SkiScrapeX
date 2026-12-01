@@ -146,3 +146,11 @@ this part of the turn, and under it one word and the grip and turn rate the weig
 The rail work ("Improve rail exits and switch-ups") touches the same air code: spin momentum,
 poses, `finishAir` naming, `trickName` and `trickPoints`, `AirState` fields, `TrickEvent` kind
 `'snow'`, `SkiInput.legs` and `noPop`. Land this after it and merge with care.
+
+## Butters out of a manual (2026-12-01)
+
+- Below `LEGS.butterMaxSpeed` a press butters as before. Above it only a manual butters, and only once the turn passes `LEGS.manualButterFrom` (0.7): less than that steers the manual.
+- The balance keeps running through the butter, so the gauge and the slash still apply.
+- `LEGS.manualSpray`: the plume off the pressed end in a manual (a floor on the shown skid).
+- `LEGS.manualAir`: a manual that leaves the snow is kept (`LegState.held`) for 1.5 s. Held again on landing it carries on with its time and half its balance; otherwise it scores as it stood.
+- Body: `BUTTER_WIND`, `BUTTER_ARMS_UP`, `BUTTER_ARMS_SWEEP` in `skierView.ts`; lab pose `tail-butter`.

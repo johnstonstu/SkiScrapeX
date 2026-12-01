@@ -70,6 +70,10 @@ const PRESS_FREE_HAND = [0.16, 0.3] as const
 const PRESS_HELD_HAND = [0.16, 0.14] as const
 const BOARD_PRESS_COUNTER = 0.1
 const MANUAL_ARMS_OUT = 0.12
+/** A butter: how far the shoulders and head wind ahead of the swivel (share of a full air spin's lead), and the arms' lift and sweep, metres. */
+const BUTTER_WIND = 0.8
+const BUTTER_ARMS_UP = 0.1
+const BUTTER_ARMS_SWEEP = 0.16
 /** A press sinks the board rider's knees by this much of the knee bend, and a manual lifts the board's free end this much further, radians. */
 const BOARD_PRESS_FLEX = 0.3
 const MANUAL_PITCH = 0.1
@@ -345,6 +349,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const bodyFore = new Spring()
   const manualOn = new Spring()
   const manualRock = new Spring()
+  const butterWind = new Spring()
   const look = new Spring()
   const boardLead = new Spring()
   const fore = new Spring()
@@ -1365,7 +1370,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       strideBlend += (strideStyle - strideBlend) * ease(4, dt)
       airBlend.step(air ? 1 : 0, dt, 2.6, 0.8)
       railBlend.step(rail ? 1 : 0, dt, 3, 0.85)
-      spinLead += ((air ? Math.max(-1, Math.min(1, air.spinRate / 8)) : 0) - spinLead) * ease(6, dt)
+      // A butter winds the shoulders round ahead of the board the same way a spin in the air does.
+      const butterSpin = !air && !crashed && state.legs?.buttering ? Math.max(-1, Math.min(1, state.legs.pivotRate / LEGS.butterRate)) : 0
+      spinLead += ((air ? Math.max(-1, Math.min(1, air.spinRate / 8)) : butterSpin * BUTTER_WIND) - spinLead) * ease(6, dt)
+      butterWind.step(butterSpin, dt, 4, 0.8)
       switchLook += ((state.ridingSwitch && skiing ? 1 : 0) - switchLook) * ease(4, dt)
       // On a slide the skis are across the rail: look down it, the way you are going.
       const wantLook = rail && rail.style === 'slide' ? -Math.sign(rail.vs || 1) * Math.sign(Math.sin(rail.headingOffset) || 1) * 1.1 : 0
@@ -1839,6 +1847,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // A manual: arms out, see-sawing with the balance.
         hand.x += side * manualOn.x * MANUAL_ARMS_OUT
         hand.y += manualOn.x * 0.12 + side * manualRock.x * MANUAL_ARMS_ROCK
+        // A butter: the arms come up and sweep round with the spin, the leading one ahead.
+        hand.y += Math.abs(butterWind.x) * BUTTER_ARMS_UP
+        hand.z += side * butterWind.x * BUTTER_ARMS_SWEEP
         hand.y += leanOut * BODY_LEAN_HAND_LIFT
         hand.x += side * leanOut * BODY_LEAN_HAND_LIFT
         // Skating: the arm opposite the pushing leg swings forward.

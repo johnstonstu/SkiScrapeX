@@ -7,6 +7,7 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 ### Added
 
 - **Manuals on the snowboard (steer + body controls, experimental).** Hold the right stick partway back for a tail manual or partway forward for a nose manual, at any speed. A small balance curve appears under the rider while the manual is held: ease the stick to keep the dot in the green middle. Too far over and the board slashes across, throwing snow and scrubbing a lot of speed (no crash); too light and the board drops flat. Right back is still the crouch that loads an ollie.
+- **Butters out of a manual, at any speed (snowboard, steer + body controls).** In a manual a little left stick steers; pushed right over, the board swivels round on the pressed end and a half turn or more scores as a butter. The shoulders and arms wind round ahead of the board, and the pressed end throws a light plume of snow. Flick out of it and the spin carries into the air. A manual ridden off a roll carries on, with its time, if it is still held on landing.
 
 ### Changed
 

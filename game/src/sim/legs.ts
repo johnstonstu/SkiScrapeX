@@ -149,6 +149,12 @@ export const LEGS = {
   manualWobble: 0.3,
   manualTire: 0.15,
   manualStick: 1.6,
+  /** A manual that leaves the snow carries on if it is held again within this long, s. */
+  manualAir: 1.5,
+  /** A manual's pressed end throws this much snow (as a share of a full skid's). */
+  manualSpray: 0.2,
+  /** A manual above `butterMaxSpeed` butters once the turn passes this; less steers it. */
+  manualButterFrom: 0.7,
   slashTime: 0.7,
   slashSwing: 1.2,
   slashScrub: 0.4,
@@ -293,8 +299,10 @@ export function legEffects(t: LegTechnique, ctx: LegContext): LegEffects {
   yaw = Math.max(0.35, yaw)
 
   // A press held near straight arms a butter: then sideways swivels the skis round the pressed end.
+  // Faster than `butterMaxSpeed` only a manual butters, and it takes the stick well over: less than that steers the manual.
   const slow = ctx.speed < LEGS.butterMaxSpeed
-  const butter = t.press !== 0 && slow && (ctx.buttering || (ctx.pressHeld >= LEGS.butterArm && Math.abs(t.turn) > LEGS.turnFrom))
+  const from = slow ? LEGS.turnFrom : LEGS.manualButterFrom
+  const butter = t.press !== 0 && (slow || t.manual !== null) && (ctx.buttering || (ctx.pressHeld >= LEGS.butterArm && Math.abs(t.turn) > from))
   const pivot = butter ? t.turn * LEGS.butterRate : t.twist * LEGS.pivotRate * (1 - turning)
 
   return {
@@ -355,6 +363,8 @@ export interface LegState {
   carry: number
   /** A butter that ended on the snow: it scores once `carryTime` has passed, unless a pop takes it into the air first. */
   pending: PendingButter | null
+  /** A manual that left the snow (off a roll): its end, time and balance, kept `left` seconds for the landing to pick up. */
+  held: { press: -1 | 1; time: number; balance: number; left: number } | null
 }
 
 export interface PendingButter {
@@ -371,5 +381,5 @@ export interface PendingButter {
 }
 
 export function newLegState(tech: LegTechnique): LegState {
-  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, manual: false, balance: 0, dropped: false, slash: 0, slashWay: 1, slashDecel: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, popped: false, carry: 0, pending: null }
+  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, manual: false, balance: 0, dropped: false, slash: 0, slashWay: 1, slashDecel: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, popped: false, carry: 0, pending: null, held: null }
 }

@@ -393,6 +393,7 @@ export function stepSkier(
   }
   if (!state.grounded) {
     if (state.legs) {
+      keepManual(state)
       endPress(state)
       scorePending(state)
     }
@@ -429,7 +430,15 @@ export function stepSkier(
   stepGround(state, takeOn ? 0 : steer, brake, sampleTerrain, dt, env, released, input.directionalSteering, input.legs?.pop)
   if (state.legs) {
     if (state.grounded && !state.offMap && state.crashed <= 0) trackPress(state, dt)
-    else endPress(state)
+    else {
+      if (!state.grounded && !state.offMap && state.crashed <= 0) keepManual(state)
+      endPress(state)
+    }
+    if (state.legs.held) {
+      state.legs.held.left -= dt
+      if (state.crashed > 0) state.legs.held = null
+      else if (state.legs.held.left <= 0) scoreHeld(state)
+    }
   }
   if (pivot !== 0) {
     state.pivot = state.grounded && !state.offMap ? moveTowardZero(pivot, FREESTYLE.hop180RateMax * dt) : 0
@@ -511,6 +520,8 @@ function stepGround(
         effects = { ...effects, butter: true, pivot: turn / dt }
       }
     }
+    // A manual drags its pressed end: a light plume off it.
+    if (legState.manual && legState.press !== 0) effects = { ...effects, skidShown: Math.max(effects.skidShown, LEGS.manualSpray) }
     // Slipped out of a manual: the board slashes across the travel and back, throwing snow and scrubbing speed.
     if (legState.slash > 0) {
       const half = LEGS.slashTime / 2
@@ -1174,6 +1185,15 @@ function trackPress(state: SkiState, dt: number): void {
   }
   if (!pressing || press !== legs.press) endPress(state, true)
   if (!pressing) return
+  // A manual picked up again on landing carries on from where it left the snow.
+  if (legs.held && legs.press === 0) {
+    if (manual && legs.held.press === press) {
+      legs.pressTime = legs.held.time
+      legs.pressHeld = legs.held.time
+      legs.balance = legs.held.balance * 0.5
+      legs.held = null
+    } else scoreHeld(state)
+  }
   legs.press = press
   legs.manual = manual
   if (manual) {
@@ -1244,6 +1264,21 @@ function endPress(state: SkiState, score = false): void {
   legs.settle = 0
   legs.manual = false
   legs.balance = 0
+}
+
+/** A manual ridden off a roll is kept for a moment: land still holding it and it carries on. */
+function keepManual(state: SkiState): void {
+  const legs = state.legs
+  if (!legs || !legs.manual || legs.press === 0 || legs.buttering) return
+  legs.held = { press: legs.press, time: legs.pressTime, balance: legs.balance, left: LEGS.manualAir }
+}
+
+/** Score a manual that left the snow and was not picked up again on landing. */
+function scoreHeld(state: SkiState): void {
+  const held = state.legs?.held
+  if (!held) return
+  state.legs!.held = null
+  if (held.time >= LEGS.pressMinTime) snowTrick(state, `${held.press > 0 ? 'Nose' : 'Tail'} Press`, Math.round(LEGS.pressPoints * Math.min(held.time, LEGS.pressMaxTime)), 0)
 }
 
 /** Score a butter that ended on the snow and did not pop into the air. */

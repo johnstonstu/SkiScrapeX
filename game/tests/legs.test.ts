@@ -493,6 +493,60 @@ describe('steer + body: manuals on the snowboard', () => {
   })
 })
 
+describe('steer + body: butters out of a manual', () => {
+  const ease = (s: { legs?: { balance: number } | null }) => -(0.55 - 0.2 * (s.legs?.balance ?? 0))
+
+  it('at speed the left stick right over swivels the board round the tail, and it scores', () => {
+    const { s, slope } = rider(10, 60)
+    const names: string[] = []
+    let buttered = false
+    const before = s.speed
+    playBody(s, slope.sampleTerrain, (t) => body(t >= 0.6 && t < 2.05 ? 1 : 0, 0, t < 2.4 ? ease(s) : 0), 4, () => {
+      buttered ||= Boolean(s.legs?.buttering)
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    }, true)
+    expect(buttered).toBe(true)
+    expect(names).toEqual(['Tail Butter 360'])
+    expect(s.crashed).toBe(0)
+    expect(s.speed).toBeGreaterThan(before * 0.6)
+  })
+
+  it('a little left stick still steers the manual', () => {
+    const { s, slope } = rider(10, 60)
+    let buttered = false
+    playBody(s, slope.sampleTerrain, (t) => body(t >= 0.6 ? 0.5 : 0, 0, ease(s)), 2, () => { buttered ||= Boolean(s.legs?.buttering) }, true)
+    expect(buttered).toBe(false)
+    expect(s.legs!.manual).toBe(true)
+    expect(Math.abs(wrap(s.heading))).toBeGreaterThan(0.15)
+  })
+})
+
+describe('steer + body: a manual through the air', () => {
+  it('ridden off a roll and held on landing is one long manual', () => {
+    const { s, slope } = rider(10, 50)
+    const names: string[] = []
+    let kicked = false
+    let flew = 0
+    let longest = 0
+    playBody(s, slope.sampleTerrain, (t) => {
+      if (t >= 1.2 && !kicked) {
+        kicked = true
+        s.vy += 3.5
+        s.y += 0.05
+        s.grounded = false
+      }
+      return body(0, 0, t < 3 ? -(0.55 - 0.2 * (s.legs?.balance ?? 0)) : 0)
+    }, 4, () => {
+      if (!s.grounded) flew += FIXED_DT
+      longest = Math.max(longest, s.legs?.pressTime ?? 0)
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    }, true)
+    expect(flew).toBeGreaterThan(0.2)
+    expect(longest).toBeGreaterThan(2)
+    expect(names[names.length - 1]).toBe('Tail Press')
+  })
+})
+
 describe('steer + body: slipping out of a manual is a slash', () => {
   it('swings the board across and back, scrubs a lot of speed, and rides on', () => {
     const { s, slope } = rider(0, 60)
