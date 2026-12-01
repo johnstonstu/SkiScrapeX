@@ -74,7 +74,8 @@ describe.skipIf(!hasData)('LiDAR run overlay', () => {
       expect(open / run.points.length, run.ref).toBeGreaterThan(0.7)
       const [x0, z0] = run.points[0]
       const [x1, z1] = run.points[run.points.length - 1]
-      expect(Math.abs(grid.heightAt(x0, z0) - grid.heightAt(x1, z1)), run.ref).toBeGreaterThan(40)
+      // Short connectors (the bowl cut off the Stock's top, L16, found from GPS laps) fall less.
+      expect(Math.abs(grid.heightAt(x0, z0) - grid.heightAt(x1, z1)), run.ref).toBeGreaterThan(run.length < 200 ? 10 : 40)
       // Not a copy of an OSM run: its midpoint is away from every mapped line.
       const [mx, mz] = run.points[Math.floor(run.points.length / 2)]
       const nearest = Math.min(...resort.runs.flatMap((r) => r.parts.flat()).map(([x, z]) => Math.hypot(x - mx, z - mz)))

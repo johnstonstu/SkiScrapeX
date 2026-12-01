@@ -1,8 +1,9 @@
 import { forInput, padKey } from '../../ui/prompts'
 import { beginCrash, type Spawn } from '../../sim'
 import { featureAhead } from '../../world/park'
-import { liftAtBottom, pointAlong, type Lift } from '../../world/resort'
-import { pushOutOfRing, solidWipeout } from '../../world/buildings'
+import { liftAtBottom, type Lift } from '../../world/resort'
+import { trailSignSpots } from '../../render/scenery/signView'
+import { FENCE_CLEARED_AT, pushOutOfRing, solidWipeout } from '../../world/buildings'
 import { GATE_PENALTY, progressAlong } from '../../world/challenges'
 import { renderResults } from '../../ui/goalsPanels'
 import type { createStylePanel } from '../../ui/riderPanel'
@@ -144,7 +145,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       coach.tip(
         'rail',
         'On a rail',
-        `Steer gently to stay on. ${forInput({ touch: 'Push the stick up or down', pad: 'Push the stick up or down', keys: 'Hold <kbd>W</kbd> or <kbd>S</kbd>' })} for a nose or tail press: more points, harder to balance. Come onto it sideways for a slide.`,
+        `Steer gently to stay on. ${forInput({ touch: 'Push the stick up or down', pad: 'Push the stick up or down', keys: 'Hold <kbd>W</kbd> or <kbd>S</kbd>' })} for a nose or tail press: more points, harder to balance. ${forInput({ touch: 'Hold Jump and let go', pad: `Hold ${padKey('a')} and let go`, keys: 'Hold <kbd>Space</kbd> and let go' })} to pop: push left or right as well to switch up, or near the end to spin off.`,
       )
     else if (game.stage.features().length && game.skier.grounded) {
       const travel = Math.hypot(game.skier.vx, game.skier.vz)
@@ -239,6 +240,9 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
 
   /** Where the rider was at the last event check (see the solids sweep). */
   const lastAt = { x: NaN, z: NaN }
+  /** Where the trail-head boards stand, worked out once per mountain. */
+  let signPosts: { world: object; spots: { x: number; z: number }[] } | null = null
+
   function checkEvents() {
     if (game.skier.offMap) {
       transition('Off the map', 1.2, spawn)
@@ -258,7 +262,11 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     lastAt.z = game.skier.z
     if (game.skier.crashed > 0) return
     // Racks, tables and woodpiles are low: a rider in the air above one clears it.
-    const clears = (solid: { kind: string; eaves: number }) => solid.kind === 'prop' && game.skier.y > solid.eaves + 0.15
+    // A fence is 1.25 m of slats, not a wall to the sky: a rider in the air above its top goes over it.
+    const under = game.skier.grounded ? null : game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
+    const overFence = under != null && game.skier.y > under.height + FENCE_CLEARED_AT
+    const clears = (solid: { kind: string; eaves: number }) =>
+      (solid.kind === 'prop' && game.skier.y > solid.eaves + 0.15) || (solid.kind === 'fence' && overFence)
     // Swept from where the rider was last frame, so a fence cannot be passed through between two
     // frames; a jump in position (a respawn, a lift, a marker) only tests where the rider is now.
     const moved = Math.hypot(game.skier.x - fromX, game.skier.z - fromZ)
@@ -285,16 +293,12 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
         game.skier.vz += out.nz * into
       }
     }
-    // Trail-head posts: same placement as signView (skier's right, ~6 m down the line).
+    // Trail-head posts stand where signView draws the boards (`trailSignSpots`: fanned out where
+    // runs start together). They were tested 6 m down every run instead, so the top of Quickdraw
+    // had posts nobody could see and boards a rider passed through.
     if (game.skier.grounded && game.skier.speed > 6) {
-      for (const run of world.resort.runs) {
-        if (run.kind !== 'line' || !run.name || run.name === 'Unnamed run' || !run.parts[0]) continue
-        const line = run.parts[0]
-        const [x0, z0] = pointAlong(line, 6)
-        const [x1, z1] = pointAlong(line, 14)
-        const length = Math.hypot(x1 - x0, z1 - z0) || 1
-        const sx = x0 - ((z1 - z0) / length) * 9
-        const sz = z0 + ((x1 - x0) / length) * 9
+      if (signPosts?.world !== world) signPosts = { world, spots: [...trailSignSpots(world.resort.runs).values()] }
+      for (const { x: sx, z: sz } of signPosts.spots) {
         if (Math.hypot(game.skier.x - sx, game.skier.z - sz) > 0.9) continue
         const nx = (game.skier.x - sx) / Math.max(0.05, Math.hypot(game.skier.x - sx, game.skier.z - sz))
         const nz = (game.skier.z - sz) / Math.max(0.05, Math.hypot(game.skier.x - sx, game.skier.z - sz))

@@ -2,6 +2,7 @@ import { SKI_GRAPHICS, type SkiGraphic } from '../render/rider/skierView'
 import { KEYS, readJson, writeJson } from '../app/storage'
 import { createRiderPreview } from './riderPreview'
 import type { GloveStyle, Headwear, JacketStyle, PantsStyle } from '../render/rider/riderSkin'
+import { GARMENT_PRINTS, PRINT_LABELS, type GarmentPrint } from '../render/rider/garmentPrints'
 
 /** Rider customization: colours, kit and ski model. */
 export type SkiModel = 'allMountain' | 'park' | 'powder' | 'snowboard' | 'straight'
@@ -22,6 +23,8 @@ export interface Outfit {
   skiGraphic: SkiGraphic
   skiAccent: string
   backpack: boolean
+  /** Printed jacket fabric; plain when unset. */
+  print?: GarmentPrint
 }
 
 export const SKI_MODELS: Record<SkiModel, { label: string; note: string; sidecutRadius: number; floatScale: number }> = {
@@ -60,13 +63,14 @@ const REWARD_GRAPHICS: Record<string, string> = { topo: 'graphic:topo', nugget: 
 
 export const PALETTE = ['#d42a2f', '#f2b705', '#2f7fe0', '#2e9e4a', '#7b3fbf', '#ff7a2a', '#1b1f24', '#f2f5f8', '#27313f', '#8a6243', '#e85d9b', '#3fc7c7']
 
-export const DEFAULT_OUTFIT: Outfit = { jacket: '#d42a2f', pants: '#27313f', helmet: '#f2f5f8', skis: '#f2b705', gaiter: '#59606b', model: 'allMountain', jacketStyle: 'shell', pantsStyle: 'baggy', gloves: 'mitt', headwear: 'helmet', jacketAccent: '#8f1c20', skiGraphic: 'stripes', skiAccent: '#1b1f24', backpack: false }
+export const DEFAULT_OUTFIT: Outfit = { jacket: '#d42a2f', pants: '#27313f', helmet: '#f2f5f8', skis: '#f2b705', gaiter: '#59606b', model: 'allMountain', jacketStyle: 'shell', pantsStyle: 'baggy', gloves: 'mitt', headwear: 'helmet', jacketAccent: '#8f1c20', skiGraphic: 'stripes', skiAccent: '#1b1f24', backpack: false, print: 'none' }
 
 export function readOutfit(): Outfit {
   // Saves from before 0.9.20 have `fit` (baggy or slim) instead of garment styles.
   const saved = readJson<Partial<Outfit> & { fit?: 'baggy' | 'slim' }>(KEYS.outfit, {})
   const outfit: Outfit & { fit?: string } = { ...DEFAULT_OUTFIT, ...saved }
   if (!saved.pantsStyle && saved.fit === 'slim') outfit.pantsStyle = 'slim'
+  if (outfit.print && !GARMENT_PRINTS.includes(outfit.print)) outfit.print = 'none'
   delete outfit.fit
   return outfit
 }
@@ -189,7 +193,7 @@ export function createStylePanel(
       button.disabled = !open
       button.classList.toggle('locked', !open)
       button.addEventListener('click', () => {
-        Object.assign(outfit, kit.look)
+        Object.assign(outfit, { print: 'none' }, kit.look)
         onChange(outfit)
         render()
       })
@@ -198,6 +202,7 @@ export function createStylePanel(
     host.append(kits)
     const toggles: [string, keyof Outfit, [string, string][]][] = [
       ['Jacket style', 'jacketStyle', [['shell', 'Shell'], ['parkrat', 'Park rat'], ['racer', 'Racer'], ['hoodie', 'Hoodie'], ['puffer', 'Puffer']]],
+      ['Jacket print', 'print', GARMENT_PRINTS.map((p) => [p, PRINT_LABELS[p]] as [string, string])],
       ['Pants', 'pantsStyle', [['baggy', 'Baggy'], ['slim', 'Slim'], ['race', 'Race']]],
       ['Gloves', 'gloves', [['mitt', 'Mitts'], ['glove', 'Gloves'], ['pipe', 'Pipe gloves']]],
       ['Head', 'headwear', [['helmet', 'Helmet'], ['beanie', 'Beanie'], ['cap', 'Cap']]],

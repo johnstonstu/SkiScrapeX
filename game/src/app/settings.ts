@@ -40,6 +40,8 @@ export interface Settings {
   radioMix: 'all' | 'vocal' | 'instrumental'
   /** 0 to 1, on top of the Sound button. */
   musicVolume: number
+  /** The rider's own grunts, breaths and shouts. */
+  riderVoice: boolean
   /** Follow-camera field of view, degrees. */
   fov: number
   cameraShake: boolean
@@ -76,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lyrics: true,
   radioMix: 'vocal',
   musicVolume: 0.6,
+  riderVoice: true,
   fov: 58,
   cameraShake: true,
   cameraStyle: 'steady',
@@ -422,6 +425,7 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     if (!matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: fine)').matches) keyList(row)
     heading('Sound')
     slider('Volume', 'volume', 0, 1, 0.05, percent)
+    chips('Rider voice', 'riderVoice', [[true, 'On'], [false, 'Off']], 'The odd grunt, breath or shout from your rider')
     chips('Music', 'music', [[true, 'On'], [false, 'Off']], 'A synth that follows how you ski and where you are. Songs with lyrics are on the music player (P, R3 or ♪)')
     if (settings.music) {
       chips('Lyrics', 'lyrics', [[true, 'On'], [false, 'Off']], 'Sing-along lines on screen, by your head on lifts. Also on the player')

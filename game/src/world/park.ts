@@ -72,9 +72,10 @@ export const FEATURES: Record<string, FeatureSpec> = {
   ...Object.fromEntries(Object.entries(KICKERS).map(([k, v]) => [`kicker${k}`, v])),
   rollerS: { kind: 'roller', label: 'Roller', height: 1.5, length: 12, width: 8 },
   rollerL: { kind: 'roller', label: 'Big roller', height: 3, length: 30, width: 10 },
-  box: { kind: 'box', label: 'Flat box', height: 0.6, length: 7, width: 0.5 },
-  rail: { kind: 'rail', label: 'Flat rail', height: 0.8, length: 7, width: 0.08 },
-  downRail: { kind: 'downRail', label: 'Down rail', height: 1.4, length: 9, width: 0.08 },
+  // Longer jibs (Stu, 2026-12-01): room for a spin on, a switch-up and a spin off.
+  box: { kind: 'box', label: 'Flat box', height: 0.6, length: 9, width: 0.5 },
+  rail: { kind: 'rail', label: 'Flat rail', height: 0.8, length: 10, width: 0.08 },
+  downRail: { kind: 'downRail', label: 'Down rail', height: 1.4, length: 11, width: 0.08 },
   flatDownRail: { kind: 'flatDownRail', label: 'Flat-down rail', height: 1.1, length: 10, width: 0.08 },
   stepDown: { kind: 'stepDown', label: 'Step-down', height: 1.2, lipDeg: 20, deck: 3, landingDeg: 26, width: 7 },
   kickerPro: PRO_KICKER,

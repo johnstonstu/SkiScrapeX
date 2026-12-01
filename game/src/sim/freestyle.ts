@@ -1,5 +1,5 @@
 import { PHYSICS } from './constants'
-import { nearestRail, railAt, railLength, type Rail } from './rails'
+import { nearestRail, railAt, railLength, type Rail, type RailHit } from './rails'
 import type { SampleTerrain } from './slopes'
 import { clamp, dot, moveTowardZero, projectOnPlane, wrapAngle, type Vec3 } from './vec'
 
@@ -100,6 +100,42 @@ export const FREESTYLE = {
   hop180Late: 0.12,
   /** Flat score, under the combo's `COMBO_MIN_POINTS` so hops cannot farm a multiplier. */
   hop180Points: 60,
+  /**
+   * Rail pops. Stu, 2026-12-01: "press A to jump off the rail and then turn forwards again",
+   * switch-ups mid-rail, and "2 pretzel 2" (270 on, pretzel 270 out). A pop on a rail comes
+   * back down on it while there is rail left under you (a switch-up) and on the snow when
+   * there is not (an exit). Its spin is a whole number of quarter turns paced to the catch
+   * or the touchdown, as the hop 180 is: back on a rail any quarter is a stop, on the snow
+   * only the ones lined up with travel. With no direction a slide turns the short way to
+   * forward, so riding or popping off sideways no longer lands sideways. All guesses, tune
+   * in play.
+   */
+  /** The stick past this while crouched (jump held) winds up a rail spin that way. */
+  railWindupSteer: 0.5,
+  /**
+   * The stick held that way this long while crouched (seconds) goes one stop further: 270 on,
+   * a swap, a 270 out. Only the crouch counts: a player steering in the air toward forward
+   * after a pop keeps the short turn instead of being carried on round to switch.
+   */
+  railWindupFull: 0.18,
+  /** A wind-up let go of for this long no longer counts, seconds. */
+  railWindupForget: 0.25,
+  /** Crouched on a rail, a stick pushed past `railWindupSteer` balances only this much beyond it. */
+  railCrouchBalance: 0.3,
+  /** Rail spins turn no faster than this (rad/s) and finish this long before the catch or touchdown (s). */
+  railSpinRateMax: 14,
+  railSpinEarly: 0.06,
+  /** With no wind-up, a direction pushed this soon after the pop still picks the spin, seconds. */
+  railLate: 0.12,
+  /** A pop within this many metres of where a rail was caught is still the spin on. */
+  railOnGrace: 1.2,
+  /** Crouched within this many metres of a rail's start and lined up with it, the stick winds up instead of steering. */
+  railTakeOnReach: 4,
+  /** Rail trick points: each quarter of a spin on or out of 180 or more, a 90 switch-up, a 180 swap; a pretzel out scores this much more. */
+  railQuarterPoints: 120,
+  railSwitchUpPoints: 200,
+  railSwapPoints: 350,
+  railPretzelBonus: 1.25,
 } as const
 
 export type GrabKind = 'mute' | 'safety' | 'japan' | 'tail' | 'nose' | 'critical' | 'truck'
@@ -122,6 +158,8 @@ export interface TrickEvent {
   railMetres: number
   /** A hop 180 on plain snow: a small flat score that neither builds nor holds a combo. */
   hop?: boolean
+  /** A rail trick that ended falling off the side. */
+  slipped?: boolean
 }
 
 export interface AirState {
@@ -143,6 +181,33 @@ export interface AirState {
   quick?: number
   /** Hop 180: a direction pressed just after this pop may still start one. */
   quickArmed?: boolean
+  /** `quick` is a rail spin: paced to the predicted catch or touchdown, never cancelled for a long air. */
+  quickRail?: boolean
+  /** A pop onto, along or off a rail. */
+  rail?: RailAir
+  /** Left the snow crouched without popping (a take-on's lip): the charge, so a release a beat later still pops onto the rail. */
+  coyote?: number
+}
+
+/** An air that starts on a rail or is aimed at one. */
+export interface RailAir {
+  /** 'on': popped from the snow onto a rail. 'pop': popped from a rail. 'off': rode or slipped off one. */
+  kind: 'on' | 'pop' | 'off'
+  /** The rail ridden off ('off' never catches it again). */
+  from: Rail | null
+  /** Predicted to come down on a rail (a switch-up or spin on) rather than on the snow. */
+  catches: boolean
+  /** The wound-up direction (-1, 0, 1) and whether it was held long enough while crouched to go one stop further. */
+  dir: number
+  full: boolean
+  /** The skis' heading relative to travel at the pop, radians. */
+  rel: number
+  /** Counts as the spin onto the rail. */
+  spinOn: boolean
+  /** Coming down on a rail: the air time (from the pop) by which it must be caught. */
+  last: number
+  /** With no wind-up, a direction pushed after the stick has been near the middle still picks the spin. */
+  lateArmed: boolean
 }
 
 export interface RailState {
@@ -170,9 +235,252 @@ export interface RailState {
   noseTime: number
   tailTime: number
   pressMetres: number
+  /** Caught out of a real air (a pop or a spin on), not rolled onto off the take-on. */
+  fromAir?: boolean
 }
 
 export type RailPress = 'none' | 'nose' | 'tail'
+
+/**
+ * A whole rail trick, from the first catch to the landing on the snow: the spin on, any
+ * switch-ups and the spin out. It is named and scored once, when the skis land, so a
+ * 270 out counts and an exit that bails does not.
+ */
+export interface RailLine {
+  rail: Rail
+  /** Spin onto the rail in quarter turns, signed (positive to the skier's right). */
+  on: number
+  /** The first position on the rail. */
+  style: RailState['style']
+  /** Switch-ups along the rail: each turn in quarters (signed), and for a 180 which way it faced first (frontswap faces downhill). */
+  ups: { turn: number; side: 'front' | 'back' | null }[]
+  /** Sign of the last turn onto or along the rail, for a pretzel out. */
+  lastTurn: number
+  metres: number
+  pressMetres: number
+  noseTime: number
+  tailTime: number
+  slid: boolean
+  fell: boolean
+}
+
+export function newRailLine(ride: RailState, on = 0): RailLine {
+  return {
+    rail: ride.rail,
+    on,
+    style: ride.style,
+    ups: [],
+    lastTurn: Math.sign(on),
+    metres: 0,
+    pressMetres: 0,
+    noseTime: 0,
+    tailTime: 0,
+    slid: ride.style === 'slide',
+    fell: false,
+  }
+}
+
+/** Add one ride along the rail (from a catch until the skis leave it) to the line. */
+export function foldRailRide(line: RailLine, ride: RailState): void {
+  line.metres += ride.metres
+  line.pressMetres += ride.pressMetres
+  line.noseTime += ride.noseTime
+  line.tailTime += ride.tailTime
+  if (ride.style === 'slide') line.slid = true
+}
+
+/** Quarter turns from forward: 0 forward, 1 skis turned right, 2 switch, 3 turned left. */
+export function quarterOf(rel: number): number {
+  return ((Math.round(rel / (Math.PI / 2)) % 4) + 4) % 4
+}
+
+/**
+ * The spin (radians from the pop, signed: positive to the skier's right) for a pop onto,
+ * along or off a rail, from skis `rel` radians off the direction of travel at the pop. Coming
+ * down on a rail (`catches`) every quarter is a stop, and a spin onto one (`spinOn`) stops in
+ * a slide, 90 or 270. On the snow only the stops lined up with travel will do. With a
+ * direction the first stop that way is taken, the next one with a full wind-up. With none, a
+ * slide turns the short way to forward and a 50-50 stays as it is. `done` radians of it are
+ * already turned with `timeLeft` seconds to go; a stop that cannot be reached in time falls
+ * back to the one before it.
+ */
+export function railSpinTarget(rel: number, dir: number, full: boolean, catches: boolean, spinOn: boolean, timeLeft: number, done = 0): number {
+  const quarter = Math.PI / 2
+  const q0 = quarterOf(rel)
+  // How far the skis are past their nearest quarter: every stop lines up exactly.
+  const residual = wrapAngle(rel - q0 * quarter)
+  const home = q0 === 1 ? -1 : q0 === 3 ? 1 : 0
+  const budget = Math.max(timeLeft - FREESTYLE.railSpinEarly, 0.05) * FREESTYLE.railSpinRateMax
+  if (dir !== 0) {
+    const stops: number[] = []
+    for (let k = 1; k <= 4 && stops.length < 2; k++) {
+      const odd = (q0 + k) % 2 === 1
+      if (catches ? !spinOn || odd : !odd) stops.push(dir * k)
+    }
+    for (let i = full ? 1 : 0; i >= 0; i--) {
+      const spin = stops[i] * quarter - residual
+      if (Math.abs(spin - done) <= budget) return spin
+    }
+  }
+  // No direction, or no time for one: a spin onto a rail lands as it faces, anything else goes home.
+  return spinOn && catches ? 0 : home * quarter - residual
+}
+
+/** The press held longest along a rail line, if it lasted long enough to count. */
+function linePress(line: RailLine): RailPress {
+  const best = Math.max(line.noseTime, line.tailTime)
+  if (best < FREESTYLE.pressMinTime) return 'none'
+  return line.noseTime >= line.tailTime ? 'nose' : 'tail'
+}
+
+/** A spin out the other way to the last turn onto or along the rail. */
+function isPretzel(line: RailLine, out: number): boolean {
+  return Math.abs(out) >= 2 && line.lastTurn !== 0 && Math.sign(out) === -line.lastTurn
+}
+
+/**
+ * "50-50 Rail", "Nose Press Slide Box", "270 On Slide Rail, Frontswap, Pretzel 270 Out" or,
+ * for 270 on and a pretzel 270 out with nothing between, "2 Pretzel 2 Rail". `out` is the spin
+ * off the end in quarter turns; `landedSwitch` whether it came down switch.
+ */
+export function railLineName(line: RailLine, out = 0, landedSwitch = false): string {
+  const kind = line.rail.kind === 'box' ? 'Box' : 'Rail'
+  const on = Math.abs(line.on)
+  const quarters = Math.abs(out)
+  const pretzel = isPretzel(line, out)
+  const slipped = line.fell ? ' (slipped off)' : ''
+  if (on === 3 && quarters === 3 && pretzel && !line.ups.length) return `2 Pretzel 2 ${kind}${slipped}`
+  const press = linePress(line)
+  const parts = [`${on >= 2 ? `${on * 90} On ` : ''}${press === 'nose' ? 'Nose Press ' : press === 'tail' ? 'Tail Press ' : ''}${line.style === 'slide' ? 'Slide' : '50-50'} ${kind}`]
+  for (const up of line.ups) parts.push(Math.abs(up.turn) >= 2 ? (up.side === 'front' ? 'Frontswap' : up.side === 'back' ? 'Backswap' : '180 Switch-Up') : 'Switch-Up')
+  if (quarters >= 2) parts.push(`${pretzel ? 'Pretzel ' : ''}${quarters * 90} Out`)
+  else if (quarters === 1 && landedSwitch) parts.push('Out to Switch')
+  return parts.join(', ') + slipped
+}
+
+/** Points for a rail line: length, slides and presses as before, plus spins on, switch-ups and spins out. */
+export function railLinePoints(line: RailLine, out = 0, landedSwitch = false): number {
+  const { railQuarterPoints: quarterPts, railSwitchUpPoints, railSwapPoints, railPretzelBonus, pressPointsPerMetre } = FREESTYLE
+  let points = 150 + 60 * line.metres + (line.slid ? 100 : 0) + pressPointsPerMetre * line.pressMetres
+  const on = Math.abs(line.on)
+  if (on >= 2) points += quarterPts * on
+  for (const up of line.ups) points += Math.abs(up.turn) >= 2 ? railSwapPoints : railSwitchUpPoints
+  const quarters = Math.abs(out)
+  if (quarters >= 2) points += quarterPts * quarters * (isPretzel(line, out) ? railPretzelBonus : 1)
+  else if (quarters === 1 && landedSwitch) points += quarterPts / 2
+  return Math.round(points * (line.fell ? 0.3 : 1))
+}
+
+/**
+ * Where a rail can catch a rider dropping onto it: within reach of the rail, coming down
+ * (not rising relative to the rail) to within a few centimetres of its top, travelling
+ * along it, and inside its ends. `skip` is a rail that may not catch them.
+ */
+export function railCatchAt(rails: readonly Rail[], position: Vec3, velocity: Vec3, skip: Rail | null = null, above = 0.04): RailHit | null {
+  const hit = nearestRail(skip ? rails.filter((r) => r !== skip) : rails, position.x, position.z, FREESTYLE.railReach)
+  if (!hit) return null
+  const dy = position.y - hit.top
+  if (dy < FREESTYLE.railBelow || dy > above) return null
+  const vAlong = dot(velocity, hit.tangent)
+  if (velocity.y - vAlong * hit.tangent.y > 0) return null
+  if (hit.s < 0.1 || hit.s > railLength(hit.rail) - 0.25) return null
+  const tangentHeading = Math.atan2(-hit.tangent.x, hit.tangent.z)
+  const travelOff = Math.abs(wrapAngle(Math.atan2(-velocity.x, velocity.z) - tangentHeading))
+  const align = (FREESTYLE.railAlignDeg * Math.PI) / 180
+  if (travelOff > align && Math.PI - travelOff > align) return null
+  return hit
+}
+
+/** The rails passing within `reach` metres (horizontally) of (x, z). */
+export function railsWithin(rails: readonly Rail[], x: number, z: number, reach: number): readonly Rail[] {
+  return rails.length ? rails.filter((rail) => nearestRail([rail], x, z, reach) !== null) : rails
+}
+
+/**
+ * The rails with some of their length straight ahead of a rider at (x, z) travelling (vx, vz):
+ * within `reach` metres along the line of travel and close beside it. A pop toward a
+ * kicker, with the jib lane off to one side, has none.
+ */
+export function railsAhead(rails: readonly Rail[], x: number, z: number, vx: number, vz: number, reach: number): readonly Rail[] {
+  const speed = Math.hypot(vx, vz)
+  if (speed < 0.5) return []
+  const ux = vx / speed
+  const uz = vz / speed
+  const beside = FREESTYLE.railReach + 1
+  return rails.filter((rail) =>
+    rail.points.some((p) => {
+      const along = (p.x - x) * ux + (p.z - z) * uz
+      return along > 0 && along < reach && Math.abs((p.z - z) * ux - (p.x - x) * uz) < beside
+    }),
+  )
+}
+
+/**
+ * A rail or box starting just ahead and lined up with travel: on its take-on, where a
+ * crouched rider's stick winds up a spin onto it rather than steering off the line.
+ */
+export function railStartAhead(rails: readonly Rail[], position: Vec3, velocity: Vec3): boolean {
+  const speed = Math.hypot(velocity.x, velocity.z)
+  if (speed < 1) return false
+  const ux = velocity.x / speed
+  const uz = velocity.z / speed
+  const align = Math.cos((FREESTYLE.railAlignDeg * Math.PI) / 180)
+  for (const rail of rails) {
+    const a = rail.points[0]
+    const b = rail.points[1]
+    const dx = a.x - position.x
+    const dz = a.z - position.z
+    const ahead = dx * ux + dz * uz
+    if (ahead < -0.5 || ahead > FREESTYLE.railTakeOnReach) continue
+    const tx = b.x - a.x
+    const tz = b.z - a.z
+    const length = Math.hypot(tx, tz)
+    if (length < 1e-6 || (tx * ux + tz * uz) / length < align) continue
+    if (Math.abs(dz * tx - dx * tz) / length <= FREESTYLE.railReach + 0.5) return true
+  }
+  return false
+}
+
+/**
+ * Where a pop onto, along or off a rail comes down: on the first rail it drops back onto
+ * (`railCatchAt`) or on the snow. For a rail, `first` is when the skis first meet its top and
+ * `time` the last moment it can still be caught (before they drop below the top or run off
+ * its end), so a late spin has all the air there is. On the snow both are the touchdown.
+ * Gravity only; `skip` is a rail that cannot catch it.
+ */
+export function predictRailAir(
+  rails: readonly Rail[],
+  position: Vec3,
+  velocity: Vec3,
+  sampleTerrain: SampleTerrain,
+  skip: Rail | null = null,
+  horizon = 1.6,
+  step = 1 / 120,
+): { time: number; first: number; rail: Rail | null } {
+  let { x, y, z } = position
+  let vy = velocity.y
+  const near = railsWithin(rails, x, z, Math.hypot(velocity.x, velocity.z) * horizon + FREESTYLE.railReach + 1)
+  let caught: Rail | null = null
+  let first = 0
+  let last = 0
+  for (let t = step; t <= horizon; t += step) {
+    x += velocity.x * step
+    z += velocity.z * step
+    vy -= PHYSICS.gravity * step
+    y += vy * step
+    const hit = near.length ? railCatchAt(near, { x, y, z }, { x: velocity.x, y: vy, z: velocity.z }, skip) : null
+    if (hit && (!caught || hit.rail === caught)) {
+      if (!caught) first = t
+      caught = hit.rail
+      last = t
+      continue
+    }
+    if (caught) break
+    const ground = sampleTerrain(x, z)
+    if (!ground || y <= ground.height) return { time: t, first: t, rail: null }
+  }
+  return caught ? { time: Math.max(step, last - step), first, rail: caught } : { time: horizon, first: horizon, rail: null }
+}
 
 /** Fresh press fields for a new rail. `armed` is false when pitch is already held. */
 export function newPressState(armed: boolean): Pick<RailState, 'press' | 'pressTime' | 'pressCharge' | 'pressArmed' | 'noseTime' | 'tailTime' | 'pressMetres'> {
@@ -219,13 +527,15 @@ export function stepRotation(
   air.flipRate = approach(air.flipRate, flipTarget, FREESTYLE.flipAccel * dt)
 
   // A hop that turns out to be a real jump is spun by hand, as any other air.
-  if (air.quick && air.time <= dt && air.timeToLand > FREESTYLE.hop180MaxAir) air.quick = 0
+  if (air.quick && !air.quickRail && air.time <= dt && air.timeToLand > FREESTYLE.hop180MaxAir) air.quick = 0
   const quick = air.quick ?? 0
   const hop180 = quick !== 0
   if (hop180) {
-    // Half a turn, paced to be round just before the skis touch; the stick is not needed.
-    const left = Math.max(air.timeToLand - FREESTYLE.hop180Early, 0.03)
-    air.spinRate = clamp((quick - air.spin) / left, -FREESTYLE.hop180RateMax, FREESTYLE.hop180RateMax)
+    // Half a turn (or a rail spin's quarters), paced to be round just before the skis touch; the stick is not needed.
+    const early = air.quickRail ? FREESTYLE.railSpinEarly : FREESTYLE.hop180Early
+    const rateMax = air.quickRail ? FREESTYLE.railSpinRateMax : FREESTYLE.hop180RateMax
+    const left = Math.max(air.timeToLand - early, 0.03)
+    air.spinRate = clamp((quick - air.spin) / left, -rateMax, rateMax)
   }
   if (assist && air.timeToLand < FREESTYLE.assistWindow) {
     const left = Math.max(air.timeToLand, 0.05)
@@ -403,7 +713,14 @@ export function tryCaptureRail(
   const travelOff = Math.abs(wrapAngle(travel - tangentHeading))
   const align = (FREESTYLE.railAlignDeg * Math.PI) / 180
   if (travelOff > align && Math.PI - travelOff > align) return null
-  // Skis along the rail (50-50) or across it (slide), either way round.
+  return captureRail(hit, velocity, heading)
+}
+
+/** The rail ride that starts at `hit` for skis on `heading`: along the rail (50-50) or across it (slide), either way round. */
+export function captureRail(hit: RailHit, velocity: Vec3, heading: number): RailState {
+  const align = (FREESTYLE.railAlignDeg * Math.PI) / 180
+  const vAlong = dot(velocity, hit.tangent)
+  const tangentHeading = Math.atan2(-hit.tangent.x, hit.tangent.z)
   const skiOff = wrapAngle(heading - tangentHeading)
   const along = Math.min(Math.abs(skiOff), Math.PI - Math.abs(skiOff))
   const style: RailState['style'] = along < align ? '5050' : Math.abs(along - Math.PI / 2) < align ? 'slide' : '5050'
