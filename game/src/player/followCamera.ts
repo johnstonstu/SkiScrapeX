@@ -74,6 +74,8 @@ export interface FollowOptions {
   dip?: number
   /** Position follow rate override, 1/s (a hand-over from a held shot is slower). */
   rate?: number
+  /** Share of the follow lag at speed taken back (0..1): the sled at 100 km/h would otherwise trail 7 m further back. */
+  lead?: number
   /** Be there this frame. */
   snap?: boolean
   /** Snap the heading only (the first frame out of a held shot). */
@@ -235,10 +237,13 @@ export function createFollowCamera() {
         const smoothUnder = under.height - (under.mogulHeight ?? 0)
         wantY = Math.max(wantY, smoothUnder + height * FOLLOW.slopeClearance, under.height + FOLLOW.minClearance)
       }
-      const k = snap ? 1 : toward(options.rate ?? FOLLOW.rate, dt)
-      frame.x = mix(frame.x, wantX, k)
+      const followRate = options.rate ?? FOLLOW.rate
+      const k = snap ? 1 : toward(followRate, dt)
+      // Chasing a fast machine: aim ahead by the distance the easing would lose, so it stays close.
+      const lead = snap ? 0 : clamp(options.lead ?? 0, 0, 1) / followRate
+      frame.x = mix(frame.x, wantX + state.vx * lead, k)
       frame.y = mix(frame.y, wantY, k)
-      frame.z = mix(frame.z, wantZ, k)
+      frame.z = mix(frame.z, wantZ + state.vz * lead, k)
 
       // The look: a point ahead of the rider, tipped down the hill by a share of the slope ahead.
       const ahead = FOLLOW.ahead + FOLLOW.bumpAhead * bumps

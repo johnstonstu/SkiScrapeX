@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import './ui/theme.css'
 import './ui/hud.css'
 import './ui/menus.css'
-import { PHYSICS, PRESETS, advance, blendState, createClock, createSkiState, createPoseHistory, renderAlpha, createPreset, createSkier, landingSpot, resetSkier, skiFrame, type SkiState, type SurfaceSample } from './sim'
+import { PHYSICS, PRESETS, advance, beginCrash, blendState, createClock, createSkiState, createPoseHistory, renderAlpha, createPreset, createSkier, landingSpot, resetSkier, skiFrame, type SkiState, type SurfaceSample } from './sim'
 import { createSkierView, type SkierPose } from './render/rider/skierView'
 import { createLandingMarker } from './render/rider/landingMarker'
 import { createSlopeView } from './render/terrain/slopeView'
@@ -338,10 +338,22 @@ const flow = createChallengeFlow(game, { ui, controls, tricks, race, comp, runou
 const sled = createSledRide(game, {
   root: () => apexRoot,
   spawnAt: (at) => spawn(true, at),
+  thrown: (at, vx, vz, speed) => {
+    spawn(true, at)
+    game.skier.vx = vx
+    game.skier.vz = vz
+    beginCrash(game.skier, speed)
+    tricks.show('Wrecked', `${Math.round(speed * 3.6)} km/h into it`, 'crash')
+    sound.treeHit(speed, true)
+    haptics.nearMiss(speed)
+  },
   transition: (message, seconds, then) => flow.transition(message, seconds, then),
   show: (title, detail) => tricks.show(title, detail, 'bank'),
   input: () => inputMode(),
-  setDriving: (on) => rig.setStyle(on ? 'tight' : settings.cameraStyle),
+  setDriving: (on) => {
+    rig.setStyle(on ? 'tight' : settings.cameraStyle)
+    rig.setLead(on ? 0.75 : 0)
+  },
   blocked: (x, z, radius) => Boolean(game.stage.trunks?.hit(x, z, radius) || game.stage.buildings?.hit(x, z)),
   looseDepth: (x, z) => game.stage.env.sampleSurface?.(x, z).depth ?? 0,
   gear: () => ({ kind: outfit.model === 'snowboard' ? 'snowboard' : 'skis', colour: outfit.skis }),

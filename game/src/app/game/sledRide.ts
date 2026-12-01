@@ -21,6 +21,8 @@ export interface SledHooks {
   root(): THREE.Object3D
   /** Put the rider on foot at a spot (the sled stays where it is). */
   spawnAt(at: Spawn): void
+  /** Throw the rider off at a spot, sliding at (vx, vz), crashed (a hard hit at speed). */
+  thrown(at: Spawn, vx: number, vz: number, speed: number): void
   /** A short fade with a message, then `then` (physics waits). */
   transition(message: string, seconds: number, then: () => void): void
   /** A short card. */
@@ -38,6 +40,8 @@ export interface SledHooks {
   press(): void
 }
 
+/** Into a tree or a wall faster than this, m/s (about 40 km/h), the rider goes over the bars. */
+const THROW_SPEED = 11
 /** Close enough to the parked sled to get on, metres. */
 const REACH = 10
 /** Slower than this on foot to get on or call the sled, m/s. */
@@ -164,6 +168,27 @@ export function createSledRide(game: GameState, hooks: SledHooks) {
     sled.forward = 0
     sled.load = 0
     hooks.spawnAt({ x, z, heading: downhill(x, z) ?? sled.heading })
+  }
+
+  /**
+   * A hard hit: the rider goes over the bars and slides on past, glancing off to the open side,
+   * and the sled stays where it hit. Get up and press the sled button to get back on.
+   */
+  function throwOff(vx: number, vz: number, speed: number) {
+    if (!sled) return
+    riding = false
+    auto = false
+    since = 0
+    hooks.setDriving(false)
+    const sx = Math.cos(sled.heading)
+    const sz = Math.sin(sled.heading)
+    // The side with no tree or wall, else the left.
+    const side = hooks.blocked(sled.x + sx * 1.8, sled.z + sz * 1.8, 0.6) && !hooks.blocked(sled.x - sx * 1.8, sled.z - sz * 1.8, 0.6) ? -1 : 1
+    const x = sled.x + sx * 1.8 * side
+    const z = sled.z + sz * 1.8 * side
+    const keep = 0.35
+    const out = speed * 0.18 * side
+    hooks.thrown({ x, z, heading: sled.heading }, vx * keep + sx * out, vz * keep + sz * out, speed)
   }
 
   /** End a ride without moving the rider (a spawn is putting them somewhere). */
@@ -315,9 +340,16 @@ export function createSledRide(game: GameState, hooks: SledHooks) {
       }
     }
     for (let i = 0; i < scale; i++) {
+      const vx = sled.vx
+      const vz = sled.vz
+      const fast = Math.abs(sled.forward)
       if (!stepSled(sled, control, sample, dt, env)) {
         hooks.show('Edge of the map', 'Turn back')
         break
+      }
+      if (sled.blocked && fast > THROW_SPEED) {
+        throwOff(vx, vz, fast)
+        return true
       }
     }
     writeSkier()

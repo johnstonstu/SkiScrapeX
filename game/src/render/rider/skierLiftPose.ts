@@ -72,14 +72,16 @@ export function applySledPose(args: SledRiderPose & {
   const hang = THREE.MathUtils.clamp(lean, -0.7, 0.7) * (0.12 + 0.2 * stand) + sidehill * 0.1 * stand
   const rise = 0.5 + 0.25 * stand - 0.15 * absorb * (0.4 + 0.6 * stand)
   hips.position.set(-hang, rise, -0.02 + 0.07 * stand + fore * 0.06)
-  hips.rotation.z = lean * 0.35 + bars * 0.05
+  // The sled leans under the rider; the body stays nearer upright (hips over the inside board,
+  // torso back toward vertical), so a hard carve reads as a lean, not a fall off the side.
+  hips.rotation.z = -lean * 0.28 + bars * 0.05
   spine.rotation.x = 0.34 + 0.24 * stand + fore * 0.14 + absorb * 0.12
-  spine.rotation.z = lean * 0.3 + bars * 0.08
+  spine.rotation.z = -lean * 0.14 + bars * 0.08
   chest.rotation.x = 0.08 + 0.08 * stand
   // Eyes up the track over the windscreen, level through a lean, into the turn.
   head.rotation.x = -0.32 - 0.22 * stand - fore * 0.1
   head.rotation.y = bars * 0.25 + lean * 0.35
-  head.rotation.z = -lean * 0.45
+  head.rotation.z = -lean * 0.3
   // Boots on the running boards, toes out a little; the uphill one forward on a sidehill.
   const ahead = Math.abs(sidehill) * 0.16 * stand
   skis[0].position.set(0.34, -0.06, 0.3 + (sidehill < 0 ? ahead : -ahead * 0.5))
