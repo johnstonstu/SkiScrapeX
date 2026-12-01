@@ -147,7 +147,7 @@ export const LEGS = {
   manualTip: 0.7,
   manualWobble: 0.3,
   manualTire: 0.15,
-  manualStick: 2.2,
+  manualStick: 1.6,
   manualSlip: 0.12,
   pressPoints: 45,
   pressMaxTime: 4,

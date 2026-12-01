@@ -57,6 +57,8 @@ export const BODY = {
    */
   manualFrom: 0.3,
   manualLoad: 0.8,
+  /** The middle share of that band where the stick neither adds to nor eases the manual: a thumb does not hold a stick to a hair. */
+  manualRest: 0.3,
 }
 
 /** Up or down on the sticks past this flips in the air and picks the grab (as on the one stick). */
@@ -149,7 +151,10 @@ export function createTwoStick() {
           if (manualOn) {
             weightFore = Math.sign(by) * Math.max(depth, LEGS.pressLevel)
             const mid = (BODY.manualFrom + BODY.manualLoad) / 2
-            if (depth < BODY.manualLoad) manual = clamp1((depth - mid) / (BODY.manualLoad - mid))
+            if (depth < BODY.manualLoad) {
+              const off = clamp1((depth - mid) / (BODY.manualLoad - mid))
+              manual = Math.abs(off) <= BODY.manualRest ? 0 : (Math.sign(off) * (Math.abs(off) - BODY.manualRest)) / (1 - BODY.manualRest)
+            }
           }
           tip = [clamp1(steer + out), clamp1(steer - out)]
           fore = [clamp1(weightFore + way * into), clamp1(weightFore - way * into)]

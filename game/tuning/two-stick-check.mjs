@@ -122,8 +122,9 @@ await shot('01-start')
   // Snowboard: a tail manual at speed, the right stick held partway back (no crouch).
   if (gear === 'board') {
     await place(60)
-    await pad(0, 0, 0, 0.55); await gameWait(1)
-    log.manual = await state(); log.manualCrouch = await page.evaluate(() => window.__game.skier.popCharge ?? null); await shot('05-manual')
+    await pad(0, 0, 0, 0.55); await gameWait(0.4)
+    await shot('05-manual'); await gameWait(0.6)
+    log.manual = await state(); log.manualCrouch = await page.evaluate(() => window.__game.skier.popCharge ?? null)
     await pad(0, 0, 0, 0); await gameWait(0.5)
     log.afterManual = await state()
   }
