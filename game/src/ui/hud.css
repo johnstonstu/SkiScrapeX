@@ -219,6 +219,8 @@ body:has(#ride:not([hidden])) #help, body:has(#coach:not([hidden])) #help, .touc
 #credits a { color: inherit; pointer-events: auto; }
 #credits:empty { display: none; }
 body:has(#title-screen:not([hidden])) #credits { color: var(--faint); }
+/* On a lift the ride bar sits on the bottom edge: the credits wait on the title and pause screens. */
+body:has(#ride:not([hidden])) #credits { display: none; }
 
 /* Transitions between runs and lifts: a soft dark wash and a title card. */
 #fade {
