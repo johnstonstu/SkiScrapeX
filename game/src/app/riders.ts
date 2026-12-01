@@ -59,12 +59,12 @@ const LOOK_KEYS = Object.keys(RIDERS[0].look) as (keyof RiderLook)[]
 
 /** The starter rider this outfit is, or null when it has been changed by hand (the player's own). */
 export function riderOf(outfit: Outfit): Rider | null {
-  return RIDERS.find((rider) => LOOK_KEYS.every((key) => rider.look[key] === outfit[key])) ?? null
+  return RIDERS.find((rider) => LOOK_KEYS.every((key) => rider.look[key] === outfit[key]) && (rider.look.print ?? 'none') === (outfit.print ?? 'none')) ?? null
 }
 
 /** Put a rider's look on, keeping skis or snowboard as chosen. */
 export function wearRider(outfit: Outfit, look: RiderLook): void {
-  Object.assign(outfit, look)
+  Object.assign(outfit, { print: 'none' }, look)
 }
 
 export type Ride = 'skis' | 'snowboard'

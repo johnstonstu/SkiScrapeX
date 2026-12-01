@@ -18,6 +18,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { applyTextureBudget } from '../textureBudget'
 import { createGarmentMaterial, createRiderWeather, type GarmentSurface, type RiderWeather } from './garmentMaterial'
 import { buildPackStraps } from './packStraps'
+import { applyPrint, type GarmentPrint } from './garmentPrints'
 
 export type JacketStyle = 'shell' | 'parkrat' | 'racer' | 'hoodie' | 'puffer'
 export type PantsStyle = 'baggy' | 'slim' | 'race'
@@ -187,6 +188,8 @@ export interface GarmentColours {
   base: THREE.ColorRepresentation
   accent: THREE.ColorRepresentation
   trim: THREE.ColorRepresentation
+  /** Printed fabric on the base panels (garmentPrints.ts); plain when unset. */
+  print?: GarmentPrint
 }
 
 /** Surface and looseness per garment (see GarmentSurface); anything missing gets cloth defaults. */
@@ -323,6 +326,7 @@ export function createRiderSkin(
         slot.uBase.value.set(own.base)
         slot.uAccent.value.set(own.accent)
         slot.uTrim.value.set(own.trim)
+        void applyPrint(slot, own.print, own.accent)
       }
       refresh()
     },

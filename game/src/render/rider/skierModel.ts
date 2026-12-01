@@ -16,6 +16,7 @@ import { makeBoardBoot, makeSkiBoot } from './riderBoot'
 import { jacketGeometry, fabricWeave } from './riderCloth'
 import { ClothPhysics } from './clothPhysics'
 import type { RiderSnow } from './riderSnow'
+import type { GarmentPrint } from './garmentPrints'
 import { createRiderSkin, garmentsFor, loadGarmentMaps, loadRiderAsset, type GarmentColours, type GloveStyle, type Headwear, type JacketStyle, type PantsStyle, type RiderAsset, type RiderSkin } from './riderSkin'
 
 /** Binding centres and boot yaw in the snowboard's local frame. */
@@ -44,6 +45,8 @@ export interface RiderLook {
   skiGraphic?: SkiGraphic
   skiAccent?: string
   backpack?: boolean
+  /** Printed jacket fabric (garmentPrints.ts). */
+  print?: GarmentPrint
 }
 
 export type SkiGraphic = 'solid' | 'stripes' | 'chevron' | 'camo' | 'fade' | 'checker' | 'topo' | 'nugget'
@@ -665,7 +668,7 @@ export function buildRider() {
     const pantsPatch = '#' + new THREE.Color(look.pants).multiplyScalar(0.72).getHexString()
     const dark = '#1b1f24'
     const colours: Record<string, GarmentColours> = {
-      jacket: { base: look.jacket, accent, trim: dark },
+      jacket: { base: look.jacket, accent, trim: dark, print: look.print },
       pants: { base: look.pants, accent: pantsPatch, trim: dark },
       gloves: { base: '#17191d', accent, trim: '#4b5058' },
       gloves_pipe: { base: '#2b2f36', accent: '#7a6450', trim: dark },
