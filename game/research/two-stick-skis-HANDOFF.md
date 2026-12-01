@@ -92,9 +92,15 @@ Changed: `sim/skier.ts` (grip, washout, presses, butters, pops, hopToLine, scori
    read it first), and the report to Stu.
 4. Trade-offs to tell Stu: both sticks up presses instead of tucking between about 18 and 40
    km/h; loading a flick crouches while the sticks are held; a tuck on a button may suit better.
-5. The rail thread ("Improve rail exits and switch-ups") touches the same air code (momentum,
-   poses, finishAir naming, trickName and trickPoints, AirState fields, TrickEvent 'snow', SkiInput
-   legs and noPop). Merge carefully if it lands first.
+5. Overlap with the rail thread, now draft PR #208 (branch `claude/project-thread-5ti3si`, also
+   into `claude/project-thread-e5n1gt`): stepAir opens with a coyote-pop block (air.coyote) and a
+   rail-air block (air.rail), rail capture uses railCatchAt, the landing publishes state.railLine
+   before the normal grade. AirState gains quickRail, rail, coyote; TrickEvent gains slipped;
+   SkiState gains railLine, spinDir, spinHeld, spinIdle. stepGround zeroes steering while crouched
+   within 4 m of a lined-up rail start and passes the pop vector to beginRailAir; stepSkier calls
+   trackRailWindup every step with steer, jump and released. The legs input must feed the rail
+   wind-up the same values. Whichever lands second merges those spots (the rail thread offered to
+   do it if theirs goes second).
 
 ## Research used
 
