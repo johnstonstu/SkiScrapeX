@@ -148,9 +148,18 @@ await shot('01-start')
   await pad(0, 0, 0, 0); await gameWait(0.3)
   await pad(0, 0, 0, 0.95); await gameWait(0.3)
   await flickBody(0, -0.8)
-  log.ollieUp = await until(() => !window.__game.skier.grounded, null, 5000)
-  await page.evaluate(() => { window.__game.skier.vy += 6 })
-  await pad(0, 0, -1, 0); await gameWait(0.5)
+  // In the page, in one go (a round trip per step is slower than the air at a few frames a second):
+  // on takeoff add height, let the game see the stick centred sideways in the air (a pose only
+  // starts once it has been), then move the right stick left.
+  log.ollieUp = await page.evaluate(() => new Promise((done) => {
+    const end = performance.now() + 5000
+    const tick = () => {
+      const s = window.__game.skier
+      if (!s.grounded) { s.vy += 6; window.__frames(3).then(() => { window.__setPad(0, 0, -1, 0); done(true) }) } else if (performance.now() > end) done(false); else requestAnimationFrame(tick)
+    }
+    tick()
+  }))
+  log.posed = await until(() => window.__game.skier.legs?.pose != null, null, 5000)
   log.cross = await state(); await shot('09-iron-cross')
   await pad(0, 0, 0, 0)
   await until(() => window.__game.skier.grounded, null, 20000)
