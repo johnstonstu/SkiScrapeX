@@ -257,6 +257,15 @@ describe('two-stick skis: steer + body', () => {
     expect(pose(0, 0)).toBeNull()
   })
 
+  it('the thumb can go from the flick straight round to a pose; a lean held off a lip is not one', () => {
+    const flicked = createTwoStick()
+    flicked.read({ lx: 0, ly: 0, rx: 0, ry: -0.9 }, 0, 1, 'body', 'air')
+    expect(legPose(readLegs(flicked.read({ lx: 0, ly: 0, rx: -1, ry: 0 }, 0.1, 1, 'body', 'air').legs)).pose).toBe('cross')
+    const leaning = createTwoStick()
+    leaning.read({ lx: 0.8, ly: 0, rx: -1, ry: 0 }, 0, 1, 'body', 'snow')
+    expect(legPose(readLegs(leaning.read({ lx: 0, ly: 0, rx: -1, ry: 0 }, 0.1, 1, 'body', 'air').legs)).pose).toBeNull()
+  })
+
   it('on a snowboard the right stick does not pose the legs', () => {
     const reader = createTwoStick()
     reader.read({ lx: 0, ly: 0, rx: 0, ry: 0 }, 0, 1, 'body', 'air', false)
