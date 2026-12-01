@@ -152,6 +152,6 @@ Dev-facing event and challenge specifications for `johnstonstu/SkiScrapeX` (Thre
 - **Game Data Needed:** 12 collectible trigger spheres with world coords, persistent collection HUD, progression badge unlock.
 
 ## Stu's local knowledge: Shoot the Chute finish (added 2026-11-24)
-Source: Stuart Johnston (Apex freestyle coach). He says it was before his time and is passing on local lore.
+Source: local knowledge, passed on as lore from before the contributor's time.
 - The upper parking lot used to be the bottom of the old Gunbarrel. Racers straight-lined from the top of the mountain down through the Chute and stopped in front of the upper parking lot, where the cars parked and the crowd hung out.
 - Game design implication: put the start near the summit, set the finish line and speed trap just above the upper lot, and add a run-out and stopping zone in front of the lot. Line the finish area with spectators and parked cars for atmosphere.

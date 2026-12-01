@@ -1204,7 +1204,7 @@ From the Apex research handoff (`docs/review/apex-terrain-handoff.md`, `run-prof
 
 ## 0.8.8 (2026-11-23): Graphics that fit the machine
 
-From 0.8.7 failing to draw on Stu's older Intel MacBook: Chrome lost the WebGL context and then switched WebGL off for the browser, leaving menus and sound over a blank screen.
+From 0.8.7 failing to draw on an older Intel MacBook: Chrome lost the WebGL context and then switched WebGL off for the browser, leaving menus and sound over a blank screen.
 
 ### Added
 - Auto graphics read the graphics chip and start at a level it can run: Low for older Intel graphics, software rendering and phones; Medium for Iris Xe, older dedicated laptop chips and anything unrecognised; High for Apple silicon and current NVIDIA, AMD and Intel Arc cards. Settings shows the reason next to Auto.
