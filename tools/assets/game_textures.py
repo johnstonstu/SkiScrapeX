@@ -10,6 +10,9 @@ Outputs:
 - models/rider/board/sunset.webp: resort-race-01/striped-board.webp, a strip
   cut to the snowboard deck's proportions (0.28 m by 1.56 m, skierModel.ts) so
   the bands keep their angle and cross the deck instead of stretching along it.
+- models/rider/board/sunset-ski.webp: the same art cut to a ski (0.13 m by 1.83 m).
+- textures/wood/silver-cedar.webp: the resort-race-01 cedar siding tile at 512 px,
+  on the Quickdraw top operator hut.
 - textures/signs/quickdraw-quad.webp: winter-resort-02/quickdraw-quad.webp at
   1024 px wide for the panel on the Quickdraw top terminal (liftSign.ts).
 """
@@ -20,21 +23,34 @@ from PIL import Image
 
 GAME_PUBLIC = Path(__file__).resolve().parents[2] / 'game' / 'public'
 
-# The deck's top in metres (skierModel.ts: outline half-length 0.78, UV width 0.28).
-DECK_WIDTH = 0.28
-DECK_LENGTH = 1.56
-BOARD_HEIGHT_PX = 1024
+# Top sheets in metres (skierModel.ts): the deck's outline is 1.56 m long with UVs
+# 0.28 m across; a ski is 1.83 m long and about 0.13 m across at its widest.
+DECK = (0.28, 1.56)
+SKI = (0.13, 1.83)
+TOP_SHEET_HEIGHT_PX = 1024
 SIGN_WIDTH_PX = 1024
+# Repeating wood tiles: metres per tile are set in the game (woodTiles.ts).
+TILE_PX = 512
 
 
-def board(source: Path, out: Path) -> None:
-    art = Image.open(source).convert('RGB')
-    w, h = art.size
-    strip = round(h * DECK_WIDTH / DECK_LENGTH)
-    left = (w - strip) // 2
-    cropped = art.crop((left, 0, left + strip, h))
-    width = round(BOARD_HEIGHT_PX * DECK_WIDTH / DECK_LENGTH)
-    cropped.resize((width, BOARD_HEIGHT_PX), Image.LANCZOS).save(out, 'WEBP', quality=86, method=6)
+def strip(size: tuple[float, float]):
+    """A centre strip of portrait art cut to a top sheet's width:length, so stripes keep their angle."""
+    across, length = size
+
+    def make(source: Path, out: Path) -> None:
+        art = Image.open(source).convert('RGB')
+        w, h = art.size
+        cut = round(h * across / length)
+        left = (w - cut) // 2
+        cropped = art.crop((left, 0, left + cut, h))
+        width = max(16, round(TOP_SHEET_HEIGHT_PX * across / length))
+        cropped.resize((width, TOP_SHEET_HEIGHT_PX), Image.LANCZOS).save(out, 'WEBP', quality=86, method=6)
+    return make
+
+
+def tile(source: Path, out: Path) -> None:
+    """A seamless square tile (the library's tiles match at opposite edges), downsized."""
+    Image.open(source).convert('RGB').resize((TILE_PX, TILE_PX), Image.LANCZOS).save(out, 'WEBP', quality=82, method=6)
 
 
 def sign(source: Path, out: Path) -> None:
@@ -91,7 +107,9 @@ def main() -> None:
         sys.exit('usage: python tools/assets/game_textures.py <SkiScrapeX-assets/output>')
     library = Path(sys.argv[1])
     jobs = [
-        (board, library / 'resort-race-01' / 'striped-board.webp', GAME_PUBLIC / 'models' / 'rider' / 'board' / 'sunset.webp'),
+        (strip(DECK), library / 'resort-race-01' / 'striped-board.webp', GAME_PUBLIC / 'models' / 'rider' / 'board' / 'sunset.webp'),
+        (strip(SKI), library / 'resort-race-01' / 'striped-board.webp', GAME_PUBLIC / 'models' / 'rider' / 'board' / 'sunset-ski.webp'),
+        (tile, library / 'resort-race-01' / 'silver-cedar.webp', GAME_PUBLIC / 'textures' / 'wood' / 'silver-cedar.webp'),
         (sign, library / 'winter-resort-02' / 'quickdraw-quad.webp', GAME_PUBLIC / 'textures' / 'signs' / 'quickdraw-quad.webp'),
     ]
     cards = GAME_PUBLIC / 'textures' / 'trees' / 'cards.webp'

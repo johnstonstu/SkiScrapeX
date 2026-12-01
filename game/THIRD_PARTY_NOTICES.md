@@ -80,8 +80,9 @@ assigned to the user; it is shipped here under the project's MIT licence.
 Outputs are not guaranteed unique. The exact prompts, model and dates are in
 `tools/assets/prompts/`. Raw generations are not kept in the repository.
 
-The striped snowboard top sheet (`public/models/rider/board/sunset.webp`), the
-tree cut-out atlas (`public/textures/trees/cards.webp`) and the Quickdraw Quad
+The striped top sheets (`public/models/rider/board/sunset.webp` and
+`sunset-ski.webp`), the silver cedar siding (`public/textures/wood/silver-cedar.webp`),
+the tree cut-out atlas (`public/textures/trees/cards.webp`) and the Quickdraw Quad
 panel (`public/textures/signs/quickdraw-quad.webp`) come from
 the project's local AI-generated asset library, cropped and compressed by
 `tools/assets/game_textures.py`. Their prompts are in
