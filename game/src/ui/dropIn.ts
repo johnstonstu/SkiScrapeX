@@ -8,6 +8,7 @@ import { RIDERS, rideOf, riderOf, setRide, wearRider, type Ride, type RiderLook 
 import { escapeHtml } from '../app/format'
 import type { Outfit, SkiModel } from './riderPanel'
 import { createRiderPreview } from './riderPreview'
+import { rideIcon } from './gearWords'
 
 export interface DropInActions {
   /** The outfit changed: redraw the rider, save it. */
@@ -75,7 +76,7 @@ export function createDropIn(host: HTMLElement, outfit: Outfit, actions: DropInA
       button.className = 'dropin-ride'
       button.dataset.pick = `ride:${ride.id}`
       button.setAttribute('aria-pressed', String(rideOf(outfit) === ride.id))
-      button.innerHTML = `<strong>${ride.label}</strong><small>${ride.note}</small>`
+      button.innerHTML = `${rideIcon(ride.id)}<strong>${ride.label}</strong><small>${ride.note}</small>`
       button.addEventListener('click', () => {
         setRide(outfit, ride.id, lastSkis)
         changed()

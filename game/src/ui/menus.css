@@ -324,7 +324,58 @@
 .rider-layout { grid-template-columns: minmax(14rem, 1fr) minmax(18rem, 1.1fr); }
 .rider-stage { min-height: 18rem; }
 .rider-stage::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: 10%; height: 18%; border-radius: 50%; background: radial-gradient(ellipse, rgba(255, 255, 255, 0.12), transparent 70%); pointer-events: none; }
-.style-controls { padding: 0.4rem 1rem 1.2rem; }
+.style-controls { padding: 0 1rem 1.2rem; }
+.pad-navigation .for-not-pad { display: none !important; }
+/* Section chips: stay at the top of the list and jump to a section. A controller uses LB and RB instead. */
+.style-tabs.chips {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: nowrap; gap: 2px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -1rem; padding: 0.5rem 1rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: rgba(26, 38, 52, 0.94); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+}
+.style-tabs.chips::-webkit-scrollbar { display: none; }
+.style-tabs.chips button { flex: none; }
+.pad-navigation .style-tabs { display: none; }
+.style-section { padding-top: 1.3rem; scroll-margin-top: 3rem; }
+.pad-navigation .style-section { scroll-margin-top: 0; }
+.style-section + .style-section { margin-top: 1.4rem; border-top: 1px solid var(--line); }
+.style-section h3 { margin: 0; font-size: 1.25rem; font-weight: 400; letter-spacing: -0.01em; }
+.style-section h3 + .style-row, .style-section h3 + .ride-cards { margin-top: 0.8rem; }
+.style-note { margin: 0.7rem 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--muted); }
+/* Skis or snowboard: the one pick that changes how the game plays, so it is the biggest thing on the page. */
+.ride-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.ride-card {
+  position: relative; display: grid; justify-items: start; gap: 0.2rem; padding: 0.9rem 1rem 1rem; text-align: left;
+  border: 2px solid var(--line); border-radius: var(--radius); background: rgba(255, 255, 255, 0.04); color: var(--muted);
+  font: inherit; cursor: pointer; transition: background var(--fast), border-color var(--fast), color var(--fast), transform var(--fast);
+}
+.ride-card:hover { background: var(--glass-hover); border-color: var(--line-strong); }
+.ride-card:active { transform: scale(0.98); }
+.ride-card .ride-icon { width: 4rem; height: 2.5rem; margin-bottom: 0.3rem; opacity: 0.6; }
+.ride-card strong { font-size: 1.3rem; font-weight: 500; letter-spacing: -0.01em; color: var(--text); }
+.ride-card small { font-size: 0.74rem; line-height: 1.3; color: var(--faint); }
+.ride-card .ride-on {
+  position: absolute; top: 0.7rem; right: 0.7rem; padding: 0.2rem 0.55rem; border-radius: 999px; border: 1px solid var(--line);
+  font-style: normal; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint);
+}
+.ride-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.ride-card[aria-pressed="true"] .ride-icon { opacity: 1; color: var(--accent); }
+.ride-card[aria-pressed="true"] .ride-on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.ride-card[aria-pressed="true"] .ride-on::before { content: "\2713\00a0"; }
+.style-row.rider-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; }
+.style-row.rider-chips > span:first-child { grid-column: 1 / -1; margin-bottom: 0.05rem; }
+/* What the rider on the stand is on, and that a drag turns them. */
+.rider-caption {
+  position: absolute; top: 0.8rem; left: 0.8rem; z-index: 1; display: flex; align-items: center; gap: 0.6rem; margin: 0;
+  padding: 0.45rem 0.9rem 0.45rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); background: var(--glass-strong); pointer-events: none;
+}
+.rider-caption .ride-icon { width: 2.6rem; height: 1.6rem; color: var(--accent); }
+.rider-caption span { display: grid; line-height: 1.15; }
+.rider-caption small { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); }
+.rider-caption strong { font-size: 0.95rem; font-weight: 600; }
+.rider-turn-tip { position: absolute; top: 1.15rem; right: 1.1rem; z-index: 1; margin: 0; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
+.pad-navigation .rider-turn-tip { display: none; }
+.rider-preview-canvas.turnable { cursor: grab; touch-action: pan-y; }
+.rider-preview-canvas.turnable:active { cursor: grabbing; }
 .style-row { margin-top: 1.1rem; }
 .style-row > span { display: block; margin-bottom: 0.5rem; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
 .swatches { display: flex; flex-wrap: wrap; gap: 0.45rem; }
@@ -531,6 +582,9 @@ button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0
   .trail-stage { min-height: 16rem; }
   .rider-stage { min-height: 0; height: min(34vh, 22rem); order: -1; }
   .menu-side { max-height: min(42vh, 24rem); }
+  /* Rider & gear: the list takes all the height under the stand. */
+  .rider-layout { grid-template-rows: auto minmax(0, 1fr); }
+  .rider-layout .menu-side { max-height: none; }
 }
 /* Phones in portrait: Runs shows the map or the list, not a squeezed bit of each. */
 @media (max-width: 760px) and (orientation: portrait) {
@@ -541,6 +595,21 @@ button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0
   #runs[data-view="list"] .menu-side { max-height: none; }
   .rider-layout { grid-template-rows: auto minmax(0, 1fr); }
   .rider-layout .menu-side { max-height: none; }
+  .rider-stage { height: min(30vh, 22rem); }
+  /* The list needs the height more than the heading does. */
+  #style > header { padding-bottom: 0.5rem; align-items: center; }
+  #style > header h2 { font-size: 1.7rem; }
+  #style > header .menu-lead:not(.for-pad) { display: none; }
+  #style .menu-layout { padding-top: 0.6rem; gap: 0.6rem; }
+  .rider-turn-tip { display: none; }
+  /* A short stage has no room for the chip; the Riding card is right under it. */
+  .rider-caption { display: none; }
+  .ride-card .ride-on { position: static; margin-top: 0.3rem; }
+  .ride-card[aria-pressed="false"] .ride-on { visibility: hidden; }
+  .ride-card { padding: 0.7rem 0.8rem 0.8rem; }
+  .ride-card .ride-icon { width: 3.2rem; height: 2rem; }
+  .ride-card small { display: none; }
+  .style-row.rider-chips .dropin-rider { padding: 0.4rem 0.5rem; font-size: 0.82rem; }
 }
 @media (max-width: 760px) {
   #title-screen { padding-left: var(--safe-l); justify-content: flex-end; padding-bottom: calc(var(--safe-b) + 1.5rem); background: linear-gradient(0deg, rgba(5, 13, 21, 0.9) 0%, rgba(5, 13, 21, 0.65) 55%, rgba(5, 13, 21, 0.15) 85%); }
@@ -583,6 +652,15 @@ button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0
   .menu-layout:not(.rider-layout) { grid-template-columns: minmax(0, 1.3fr) minmax(14rem, 1fr); }
   .rider-layout { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
   .rider-stage { min-height: 0; }
+  .rider-turn-tip { display: none; }
+  .rider-caption { display: none; }
+  .style-tabs.chips { padding-top: 0.15rem; padding-bottom: 0.15rem; }
+  .style-section { padding-top: 0.8rem; }
+  .ride-card { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 0.8rem; padding: 0.6rem 0.8rem; }
+  .ride-card .ride-icon { grid-row: 1 / span 2; width: 3.2rem; height: 2rem; margin: 0; }
+  .ride-card small { display: none; }
+  .ride-card .ride-on { position: static; grid-column: 2; justify-self: start; }
+  .ride-card[aria-pressed="false"] .ride-on { visibility: hidden; }
   .trail-legend { display: none; }
   .trail-detail { left: 0.5rem; right: 0.5rem; bottom: 0.5rem; max-width: none; padding: 0.5rem 0.5rem 0.5rem 0.8rem; }
   .pause-card { justify-content: flex-start; }
@@ -610,7 +688,8 @@ button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0
 .touch .trail-go { min-height: 2.75rem; }
 .touch .parks .layouts { flex-wrap: wrap; }
 .touch .swatches { gap: 0.55rem; }
-.touch .swatches button { width: 2.5rem; height: 2.5rem; }
+.touch .swatches button { width: max(2.75rem, 44px); height: max(2.75rem, 44px); }
+.touch #style :is(.model, .dropin-rider, .style-tabs button, .close) { min-height: 44px; }
 .touch .challenge-group .event-about summary { min-height: 2.75rem; display: flex; align-items: center; }
 .touch:not(.pad-navigation) .result-buttons kbd { display: none; }
 
@@ -677,3 +756,6 @@ button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0
 .touch-legend li::before { content: counter(part); display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 0.72rem; font-weight: 800; }
 .touch-legend b { color: var(--text); font-weight: 650; margin-right: 0.25rem; }
 .pad-diagram.kb-diagram { max-height: 25rem; }
+
+/* The narrowest phones: "Snowboard" has to fit its card. */
+@media (max-width: 360px) { .ride-card strong { font-size: 1.1rem; } }

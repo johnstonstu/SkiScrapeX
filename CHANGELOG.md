@@ -2,6 +2,19 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.80 (unreleased): Rider & gear page
+
+### Changed
+
+- **Skis or snowboard comes first.** Rider & gear opens on two big cards, Skis and Snowboard, each with a drawing; the one you are on is outlined and tagged Riding. Ski shapes sit under the Skis card and are gone on a snowboard. A chip on the stand says what the rider is on.
+- **One section per part of the rider.** Ride, whole looks, skis or board, jacket, pants, head and hands, extras: each with its cut and its colours together, instead of every colour row and then every style row. The gear rows say "board" on a snowboard.
+- **Starter riders are in the panel too**, with Your own to go back to the look you made.
+- **Section chips** along the top of the list jump to a section; on a controller LB and RB do it, and the panel shows the controller prompts.
+- **Picking something no longer throws the list back to the top** or drops the focus.
+- **Drag the rider to turn them** on the stand.
+- **Phone:** shorter heading so the list gets the height, and 44 px tap targets for swatches and chips.
+- The drop-in pick shows the same ski and board drawings.
+
 ## 0.9.79 (unreleased): Steer + body controls (experimental)
 
 An opt-in controller mode for skis and the snowboard, off by default: Settings > Steer + body controls. With it off nothing changes. The mapping, the knobs and what is still to do are in `game/research/two-stick-skiing.md`.
