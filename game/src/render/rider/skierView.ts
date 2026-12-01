@@ -52,6 +52,32 @@ const BOARD_LEAN_FLEX = 0.16
 const BOARD_LEAN_LEGS = 0.12
 const BOARD_SKID_OPEN = 0.22
 const BOARD_FORE_SHIFT = 0.11
+/**
+ * A press or manual on the board: the hips slide `BOARD_PRESS_SHIFT` metres toward the pressed
+ * end (so that leg folds and the other one straightens), the shoulders stay `BOARD_PRESS_COUNTER`
+ * radians back toward the middle of the board, and in a manual the arms come out
+ * `MANUAL_ARMS_OUT` metres and see-saw by up to `MANUAL_ARMS_ROCK` metres with the balance.
+ */
+const BOARD_PRESS_SHIFT = 0.17
+/** ...and drop this far, metres, so the leg over the pressed end folds instead of standing straight. */
+const BOARD_PRESS_DROP = 0.12
+/**
+ * Board press arms, chest space, metres at a full press: the hand over the free end of the board
+ * lifts and reaches along it (`PRESS_FREE_HAND`: along the board, up), the hand over the pressed
+ * end goes out along the board and a little up (`PRESS_HELD_HAND`).
+ */
+const PRESS_FREE_HAND = [0.16, 0.3] as const
+const PRESS_HELD_HAND = [0.16, 0.14] as const
+const BOARD_PRESS_COUNTER = 0.1
+const MANUAL_ARMS_OUT = 0.12
+/** A butter: how far the shoulders and head wind ahead of the swivel (share of a full air spin's lead), and the arms' lift and sweep, metres. */
+const BUTTER_WIND = 0.8
+const BUTTER_ARMS_UP = 0.1
+const BUTTER_ARMS_SWEEP = 0.16
+/** A press sinks the board rider's knees by this much of the knee bend, and a manual lifts the board's free end this much further, radians. */
+const BOARD_PRESS_FLEX = 0.3
+const MANUAL_PITCH = 0.1
+const MANUAL_ARMS_ROCK = 0.1
 
 /** In a turn the legs lean this much less than the edged skis (knee angulation), radians. */
 const KNEE_ANGULATION = 0.12
@@ -323,6 +349,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const legsTwist = new Spring()
   const bodyLean = new Spring()
   const bodyFore = new Spring()
+  const manualOn = new Spring()
+  const manualRock = new Spring()
+  const butterWind = new Spring()
   const look = new Spring()
   const boardLead = new Spring()
   const fore = new Spring()
@@ -1343,7 +1372,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       strideBlend += (strideStyle - strideBlend) * ease(4, dt)
       airBlend.step(air ? 1 : 0, dt, 2.6, 0.8)
       railBlend.step(rail ? 1 : 0, dt, 3, 0.85)
-      spinLead += ((air ? Math.max(-1, Math.min(1, air.spinRate / 8)) : 0) - spinLead) * ease(6, dt)
+      // A butter winds the shoulders round ahead of the board the same way a spin in the air does.
+      const butterSpin = !air && !crashed && state.legs?.buttering ? Math.max(-1, Math.min(1, state.legs.pivotRate / LEGS.butterRate)) : 0
+      spinLead += ((air ? Math.max(-1, Math.min(1, air.spinRate / 8)) : butterSpin * BUTTER_WIND) - spinLead) * ease(6, dt)
+      butterWind.step(butterSpin, dt, 4, 0.8)
       switchLook += ((state.ridingSwitch && skiing ? 1 : 0) - switchLook) * ease(4, dt)
       // On a slide the skis are across the rail: look down it, the way you are going.
       const wantLook = rail && rail.style === 'slide' ? -Math.sign(rail.vs || 1) * Math.sign(Math.sin(rail.headingOffset) || 1) * 1.1 : 0
@@ -1353,12 +1385,15 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const legState = pose === 'ski' && !crashed && !boarding ? state.legs : null
       // Presses and the body's lean show on the board too.
       const bodyState = pose === 'ski' && !crashed ? state.legs : null
-      const snowPress = bodyState && !rail && !air && bodyState.press !== 0 && bodyState.pressTime > 0 ? bodyState.press * 0.75 : 0
+      const snowPress = bodyState && !rail && !air && bodyState.press !== 0 && bodyState.pressTime > 0 ? bodyState.press * (bodyState.manual ? 0.7 + 0.3 * bodyState.balance : 0.75) : 0
       // Steer + body: the weight leaned into the turn drops the whole body further in, leaned out
       // stands it up over the outside ski; the weight on the tips or tails moves the hips.
       const leanOn = bodyState && !rail && !air ? THREE.MathUtils.clamp(Math.abs(incline.x) / 0.15, 0, 1) * Math.sign(incline.x) : 0
       bodyLean.step(bodyState && leanOn !== 0 ? bodyState.tech.lean * bodyState.tech.turning * leanOn : 0, dt, 3, 0.85)
       bodyFore.step(bodyState && !rail && !air && bodyState.press === 0 ? bodyState.tech.fore : 0, dt, 3, 0.9)
+      const inManual = Boolean(snowPress !== 0 && bodyState?.manual)
+      manualOn.step(inManual ? 1 : 0, dt, 3, 0.9)
+      manualRock.step(inManual ? bodyState!.balance : 0, dt, 4, 0.7)
       press.step(rail && rail.press === 'nose' ? 1 : rail && rail.press === 'tail' ? -1 : snowPress, dt, 2.6, 0.75)
       // Tips in on the snow is the snowplough above; here tips out on the snow, either way in the air.
       const legsApart = legState && !rail ? legState.tech.inward : 0
@@ -1609,7 +1644,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         const ollie = air ? -0.24 * Math.max(0, 1 - air.time / 0.27) * stance : 0
         placeBoard(
           shift * 0.6, 0.02 + 0.13 * Math.abs(Math.sin(roll)) + lift + Math.abs(press.x) * 0.07,
-          -press.x * 0.1, roll, wiggle + hopUp * 0.12, ollie + grabTilt + (air ? 0 : press.x * 0.28) - hopUp * 0.1,
+          -press.x * 0.1, roll, wiggle + hopUp * 0.12, ollie + grabTilt + (air ? 0 : press.x * (0.28 + MANUAL_PITCH * manualOn.x)) - hopUp * 0.1,
         )
       }
 
@@ -1643,7 +1678,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // (A tuck opens the hips further toward the nose.)
         hips.rotation.y = -Math.PI / 2 + 0.25 + tuckTurn * 0.4 + bSkate * 0.7
         // Skating, the weight rides the front foot.
-        const foreAft = (1 - 2 * switchLook) * (0.04 + tuck.x * 0.09 + bodyFore.x * BOARD_FORE_SHIFT) + bSkate * 0.15
+        const foreAft = (1 - 2 * switchLook) * (0.04 + tuck.x * 0.09 + bodyFore.x * BOARD_FORE_SHIFT) + bSkate * 0.15 + (rail ? 0 : press.x * BOARD_PRESS_SHIFT)
         // The legs' line leans off the board normal by the lean the board's roll does
         // not take, plus a little toward the toes (shins into the tongues) or back over
         // the heels (sitting into the highbacks).
@@ -1651,7 +1686,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         const legLean = THREE.MathUtils.clamp(incline.x - roll, -0.45, 0.45) * legFollow +
           (toeSide(boardEdge) * BOARD_TOE_LEAN - heelSide(boardEdge) * BOARD_HEEL_SIT) * legFollow +
           bodyLean.x * BOARD_LEAN_LEGS * legFollow
-        placeBoardHips(THREE.MathUtils.clamp(flex + (leanIn - leanOut * 0.6) * BOARD_LEAN_FLEX, 0, 1.1), legLean, foreAft, boardLift)
+        placeBoardHips(THREE.MathUtils.clamp(flex + (leanIn - leanOut * 0.6) * BOARD_LEAN_FLEX + (rail ? 0 : Math.abs(press.x) * BOARD_PRESS_FLEX), 0, 1.1), legLean, foreAft, boardLift + (rail ? 0 : Math.abs(press.x) * BOARD_PRESS_DROP))
         // Torso: a forward hinge plus a share of the lean, so on the toe edge it stays
         // fairly upright over the toes and on the heel edge the chest comes over the knees.
         const keep = incline.x > 0 ? BOARD_TORSO_TOE : BOARD_TORSO_HEEL
@@ -1666,6 +1701,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         hips.rotation.x = torso * BOARD_PELVIS_SHARE
         spine.rotation.x = (torso * (1 - BOARD_PELVIS_SHARE) + tuckFold) * 0.55
         chest.rotation.x = (torso * (1 - BOARD_PELVIS_SHARE) + tuckFold) * 0.45
+        // Pressing, the shoulders stay nearer the middle of the board than the hips (about Z here is along the board).
+        const counter = rail ? 0 : press.x * BOARD_PRESS_COUNTER
+        spine.rotation.z = counter * 0.6
+        chest.rotation.z = counter * 0.4
       } else {
         const hipBack = 0.05 + flex * 0.1 + fore.x
         hips.position.set(0, skiHipHeight(flex, tuck.x, hipBack), -hipBack)
@@ -1815,6 +1854,20 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           hand.y -= inside * leanIn * BODY_LEAN_HAND_DROP
           hand.x += side * inside * leanIn * 0.05
         }
+        // A press on a board: the hand over the free end comes up and along the board, the other goes out over the pressed end.
+        if (boarding && !rail && !air) {
+          const amount = Math.abs(press.x)
+          const free = side * press.x < 0
+          const [along, up] = free ? PRESS_FREE_HAND : PRESS_HELD_HAND
+          hand.x += side * along * amount
+          hand.y += up * amount
+        }
+        // A manual: arms out, see-sawing with the balance.
+        hand.x += side * manualOn.x * MANUAL_ARMS_OUT
+        hand.y += manualOn.x * 0.12 + side * manualRock.x * MANUAL_ARMS_ROCK
+        // A butter: the arms come up and sweep round with the spin, the leading one ahead.
+        hand.y += Math.abs(butterWind.x) * BUTTER_ARMS_UP
+        hand.z += side * butterWind.x * BUTTER_ARMS_SWEEP
         hand.y += leanOut * BODY_LEAN_HAND_LIFT
         hand.x += side * leanOut * BODY_LEAN_HAND_LIFT
         // Skating: the arm opposite the pushing leg swings forward.

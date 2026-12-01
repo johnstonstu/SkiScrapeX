@@ -178,14 +178,14 @@ describe('two-stick skis: the ski model', () => {
 
 /** Steer + body: left stick steers, right stick is the weight. Pad axes, y positive down. */
 const body = (steer: number, leanX = 0, weight = 0): Sticks => ({ lx: steer, ly: 0, rx: leanX, ry: -weight })
-function playBody(s: SkiState, terrain: ReturnType<typeof rider>['slope']['sampleTerrain'], thumbs: (t: number) => Sticks, seconds: number, each?: () => void) {
+function playBody(s: SkiState, terrain: ReturnType<typeof rider>['slope']['sampleTerrain'], thumbs: (t: number) => Sticks, seconds: number, each?: (read: ReturnType<ReturnType<typeof createTwoStick>['read']>) => void, board = false) {
   const reader = createTwoStick()
   for (let t = 0; t < seconds; t += 1 / 60) {
-    const read = reader.read(thumbs(t), t, 1, 'body', !s.grounded)
+    const read = reader.read(thumbs(t), t, 1, 'body', !s.grounded, !board, board)
     const input: SkiInput = { steer: read.steer, brake: 0, tuck: read.tuck, jump: read.jump, noPop: read.noPop, pitch: read.pitch, legs: read.legs }
     for (let k = 0; k < 2; k++) {
       stepSkier(s, input, terrain, FIXED_DT, {})
-      each?.()
+      each?.(read)
     }
   }
 }
@@ -430,5 +430,139 @@ describe('two-stick skis: the readout', () => {
     expect(describeLegs(s, legs, 'tails', true)[0]).toBe('Ollie ready')
     legs.tech = readLegs({ tip: [1, -1], fore: [0, 0] })
     expect(describeLegs(s, legs, null, true)[0]).toBe('Wedge')
+  })
+})
+
+describe('steer + body: manuals on the snowboard', () => {
+  it('the right stick held partway back is a tail manual at speed, standing, and it scores when let go', () => {
+    const { s, slope } = rider(10, 60)
+    const names: string[] = []
+    let crouched = false
+    let held = 0
+    // A rider who eases the stick against the balance.
+    playBody(s, slope.sampleTerrain, (t) => body(0, 0, t < 3 ? -(0.55 - 0.2 * (s.legs?.balance ?? 0)) : 0), 4, (read) => {
+      crouched ||= read.jump
+      if (s.legs?.manual && s.legs.press === -1) held++
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    }, true)
+    expect(crouched).toBe(false)
+    expect(held / 120).toBeGreaterThan(2.8)
+    expect(names).toEqual(['Tail Press'])
+    expect(s.grounded).toBe(true)
+  })
+
+  it('forward is a nose manual', () => {
+    const { s, slope } = rider(10, 60)
+    playBody(s, slope.sampleTerrain, () => body(0, 0, 0.55), 0.5, undefined, true)
+    expect(s.legs!.press).toBe(1)
+    expect(s.legs!.manual).toBe(true)
+  })
+
+  it('held too far over it slips out and scrubs speed; held too lightly the board drops flat', () => {
+    const over = rider(0, 60)
+    playBody(over.s, over.slope.sampleTerrain, () => body(0, 0, -0.76), 2, undefined, true)
+    expect(over.s.legs!.press).toBe(0)
+    expect(over.s.legs!.dropped).toBe(true)
+    expect(over.s.trick).toBeNull()
+    const flat = rider(0, 60)
+    playBody(flat.s, flat.slope.sampleTerrain, () => body(0, 0, 0), 2, undefined, true)
+    expect(over.s.speed).toBeLessThan(flat.s.speed * 0.93)
+    const light = rider(0, 60)
+    playBody(light.s, light.slope.sampleTerrain, () => body(0, 0, -0.34), 2, undefined, true)
+    expect(light.s.legs!.press).toBe(0)
+    expect(light.s.speed).toBeGreaterThan(flat.s.speed * 0.98)
+  })
+
+  it('right back is still the crouch that loads the ollie, and the flick pops it', () => {
+    const { s, slope } = rider(10, 40)
+    let crouched = false
+    let air = false
+    playBody(s, slope.sampleTerrain, (t) => body(0, 0, t < 0.5 ? -0.95 : t < 0.6 ? 0.9 : 0), 1.2, (read) => {
+      crouched ||= read.jump
+      air ||= !s.grounded
+    }, true)
+    expect(crouched).toBe(true)
+    expect(air).toBe(true)
+  })
+
+  it('on skis the same stick is weight on the tails, not a manual', () => {
+    const { s, slope } = rider(10, 60)
+    playBody(s, slope.sampleTerrain, () => body(0, 0, -0.5), 1)
+    expect(s.legs!.press).toBe(0)
+    expect(s.legs!.manual).toBe(false)
+  })
+})
+
+describe('steer + body: butters out of a manual', () => {
+  const ease = (s: { legs?: { balance: number } | null }) => -(0.55 - 0.2 * (s.legs?.balance ?? 0))
+
+  it('at speed the left stick right over swivels the board round the tail, and it scores', () => {
+    const { s, slope } = rider(10, 60)
+    const names: string[] = []
+    let buttered = false
+    const before = s.speed
+    playBody(s, slope.sampleTerrain, (t) => body(t >= 0.6 && t < 2.05 ? 1 : 0, 0, t < 2.4 ? ease(s) : 0), 4, () => {
+      buttered ||= Boolean(s.legs?.buttering)
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    }, true)
+    expect(buttered).toBe(true)
+    expect(names).toEqual(['Tail Butter 360'])
+    expect(s.crashed).toBe(0)
+    expect(s.speed).toBeGreaterThan(before * 0.6)
+  })
+
+  it('a little left stick still steers the manual', () => {
+    const { s, slope } = rider(10, 60)
+    let buttered = false
+    playBody(s, slope.sampleTerrain, (t) => body(t >= 0.6 ? 0.5 : 0, 0, ease(s)), 2, () => { buttered ||= Boolean(s.legs?.buttering) }, true)
+    expect(buttered).toBe(false)
+    expect(s.legs!.manual).toBe(true)
+    expect(Math.abs(wrap(s.heading))).toBeGreaterThan(0.15)
+  })
+})
+
+describe('steer + body: a manual through the air', () => {
+  it('ridden off a roll and held on landing is one long manual', () => {
+    const { s, slope } = rider(10, 50)
+    const names: string[] = []
+    let kicked = false
+    let flew = 0
+    let longest = 0
+    playBody(s, slope.sampleTerrain, (t) => {
+      if (t >= 1.2 && !kicked) {
+        kicked = true
+        s.vy += 3.5
+        s.y += 0.05
+        s.grounded = false
+      }
+      return body(0, 0, t < 3 ? -(0.55 - 0.2 * (s.legs?.balance ?? 0)) : 0)
+    }, 4, () => {
+      if (!s.grounded) flew += FIXED_DT
+      longest = Math.max(longest, s.legs?.pressTime ?? 0)
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    }, true)
+    expect(flew).toBeGreaterThan(0.2)
+    expect(longest).toBeGreaterThan(2)
+    expect(names[names.length - 1]).toBe('Tail Press')
+  })
+})
+
+describe('steer + body: slipping out of a manual is a slash', () => {
+  it('swings the board across and back, scrubs a lot of speed, and rides on', () => {
+    const { s, slope } = rider(0, 60)
+    let across = 0
+    let slashed = false
+    playBody(s, slope.sampleTerrain, (t) => body(0, 0, t < 1.5 ? -0.76 : 0), 3.5, () => {
+      if (s.legs!.slash > 0) slashed = true
+      if (slashed) across = Math.max(across, Math.abs(wrap(s.heading)) * (180 / Math.PI))
+    }, true)
+    const flat = rider(0, 60)
+    playBody(flat.s, flat.slope.sampleTerrain, () => body(0, 0, 0), 3.5, undefined, true)
+    expect(slashed).toBe(true)
+    expect(across).toBeGreaterThan(45)
+    expect(s.crashed).toBe(0)
+    expect(s.speed).toBeLessThan(flat.s.speed * 0.72)
+    expect(s.speed).toBeGreaterThan(flat.s.speed * 0.4)
+    expect(Math.abs(wrap(s.heading)) * (180 / Math.PI)).toBeLessThan(12)
   })
 })

@@ -9,6 +9,7 @@ export function createHaptics(rumble: (weak: number, strong: number, durationMs?
   let crashed = false
   let descent = 0
   let lastPress: 'none' | 'nose' | 'tail' = 'none'
+  let slashing = false
   const motion = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
 
   return {
@@ -49,7 +50,15 @@ export function createHaptics(rumble: (weak: number, strong: number, durationMs?
       const press = s.rail?.press ?? 'none'
       if (s.rail && press !== 'none' && press !== lastPress) rumble(0.18, 0.38, 55)
       lastPress = press
-      if (s.chatter > 0.08 && now >= nextPulse) {
+      // A manual: the pad starts to buzz as the balance nears either end, and thumps when it slashes out.
+      const legs = s.legs
+      if (legs && legs.slash > 0 && !slashing) rumble(0.45, 0.75, 180)
+      slashing = Boolean(legs && legs.slash > 0)
+      const tip = legs?.manual ? Math.max(0, (Math.abs(legs.balance) - 0.45) / 0.55) : 0
+      if (tip > 0 && now >= nextPulse) {
+        rumble(0.1 + tip * 0.5, tip * 0.25, 70)
+        nextPulse = now + 80
+      } else if (s.chatter > 0.08 && now >= nextPulse) {
         rumble(0.12 + s.chatter * 0.5, s.chatter * 0.22, 85)
         nextPulse = now + 70
       } else if (s.grounded && s.sink > 0.14 && s.speed > 5 && now >= nextPulse) {

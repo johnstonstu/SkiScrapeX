@@ -21,6 +21,8 @@ export interface ControlOptions {
   twoStick: boolean
   /** Leg poses in the air on the right stick (skis only). */
   twoStickPoses: boolean
+  /** Steer + body: the right stick held partway up or down is a manual (snowboard). */
+  twoStickManuals: boolean
 }
 
 type Hold = 'jump' | 'grabL' | 'grabR'
@@ -126,7 +128,7 @@ export function createControls(root: HTMLElement): Controls {
   let keySteer = 0
   let lastRead = performance.now()
   let lastStickRead = 0
-  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStick: false, twoStickPoses: true }
+  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStick: false, twoStickPoses: true, twoStickManuals: false }
   const twoStick = createTwoStick()
   let where: 'snow' | 'air' | 'rail' = 'snow'
   let padJumpWas = false
@@ -385,7 +387,7 @@ export function createControls(root: HTMLElement): Controls {
       steerChanges = []
       // Two-stick skis: the controller's two sticks are the two skis (twoStick.ts), unless keys are steering.
       const legsOn = options.twoStick && usingPad && stick.pointer === null && keyMean === 0
-      const legs = legsOn ? twoStick.read({ lx: pad.x, ly: pad.y, rx: pad.rx, ry: pad.ry }, now / 1000, options.steering, 'body', where, options.twoStickPoses) : null
+      const legs = legsOn ? twoStick.read({ lx: pad.x, ly: pad.y, rx: pad.rx, ry: pad.ry }, now / 1000, options.steering, 'body', where, options.twoStickPoses, options.twoStickManuals) : null
       if (!legsOn) twoStick.reset()
       // Analog sticks (touch or gamepad): sensitivity scales the deflection needed for full edge.
       const analog = (v: number) => Math.max(-1, Math.min(1, v * options.steering))

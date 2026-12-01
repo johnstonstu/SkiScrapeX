@@ -45,6 +45,21 @@ reads as the outside ski ahead, a lean out as a stem, plus the lean's own streng
 model is shared. The per-ski reader stays in `player/twoStick.ts` because the model's tests drive
 the skis with it.
 
+### Manuals (snowboard first)
+
+Stu, 2026-12-01: holding the right stick partway back should hold a tail press while riding, for
+manuals and butters over things, maybe with a balance meter as in skateboarding games. On the
+board the right stick's up and down is now three bands: under `BODY.manualFrom` it is weight, from
+there to `BODY.manualLoad` it is a manual (nose or tail, any speed, started near straight), and past
+that it is the old deep press and, on the tails, the crouch that loads the flick. A manual has a
+balance (`LEGS.manual*`, `LegState.balance`): it falls away from the middle, the snow rocks it and
+the stick's place in the band holds it. Left alone it lasts about 3.5 s. Falling toward flat ends
+the press and scores it; going too far over is a slash (`LEGS.slash*`): unscored, the board swings
+across and back throwing snow and about 40% of the speed goes, never a crash (Stu: slipping out
+should not cost you at full speed, a big slash that slows you a bunch). The balance shows on a
+small curve under the rider's feet, only while the manual is held (Stu found the meter by the pad
+too much and is not sure a gauge is needed at all). Skis do not have it yet.
+
 ### Still to hammer out
 
 - Snowboard: it has its own shapes now (a lean in sinks the knees and drives the legs over the
@@ -131,3 +146,11 @@ this part of the turn, and under it one word and the grip and turn rate the weig
 The rail work ("Improve rail exits and switch-ups") touches the same air code: spin momentum,
 poses, `finishAir` naming, `trickName` and `trickPoints`, `AirState` fields, `TrickEvent` kind
 `'snow'`, `SkiInput.legs` and `noPop`. Land this after it and merge with care.
+
+## Butters out of a manual (2026-12-01)
+
+- Below `LEGS.butterMaxSpeed` a press butters as before. Above it only a manual butters, and only once the turn passes `LEGS.manualButterFrom` (0.7): less than that steers the manual.
+- The balance keeps running through the butter, so the gauge and the slash still apply.
+- `LEGS.manualSpray`: the plume off the pressed end in a manual (a floor on the shown skid).
+- `LEGS.manualAir`: a manual that leaves the snow is kept (`LegState.held`) for 1.5 s. Held again on landing it carries on with its time and half its balance; otherwise it scores as it stood.
+- Body: `BUTTER_WIND`, `BUTTER_ARMS_UP`, `BUTTER_ARMS_SWEEP` in `skierView.ts`; lab pose `tail-butter`.

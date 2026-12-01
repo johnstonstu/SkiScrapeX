@@ -10,6 +10,11 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 
 ## 0.9.80 (unreleased): Rider & gear page
 
+### Added
+
+- **Manuals on the snowboard (steer + body controls, experimental).** Hold the right stick partway back for a tail manual or partway forward for a nose manual, at any speed. A small balance curve appears under the rider while the manual is held: ease the stick to keep the dot in the green middle. Too far over and the board slashes across, throwing snow and scrubbing a lot of speed (no crash); too light and the board drops flat. Right back is still the crouch that loads an ollie.
+- **Butters out of a manual, at any speed (snowboard, steer + body controls).** In a manual a little left stick steers; pushed right over, the board swivels round on the pressed end and a half turn or more scores as a butter. The shoulders and arms wind round ahead of the board, and the pressed end throws a light plume of snow. Flick out of it and the spin carries into the air. A manual ridden off a roll carries on, with its time, if it is still held on landing.
+
 ### Changed
 
 - **Skis or snowboard comes first.** Rider & gear opens on two big cards, Skis and Snowboard, each with a drawing; the one you are on is outlined and tagged Riding. Ski shapes sit under the Skis card and are gone on a snowboard. A chip on the stand says what the rider is on.
