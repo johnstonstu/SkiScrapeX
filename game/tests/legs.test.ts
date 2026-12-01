@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest'
+import { FIXED_DT, SURFACES, createSkiState, createSteadySlope, stepSkier, type SkiEnv, type SkiInput, type SkiState } from '../src/sim'
+import { LEGS, legEffects, legPose, readLegs, type LegInput } from '../src/sim/legs'
+import { heldPose, newAir, trickName, trickPoints } from '../src/sim/freestyle'
+import { hopToLine } from '../src/sim/skier'
+import { createTwoStick, type Sticks } from '../src/player/twoStick'
+import { describe as describeLegs, phaseTarget } from '../src/ui/legsHud'
+
+/**
+ * Two-stick skis (experimental, sim/legs.ts): each stick one ski. `npm run tune` prints the
+ * wider tables (tuning/twoStick.test.ts).
+ */
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
+function rider(pitch: number, kmh: number, heading = 0) {
+  const slope = createSteadySlope(pitch, { width: 8000, depth: 8000 })
+  const s = createSkiState({ x: 3000, z: 200, heading })
+  s.y = slope.sampleTerrain(s.x, s.z)!.height
+  const v = kmh / 3.6
+  const c = Math.cos((pitch * Math.PI) / 180)
+  s.vx = -Math.sin(heading) * c * v
+  s.vz = Math.cos(heading) * c * v
+  s.vy = -Math.sin((pitch * Math.PI) / 180) * v
+  s.speed = v
+  return { s, slope }
+}
+
+/** Pad axes from per-ski values: fore is + toward the tip (up on the stick, which the pad reports as -y). */
+const ski = (tipL: number, tipR: number, foreL = 0, foreR = foreL): Sticks => ({ lx: tipL, ly: -foreL, rx: tipR, ry: -foreR })
+
+/** Thumbs through the game's own reader, 60 frames a second, two sim steps a frame. */
+function play(s: SkiState, terrain: ReturnType<typeof rider>['slope']['sampleTerrain'], thumbs: (t: number) => Sticks, seconds: number, each?: () => void, env: SkiEnv = {}) {
+  const reader = createTwoStick()
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    const read = reader.read(thumbs(t), t)
+    const input: SkiInput = { steer: read.steer, brake: 0, tuck: read.tuck, jump: read.jump, noPop: read.noPop, pitch: read.pitch, legs: read.legs }
+    for (let k = 0; k < 2; k++) {
+      stepSkier(s, input, terrain, FIXED_DT, env)
+      each?.()
+    }
+  }
+}
+
+describe('two-stick skis: the ski model', () => {
+  it('both sticks together ski exactly like one stick', () => {
+    const steer = (t: number) => (t < 1 ? 0 : Math.sin(t * 2.4) * 0.9)
+    const brake = (t: number) => (t > 6 && t < 6.6 ? 1 : 0)
+    const a = rider(20, 45)
+    const b = rider(20, 45)
+    for (let t = 0; t < 9; t += FIXED_DT) {
+      const one: SkiInput = { steer: steer(t), brake: brake(t), tuck: false }
+      const legs: LegInput = { tip: [steer(t), steer(t)], fore: [0, 0] }
+      stepSkier(a.s, one, a.slope.sampleTerrain, FIXED_DT)
+      stepSkier(b.s, { ...one, legs }, b.slope.sampleTerrain, FIXED_DT)
+    }
+    for (const key of ['x', 'y', 'z', 'vx', 'vz', 'speed', 'heading', 'edgeAngle', 'skid'] as const) expect(b.s[key]).toBe(a.s[key])
+    expect(b.s.legs).not.toBeNull()
+    expect(a.s.legs).toBeNull()
+  })
+
+  it('reads one ski per stick: turn, fore, twist, stem, wedge and splay', () => {
+    expect(readLegs({ tip: [0.7, 0.7], fore: [0, 0] })).toMatchObject({ turn: 0.7, twist: 0, stem: 0, splay: 0, press: 0 })
+    const twist = readLegs({ tip: [0, 0], fore: [0.8, -0.8] })
+    expect(twist.twist).toBeCloseTo(0.8)
+    expect(twist.fore).toBeCloseTo(0)
+    expect(readLegs({ tip: [1, -1], fore: [0, 0] })).toMatchObject({ turn: 0, wedge: 1, stem: 1 })
+    expect(readLegs({ tip: [-1, 1], fore: [0, 0] }).splay).toBe(1)
+    expect(readLegs({ tip: [0.1, 0], fore: [0.6, 0.6] }).press).toBe(1)
+    expect(readLegs({ tip: [0, 0], fore: [-0.6, -0.6] }).press).toBe(-1)
+  })
+
+  it('fore and aft by turn phase: tips bite at the top, the tails let go at the bottom', () => {
+    const turn = readLegs({ tip: [0.8, 0.8], fore: [0.6, 0.6] })
+    const back = readLegs({ tip: [0.8, 0.8], fore: [-0.6, -0.6] })
+    const ctx = { speed: 12, pressHeld: 0, buttering: false }
+    const topForward = legEffects(turn, { ...ctx, progress: -0.8 })
+    const topBack = legEffects(back, { ...ctx, progress: -0.8 })
+    expect(topForward.grip).toBeGreaterThan(1)
+    expect(topForward.yaw).toBeGreaterThan(1)
+    expect(topBack.yaw).toBeLessThan(1)
+    const bottomForward = legEffects(turn, { ...ctx, progress: 0.8 })
+    expect(bottomForward.grip).toBeLessThan(1)
+    // The readout's target follows the same story: forward at the top, back to release.
+    expect(phaseTarget(-0.8)).toBeGreaterThan(0.4)
+    expect(phaseTarget(0.9)).toBeLessThan(-0.3)
+  })
+
+  it('outside ski ahead tightens a turn and grips; behind opens it and slips', () => {
+    const ctx = { speed: 12, pressHeld: 0, buttering: false, progress: 0 }
+    const into = legEffects(readLegs({ tip: [0.8, 0.8], fore: [0.6, -0.6] }), ctx)
+    const against = legEffects(readLegs({ tip: [0.8, 0.8], fore: [-0.6, 0.6] }), ctx)
+    expect(into.yaw).toBeGreaterThan(1)
+    expect(into.grip).toBeGreaterThan(1)
+    expect(against.yaw).toBeLessThan(1)
+    expect(against.grip).toBeLessThan(1)
+    // On the snow: linked turns hold a tighter, slower line with the outside ski ahead.
+    const line = (d: number) => {
+      const { s, slope } = rider(20, 40)
+      let speed = 0, n = 0, minX = Infinity, maxX = -Infinity
+      const side = (t: number) => (Math.floor(t / 1.1) % 2 === 0 ? 1 : -1)
+      play(s, slope.sampleTerrain, (t) => ski(0.7 * side(t), 0.7 * side(t), d * side(t), -d * side(t)), 10, () => {
+        speed += s.speed
+        n += 1
+        minX = Math.min(minX, s.x)
+        maxX = Math.max(maxX, s.x)
+      })
+      return { speed: speed / n, width: maxX - minX }
+    }
+    const ahead = line(0.6)
+    const behind = line(-0.6)
+    expect(ahead.speed).toBeLessThan(behind.speed - 1)
+    expect(ahead.width).toBeLessThan(behind.width)
+  })
+
+  it('more grip holds an edge on ice for longer before it washes out', () => {
+    const washout = (d: number) => {
+      const { s, slope } = rider(30, 60)
+      let wash = 0
+      const side = (t: number) => (Math.floor(t / 1.0) % 2 === 0 ? 1 : -1)
+      play(s, slope.sampleTerrain, (t) => ski(side(t), side(t), d * side(t), -d * side(t)), 10, () => {
+        if (s.washout > 0) wash += FIXED_DT
+      }, { sampleSurface: () => SURFACES.ice })
+      return wash
+    }
+    expect(washout(0.6)).toBeLessThan(washout(0) - 0.5)
+  })
+
+  it('a wedge (both sticks pointed in) stops on a green but cannot hold a blue', () => {
+    const wedge = (pitch: number) => {
+      const { s, slope } = rider(pitch, 20)
+      play(s, slope.sampleTerrain, () => ski(1, -1), 4)
+      return s.speed * 3.6
+    }
+    expect(wedge(10)).toBeLessThan(1)
+    expect(wedge(20)).toBeGreaterThan(12)
+  })
+
+  it('a butter swivels round the pressed end, through switch, and scores when it settles', () => {
+    const { s, slope } = rider(8, 15)
+    let turned = 0, last = s.heading, wentSwitch = false
+    const names: string[] = []
+    play(s, slope.sampleTerrain, (t) => ski(t >= 0.5 && t < 1.7 ? 1 : 0, t >= 0.5 && t < 1.7 ? 1 : 0, t < 3.2 ? 0.85 : 0), 4, () => {
+      turned += wrap(s.heading - last)
+      last = s.heading
+      wentSwitch ||= s.ridingSwitch
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    })
+    expect(turned * (180 / Math.PI)).toBeGreaterThan(250)
+    expect(wentSwitch).toBe(true)
+    expect(names).toEqual(['Nose Butter 360'])
+    expect(s.trick).toMatchObject({ kind: 'snow', points: LEGS.butterPoints * 2 })
+  })
+
+  it('a butter about holds its speed on a blue, slows on a green and still gains on a black', () => {
+    // Nose press half a second, then a full 360 swivel: km/h as the swivel starts and as it stops.
+    const butter = (pitch: number) => {
+      const { s, slope } = rider(pitch, 20)
+      const speeds: number[] = []
+      let frames = 0
+      play(s, slope.sampleTerrain, (t) => ski(t >= 0.5 ? 1 : 0, t >= 0.5 ? 1 : 0, 0.85), 2, () => {
+        if (++frames === 60 || frames === 240) speeds.push(s.speed * 3.6)
+      })
+      expect(s.legs!.buttering).toBe(true)
+      return speeds[1] - speeds[0]
+    }
+    expect(butter(8)).toBeLessThan(-3)
+    expect(Math.abs(butter(15))).toBeLessThan(3)
+    expect(butter(22)).toBeGreaterThan(3)
+  })
+
+  it('both sticks up skates on the flat below skating speed and presses on a slope', () => {
+    const flat = rider(0, 6)
+    play(flat.s, flat.slope.sampleTerrain, () => ski(0, 0, 0.9), 1.5)
+    expect(flat.s.speed).toBeGreaterThan(6 / 3.6)
+    expect(flat.s.legs!.press).toBe(0)
+    const slope = rider(10, 10)
+    play(slope.s, slope.slope.sampleTerrain, () => ski(0, 0, 0.9), 1)
+    expect(slope.s.legs!.press).toBe(1)
+    expect(slope.s.tuck).toBe(false)
+  })
+})
+
+describe('two-stick skis: pops and spins', () => {
+  const air = (thumbs: (t: number) => Sticks, pitch = 12, kmh = 30) => {
+    const { s, slope } = rider(pitch, kmh)
+    let flew = 0
+    const tricks: string[] = []
+    play(s, slope.sampleTerrain, thumbs, 3, () => {
+      if (!s.grounded) flew += FIXED_DT
+      if (s.trick && tricks[tricks.length - 1] !== `${s.trick.name}|${s.trick.grade}`) tricks.push(`${s.trick.name}|${s.trick.grade}`)
+    })
+    return { s, flew, tricks }
+  }
+  /** Load the tails (or tips) from 0.5 s to 0.8 s, then move to `to` over `over` seconds. */
+  const flick = (from: number, to: number, over: number, sideways = (_t: number) => 0) => (t: number) => {
+    const fore = t < 0.5 ? 0 : t < 0.8 ? from : t < 0.8 + over ? from + ((to - from) * (t - 0.8)) / over : t < 0.8 + over + 0.1 ? to : 0
+    return ski(sideways(t), sideways(t), fore)
+  }
+
+  it('a flick down then up pops an ollie; up then down a nollie', () => {
+    const ollie = air(flick(-0.95, 0.7, 0.06))
+    expect(ollie.flew).toBeGreaterThan(0.35)
+    const nollie = air(flick(0.95, -0.7, 0.06))
+    expect(nollie.flew).toBeGreaterThan(0.35)
+  })
+
+  it('easing the sticks back, or letting go, stands up without a pop', () => {
+    expect(air(flick(-0.95, 0.7, 0.5)).flew).toBe(0)
+    expect(air(flick(-0.95, 0, 0.02)).flew).toBe(0)
+  })
+
+  it('a flick swung sideways throws a half turn on the flat and lands in line', () => {
+    // The thumbs go from down-left to up-right in one movement.
+    const thrown = air(flick(-0.95, 0.7, 0.06, (t) => (t < 0.8 ? -0.5 : t < 0.86 ? -0.5 + ((t - 0.8) / 0.06) * 1.1 : t < 1 ? 0.6 : 0)), 8, 25)
+    expect(thrown.flew).toBeGreaterThan(0.35)
+    expect(thrown.s.ridingSwitch).toBe(true)
+    expect(thrown.tricks).toEqual(['180|clean'])
+  })
+
+  it('a butter flicked into the air carries its swivel round and keeps its name', () => {
+    const { s, slope } = rider(8, 22)
+    const tricks: string[] = []
+    play(s, slope.sampleTerrain, (t) => {
+      // Tail press, swivel 0.7 s, flick up out of it.
+      const flickAt = 1.6
+      if (t < 0.5) return ski(0, 0)
+      if (t < flickAt) return ski(t >= 0.9 ? 1 : 0, t >= 0.9 ? 1 : 0, -0.9)
+      if (t < flickAt + 0.06) return ski(0, 0, -0.9 + ((t - flickAt) / 0.06) * 1.6)
+      if (t < flickAt + 0.15) return ski(0, 0, 0.7)
+      return ski(0, 0)
+    }, 3.5, () => {
+      if (s.trick && tricks[tricks.length - 1] !== `${s.trick.name}|${s.trick.grade}`) tricks.push(`${s.trick.name}|${s.trick.grade}`)
+    })
+    expect(tricks).toEqual(['Tail Butter 360|clean'])
+    expect(s.trick!.points).toBeGreaterThan(LEGS.butterPoints)
+  })
+
+  it('hops round to the next heading in line with the travel', () => {
+    expect(hopToLine(1, 0)).toBeCloseTo(Math.PI)
+    // Butter already a third of the way round: the hop finishes the half turn.
+    expect(hopToLine(1, Math.PI / 3)).toBeCloseTo((2 * Math.PI) / 3)
+    // Past a quarter turn (now switch, measured from the new stance): finish it.
+    expect(hopToLine(1, -Math.PI / 3)).toBeCloseTo(Math.PI / 3)
+    expect(hopToLine(-1, 0.1)).toBeCloseTo(-Math.PI - 0.1)
+  })
+
+  it('the sticks apart in the air pose the legs, named and scored like a grab', () => {
+    expect(legPose(readLegs({ tip: [1, -1], fore: [0, 0] })).pose).toBe('cross')
+    expect(legPose(readLegs({ tip: [-1, 1], fore: [0, 0] })).pose).toBe('spread')
+    expect(legPose(readLegs({ tip: [0, 0], fore: [1, -1] })).pose).toBe('daffy')
+    expect(legPose(readLegs({ tip: [0.3, 0.2], fore: [0, 0] })).pose).toBeNull()
+    const flown = newAir(0)
+    flown.time = 1.2
+    const plain = trickPoints(flown, 'clean')
+    flown.poses = { cross: 0.8, daffy: 0.1 }
+    expect(heldPose(flown)).toEqual({ pose: 'cross', time: 0.8 })
+    expect(trickPoints(flown, 'clean')).toBeGreaterThan(plain + 250)
+    expect(trickName(Math.PI * 2, 0, 'mute', false, 0, 'cross')).toBe('360 Iron Cross Mute')
+    expect(trickName(0, 0, null, false, 0, null, 'Nollie')).toBe('Nollie Air')
+  })
+
+  it('the sticks centred in a spin keep it going (momentum)', () => {
+    const { s, slope } = rider(25, 50)
+    // Push off a steep roll-over is not needed: give the rider a long air and spin with the sticks, then let go.
+    s.grounded = false
+    s.vy = 6
+    s.air = newAir(0)
+    s.legs = null
+    let t = 0
+    const reader = createTwoStick()
+    for (; t < 0.9; t += FIXED_DT) {
+      const read = reader.read(ski(t < 0.3 ? 1 : 0, t < 0.3 ? 1 : 0), t)
+      stepSkier(s, { steer: read.steer, brake: 0, tuck: false, legs: read.legs }, slope.sampleTerrain, FIXED_DT)
+      if (!s.air) break
+    }
+    expect(s.air).not.toBeNull()
+    expect(Math.abs(s.air!.spinRate)).toBeGreaterThan(3)
+  })
+})
+
+describe('two-stick skis: the readout', () => {
+  it('names what the sticks are doing', () => {
+    const { s } = rider(10, 20)
+    stepSkier(s, { steer: 0, brake: 0, tuck: false, legs: { tip: [0, 0], fore: [0, 0] } }, createSteadySlope(10, { width: 8000, depth: 8000 }).sampleTerrain, FIXED_DT)
+    const legs = s.legs!
+    legs.buttering = true
+    legs.press = 1
+    legs.butter = Math.PI / 2
+    expect(describeLegs(s, legs, null, true)[0]).toBe('Nose butter 90°')
+    legs.buttering = false
+    legs.press = 0
+    expect(describeLegs(s, legs, 'tails', true)[0]).toBe('Ollie ready')
+    legs.tech = readLegs({ tip: [1, -1], fore: [0, 0] })
+    expect(describeLegs(s, legs, null, true)[0]).toBe('Wedge')
+  })
+})

@@ -29,7 +29,7 @@ export function createGamepadInput() {
    * (`left` is LT's travel 0..1). RB slows down and stops; LT no longer brakes, so a grab held
    * into a landing does not slow the rider.
    */
-  const state = { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0 }
+  const state = { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0, rx: 0, ry: 0 }
   const marker = createHoldTap()
   return {
     state,
@@ -55,7 +55,7 @@ export function createGamepadInput() {
     },
     poll(now: number, inMenu: boolean, actions: Set<Action>) {
       const commands: MenuCommand[] = []
-      Object.assign(state, { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0 })
+      Object.assign(state, { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0, rx: 0, ry: 0 })
       const pads = Array.from(navigator.getGamepads?.() ?? [])
       const current = index === undefined ? null : pads[index]
       const pad = current?.connected ? current : pads.find((p) => p?.connected && p.axes.length >= 2 && p.buttons.length >= 10)
@@ -76,6 +76,9 @@ export function createGamepadInput() {
         return Math.sign(v) * Math.max(0, (Math.abs(v) - 0.12) / 0.88)
       }
       const x = axis(0), y = axis(1)
+      // Right stick: free in normal play; two-stick skis use it as the right ski. Standard mapping only.
+      const rx = pad.mapping === 'standard' || pad.axes.length === 4 ? axis(2) : 0
+      const ry = pad.mapping === 'standard' || pad.axes.length === 4 ? axis(3) : 0
       const engaged = Math.max(Math.abs(x), Math.abs(y)) > 0.5
       if (!x && !y) axisBlocked = false
       if (inMenu) {
@@ -100,6 +103,8 @@ export function createGamepadInput() {
         const available = (i: number) => down(i) && !menuButtons.has(i)
         state.x = axisBlocked ? 0 : x
         state.y = axisBlocked ? 0 : y
+        state.rx = rx
+        state.ry = ry
         state.jump = available(0)
         const trigger = (i: number) => (menuButtons.has(i) ? 0 : (pad.buttons[i]?.value ?? 0) || (down(i) ? 1 : 0))
         state.left = trigger(6)
@@ -113,7 +118,7 @@ export function createGamepadInput() {
         if (press === 'tap') actions.add('markerBack')
         else if (press === 'hold') actions.add('markerSet')
       }
-      let used = x !== 0 || y !== 0
+      let used = x !== 0 || y !== 0 || rx !== 0 || ry !== 0
       for (let i = 0; i < pad.buttons.length; i++) {
         if (down(i)) {
           used = true

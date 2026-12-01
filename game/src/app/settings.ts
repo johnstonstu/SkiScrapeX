@@ -17,6 +17,8 @@ export interface Settings {
   /** 0.5 to 1.5: how quickly keys and sticks reach full edge. */
   steering: number
   invertPitch: boolean
+  /** Experimental, controller and skis only: each stick is one ski (player/twoStick.ts, sim/legs.ts). Off by default. */
+  twoStick: boolean
   /** Touch screens: which thumb has the Jump and grab buttons. */
   touchHand: 'right' | 'left'
   /** Touch screens: size of the on-screen buttons. */
@@ -66,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   viewDistance: 1,
   steering: 1,
   invertPitch: false,
+  twoStick: false,
   touchHand: 'right',
   touchSize: 'standard',
   vibrate: true,
@@ -414,6 +417,7 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     heading('Controls')
     slider('Steering sensitivity', 'steering', 0.5, 1.5, 0.05, percent)
     chips('Flip controls (up and down)', 'invertPitch', [[false, 'Normal'], [true, 'Inverted']])
+    chips('Two-stick skis', 'twoStick', [[false, 'Off'], [true, 'On (experimental)']], 'Controller and skis only. Each stick is one ski: sideways tips it on edge, up and down put the weight on its tip or tail. Flick both down then up to pop. The pause menu Controls page has the rest')
     if (touchScreen()) {
       chips('Touch buttons', 'touchHand', [['right', 'Right thumb'], ['left', 'Left thumb']], 'Left thumb puts Jump and the grabs on the left and steering on the right')
       chips('Touch button size', 'touchSize', [['small', 'Small'], ['standard', 'Standard'], ['large', 'Large']])

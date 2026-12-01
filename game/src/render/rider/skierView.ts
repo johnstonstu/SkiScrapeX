@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { PHYSICS, fallLineHeading, skiFrame, type SkiInput, type SkiState, type SurfaceSample } from '../../sim'
+import { LEGS, PHYSICS, fallLineHeading, skiFrame, type SkiInput, type SkiState, type SurfaceSample } from '../../sim'
 import { ANKLE_IN_SKI, BOARD_BINDINGS, BOARD_BOOT_HEIGHT, FORE_ARM, HIP_SOCKET_DROP, SHIN_LENGTH, THIGH_LENGTH, UPPER_ARM, buildRider, type RiderLook } from './skierModel'
 import { Spring } from './spring'
 import { RiderSnow } from './riderSnow'
@@ -292,6 +292,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const airBlend = new Spring()
   const railBlend = new Spring()
   const press = new Spring()
+  /** Two-stick skis (experimental): tips in (+) or out (-), and the left ski ahead (+) or behind. */
+  const legsIn = new Spring()
+  const legsTwist = new Spring()
   const look = new Spring()
   const boardLead = new Spring()
   const fore = new Spring()
@@ -1295,7 +1298,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       tuck.step(Math.max(tuckDepth, glideLow), dt, 1.4, 0.95)
       poling.step(poleStroke ? 1 : 0, dt, 3.2, 0.9)
       brake.step(braking && !plowing ? 1 : 0, dt, 2.6, 0.85)
-      plow.step(plowing ? 1 : 0, dt, 2.4, 0.95)
+      // Two-stick skis: the sticks pointed in on the snow (a wedge or a stem) show as a snowplough.
+      const legsWedge = state.legs && pose === 'ski' && !crashed && !boarding && !rail && !air
+        ? Math.max(0, state.legs.tech.inward - LEGS.parallelWindow) / (1 - LEGS.parallelWindow)
+        : 0
+      plow.step(plowing ? 1 : Math.min(1, legsWedge * 1.4), dt, 2.4, 0.95)
       skate.step(skating ? skateWant : 0, dt, 2, 1)
       herring.step(herringbone, dt, 2, 1)
       // Pushing style for this push (picked when the push starts): double poles or
@@ -1310,7 +1317,16 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // On a slide the skis are across the rail: look down it, the way you are going.
       const wantLook = rail && rail.style === 'slide' ? -Math.sign(rail.vs || 1) * Math.sign(Math.sin(rail.headingOffset) || 1) * 1.1 : 0
       railLook += (wantLook - railLook) * ease(8, dt)
-      press.step(rail && rail.press === 'nose' ? 1 : rail && rail.press === 'tail' ? -1 : 0, dt, 2.6, 0.75)
+      // Two-stick skis (experimental, sim/legs.ts): each stick sets its ski's angle and lead, and a
+      // press on the snow stands on the pressed ends like one on a rail.
+      const legState = pose === 'ski' && !crashed && !boarding ? state.legs : null
+      const snowPress = legState && !rail && !air && legState.press !== 0 && legState.pressTime > 0 ? legState.press * 0.75 : 0
+      press.step(rail && rail.press === 'nose' ? 1 : rail && rail.press === 'tail' ? -1 : snowPress, dt, 2.6, 0.75)
+      // Tips in on the snow is the snowplough above; here tips out on the snow, either way in the air.
+      const legsApart = legState && !rail ? legState.tech.inward : 0
+      const legsShown = Math.abs(legsApart) > LEGS.parallelWindow ? (air ? legsApart : Math.min(0, legsApart)) : 0
+      legsIn.step(legsShown, dt, 3, 0.85)
+      legsTwist.step(legState && !rail ? legState.tech.twist : 0, dt, 3, 0.85)
       // Eyes lead the turn: the head turns toward where the skier is steering.
       look.step(skiing && speed > 2 ? -input.steer * 0.32 : 0, dt, 1.8, 0.9)
       // Board: the shoulders lead the turn (they turn toward it before the board does).
@@ -1478,7 +1494,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // lifted so the pressed half stays on the rail.
         for (const ski of skis) {
           ski.rotation.x = press.x * 0.32
-          ski.position.y += Math.abs(press.x) * 0.09
+          // On a rail the pressed half sits on the rail; on the snow the pressed end stays on the snow.
+          ski.position.y += Math.abs(press.x) * (0.23 - 0.14 * Math.min(1, railBlend.x))
           ski.position.z -= press.x * 0.14
         }
       }
@@ -1520,6 +1537,24 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         }
       }
 
+      if (Math.abs(legsIn.x) > 0.005 || Math.abs(legsTwist.x) > 0.005) {
+        // Two-stick skis: tips in is a stem or wedge on the snow and an Iron Cross in the air,
+        // tips out a splay or Spread Eagle; one ski ahead of the other a lead change, or a Daffy.
+        const flying = Math.min(1, Math.max(0, airBlend.x))
+        const turnIn = legsIn.x * (0.28 + 0.3 * flying)
+        skis[0].rotation.y -= turnIn
+        skis[1].rotation.y += turnIn
+        const apart = Math.max(0, -legsIn.x) * (0.05 + 0.09 * flying)
+        skis[0].position.x += apart
+        skis[1].position.x -= apart
+        // Crossed in the air, one ski passes over the other.
+        skis[0].position.y += Math.max(0, legsIn.x) * 0.07 * flying
+        const lead = legsTwist.x * (0.12 + 0.24 * flying)
+        skis[0].position.z += lead
+        skis[1].position.z -= lead
+        skis[0].rotation.x -= legsTwist.x * 0.45 * flying
+        skis[1].rotation.x += legsTwist.x * 0.45 * flying
+      }
       if (bobbleEnv > 0.01 && !air) {
         // One ski (the one the throw unloads) skips off the snow and comes back down.
         const skip = bobbleEnv * Math.max(0, Math.sin(bobbleAge * 9)) * 0.09

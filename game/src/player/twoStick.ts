@@ -1,0 +1,130 @@
+import { LEGS, type LegInput } from '../sim/legs'
+
+/**
+ * Two-stick skis on a controller (experimental, skis only; the sim side is `sim/legs.ts`).
+ * The left stick is the left ski, the right stick the right ski: sideways tips that ski on
+ * edge, up and down move its weight to the tip or the tail.
+ *
+ * Pops are flicked, as in skateboarding games: load both sticks down (the tails) or up (the
+ * tips), then flick them through to the other side. Down then up is an ollie, up then down
+ * a nollie. Swing the sticks sideways as they go (a diagonal flick) and it throws a spin that
+ * way. Easing the sticks back instead, or letting go, just stands up: no pop. A on the pad
+ * still crouches and pops as before.
+ */
+export const FLICK = {
+  /** Both sticks (their mean) past this load a pop: the same line as a press. */
+  load: LEGS.pressLevel,
+  /** A flick must reach this far on the other side... */
+  reach: 0.4,
+  /** ...within this long after leaving the load, seconds. Slower is standing up. */
+  window: 0.2,
+  /** After a pop the sticks must come back inside this before the next load. */
+  rearm: 0.3,
+  /** A pop or a stand-up is reported for this long, so a frame with no physics step cannot lose it, seconds. */
+  hold: 0.1,
+  /**
+   * Swinging the sticks sideways during the flick throws a spin that way: the swing (in stick
+   * travel) under the first number is no throw, and the second is a full one.
+   */
+  throwFrom: 0.25,
+  throwFull: 0.6,
+}
+
+/** Up or down on the sticks past this flips in the air and picks the grab (as on the one stick). */
+const PITCH_LEVEL = 0.45
+
+export interface Sticks {
+  /** Gamepad axes, -1..1, y positive down (as the pad reports it). */
+  lx: number
+  ly: number
+  rx: number
+  ry: number
+}
+
+export interface TwoStickRead {
+  legs: LegInput
+  /** Mean sideways, the steer. */
+  steer: number
+  /** Mean up/down, + forward. */
+  fore: number
+  /** Up/down for flips and rail presses (0 inside the dead band). */
+  pitch: number
+  /** Both sticks forward: push along, or tuck at speed. */
+  tuck: boolean
+  /** A pop is loaded (crouched and charging). */
+  jump: boolean
+  /** The load was let go without a flick: stand up, do not pop. */
+  noPop: boolean
+}
+
+const clamp1 = (v: number) => Math.max(-1, Math.min(1, v))
+
+export function createTwoStick() {
+  let phase: 'idle' | 'loaded' | 'leaving' | 'spent' = 'idle'
+  let side = 0
+  let leftAt = 0
+  let popUntil = -Infinity
+  let popKind: 'ollie' | 'nollie' = 'ollie'
+  let popThrow = 0
+  let loadTip = 0
+  let standUntil = -Infinity
+  return {
+    /** `now` in seconds. `sensitivity` scales the sideways, as the Steering sensitivity setting does for one stick. */
+    read(sticks: Sticks, now: number, sensitivity = 1): TwoStickRead {
+      const tip: [number, number] = [clamp1(sticks.lx * sensitivity), clamp1(sticks.rx * sensitivity)]
+      const fore: [number, number] = [clamp1(-sticks.ly), clamp1(-sticks.ry)]
+      const mean = (fore[0] + fore[1]) / 2
+      const sideways = (tip[0] + tip[1]) / 2
+      if (phase === 'idle') {
+        if (Math.abs(mean) >= FLICK.load) {
+          phase = 'loaded'
+          side = Math.sign(mean)
+          loadTip = sideways
+        }
+      } else if (phase === 'loaded') {
+        loadTip = sideways
+        if (side * mean < FLICK.load) {
+          phase = 'leaving'
+          leftAt = now
+        }
+      } else if (phase === 'leaving') {
+        if (-side * mean >= FLICK.reach) {
+          phase = 'spent'
+          popKind = side < 0 ? 'ollie' : 'nollie'
+          const swing = sideways - loadTip
+          popThrow = Math.abs(swing) < FLICK.throwFrom ? 0 : clamp1(swing / FLICK.throwFull)
+          popUntil = now + FLICK.hold
+          standUntil = -Infinity
+        } else if (side * mean >= FLICK.load) {
+          phase = 'loaded'
+        } else if (now - leftAt > FLICK.window) {
+          phase = 'idle'
+          standUntil = now + FLICK.hold
+        }
+      } else if (Math.abs(mean) < FLICK.rearm) {
+        phase = 'idle'
+      }
+      const legs: LegInput = now < popUntil ? { tip, fore, pop: popKind, ...(popThrow ? { throw: popThrow } : {}) } : { tip, fore }
+      return {
+        legs,
+        steer: (tip[0] + tip[1]) / 2,
+        fore: mean,
+        pitch: Math.abs(mean) > PITCH_LEVEL ? mean : 0,
+        tuck: mean >= LEGS.pressLevel,
+        jump: phase === 'loaded' || phase === 'leaving',
+        noPop: now < standUntil,
+      }
+    },
+    /** Forget a load in progress (menus, lifts, a lost window focus). */
+    reset() {
+      phase = 'idle'
+      side = 0
+      popUntil = -Infinity
+      standUntil = -Infinity
+    },
+    /** 'tails' or 'tips' while a pop is loaded, for the readout. */
+    get loaded(): 'tails' | 'tips' | null {
+      return phase === 'loaded' || phase === 'leaving' ? (side < 0 ? 'tails' : 'tips') : null
+    },
+  }
+}

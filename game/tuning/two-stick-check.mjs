@@ -1,0 +1,170 @@
+/**
+ * Headless check of two-stick skis in the built game with a fake standard controller:
+ * the readout through a carve, a wedge, a press, a butter, a nollie flicked out of the butter,
+ * an ollie with the skis crossed in the air, then the pause guide and the settings chip.
+ * Swiftshader runs at a few frames a second, so steps wait on the game's state, not on frames.
+ * A page-side recorder logs every change of ground/air, pose, trick and readout word.
+ *   npm run build && node tuning/two-stick-check.mjs dist <out folder>
+ * (Needs playwright resolvable; in a cloud session put a node_modules link to /opt/node-tools/node_modules beside it.)
+ */
+import { createRequire } from 'node:module'
+import { createServer } from 'node:http'
+import { existsSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'node:fs'
+import { extname, join, resolve } from 'node:path'
+const require = createRequire(import.meta.url)
+const { chromium } = require('playwright')
+const dist = resolve(process.argv[2])
+const out = resolve(process.argv[3])
+mkdirSync(out, { recursive: true })
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.wasm': 'application/wasm' }
+const server = createServer((req, res) => { const path = join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname)); const file = existsSync(path) && statSync(path).isDirectory() ? join(path, 'index.html') : path; if (!file.startsWith(dist) || !existsSync(file)) return res.writeHead(404).end(); res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file)) })
+await new Promise((d) => server.listen(0, d))
+const base = `http://localhost:${server.address().port}/`
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const page = await browser.newPage({ viewport: { width: 1024, height: 576 } })
+const errors = []
+page.on('pageerror', (e) => errors.push(e.message))
+page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
+await page.addInitScript(() => {
+  localStorage.setItem('skiscrapex.settings', JSON.stringify({ quality: 'low', npcs: false, shadows: 'off', twoStick: true }))
+  const pad = { id: 'Test pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }
+  window.__setPad = (lx, ly, rx, ry, buttons = {}) => {
+    pad.axes = [lx, ly, rx, ry]
+    pad.buttons = Array.from({ length: 17 }, (_, i) => { const v = buttons[i] ?? 0; return { pressed: v > 0.5, touched: v > 0, value: v } })
+    pad.timestamp = performance.now()
+  }
+  Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true })
+  window.__frames = (n) => new Promise((done) => { let left = n; const tick = () => (--left <= 0 ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick) })
+  window.__rec = []
+  const tick = () => {
+    const s = window.__game?.skier
+    if (s) {
+      const hud = document.querySelector('#legs-hud')
+      const row = {
+        air: !s.grounded,
+        pose: s.legs?.pose ?? null,
+        prefix: s.air?.prefix ?? '',
+        trick: s.trick ? `${s.trick.name} (${s.trick.grade}, ${s.trick.points})` : null,
+        word: hud && !hud.hidden ? hud.querySelector('b')?.textContent ?? '' : '(hidden)',
+        detail: hud && !hud.hidden ? hud.querySelector('small')?.textContent ?? '' : '',
+      }
+      const key = JSON.stringify(row)
+      const last = window.__rec[window.__rec.length - 1]
+      if (!last || last.key !== key) window.__rec.push({ t: +s.time.toFixed(2), key, ...row, kmh: +(s.speed * 3.6).toFixed(1) })
+    }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+})
+const log = {}
+const pad = (lx, ly, rx, ry, buttons) => page.evaluate(([a, b, c, d, e]) => window.__setPad(a, b, c, d, e), [lx, ly, rx, ry, buttons ?? {}])
+const frames = (n) => page.evaluate((k) => window.__frames(k), n)
+/** Wait this much game time (the sim runs slower than real time here). */
+const gameWait = async (seconds) => {
+  const start = await page.evaluate(() => window.__game.skier.time)
+  await page.waitForFunction((end) => window.__game.skier.time >= end, start + seconds, { timeout: 120000, polling: 'raf' })
+}
+const until = (fn, arg, timeout = 30000) => page.waitForFunction(fn, arg, { timeout, polling: 'raf' }).then(() => true, () => false)
+const state = () => page.evaluate(() => {
+  const s = window.__game.skier
+  const hud = document.querySelector('#legs-hud')
+  return {
+    t: +s.time.toFixed(2), kmh: +(s.speed * 3.6).toFixed(1), grounded: s.grounded, switch: s.ridingSwitch, heading: +(s.heading * 57.3).toFixed(0),
+    legs: s.legs && { press: s.legs.press, buttering: s.legs.buttering, butterDeg: +(s.legs.butter * 57.3).toFixed(0), pose: s.legs.pose, grip: +s.legs.grip.toFixed(2), yaw: +s.legs.yaw.toFixed(2) },
+    air: s.air && { spinDeg: +(s.air.spin * 57.3).toFixed(0), prefix: s.air.prefix ?? '' },
+    trick: s.trick && `${s.trick.name} (${s.trick.grade}, ${s.trick.points})`,
+    hud: hud && { hidden: hud.hidden, state: hud.dataset.state, word: hud.querySelector('b')?.textContent, detail: hud.querySelector('small')?.textContent },
+  }
+})
+const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) })
+/** Back up the hill and set a speed, pointing down the fall line (the test slope runs +z). */
+const place = (kmh) => page.evaluate((v) => {
+  const s = window.__game.skier
+  const slope = window.__game.stage.slope
+  const x = slope.spawn?.x ?? 0, z = (slope.spawn?.z ?? 0) + 200
+  s.x = x; s.z = z; s.y = slope.sampleTerrain(x, z)?.height ?? s.y
+  s.heading = 0; s.vx = 0; s.vy = 0; s.vz = v / 3.6; s.speed = v / 3.6; s.ridingSwitch = false
+}, kmh)
+
+await page.goto(base + '?dev&test')
+await page.waitForFunction(() => window.__game?.skier, null, { timeout: 120000 })
+await page.waitForTimeout(3000)
+// Wake the controller (any input marks it in use).
+await pad(0, 0, 0, 0, { 0: 0.6 }); await frames(3); await pad(0, 0, 0, 0); await frames(5)
+log.fps = await page.evaluate(async () => { const t0 = performance.now(); await window.__frames(10); return +(10000 / (performance.now() - t0)).toFixed(1) })
+log.start = await state()
+await shot('01-start')
+
+// Carve right with both sticks, then left with the outside (right) ski ahead.
+await place(40)
+await pad(0.8, 0, 0.8, 0); await gameWait(0.8)
+log.carve = await state(); await shot('02-carve')
+await pad(-0.8, 0.6, -0.8, -0.6); await gameWait(0.8)
+log.outsideAhead = await state(); await shot('03-outside-ahead')
+
+// Wedge down to a stop.
+await place(20)
+await pad(1, 0, -1, 0); await gameWait(1)
+log.wedge = await state(); await shot('04-wedge')
+await pad(0, 0, 0, 0); await gameWait(0.3)
+
+// Nose press at 20 km/h, then butter right for a 360.
+await place(20)
+await pad(0, -0.9, 0, -0.9); await gameWait(0.5)
+log.press = await state(); await shot('05-nose-press')
+await pad(1, -0.9, 1, -0.9); await gameWait(0.45)
+log.butterHalf = await state(); await shot('06-butter')
+await gameWait(0.45)
+log.butterOn = await state()
+// Flick down out of the nose press: a nollie, carrying the swivel.
+await pad(0, 0, 0, 0); await frames(1)
+await pad(0, 0.8, 0, 0.8)
+log.nollieUp = await until(() => !window.__game.skier.grounded, null, 5000)
+log.nollieAir = await state(); await shot('07-nollie')
+await pad(0, 0, 0, 0)
+log.nollieLanded = await until(() => window.__game.skier.grounded, null, 10000)
+await gameWait(0.6)
+log.afterNollie = await state()
+
+// Load the tails at 30 km/h and flick up, give it a long air, cross the skis in the air.
+await place(30)
+await pad(0, 0, 0, 0); await gameWait(0.3)
+await pad(0, 0.95, 0, 0.95); await gameWait(0.3)
+log.loaded = await state(); await shot('08-ollie-ready')
+await pad(0, 0, 0, 0); await frames(1)
+await pad(0, -0.8, 0, -0.8)
+log.ollieUp = await until(() => !window.__game.skier.grounded, null, 5000)
+// A longer air than the flat ollie gives, so the pose has time (the check's own boost, not the game's).
+await page.evaluate(() => { window.__game.skier.vy += 6 })
+await pad(1, 0, -1, 0); await gameWait(0.5)
+log.cross = await state(); await shot('09-iron-cross')
+await until(() => window.__game.skier.grounded, null, 20000)
+await pad(0, 0, 0, 0); await gameWait(0.6)
+log.afterCross = await state()
+
+// Pause menu: the Controller page of the guide.
+await pad(0, 0, 0, 0, { 9: 1 }); await frames(3); await pad(0, 0, 0, 0); await frames(5)
+await page.locator('button[data-guide="pad"]').click().catch(() => {})
+await frames(5)
+log.guide = await page.evaluate(() => [...document.querySelectorAll('#control-guide h4')].map((h) => h.textContent))
+log.guideRows = await page.evaluate(() => [...document.querySelectorAll('#control-guide *')].filter((el) => el.children.length === 0 && /Throw a spin|Pop|Butter/.test(el.textContent ?? '')).map((el) => el.textContent).slice(0, 6))
+await shot('10-guide')
+// Settings: open from the pause menu, then find the chip row.
+await page.evaluate(() => document.querySelector('#btn-settings')?.click())
+await until(() => !document.querySelector('#settings')?.hidden, null, 10000)
+await frames(3)
+log.settingsChip = await page.evaluate(() => {
+  const label = [...document.querySelectorAll('#settings *')].find((el) => el.children.length === 0 && /^Two-stick skis/.test(el.textContent ?? ''))
+  const row = label?.closest('div, li, fieldset, label')?.parentElement
+  label?.scrollIntoView({ block: 'center' })
+  return row ? [...row.querySelectorAll('button')].map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? ' [on]' : ''}`) : []
+})
+await frames(3)
+await shot('11-settings')
+log.rec = await page.evaluate(() => window.__rec.map(({ key, ...r }) => r))
+log.errors = errors
+writeFileSync(join(out, 'log.json'), JSON.stringify(log, null, 2))
+const { rec, ...brief } = log
+console.log(JSON.stringify(brief, null, 2))
+await browser.close()
+server.close()
