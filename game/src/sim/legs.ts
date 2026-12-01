@@ -102,6 +102,14 @@ export const LEGS = {
    * that a butter about holds its speed on a blue, slows on a green and still gains on a black.
    */
   butterDrag: 3,
+  /**
+   * A butter let go with the skis more than `settleFromDeg` off the line of travel swivels on,
+   * still flat, at `settleRate` (rad/s) to the next heading in line (forward or switch), so it
+   * never stops dead on its edges. Less than `settleBackDeg` past a line, it swings back to it.
+   */
+  settleFromDeg: 8,
+  settleBackDeg: 30,
+  settleRate: 4.2,
   /** Share of a butter's swivel that a pop carries into the air. */
   butterCarry: 0.9,
   /**
@@ -286,6 +294,8 @@ export interface LegState {
   skidShown: number
   /** Pose held in the air. */
   pose: LegPose | null
+  /** Radians left (signed) of the swivel into line after a butter is let go; 0 when not settling. */
+  settle: number
   /** Swivel rate a pop would carry into a spin, rad/s: the butter's, fading for `carryTime` after it stops. */
   carry: number
   /** A butter that ended on the snow: it scores once `carryTime` has passed, unless a pop takes it into the air first. */
@@ -306,5 +316,5 @@ export interface PendingButter {
 }
 
 export function newLegState(tech: LegTechnique): LegState {
-  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, carry: 0, pending: null }
+  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, carry: 0, pending: null }
 }

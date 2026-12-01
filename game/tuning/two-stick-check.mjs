@@ -58,6 +58,8 @@ await page.addInitScript(() => {
 })
 const log = {}
 const pad = (lx, ly, rx, ry, buttons) => page.evaluate(([a, b, c, d, e]) => window.__setPad(a, b, c, d, e), [lx, ly, rx, ry, buttons ?? {}])
+/** Centre the sticks for one frame, then throw both to `ly` (pad y, + down), all in the page so no round trip stretches the flick. */
+const flick = (ly) => page.evaluate((y) => new Promise((done) => { window.__setPad(0, 0, 0, 0); requestAnimationFrame(() => { window.__setPad(0, y, 0, y); requestAnimationFrame(done) }) }), ly)
 const frames = (n) => page.evaluate((k) => window.__frames(k), n)
 /** Wait this much game time (the sim runs slower than real time here). */
 const gameWait = async (seconds) => {
@@ -117,8 +119,7 @@ log.butterHalf = await state(); await shot('06-butter')
 await gameWait(0.45)
 log.butterOn = await state()
 // Flick down out of the nose press: a nollie, carrying the swivel.
-await pad(0, 0, 0, 0); await frames(1)
-await pad(0, 0.8, 0, 0.8)
+await flick(0.8)
 log.nollieUp = await until(() => !window.__game.skier.grounded, null, 5000)
 log.nollieAir = await state(); await shot('07-nollie')
 await pad(0, 0, 0, 0)
@@ -131,8 +132,7 @@ await place(30)
 await pad(0, 0, 0, 0); await gameWait(0.3)
 await pad(0, 0.95, 0, 0.95); await gameWait(0.3)
 log.loaded = await state(); await shot('08-ollie-ready')
-await pad(0, 0, 0, 0); await frames(1)
-await pad(0, -0.8, 0, -0.8)
+await flick(-0.8)
 log.ollieUp = await until(() => !window.__game.skier.grounded, null, 5000)
 // A longer air than the flat ollie gives, so the pose has time (the check's own boost, not the game's).
 await page.evaluate(() => { window.__game.skier.vy += 6 })
@@ -154,10 +154,9 @@ await page.evaluate(() => document.querySelector('#btn-settings')?.click())
 await until(() => !document.querySelector('#settings')?.hidden, null, 10000)
 await frames(3)
 log.settingsChip = await page.evaluate(() => {
-  const label = [...document.querySelectorAll('#settings *')].find((el) => el.children.length === 0 && /^Two-stick skis/.test(el.textContent ?? ''))
-  const row = label?.closest('div, li, fieldset, label')?.parentElement
-  label?.scrollIntoView({ block: 'center' })
-  return row ? [...row.querySelectorAll('button')].map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? ' [on]' : ''}`) : []
+  const on = [...document.querySelectorAll('#settings button')].find((b) => /On \(experimental\)/.test(b.textContent ?? ''))
+  on?.scrollIntoView({ block: 'center' })
+  return on ? `${on.textContent} pressed=${on.getAttribute('aria-pressed')} class=${on.className}` : 'not found'
 })
 await frames(3)
 await shot('11-settings')

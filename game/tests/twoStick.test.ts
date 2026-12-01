@@ -86,4 +86,13 @@ describe('two-stick skis: the sticks', () => {
   it('loads on the same line as a press, so a held press is a pop waiting to be flicked', () => {
     expect(FLICK.load).toBe(LEGS.pressLevel)
   })
+  it('the weight moved from tips to tails through a carve is not a flick', () => {
+    // Hard right the whole way, forward then quickly back: stands up, no pop.
+    const carve = run((t) => (t < 0.3 ? both(0.8, 0.8) : both(-0.8, 0.8)), 0.6)
+    expect(carve.reads.some((r) => r.read.legs.pop)).toBe(false)
+    expect(carve.reads.some((r) => r.read.noPop)).toBe(true)
+    // The same move going straight is a nollie.
+    const straight = run((t) => (t < 0.3 ? both(0.8) : both(-0.8)), 0.6)
+    expect(straight.reads.some((r) => r.read.legs.pop === 'nollie')).toBe(true)
+  })
 })

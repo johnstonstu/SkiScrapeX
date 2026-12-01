@@ -88,7 +88,12 @@ export function createTwoStick() {
           leftAt = now
         }
       } else if (phase === 'leaving') {
-        if (-side * mean >= FLICK.reach) {
+        if (side > 0 && -side * mean >= FLICK.reach && Math.abs(loadTip) >= LEGS.turnFull && Math.abs(sideways) >= LEGS.turnFull && loadTip * sideways > 0) {
+          // Carving the same way from tips to tails: that is the weight moving back through a
+          // turn, not a nollie. Stand up, no pop. (Tails to tips in a carve still ollies.)
+          phase = 'spent'
+          standUntil = now + FLICK.hold
+        } else if (-side * mean >= FLICK.reach) {
           phase = 'spent'
           popKind = side < 0 ? 'ollie' : 'nollie'
           const swing = sideways - loadTip

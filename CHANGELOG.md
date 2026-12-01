@@ -2,6 +2,18 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.79 (unreleased): Two-stick skis (experimental)
+
+An opt-in controller mode for skiers, off by default: Settings > Two-stick skis. Each stick is one ski. With it off nothing changes. Animation is minimal; this pass is about how the controls feel. The mapping, the knobs and what to feel for are in `game/research/two-stick-skiing.md`.
+
+### Added
+
+- **Each stick is a ski.** Sideways tips that ski on edge; up and down put its weight on the tip or the tail. Both sticks together turn exactly like one stick. Weight on the tips at the top of a turn bites harder and turns tighter, and on the tails as the edge comes off gives a little speed out; the wrong way round washes out or runs wide. The outside ski ahead tightens and grips. The outside stick further over stems and scrubs, both tips in is a wedge, and one stick up with one down pivots the skis on the spot.
+- **Presses and butters.** Both sticks up or down is a nose or tail press. Hold it near straight, then push sideways and the skis swivel round the pressed end, through switch. Presses score by time and butters by how far round (Nose Butter 180 to 540). Let go of a butter and the skis swivel on into line, so it never stops dead across the hill.
+- **Flicked pops.** Both sticks down then up is an ollie, up then down a nollie; a diagonal flick throws a spin that way. A flick out of a butter carries the swivel into the air and keeps the name. A / Cross still pops, and easing the sticks back just stands up.
+- **Leg poses in the air.** Sticks together spin and flip as before, now with momentum. Sticks apart pose the legs: Iron Cross, Spread Eagle or Daffy, scored like grabs. Triggers still grab.
+- **A two-ski readout** bottom left (edge, weight, the best place for the weight in this part of the turn, and one word for what the sticks are doing), and a two-stick part on the pause guide's Controller page.
+
 ## 0.9.78 (unreleased): Combined 1.0 test build
 
 One test build of the passes since 0.9.73, for a review before anything goes live: phone touch controls, a tidier screen and first person that shows your skis (0.9.75), remappable keys, text size and credits (0.9.76), the Quickdraw summit (0.9.77) and challenges by area (0.9.74). Their notes follow; this heading lists what was added on top.

@@ -454,7 +454,7 @@ function stepGround(
   const legState = state.legs
   const tech = legState?.tech ?? null
   const fallHere = fallLineHeading(n)
-  const effects = tech && legState
+  let effects = tech && legState
     ? legEffects(tech, {
         progress: fallHere === null ? 0 : turnProgress(wrapAngle(travelBearing - fallHere), steer, (PHYSICS.maxTraverseDeg * Math.PI) / 180),
         speed,
@@ -462,6 +462,27 @@ function stepGround(
         buttering: legState.buttering,
       })
     : null
+  // A butter let go with the skis across the path does not stop dead on its edges: the skis
+  // swivel on, flat, to the next heading in line with the travel (or back, if barely past it).
+  if (effects && legState) {
+    // The sticks take a settling butter back only by swivelling it themselves.
+    if (effects.butter && (effects.pivot !== 0 || legState.settle === 0)) legState.settle = 0
+    else {
+      if (legState.buttering && legState.settle === 0 && speed > 0.8) {
+        const off = wrapAngle(travelBearing - travel)
+        if (Math.abs(off) > (LEGS.settleFromDeg * Math.PI) / 180) {
+          let way = Math.sign(legState.pivotRate || legState.carry || -off)
+          if (way * off > 0 && Math.abs(off) < (LEGS.settleBackDeg * Math.PI) / 180) way = -way
+          legState.settle = way * (way * off < 0 ? Math.abs(off) : Math.PI - Math.abs(off))
+        }
+      }
+      if (legState.settle !== 0) {
+        const turn = Math.sign(legState.settle) * Math.min(Math.abs(legState.settle), LEGS.settleRate * dt)
+        legState.settle = Math.abs(legState.settle - turn) < 1e-4 ? 0 : legState.settle - turn
+        effects = { ...effects, butter: true, pivot: turn / dt }
+      }
+    }
+  }
   const buttering = Boolean(effects?.butter)
   const steerMag = buttering ? 0 : Math.abs(steer)
   const edgeMag = braking ? Math.max(steerMag, PHYSICS.brakeEdge * brake) : steerMag
@@ -828,6 +849,7 @@ function stepGround(
           legState.pending = null
           legState.buttering = false
           legState.butter = 0
+          legState.settle = 0
         }
       }
       return
@@ -1054,10 +1076,17 @@ function trackPress(state: SkiState, dt: number): void {
   const flat = state.pitch < (LEGS.pressSlopeDeg * Math.PI) / 180
   const floor = press > 0 && legs.press !== press && flat ? PHYSICS.skateMaxSpeed : LEGS.pressMinSpeed
   const pressing = press !== 0 && state.speed >= floor && (legs.buttering || state.speed < LEGS.pressMaxSpeed)
+  // A butter let go keeps counting while the skis swivel on into line (`settle`).
+  if (legs.settle !== 0 && legs.press !== 0) {
+    legs.pressTime += dt
+    legs.butter += legs.pivotRate * dt
+    return
+  }
   if (!pressing || press !== legs.press) endPress(state, true)
   if (!pressing) return
   legs.press = press
-  legs.pressTime += dt
+  // The weight forward or back through a carve is technique, not a press to score.
+  if (legs.buttering || Math.abs(tech.turn) < LEGS.turnFull) legs.pressTime += dt
   // A butter arms only from a press held near straight; a diagonal push is a turn with the weight forward or back.
   if (Math.abs(tech.turn) < LEGS.turnFrom) legs.pressHeld += dt
   if (legs.buttering) legs.butter += legs.pivotRate * dt
@@ -1103,6 +1132,7 @@ function endPress(state: SkiState, score = false): void {
   legs.pressHeld = 0
   legs.butter = 0
   legs.buttering = false
+  legs.settle = 0
 }
 
 /** Score a butter that ended on the snow and did not pop into the air. */

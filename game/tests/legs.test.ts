@@ -235,6 +235,33 @@ describe('two-stick skis: pops and spins', () => {
     expect(s.trick!.points).toBeGreaterThan(LEGS.butterPoints)
   })
 
+  it('a butter let go across the path swivels on into line instead of stopping on its edges', () => {
+    // Nose press, swivel long enough to stop about a quarter turn across, then hands off.
+    for (const pitch of [8, 15]) {
+      const { s, slope } = rider(pitch, 20)
+      const names: string[] = []
+      let crashed = false
+      play(s, slope.sampleTerrain, (t) => (t < 0.5 ? ski(0, 0, 0.9) : t < 1.6 ? ski(1, 1, 0.9) : ski(0, 0)), 3, () => {
+        crashed ||= s.crashed > 0
+        if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+      })
+      expect(crashed).toBe(false)
+      expect(s.speed * 3.6).toBeGreaterThan(15)
+      expect(Math.abs(wrap(s.heading + (s.ridingSwitch ? Math.PI : 0) - Math.atan2(-s.vx, s.vz))) * (180 / Math.PI)).toBeLessThan(12)
+      expect(names).toEqual(['Nose Butter 360'])
+    }
+  })
+
+  it('a flick a moment after letting a butter go still carries it into the air', () => {
+    const { s, slope } = rider(8, 20)
+    const tricks: string[] = []
+    play(s, slope.sampleTerrain, (t) => (t < 0.5 ? ski(0, 0, 0.9) : t < 1.6 ? ski(1, 1, 0.9) : t < 1.8 ? ski(0, 0) : t < 1.95 ? ski(0, 0, -0.8) : ski(0, 0)), 4.5, () => {
+      if (s.trick && tricks[tricks.length - 1] !== `${s.trick.name}|${s.trick.grade}`) tricks.push(`${s.trick.name}|${s.trick.grade}`)
+    })
+    expect(tricks).toEqual(['Nose Butter 360|clean'])
+    expect(s.speed * 3.6).toBeGreaterThan(15)
+  })
+
   it('hops round to the next heading in line with the travel', () => {
     expect(hopToLine(1, 0)).toBeCloseTo(Math.PI)
     // Butter already a third of the way round: the hop finishes the half turn.
