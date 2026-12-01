@@ -1154,9 +1154,11 @@ function trackPress(state: SkiState, dt: number): void {
     if (legs.pending.left <= 0) scorePending(state)
   }
   const tech: LegTechnique = legs.tech
-  const press = tech.press
+  if (tech.press === 0) legs.dropped = false
+  const press = legs.dropped ? 0 : tech.press
   const floor = LEGS.pressMinSpeed
-  const pressing = press !== 0 && state.speed >= floor && (legs.buttering || state.speed < LEGS.pressMaxSpeed)
+  const manual = tech.manual !== null
+  const pressing = press !== 0 && state.speed >= floor && (legs.buttering || manual || state.speed < LEGS.pressMaxSpeed)
   // A butter let go keeps counting while the skis swivel on into line (`settle`).
   if (legs.settle !== 0 && legs.press !== 0) {
     legs.pressTime += dt
@@ -1166,6 +1168,26 @@ function trackPress(state: SkiState, dt: number): void {
   if (!pressing || press !== legs.press) endPress(state, true)
   if (!pressing) return
   legs.press = press
+  legs.manual = manual
+  if (manual) {
+    // The balance: it falls away from the middle, the snow rocks it, the stick holds it.
+    const rock = LEGS.manualWobble * (1 + LEGS.manualTire * legs.pressTime) * Math.sin(legs.pressTime * 2.3 + Math.sin(legs.pressTime * 0.9) * 1.7)
+    legs.balance += (LEGS.manualTip * legs.balance + rock + LEGS.manualStick * tech.manual!) * dt
+    if (Math.abs(legs.balance) >= 1) {
+      const slipped = legs.balance > 0
+      if (slipped) {
+        const keep = 1 - LEGS.manualSlip
+        state.vx *= keep
+        state.vz *= keep
+        state.speed *= keep
+      }
+      endPress(state, !slipped)
+      legs.dropped = true
+      return
+    }
+  } else {
+    legs.balance = 0
+  }
   // The weight forward or back through a carve is technique, not a press to score.
   if (legs.buttering || Math.abs(tech.turn) < LEGS.turnFull) legs.pressTime += dt
   // A butter arms only from a press held near straight; a diagonal push is a turn with the weight forward or back.
@@ -1214,6 +1236,8 @@ function endPress(state: SkiState, score = false): void {
   legs.butter = 0
   legs.buttering = false
   legs.settle = 0
+  legs.manual = false
+  legs.balance = 0
 }
 
 /** Score a butter that ended on the snow and did not pop into the air. */

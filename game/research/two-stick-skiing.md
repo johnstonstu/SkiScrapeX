@@ -45,6 +45,18 @@ reads as the outside ski ahead, a lean out as a stem, plus the lean's own streng
 model is shared. The per-ski reader stays in `player/twoStick.ts` because the model's tests drive
 the skis with it.
 
+### Manuals (snowboard first)
+
+Stu, 2026-12-01: holding the right stick partway back should hold a tail press while riding, for
+manuals and butters over things, maybe with a balance meter as in skateboarding games. On the
+board the right stick's up and down is now three bands: under `BODY.manualFrom` it is weight, from
+there to `BODY.manualLoad` it is a manual (nose or tail, any speed, started near straight), and past
+that it is the old deep press and, on the tails, the crouch that loads the flick. A manual has a
+balance (`LEGS.manual*`, `LegState.balance`): it falls away from the middle, the snow rocks it and
+the stick's place in the band holds it. Left alone it lasts about 3.5 s. Falling toward flat ends
+the press and scores it; going too far over slips out, unscored, and scrubs speed. The readout
+shows the balance on a meter beside the pad. Skis do not have it yet.
+
 ### Still to hammer out
 
 - Snowboard: it has its own shapes now (a lean in sinks the knees and drives the legs over the

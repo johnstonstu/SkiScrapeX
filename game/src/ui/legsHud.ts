@@ -9,7 +9,8 @@ import type { SkiState } from '../sim/skier'
  * (lean the dot toward it to tighten, away to skid) and a tick marks where the weight works
  * best for that part of the turn: on the tips as the edges bite, easing back through the finish
  * (the dot lights up on it). Under the pad, one word for what the weight is doing and the grip
- * and turn rate it gives.
+ * and turn rate it gives. In a manual a meter beside the pad shows the balance: keep the marker
+ * in the middle band by easing the stick (up the meter is further over the pressed end).
  */
 const STEER_DEG = 22
 /** How far the weight dot travels from the middle of the pad, in the drawing's units. */
@@ -41,12 +42,16 @@ export function createLegsHud(root: HTMLElement) {
     `<line class="legs-in" x1="0" y1="-17" x2="0" y2="17"/>` +
     `<g class="legs-gear">${ski(-5, 'legs-ski')}${ski(5, 'legs-ski')}<rect class="legs-board" x="-5" y="-21" width="10" height="42" rx="5"/></g>` +
     `<line class="legs-target" x1="-20" y1="0" x2="20" y2="0"/>` +
-    `<circle class="legs-weight" cx="0" cy="0" r="4.5"/></svg><b></b><small></small>`
+    `<circle class="legs-weight" cx="0" cy="0" r="4.5"/>` +
+    `<g class="legs-balance"><rect class="legs-track" x="30" y="-26" width="6" height="52" rx="3"/>` +
+    `<rect class="legs-zone" x="30" y="-9" width="6" height="18"/>` +
+    `<rect class="legs-mark" x="27.5" y="-2" width="11" height="4" rx="2"/></g></svg><b></b><small></small>`
   root.append(el)
   const gear = el.querySelector<SVGGElement>('.legs-gear')!
   const inside = el.querySelector<SVGLineElement>('.legs-in')!
   const target = el.querySelector<SVGLineElement>('.legs-target')!
   const dot = el.querySelector<SVGCircleElement>('.legs-weight')!
+  const mark = el.querySelector<SVGRectElement>('.legs-mark')!
   const word = el.querySelector('b')!
   const detail = el.querySelector('small')!
   const last = new Map<object, string>()
@@ -95,6 +100,14 @@ export function createLegsHud(root: HTMLElement) {
         target.setAttribute('y1', ty)
         target.setAttribute('y2', ty)
       })
+      // A manual's balance: up the meter is further over the pressed end.
+      const manual = Boolean(grounded && ls?.manual && ls.press !== 0)
+      el.classList.toggle('manual', manual)
+      if (manual && ls) {
+        const my = (-ls.balance * 24 - 2).toFixed(1)
+        set(mark, my, () => mark.setAttribute('y', my))
+        el.classList.toggle('tipping', Math.abs(ls.balance) > 0.6)
+      }
       el.classList.toggle('turning', turning)
       el.classList.toggle('on-target', onTarget)
     },
@@ -121,7 +134,8 @@ export function describe(state: SkiState, ls: SkiState['legs'], loaded: 'tails' 
   }
   if (ls.press !== 0 && ls.pressTime > 0) {
     const armed = ls.pressHeld >= LEGS.butterArm && state.speed < LEGS.butterMaxSpeed
-    return [`${ls.press > 0 ? 'Nose' : 'Tail'} press`, [armed ? 'sideways to butter' : '', flick].filter(Boolean).join(' · '), 'press']
+    const hint = ls.manual ? (ls.balance > 0.35 ? 'ease off' : ls.balance < -0.35 ? 'lean on it' : 'hold it there') : ''
+    return [`${ls.press > 0 ? 'Nose' : 'Tail'} ${ls.manual ? 'manual' : 'press'}`, [hint, armed ? 'sideways to butter' : '', flick].filter(Boolean).join(' · '), 'press']
   }
   if (loaded) return [loaded === 'tails' ? 'Ollie ready' : 'Nollie ready', flick, 'load']
   const numbers = gripLine(ls)

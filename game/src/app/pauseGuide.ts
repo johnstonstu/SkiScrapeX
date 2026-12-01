@@ -43,6 +43,7 @@ const pad = (text: string): Binding => ({ keys: text, pad: text, touch: text })
 /** Steer + body (experimental): shown on the Controller tab while Settings > Controls > Steer + body controls is on. */
 const airRow: ControlRow = { name: 'In the air', binding: pad('Left stick · right stick'), detail: 'The left stick spins and flips as before, and a spin keeps going when you centre it. The right stick poses the legs: ← Iron Cross, → Spread Eagle, ↓ Daffy. Let it go before you land. The triggers grab as before.' }
 const boardAirRow: ControlRow = { name: 'In the air', binding: pad('Left stick'), detail: 'Spins and flips as before, and a spin keeps going when you centre it. The triggers grab as before.' }
+const manualRow: ControlRow = { name: 'Manual', binding: pad('Right stick ↑ / ↓, partway'), detail: 'Hold the right stick partway back for a tail manual, partway forward for a nose manual, at any speed. A meter by the readout shows your balance: ease the stick to keep the marker in the green. Too far over and it slips out, too light and the board drops flat. Right back is still the crouch for an ollie.' }
 const bodyRows: ControlRow[] = [
   { name: 'Turn', binding: pad('Left stick ← / →'), detail: 'Steers exactly as it always has.' },
   { name: 'Lean', binding: pad('Right stick ← / →'), detail: 'Your weight across the skis. Lean into the turn (the same way as the left stick) and it tightens and grips. Lean out of it and you skid and scrub speed.' },
@@ -76,7 +77,7 @@ export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings 
     const keys = bindings()
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
     const gear = mode === 'pad' ? twoStick() : null
-    const shownGroups = gear ? [['Steer + body (experimental, on)', gear === 'board' ? bodyRows.filter((row) => row !== airRow).concat(boardAirRow) : bodyRows] as const, ...groups] : groups
+    const shownGroups = gear ? [['Steer + body (experimental, on)', gear === 'board' ? bodyRows.filter((row) => row !== airRow).concat(boardAirRow, manualRow) : bodyRows] as const, ...groups] : groups
     guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram(keys) : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + shownGroups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>

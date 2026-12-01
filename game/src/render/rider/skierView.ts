@@ -1351,7 +1351,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const legState = pose === 'ski' && !crashed && !boarding ? state.legs : null
       // Presses and the body's lean show on the board too.
       const bodyState = pose === 'ski' && !crashed ? state.legs : null
-      const snowPress = bodyState && !rail && !air && bodyState.press !== 0 && bodyState.pressTime > 0 ? bodyState.press * 0.75 : 0
+      const snowPress = bodyState && !rail && !air && bodyState.press !== 0 && bodyState.pressTime > 0 ? bodyState.press * (bodyState.manual ? 0.7 + 0.3 * bodyState.balance : 0.75) : 0
       // Steer + body: the weight leaned into the turn drops the whole body further in, leaned out
       // stands it up over the outside ski; the weight on the tips or tails moves the hips.
       const leanOn = bodyState && !rail && !air ? THREE.MathUtils.clamp(Math.abs(incline.x) / 0.15, 0, 1) * Math.sign(incline.x) : 0

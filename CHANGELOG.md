@@ -4,6 +4,10 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 
 ## 0.9.80 (unreleased): Rider & gear page
 
+### Added
+
+- **Manuals on the snowboard (steer + body controls, experimental).** Hold the right stick partway back for a tail manual or partway forward for a nose manual, at any speed. A balance meter appears beside the readout: ease the stick to keep the marker in the green. Too far over and it slips out and scrubs speed; too light and the board drops flat. Right back is still the crouch that loads an ollie.
+
 ### Changed
 
 - **Skis or snowboard comes first.** Rider & gear opens on two big cards, Skis and Snowboard, each with a drawing; the one you are on is outlined and tagged Riding. Ski shapes sit under the Skis card and are gone on a snowboard. A chip on the stand says what the rider is on.

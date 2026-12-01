@@ -77,7 +77,7 @@ const state = () => page.evaluate(() => {
   const hud = document.querySelector('#legs-hud')
   return {
     t: +s.time.toFixed(2), kmh: +(s.speed * 3.6).toFixed(1), grounded: s.grounded, switch: s.ridingSwitch, heading: +(s.heading * 57.3).toFixed(0),
-    tuck: s.tuck, legs: s.legs && { press: s.legs.press, buttering: s.legs.buttering, butterDeg: +(s.legs.butter * 57.3).toFixed(0), pose: s.legs.pose, grip: +s.legs.grip.toFixed(2), yaw: +s.legs.yaw.toFixed(2) },
+    tuck: s.tuck, legs: s.legs && { press: s.legs.press, manual: s.legs.manual, balance: +s.legs.balance.toFixed(2), buttering: s.legs.buttering, butterDeg: +(s.legs.butter * 57.3).toFixed(0), pose: s.legs.pose, grip: +s.legs.grip.toFixed(2), yaw: +s.legs.yaw.toFixed(2) },
     air: s.air && { spinDeg: +(s.air.spin * 57.3).toFixed(0), prefix: s.air.prefix ?? '' },
     trick: s.trick && `${s.trick.name} (${s.trick.grade}, ${s.trick.points})`,
     hud: hud && { hidden: hud.hidden, state: hud.dataset.state, word: hud.querySelector('b')?.textContent, detail: hud.querySelector('small')?.textContent },
@@ -119,6 +119,14 @@ await shot('01-start')
   await pad(0, 0, 0, 0, { 2: 1 }); await gameWait(0.8)
   log.tuckButton = await state()
   await pad(0, 0, 0, 0); await gameWait(0.3)
+  // Snowboard: a tail manual at speed, the right stick held partway back (no crouch).
+  if (gear === 'board') {
+    await place(60)
+    await pad(0, 0, 0, 0.55); await gameWait(1)
+    log.manual = await state(); log.manualCrouch = await page.evaluate(() => window.__game.skier.popCharge ?? null); await shot('05-manual')
+    await pad(0, 0, 0, 0); await gameWait(0.5)
+    log.afterManual = await state()
+  }
   // Nose press on the right stick, butter with the left, flick the right stick down out of it.
   await place(20)
   await pad(0, 0, 0, -0.9); await gameWait(0.5)
