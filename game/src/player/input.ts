@@ -19,8 +19,8 @@ export interface ControlOptions {
   vibrate: boolean
   /** Two-stick skis (experimental): on a controller, each stick is one ski. Only set on skis, never the board. */
   twoStick: boolean
-  /** Which two-stick style: one stick per ski, or left stick steers and right stick is your weight. */
-  twoStickStyle: 'skis' | 'body'
+  /** Leg poses in the air on the right stick (skis only). */
+  twoStickPoses: boolean
 }
 
 type Hold = 'jump' | 'grabL' | 'grabR'
@@ -32,8 +32,8 @@ export interface Controls {
   read(): SkiInput
   pollGamepad(inMenu: boolean): MenuCommand[]
   setOptions(options: Partial<ControlOptions>): void
-  /** Whether the rider is off the snow: the steer + body style reads the right stick as leg poses there. */
-  setAirborne(flag: boolean): void
+  /** Where the rider is: steer + body reads the right stick as leg poses in the air and as presses and balance on a rail. */
+  setWhere(where: 'snow' | 'air' | 'rail'): void
   /** Remapped keys (Settings > Controls > Keys). */
   setKeyBindings(bindings: KeyBindings): void
   /** A gamepad is the most recently used input. */
@@ -124,9 +124,9 @@ export function createControls(root: HTMLElement): Controls {
   let keySteer = 0
   let lastRead = performance.now()
   let lastStickRead = 0
-  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStick: false, twoStickStyle: 'body' }
+  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStick: false, twoStickPoses: true }
   const twoStick = createTwoStick()
-  let airborne = false
+  let where: 'snow' | 'air' | 'rail' = 'snow'
   let padJumpWas = false
   let padJumpLetGo = -Infinity
   const gamepad = createGamepadInput()
@@ -380,7 +380,7 @@ export function createControls(root: HTMLElement): Controls {
       steerChanges = []
       // Two-stick skis: the controller's two sticks are the two skis (twoStick.ts), unless keys are steering.
       const legsOn = options.twoStick && usingPad && stick.pointer === null && keyMean === 0
-      const legs = legsOn ? twoStick.read({ lx: pad.x, ly: pad.y, rx: pad.rx, ry: pad.ry }, now / 1000, options.steering, options.twoStickStyle, airborne) : null
+      const legs = legsOn ? twoStick.read({ lx: pad.x, ly: pad.y, rx: pad.rx, ry: pad.ry }, now / 1000, options.steering, 'body', where, options.twoStickPoses) : null
       if (!legsOn) twoStick.reset()
       // Analog sticks (touch or gamepad): sensitivity scales the deflection needed for full edge.
       const analog = (v: number) => Math.max(-1, Math.min(1, v * options.steering))
@@ -464,8 +464,8 @@ export function createControls(root: HTMLElement): Controls {
         pitch: (keyPitch !== 0 ? keyPitch : stickPitch) * (options.invertPitch ? -1 : 1),
       }
     },
-    setAirborne(flag) {
-      airborne = flag
+    setWhere(next) {
+      where = next
     },
     setOptions(next) {
       Object.assign(options, next)

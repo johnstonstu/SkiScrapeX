@@ -1,10 +1,10 @@
 /**
- * Headless check of two-stick skis in the built game with a fake standard controller:
- * the readout through a carve, a wedge, a press, a butter, a nollie flicked out of the butter,
- * an ollie with the skis crossed in the air, then the pause guide and the settings chip.
+ * Headless check of steer + body controls in the built game with a fake standard controller:
+ * a carve, a lean in and out, the tuck, a press, a butter, a nollie flicked out of the butter,
+ * a hop 180, an ollie with a leg pose in the air, then the pause guide and the settings chip.
  * Swiftshader runs at a few frames a second, so steps wait on the game's state, not on frames.
  * A page-side recorder logs every change of ground/air, pose, trick and readout word.
- *   npm run build && node tuning/two-stick-check.mjs dist <out folder> [skis|body]
+ *   npm run build && node tuning/two-stick-check.mjs dist <out folder> [skis|board]
  * (Needs playwright resolvable; in a cloud session put a node_modules link to /opt/node-tools/node_modules beside it.)
  */
 import { createRequire } from 'node:module'
@@ -15,8 +15,8 @@ const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
 const dist = resolve(process.argv[2])
 const out = resolve(process.argv[3])
-/** 'skis' (one stick per ski) or 'body' (left stick steers, right stick is your weight). */
-const style = process.argv[4] === 'body' ? 'body' : 'skis'
+/** 'skis' or 'board': what the rider is on. */
+const gear = process.argv[4] === 'board' ? 'board' : 'skis'
 mkdirSync(out, { recursive: true })
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.wasm': 'application/wasm' }
 const server = createServer((req, res) => { const path = join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname)); const file = existsSync(path) && statSync(path).isDirectory() ? join(path, 'index.html') : path; if (!file.startsWith(dist) || !existsSync(file)) return res.writeHead(404).end(); res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file)) })
@@ -27,8 +27,9 @@ const page = await browser.newPage({ viewport: { width: 1024, height: 576 } })
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
-await page.addInitScript((twoStickStyle) => {
-  localStorage.setItem('skiscrapex.settings', JSON.stringify({ quality: 'low', npcs: false, shadows: 'off', twoStick: true, twoStickStyle }))
+await page.addInitScript((gear) => {
+  localStorage.setItem('skiscrapex.settings', JSON.stringify({ quality: 'low', npcs: false, shadows: 'off', twoStick: true }))
+  if (gear === 'board') localStorage.setItem('skiscrapex.outfit', JSON.stringify({ ...JSON.parse(localStorage.getItem('skiscrapex.outfit') ?? '{}'), model: 'snowboard' }))
   const pad = { id: 'Test pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }
   window.__setPad = (lx, ly, rx, ry, buttons = {}) => {
     pad.axes = [lx, ly, rx, ry]
@@ -57,8 +58,8 @@ await page.addInitScript((twoStickStyle) => {
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
-}, style)
-const log = { style }
+}, gear)
+const log = { gear }
 const pad = (lx, ly, rx, ry, buttons) => page.evaluate(([a, b, c, d, e]) => window.__setPad(a, b, c, d, e), [lx, ly, rx, ry, buttons ?? {}])
 /** Centre the sticks for one frame, then throw both to `ly` (pad y, + down), all in the page so no round trip stretches the flick. */
 const flick = (ly) => page.evaluate((y) => new Promise((done) => { window.__setPad(0, 0, 0, 0); requestAnimationFrame(() => { window.__setPad(0, y, 0, y); requestAnimationFrame(done) }) }), ly)
@@ -101,7 +102,7 @@ log.fps = await page.evaluate(async () => { const t0 = performance.now(); await 
 log.start = await state()
 await shot('01-start')
 
-if (style === 'body') {
+{
   // Left stick steers; right stick leans into the turn, then out of it.
   await place(45)
   await pad(0.8, 0, 0, 0); await gameWait(0.6)
@@ -155,51 +156,6 @@ if (style === 'body') {
   await until(() => window.__game.skier.grounded, null, 20000)
   await gameWait(0.6)
   log.afterCross = await state()
-} else {
-// Carve right with both sticks, then left with the outside (right) ski ahead.
-await place(40)
-await pad(0.8, 0, 0.8, 0); await gameWait(0.8)
-log.carve = await state(); await shot('02-carve')
-await pad(-0.8, 0.6, -0.8, -0.6); await gameWait(0.8)
-log.outsideAhead = await state(); await shot('03-outside-ahead')
-
-// Wedge down to a stop.
-await place(20)
-await pad(1, 0, -1, 0); await gameWait(1)
-log.wedge = await state(); await shot('04-wedge')
-await pad(0, 0, 0, 0); await gameWait(0.3)
-
-// Nose press at 20 km/h, then butter right for a 360.
-await place(20)
-await pad(0, -0.9, 0, -0.9); await gameWait(0.5)
-log.press = await state(); await shot('05-nose-press')
-await pad(1, -0.9, 1, -0.9); await gameWait(0.45)
-log.butterHalf = await state(); await shot('06-butter')
-await gameWait(0.45)
-log.butterOn = await state()
-// Flick down out of the nose press: a nollie, carrying the swivel.
-await flick(0.8)
-log.nollieUp = await until(() => !window.__game.skier.grounded, null, 5000)
-log.nollieAir = await state(); await shot('07-nollie')
-await pad(0, 0, 0, 0)
-log.nollieLanded = await until(() => window.__game.skier.grounded, null, 10000)
-await gameWait(0.6)
-log.afterNollie = await state()
-
-// Load the tails at 30 km/h and flick up, give it a long air, cross the skis in the air.
-await place(30)
-await pad(0, 0, 0, 0); await gameWait(0.3)
-await pad(0, 0.95, 0, 0.95); await gameWait(0.3)
-log.loaded = await state(); await shot('08-ollie-ready')
-await flick(-0.8)
-log.ollieUp = await until(() => !window.__game.skier.grounded, null, 5000)
-// A longer air than the flat ollie gives, so the pose has time (the check's own boost, not the game's).
-await page.evaluate(() => { window.__game.skier.vy += 6 })
-await pad(1, 0, -1, 0); await gameWait(0.5)
-log.cross = await state(); await shot('09-iron-cross')
-await until(() => window.__game.skier.grounded, null, 20000)
-await pad(0, 0, 0, 0); await gameWait(0.6)
-log.afterCross = await state()
 }
 
 // Pause menu: the Controller page of the guide.

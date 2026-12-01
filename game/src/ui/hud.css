@@ -96,6 +96,7 @@
 }
 #legs-hud[hidden] { display: none; }
 #legs-hud svg { overflow: visible; }
+#legs-hud.board .legs-ski:first-child { display: none; }
 #legs-hud rect { fill: rgba(244, 248, 251, 0.12); stroke: var(--ski); stroke-width: 1.6; transition: stroke var(--fast); }
 #legs-hud .legs-edge { stroke: var(--ski); stroke-width: 2.4; stroke-linecap: round; opacity: 0; }
 #legs-hud .legs-target { stroke: var(--gold); stroke-width: 2; stroke-linecap: round; opacity: 0; transition: opacity var(--fast); }

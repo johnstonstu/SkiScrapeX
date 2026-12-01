@@ -21,6 +21,8 @@ export interface LegsHudFrame {
   state: SkiState
   /** A flick pop loaded on the tails or the tips. */
   loaded: 'tails' | 'tips' | null
+  /** On a snowboard: one board is drawn. */
+  board?: boolean
 }
 
 export function createLegsHud(root: HTMLElement) {
@@ -49,12 +51,13 @@ export function createLegsHud(root: HTMLElement) {
   }
 
   return {
-    update({ show, legs, state, loaded }: LegsHudFrame) {
+    update({ show, legs, state, loaded, board = false }: LegsHudFrame) {
       if (!show || !legs) {
         if (!el.hidden) el.hidden = true
         return
       }
       if (el.hidden) el.hidden = false
+      el.classList.toggle('board', board)
       const ls = state.legs
       const grounded = state.grounded && !state.rail && state.crashed <= 0
       for (let i = 0; i < 2; i++) {
@@ -123,6 +126,8 @@ export function describe(state: SkiState, ls: SkiState['legs'], loaded: 'tails' 
   if (loaded) return [loaded === 'tails' ? 'Ollie ready' : 'Nollie ready', flick, 'load']
   const numbers = gripLine(ls)
   if (state.washout > 0) return ['Washout', numbers, 'wash']
+  if (tech.turning > 0 && tech.lean > 0.25) return ['Lean in', numbers, 'carve']
+  if (tech.turning > 0 && tech.lean < -0.25) return ['Lean out', numbers || 'skids and scrubs', 'skid']
   if (tech.wedge > 0.3) return ['Wedge', 'tips in: slows you', 'skid']
   if (tech.stem > 0.3 && tech.turning > 0) return ['Stem', numbers, 'skid']
   if (tech.splay > 0.3) return [tech.turning > 0 ? 'Inside ski' : 'Splayed', numbers, 'wash']

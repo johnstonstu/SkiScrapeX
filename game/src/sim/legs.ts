@@ -74,10 +74,10 @@ export const LEGS = {
    * turn adds this much turn rate and grip; a full lean out loses this much grip and scrubs this
    * hard (m/s², times the cosine of the pitch).
    */
-  leanTighten: 0.2,
-  leanGrip: 0.1,
-  leanSlip: 0.15,
-  leanScrub: 2,
+  leanTighten: 0.4,
+  leanGrip: 0.2,
+  leanSlip: 0.25,
+  leanScrub: 3.5,
 
   /** Stem (outside stick further over): grip lost and skid shown at a full stem in a turn. */
   stemGripLoss: 0.25,

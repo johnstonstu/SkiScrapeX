@@ -31,8 +31,9 @@ export const FLICK = {
 }
 
 /**
- * The second style, "steer + body" (Stu, 2026-12-01: one stick per ski was hard to read, and it
- * was hard to jump and pick a direction). The left stick steers as it always has; the right
+ * "Steer + body", the experimental control route for skis and the snowboard (Stu, 2026-12-01:
+ * one stick per ski was hard to read and hard to jump and pick a direction with, and was dropped
+ * from the game; its reader stays below because the ski model's tests drive the skis with it). The left stick steers as it always has; the right
  * stick is your weight. Leaning it into the turn tightens and grips, leaning it out skids and
  * scrubs, up and down put the weight on the tips or tails (presses, and butters with the left
  * stick). The right stick alone flicks the pop, so the left is free to pick the way round. It is
@@ -93,25 +94,29 @@ export function createTwoStick() {
   let standUntil = -Infinity
   return {
     /** `now` in seconds. `sensitivity` scales the sideways, as the Steering sensitivity setting does for one stick. */
-    read(sticks: Sticks, now: number, sensitivity = 1, style: 'skis' | 'body' = 'skis', airborne = false): TwoStickRead {
+    read(sticks: Sticks, now: number, sensitivity = 1, style: 'skis' | 'body' = 'skis', at: boolean | 'snow' | 'air' | 'rail' = 'snow', poses = true): TwoStickRead {
+      const where = at === true ? 'air' : at === false ? 'snow' : at
+      const airborne = where === 'air'
       const body = style === 'body'
       let tip: [number, number]
       let fore: [number, number]
       let mean: number
       let sideways: number
       let bodyLean = 0
+      let railLean = 0
       if (body) {
         const steer = clamp1(sticks.lx * sensitivity)
         const by = clamp1(-sticks.ry)
         let bx = Math.abs(sticks.rx) <= BODY.leanFrom ? 0 : clamp1((Math.sign(sticks.rx) * (Math.abs(sticks.rx) - BODY.leanFrom)) / (1 - BODY.leanFrom))
         mean = by
         sideways = steer
+        railLean = where === 'rail' ? bx : 0
         if (airborne) {
           // Right stick left crosses the tips (Iron Cross), right spreads them (Spread Eagle), down is a Daffy.
           // The stick is still up or down from the flick at takeoff: it poses only once it has been back to the middle.
           if (Math.abs(sticks.rx) < FLICK.rearm && Math.abs(by) < FLICK.rearm) poseArmed = true
-          const daffy = poseArmed && by <= -BODY.pose ? -by : 0
-          if (!poseArmed) bx = 0
+          const daffy = poseArmed && poses && by <= -BODY.pose ? -by : 0
+          if (!poseArmed || !poses) bx = 0
           tip = [clamp1(steer - bx), clamp1(steer + bx)]
           fore = [daffy, -daffy]
         } else {
@@ -170,10 +175,12 @@ export function createTwoStick() {
       const legs: LegInput = now < popUntil ? { tip, fore, ...lean, pop: popKind, ...(popThrow ? { throw: popThrow } : {}) } : { tip, fore, ...lean }
       // Steer + body: the left stick keeps its own up and down (tuck or push along, flips, grab choice).
       const leftFore = clamp1(-sticks.ly)
-      const pitchFrom = body ? leftFore : mean
+      // On a rail the right stick is the weight too: up and down press the nose or tail (the left stick still can),
+      // and sideways balances along with the steer.
+      const pitchFrom = body ? (where === 'rail' && Math.abs(mean) > PITCH_LEVEL ? mean : leftFore) : mean
       return {
         legs,
-        steer: body ? sideways : (tip[0] + tip[1]) / 2,
+        steer: body ? clamp1(sideways + railLean) : (tip[0] + tip[1]) / 2,
         fore: mean,
         pitch: Math.abs(pitchFrom) > PITCH_LEVEL ? pitchFrom : 0,
         // One stick per ski has no stick left for a tuck: it is on a button (X / Square), which works in both styles.

@@ -191,9 +191,9 @@ function playBody(s: SkiState, terrain: ReturnType<typeof rider>['slope']['sampl
 }
 
 describe('two-stick skis: steer + body', () => {
-  const turned = (leanX: number) => {
+  const turned = (leanX: number, seconds = 0.8) => {
     const { s, slope } = rider(15, 45)
-    playBody(s, slope.sampleTerrain, () => body(0.8, leanX), 0.8)
+    playBody(s, slope.sampleTerrain, () => body(0.8, leanX), seconds)
     return { deg: Math.abs(wrap(s.heading)) * (180 / Math.PI), kmh: s.speed * 3.6 }
   }
 
@@ -207,9 +207,10 @@ describe('two-stick skis: steer + body', () => {
   })
 
   it('leaning into the turn tightens it; leaning out skids and scrubs speed', () => {
-    const plain = turned(0), into = turned(1), out = turned(-1)
-    expect(into.deg).toBeGreaterThan(plain.deg * 1.1)
-    expect(out.kmh).toBeLessThan(plain.kmh - 1)
+    const plain = turned(0), out = turned(-1)
+    // Before the skis reach the traverse, which is as far as any turn goes.
+    expect(turned(1, 0.35).deg).toBeGreaterThan(turned(0, 0.35).deg * 1.25)
+    expect(out.kmh).toBeLessThan(plain.kmh - 4)
   })
 
   it('the right stick flicks the pop; the left stick held through a crouch picks the way round', () => {
@@ -254,6 +255,24 @@ describe('two-stick skis: steer + body', () => {
     expect(pose(0, 1)).toBe('daffy')
     expect(pose(0, -1)).toBeNull()
     expect(pose(0, 0)).toBeNull()
+  })
+
+  it('on a snowboard the right stick does not pose the legs', () => {
+    const reader = createTwoStick()
+    reader.read({ lx: 0, ly: 0, rx: 0, ry: 0 }, 0, 1, 'body', 'air', false)
+    expect(legPose(readLegs(reader.read({ lx: 0, ly: 0, rx: -1, ry: 0 }, 0.1, 1, 'body', 'air', false).legs)).pose).toBeNull()
+    expect(legPose(readLegs(reader.read({ lx: 0.8, ly: 0, rx: 0, ry: 1 }, 0.2, 1, 'body', 'air', false).legs)).pose).toBeNull()
+  })
+
+  it('on a rail the right stick presses the nose or tail and helps the balance', () => {
+    const reader = createTwoStick()
+    expect(reader.read({ lx: 0, ly: 0, rx: 0, ry: -0.8 }, 0, 1, 'body', 'rail').pitch).toBeCloseTo(0.8)
+    expect(reader.read({ lx: 0, ly: 0, rx: 0, ry: 0.8 }, 0.1, 1, 'body', 'rail').pitch).toBeCloseTo(-0.8)
+    // The left stick still presses when the right is centred.
+    expect(reader.read({ lx: 0, ly: -0.8, rx: 0, ry: 0 }, 0.2, 1, 'body', 'rail').pitch).toBeCloseTo(0.8)
+    expect(reader.read({ lx: 0.2, ly: 0, rx: 0.6, ry: 0 }, 0.3, 1, 'body', 'rail').steer).toBeCloseTo(0.7)
+    // On the snow the right stick's sideways is lean, not steer.
+    expect(reader.read({ lx: 0.2, ly: 0, rx: 0.6, ry: 0 }, 0.4, 1, 'body', 'snow').steer).toBeCloseTo(0.2)
   })
 
   it('left stick up tucks; the right stick never does', () => {

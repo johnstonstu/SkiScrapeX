@@ -17,10 +17,8 @@ export interface Settings {
   /** 0.5 to 1.5: how quickly keys and sticks reach full edge. */
   steering: number
   invertPitch: boolean
-  /** Experimental, controller and skis only: each stick is one ski (player/twoStick.ts, sim/legs.ts). Off by default. */
+  /** Experimental, controller only: steer + body, the right stick is the rider's weight (player/twoStick.ts, sim/legs.ts). Off by default. */
   twoStick: boolean
-  /** Two-stick style: 'body' is left stick steers, right stick is your weight; 'skis' is one stick per ski. */
-  twoStickStyle: 'body' | 'skis'
   /** Touch screens: which thumb has the Jump and grab buttons. */
   touchHand: 'right' | 'left'
   /** Touch screens: size of the on-screen buttons. */
@@ -71,7 +69,6 @@ export const DEFAULT_SETTINGS: Settings = {
   steering: 1,
   invertPitch: false,
   twoStick: false,
-  twoStickStyle: 'body',
   touchHand: 'right',
   touchSize: 'standard',
   vibrate: true,
@@ -420,9 +417,7 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     heading('Controls')
     slider('Steering sensitivity', 'steering', 0.5, 1.5, 0.05, percent)
     chips('Flip controls (up and down)', 'invertPitch', [[false, 'Normal'], [true, 'Inverted']])
-    chips('Two-stick skis', 'twoStick', [[false, 'Off'], [true, 'On (experimental)']], 'Controller and skis only. The right stick joins in: pick a style below. The pause menu Controls page has the rest')
- 
-    chips('Two-stick style', 'twoStickStyle', [['body', 'Steer + body'], ['skis', 'One stick per ski']], 'Steer + body: the left stick steers, the right stick is your weight (lean into the turn to tighten it, out to skid, up and down for tips and tails) and flicks the pop. One stick per ski: each stick tips its own ski and both flick the pop')
+    chips('Steer + body controls', 'twoStick', [[false, 'Off'], [true, 'On (experimental)']], 'Controller only, skis and snowboard. The left stick steers as always; the right stick is your weight: lean into a turn to tighten it, out to skid, up and down for the tips and tails, and flick it to pop. X / Square tucks. The pause menu Controls page has the rest')
     if (touchScreen()) {
       chips('Touch buttons', 'touchHand', [['right', 'Right thumb'], ['left', 'Left thumb']], 'Left thumb puts Jump and the grabs on the left and steering on the right')
       chips('Touch button size', 'touchSize', [['small', 'Small'], ['standard', 'Standard'], ['large', 'Large']])

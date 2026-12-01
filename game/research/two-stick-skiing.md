@@ -17,30 +17,45 @@ purpose; this pass is about how the controls feel. Not played by a human yet.
   tails with flat skis, swivelling round the pressed end. The pop is borrowed from EA Skate's
   flick: load one way, flick through to the other.
 
-## Two styles
+## Steer + body: the control route (Stu, 2026-12-01)
 
-Stu's first play (2026-12-01): one stick per ski is "kind of cool" but not there yet, and it is
-hard to jump and choose a direction. So there are now two styles under Settings > Two-stick
-style, on the same ski model, to compare:
+Stu played both styles and chose steer + body: one stick per ski was "kind of cool" but hard to
+jump and choose a direction with. One stick per ski is no longer offered in the game. Steer +
+body is the experimental controller option (Settings > Steer + body controls), for skis and the
+snowboard.
 
-- **Steer + body** (the default style). The left stick steers as it always has. The right stick
-  is your weight: lean it into the turn to tighten and grip, out of the turn to skid and scrub,
-  up and down for tips and tails (presses, and butters with the left stick). The right stick
-  alone flicks the pop (down then up is an ollie), so the left stick is free to pick the way
-  round: hold it over while you crouch for a hop 180 or a wound-up spin. In the air the left
-  stick spins and flips and the right stick poses the legs (left Iron Cross, right Spread Eagle,
-  down Daffy). Left stick up tucks.
-- **One stick per ski**, the table below.
+| Stick | On the snow | In the air | On a rail |
+| --- | --- | --- | --- |
+| Left sideways | Steer, exactly as always | Spin (keeps going when centred) | Balance, and the way round for a switch-up |
+| Left up / down | Tuck (up) | Flips | Nose or tail press |
+| Right sideways | Lean: into the turn tightens and grips, out of it skids and scrubs | Skis: left Iron Cross, right Spread Eagle | Balance |
+| Right up / down | Weight on the tips or tails; going straight a nose or tail press, then steer to butter | Skis: down is a Daffy | Nose or tail press |
+| Right down, flick up | Ollie (up then down: nollie). Left stick held through a 0.2 s crouch picks the way round | | Pop off or switch up |
 
-Tuck is on X / Square in both styles (Stu, 2026-12-01), so both sticks up is always a nose press.
+X / Square tucks. A still crouches and pops, the triggers grab and RB brakes.
 
-Under the hood the body style is turned into the same two-ski input (`player/twoStick.ts`
-`BODY`): a lean into the turn reads as the outside ski ahead, a lean out as a stem, plus its own
-extra strength (`LEGS.leanTighten`, `leanGrip`, `leanSlip`, `leanScrub`). A full lean in gives
-about 1.56 times the turn rate and 1.27 times the grip; a full lean out about 0.64 times the grip
-and 2 m/s² of scrub.
+A full lean in gives about 1.8 times the turn rate and 1.4 times the grip; a full lean out about
+0.5 times the grip and 3.5 m/s² of scrub (raised 2026-12-01 after Stu asked for a more dramatic
+lean). Knobs: `BODY` in `player/twoStick.ts` (`leanFrom`, `turnFrom`, `stem`, `throwHold`, `pose`)
+and `LEGS.leanTighten`, `leanGrip`, `leanSlip`, `leanScrub`. The rider shows it: `BODY_LEAN_ROLL`,
+`BODY_LEAN_SPINE` and `BODY_FORE_SHIFT` in `render/rider/skierView.ts`.
 
-## Mapping (one stick per ski)
+Under the hood the right stick is turned into the two-ski input of the model below (a lean in
+reads as the outside ski ahead, a lean out as a stem, plus the lean's own strength), so the ski
+model is shared. The per-ski reader stays in `player/twoStick.ts` because the model's tests drive
+the skis with it.
+
+### Still to hammer out
+
+- Snowboard: the lean and the weight work through the same model, but the board has no pose of
+  its own for them yet beyond the press and the body roll. Board air tweaks on the right stick.
+- Rails: the right stick presses and balances; the press and the crouch share its up and down.
+- The readout still draws two skis; it wants a weight dot on one pad.
+- Whether a hop 180 should need the held crouch (0.2 s) or any flick with the left stick over.
+- Animation in-betweens: the hands and poles through a lean, the crouch while a flick is loaded,
+  butter and press body shapes, the weight moving through a turn.
+
+## The ski model, as one stick per ski drives it
 
 | Sticks | On the snow |
 | --- | --- |
@@ -99,8 +114,7 @@ word for what the sticks are doing and the grip and turn rate against the sticks
 
 ## What to feel for
 
-1. Which style reads better, and whether the lean in steer + body is strong enough to feel
-   without making plain left-stick skiing feel weak.
+1. Whether the lean is now dramatic enough, and plain left-stick skiing still feels complete.
 2. Loading a flick crouches for as long as the sticks are held up or down, which includes leaning
    on the tips through a turn.
 3. Moving the weight from tips to tails quickly while carving does not pop a nollie (it would

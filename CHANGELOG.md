@@ -2,19 +2,22 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.79 (unreleased): Two-stick skis (experimental)
+## 0.9.79 (unreleased): Steer + body controls (experimental)
 
-An opt-in controller mode for skiers, off by default: Settings > Two-stick skis. Each stick is one ski. With it off nothing changes. Animation is minimal; this pass is about how the controls feel. The mapping, the knobs and what to feel for are in `game/research/two-stick-skiing.md`.
+An opt-in controller mode for skis and the snowboard, off by default: Settings > Steer + body controls. With it off nothing changes. The mapping, the knobs and what is still to do are in `game/research/two-stick-skiing.md`.
 
 ### Added
 
-- **Two styles to compare** (Settings > Two-stick style). **Steer + body** (the default style): the left stick steers as always and the right stick is your weight. Lean it into the turn to tighten and grip, out to skid and scrub, up and down for tips and tails. The right stick alone flicks the pop, and the left stick held through the crouch picks the way round. In the air the right stick poses the legs. **One stick per ski** is the mapping below.
-- **Tuck on X / Square** in both styles (and left stick up in steer + body), so pushing up is always a press.
-- **Each stick is a ski.** Sideways tips that ski on edge; up and down put its weight on the tip or the tail. Both sticks together turn exactly like one stick. Weight on the tips at the top of a turn bites harder and turns tighter, and on the tails as the edge comes off gives a little speed out; the wrong way round washes out or runs wide. The outside ski ahead tightens and grips. The outside stick further over stems and scrubs, both tips in is a wedge, and one stick up with one down pivots the skis on the spot.
-- **Presses and butters.** Both sticks up or down is a nose or tail press. Hold it near straight, then push sideways and the skis swivel round the pressed end, through switch. Presses score by time and butters by how far round (Nose Butter 180 to 540). Let go of a butter and the skis swivel on into line, so it never stops dead across the hill.
-- **Flicked pops.** Both sticks down then up is an ollie, up then down a nollie; a diagonal flick throws a spin that way. A flick out of a butter carries the swivel into the air and keeps the name. A / Cross still pops, and easing the sticks back just stands up.
-- **Leg poses in the air.** Sticks together spin and flip as before, now with momentum. Sticks apart pose the legs: Iron Cross, Spread Eagle or Daffy, scored like grabs. Triggers still grab.
-- **A two-ski readout** bottom left (edge, weight, the best place for the weight in this part of the turn, and one word for what the sticks are doing), and a two-stick part on the pause guide's Controller page.
+- **The right stick is your weight.** The left stick steers as always. Lean the right stick into the turn and it tightens and grips; lean it out and you skid and scrub speed. Up and down put the weight on the tips or tails: on the tips as a turn starts it bites harder, on the tails as it ends you get a little speed out.
+- **Presses and butters.** Right stick up or down going straight is a nose or tail press. Hold it, then steer, and you swivel round the pressed end, through switch. Presses score by time and butters by how far round (Nose Butter 180 to 540). Let go and it finishes into line.
+- **Flicked pops.** Right stick down then flick up is an ollie, up then down a nollie. Hold the left stick over while crouched and the pop goes that way: a hop 180 off the flat, a wound-up spin off a jump. A flick out of a butter carries it into the air and keeps the name. A / Cross still pops.
+- **In the air** the left stick spins and flips, now with momentum. On skis the right stick poses the legs: Iron Cross, Spread Eagle or Daffy, scored like grabs.
+- **On a rail** the right stick presses the nose or tail and helps the balance.
+- **Tuck on X / Square** (and left stick up).
+- **The rider shows the weight:** the body rolls further into a turn with a lean in and stands up over the outside ski with a lean out, and the hips move with the weight on the tips or tails.
+- **A readout** bottom left (edge, weight, the best place for the weight in this part of the turn, and one word for what you are doing), and a page on the pause guide's Controller tab.
+
+An earlier version of this build gave each stick one ski. It was dropped after play: it was hard to jump and choose a direction.
 
 ## 0.9.78 (unreleased): Combined 1.0 test build
 
