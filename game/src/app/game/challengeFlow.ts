@@ -144,7 +144,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       coach.tip(
         'rail',
         'On a rail',
-        `Steer gently to stay on. ${forInput({ touch: 'Push the stick up or down', pad: 'Push the stick up or down', keys: 'Hold <kbd>W</kbd> or <kbd>S</kbd>' })} for a nose or tail press: more points, harder to balance. Come onto it sideways for a slide.`,
+        `Steer gently to stay on. ${forInput({ touch: 'Push the stick up or down', pad: 'Push the stick up or down', keys: 'Hold <kbd>W</kbd> or <kbd>S</kbd>' })} for a nose or tail press: more points, harder to balance. ${forInput({ touch: 'Hold Jump and let go', pad: `Hold ${padKey('a')} and let go`, keys: 'Hold <kbd>Space</kbd> and let go' })} to pop: push left or right as well to switch up, or near the end to spin off.`,
       )
     else if (game.stage.features().length && game.skier.grounded) {
       const travel = Math.hypot(game.skier.vx, game.skier.vz)

@@ -157,7 +157,7 @@ export function createTrickFeed(
         stats.bestPoints = points
       }
       const grade = trick.kind === 'rail'
-        ? (trick.grade === 'sketchy' ? 'Slipped off' : 'Clean exit')
+        ? (trick.slipped ? 'Slipped off' : trick.grade === 'sketchy' ? 'Sketchy landing' : 'Clean exit')
         : trick.grade === 'perfect' ? 'Perfect landing' : trick.grade === 'sketchy' ? 'Sketchy landing' : 'Clean landing'
       const note = trick.kind === 'air' && spot ? ` · ${SPOT_NOTE[spot]}${sweet ? ` +${Math.round(SWEET_SPOT_BONUS * 100)}%` : ''}` : ''
       show(trick.name, grade + note + (repeat ? ' · repeat, half points' : ''), trick.grade, `+${points.toLocaleString()}`, combo.multiplier)
