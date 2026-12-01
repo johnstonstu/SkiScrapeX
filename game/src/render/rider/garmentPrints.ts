@@ -1,6 +1,6 @@
 /**
- * Printed fabric for the jacket's base panels: flannel check, camo, knit and a
- * 90s print. Each print is a small greyscale tile (models/rider/patterns/,
+ * Printed fabric for the jacket's base panels: flannel check, camo, knit, 90s
+ * and 80s prints, houndstooth, tie-dye, leopard, topo lines and pixel camo. Each print is a small greyscale tile (models/rider/patterns/,
  * generated with Codex imagegen and made seamless by tools/assets/tile_texture.py;
  * prompts in tools/assets/prompts/). Grey picks between the outfit's base colour
  * (white) and the print's ink (black), so prints follow the player's colours.
@@ -14,9 +14,12 @@
 import * as THREE from 'three'
 import { applyTextureBudget } from '../textureBudget'
 
-export type GarmentPrint = 'none' | 'buffalo' | 'camo' | 'knit' | 'retro'
-export const GARMENT_PRINTS: GarmentPrint[] = ['none', 'buffalo', 'camo', 'knit', 'retro']
-export const PRINT_LABELS: Record<GarmentPrint, string> = { none: 'Plain', buffalo: 'Check', camo: 'Camo', knit: 'Knit', retro: '90s' }
+export type GarmentPrint = 'none' | 'buffalo' | 'camo' | 'knit' | 'retro' | 'houndstooth' | 'tiedye' | 'stripes80' | 'leopard' | 'topo' | 'pixelcamo'
+export const GARMENT_PRINTS: GarmentPrint[] = ['none', 'buffalo', 'camo', 'knit', 'retro', 'houndstooth', 'tiedye', 'stripes80', 'leopard', 'topo', 'pixelcamo']
+export const PRINT_LABELS: Record<GarmentPrint, string> = {
+  none: 'Plain', buffalo: 'Check', camo: 'Camo', knit: 'Knit', retro: '90s',
+  houndstooth: 'Houndstooth', tiedye: 'Tie-dye', stripes80: '80s', leopard: 'Leopard', topo: 'Topo', pixelcamo: 'Pixel camo',
+}
 
 /** Which colour the dark parts of a tile print in. */
 type Ink = 'dark' | 'light' | 'accent'
@@ -37,6 +40,12 @@ const SPECS: Record<Exclude<GarmentPrint, 'none'>, PrintSpec> = {
   camo: { file: 'camo.jpg', tile: 0.55, ink: 'accent', strength: 1 },
   knit: { file: 'knit.jpg', tile: 0.22, ink: 'light', invert: true, strength: 0.9 },
   retro: { file: 'retro.jpg', tile: 0.4, ink: 'accent', invert: true, strength: 1 }, // shapes on a black ground: the ground is the jacket colour
+  houndstooth: { file: 'houndstooth.jpg', tile: 0.3, ink: 'dark', strength: 0.85 },
+  tiedye: { file: 'tiedye.jpg', tile: 0.6, ink: 'accent', strength: 1 },
+  stripes80: { file: 'stripes80.jpg', tile: 0.5, ink: 'accent', strength: 1 },
+  leopard: { file: 'leopard.jpg', tile: 0.35, ink: 'dark', strength: 0.9 },
+  topo: { file: 'topo.jpg', tile: 0.5, ink: 'dark', strength: 0.85 },
+  pixelcamo: { file: 'pixelcamo.jpg', tile: 0.45, ink: 'accent', strength: 1 },
 }
 
 const INK_DARK = new THREE.Color('#1b1f24')
