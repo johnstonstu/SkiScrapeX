@@ -16,7 +16,7 @@ export interface GltfNode { name?: string; children?: number[]; translation?: nu
 export interface GltfAccessor { bufferView: number; byteOffset?: number; componentType: number; normalized?: boolean; count: number; type: string }
 export interface Gltf {
   nodes: GltfNode[]
-  meshes: { name: string; primitives: { attributes: Record<string, number>; indices: number; material: number }[] }[]
+  meshes: { name: string; extras?: { targetNames?: string[] }; primitives: { attributes: Record<string, number>; indices: number; material: number; targets?: Record<string, number>[] }[] }[]
   skins: { joints: number[] }[]
   accessors: GltfAccessor[]
   bufferViews: {
@@ -106,8 +106,14 @@ export function readRiderAsset(url: URL = RIDER_GLB): RiderAsset {
       geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joints.data, 4))
       geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights.data, 4))
       geometry.setIndex(readAccessor(gltf, views, primitive.indices).data)
+      // The gloves' hand shapes, as GLTFLoader reads them: relative position deltas, named by the mesh's targetNames.
+      if (primitive.targets?.length) {
+        geometry.morphAttributes.position = primitive.targets.map((target) => new THREE.Float32BufferAttribute(readAccessor(gltf, views, target.POSITION).data, 3))
+        geometry.morphTargetsRelative = true
+      }
+      const morphNames = gltf.meshes[node.mesh].extras?.targetNames
       const list = garments.get(garment) ?? []
-      list.push({ name: garment, geometry, boneNames, mask: null, normal: null, normalScale: new THREE.Vector2(1, 1), lens: slot === 'lens' })
+      list.push({ name: garment, geometry, boneNames, mask: null, normal: null, normalScale: new THREE.Vector2(1, 1), lens: slot === 'lens', morphNames })
       garments.set(garment, list)
     }
   }

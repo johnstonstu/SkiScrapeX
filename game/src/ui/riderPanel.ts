@@ -1,7 +1,8 @@
 import { SKI_GRAPHICS, type SkiGraphic } from '../render/rider/skierView'
 import { KEYS, readJson, writeJson } from '../app/storage'
 import { createRiderPreview } from './riderPreview'
-import type { GloveStyle, Headwear, JacketStyle, PantsStyle } from '../render/rider/riderSkin'
+import { showsHair, type GloveStyle, type Headwear, type JacketStyle, type PantsStyle } from '../render/rider/riderSkin'
+import { DEFAULT_HAIR, HAIR_COLOURS } from '../render/rider/skierModel'
 import { GARMENT_PRINTS, PRINT_LABELS, type GarmentPrint } from '../render/rider/garmentPrints'
 import { RIDERS, rideOf, riderOf, setRide, wearRider, type Ride, type RiderLook } from '../app/riders'
 import { escapeHtml } from '../app/format'
@@ -29,6 +30,8 @@ export interface Outfit {
   backpack: boolean
   /** Printed jacket fabric; plain when unset. */
   print?: GarmentPrint
+  /** Hair colour under soft hats; dark brown when unset. */
+  hair?: string
 }
 
 export const SKI_MODELS: Record<SkiModel, { label: string; note: string; sidecutRadius: number; floatScale: number }> = {
@@ -88,7 +91,7 @@ const RIDES: { id: Ride; label: string; note: string }[] = [
   { id: 'snowboard', label: 'Snowboard', note: 'One board, standing sideways' },
 ]
 
-type ColourKey = 'jacket' | 'jacketAccent' | 'pants' | 'helmet' | 'gaiter' | 'skis' | 'skiAccent'
+type ColourKey = 'jacket' | 'jacketAccent' | 'pants' | 'helmet' | 'gaiter' | 'skis' | 'skiAccent' | 'hair'
 
 /**
  * Builds the style panel; calls `onChange` with the new outfit after every pick.
@@ -194,11 +197,11 @@ export function createStylePanel(
       p.textContent = text
       into.append(p)
     }
-    const swatchRow = (into: HTMLElement, key: ColourKey, title: string) => {
+    const swatchRow = (into: HTMLElement, key: ColourKey, title: string, colours: string[] = [...PALETTE, ...REWARD_COLOURS.map((r) => r.colour)]) => {
       const el = row(into, title, '')
       const swatches = document.createElement('div')
       swatches.className = 'swatches'
-      for (const colour of [...PALETTE, ...REWARD_COLOURS.map((r) => r.colour)]) {
+      for (const colour of colours) {
         const reward = REWARD_COLOURS.find((r) => r.colour === colour)
         const name = reward?.label ?? colourName(colour)
         const swatch = document.createElement('button')
@@ -215,7 +218,7 @@ export function createStylePanel(
         if (reward) swatch.classList.add('reward')
         swatch.title = name
         swatch.setAttribute('aria-label', `${title}: ${name}`)
-        swatch.setAttribute('aria-pressed', String(outfit[key] === colour))
+        swatch.setAttribute('aria-pressed', String((outfit[key] ?? (key === 'hair' ? DEFAULT_HAIR : undefined)) === colour))
         swatch.addEventListener('click', pick(() => (outfit[key] = colour)))
         swatches.append(swatch)
       }
@@ -319,19 +322,21 @@ export function createStylePanel(
 
     // ---- Clothes -----------------------------------------------------------
     const jacket = section('jacket', 'Jacket')
-    optionRow(jacket, 'Cut', 'jacketStyle', [['shell', 'Shell'], ['parkrat', 'Park rat'], ['racer', 'Racer'], ['hoodie', 'Hoodie'], ['puffer', 'Puffer']])
+    optionRow(jacket, 'Cut', 'jacketStyle', [['shell', 'Shell'], ['parkrat', 'Park rat'], ['racer', 'Racer'], ['hoodie', 'Hoodie'], ['puffer', 'Puffer'], ['anorak', 'Anorak'], ['onepiece', 'One-piece']])
     swatchRow(jacket, 'jacket', 'Jacket colour')
     swatchRow(jacket, 'jacketAccent', 'Panel colour')
     optionRow(jacket, 'Print', 'print', GARMENT_PRINTS.map((p) => [p, PRINT_LABELS[p]] as [string, string]))
 
     const pants = section('pants', 'Pants')
-    optionRow(pants, 'Cut', 'pantsStyle', [['baggy', 'Baggy'], ['slim', 'Slim'], ['race', 'Race']])
+    optionRow(pants, 'Cut', 'pantsStyle', [['baggy', 'Baggy'], ['slim', 'Slim'], ['race', 'Race'], ['bib', 'Bib']])
     swatchRow(pants, 'pants', 'Pants colour')
+    if (outfit.jacketStyle === 'onepiece') note(pants, 'The one-piece covers the legs in the jacket colour. These show again with any other jacket.')
 
     const head = section('head', 'Head and hands', 'Head')
-    optionRow(head, 'Headwear', 'headwear', [['helmet', 'Helmet'], ['beanie', 'Beanie'], ['cap', 'Cap']])
+    optionRow(head, 'Headwear', 'headwear', [['helmet', 'Helmet'], ['visor', 'Visor helmet'], ['beanie', 'Beanie'], ['pom', 'Pom beanie'], ['bucket', 'Bucket hat'], ['cap', 'Cap']])
     swatchRow(head, 'helmet', headwearColourLabel(outfit.headwear))
     swatchRow(head, 'gaiter', 'Neck gaiter colour')
+    if (showsHair(outfit.headwear)) swatchRow(head, 'hair', 'Hair colour', HAIR_COLOURS)
     optionRow(head, 'Gloves', 'gloves', [['mitt', 'Mitts'], ['glove', 'Gloves'], ['pipe', 'Pipe gloves']])
 
     const extras = section('extras', 'Extras')

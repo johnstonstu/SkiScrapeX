@@ -17,7 +17,7 @@ import { jacketGeometry, fabricWeave } from './riderCloth'
 import { ClothPhysics } from './clothPhysics'
 import type { RiderSnow } from './riderSnow'
 import type { GarmentPrint } from './garmentPrints'
-import { createRiderSkin, garmentsFor, loadGarmentMaps, loadRiderAsset, type GarmentColours, type GloveStyle, type Headwear, type JacketStyle, type PantsStyle, type RiderAsset, type RiderSkin } from './riderSkin'
+import { createRiderSkin, garmentsFor, loadGarmentMaps, loadRiderAsset, type GarmentColours, type GloveStyle, type HandPose, type Headwear, type JacketStyle, type PantsStyle, type RiderAsset, type RiderSkin } from './riderSkin'
 
 /** Binding centres and boot yaw in the snowboard's local frame. */
 export const BOARD_BINDINGS = [
@@ -47,6 +47,8 @@ export interface RiderLook {
   backpack?: boolean
   /** Printed jacket fabric (garmentPrints.ts). */
   print?: GarmentPrint
+  /** Hair colour, seen under soft hats. */
+  hair?: string
 }
 
 export type SkiGraphic = 'solid' | 'stripes' | 'chevron' | 'camo' | 'fade' | 'checker' | 'sunset' | 'topo' | 'nugget'
@@ -230,6 +232,10 @@ export type RiderRig = ReturnType<typeof buildRider>
  * (+1 left, -1 right).
  */
 export const REST_HIP_HEIGHT = 1.14
+
+/** Hair colours to pick from (and for riders on the hill); the first is the default. */
+export const HAIR_COLOURS = ['#4a3424', '#1b1712', '#8a5a33', '#d8b26a', '#b4482a', '#e6e2da']
+export const DEFAULT_HAIR = HAIR_COLOURS[0]
 export const REST_ARM_SPREAD = 0.6
 export const REST_LEG_SPREAD = 0.06
 
@@ -689,6 +695,7 @@ export function buildRider() {
     { bone: pomBone, axis: new THREE.Vector3(0, 1, 0), follow: 0.55, maxAngle: 0.8, hz: 2.2, zeta: 0.25, drag: 0.4, upright: true },
   ])
   let lastLook: RiderLook | null = null
+  let lastHands: { left: HandPose; right: HandPose } | null = null
   const hideProcedural = () => {
     if (!skin) return
     for (const part of proceduralBody) part.visible = false
@@ -706,8 +713,14 @@ export function buildRider() {
       gloves_pipe: { base: '#2b2f36', accent: '#7a6450', trim: dark },
       head_face: { base: look.gaiter ?? '#59606b', accent: '#e2b08a', trim: '#3b2a20' },
       head_goggles: { base: '#15181c', accent: '#15181c', trim: accent },
+      head_goggles_helmet: { base: '#15181c', accent: '#15181c', trim: accent },
+      head_goggles_snug: { base: '#15181c', accent: '#15181c', trim: accent },
+      head_hair: { base: look.hair ?? DEFAULT_HAIR, accent: '#' + new THREE.Color(look.hair ?? DEFAULT_HAIR).multiplyScalar(0.7).getHexString(), trim: dark },
       head_helmet: { base: look.helmet, accent: look.helmet, trim: '#15181c' },
+      head_visor: { base: look.helmet, accent: look.helmet, trim: '#15181c' },
       head_beanie: { base: look.helmet, accent, trim: dark },
+      head_pom: { base: look.helmet, accent, trim: dark },
+      head_bucket: { base: look.helmet, accent, trim: accent },
       head_cap: { base: look.helmet, accent, trim: accent },
     }
     skin.apply(lookChoice(look), colours)
@@ -767,6 +780,8 @@ export function buildRider() {
       skin.setFirstPerson(firstPerson)
       if (lastLook) applySkin(lastLook)
       if (lastWeather) rigApi.setWeather(lastWeather.time, lastWeather.wind, lastWeather.snow)
+      // A rider posed before the body arrived (the lab's held poses) keeps its hands.
+      if (lastHands) skin.setHands(lastHands.left, lastHands.right)
       hideProcedural()
     },
     /**
@@ -799,6 +814,11 @@ export function buildRider() {
     /** See `RiderSkin.setFirstPersonBoard`. */
     setFirstPersonBoard(on: boolean, gloves = 0) {
       skin?.setFirstPersonBoard(on, gloves)
+    },
+    /** See `RiderSkin.setHands`; the code-built body keeps its fists. */
+    setHands(left: HandPose, right: HandPose) {
+      lastHands = { left: { ...left }, right: { ...right } }
+      skin?.setHands(left, right)
     },
     setColours(look: RiderLook) {
       lastLook = look
@@ -856,7 +876,7 @@ export function buildRider() {
         ;(arm.elbow.children[0] as THREE.Mesh).scale.setScalar(k)
       }
       for (const cap of shoulderCaps) cap.scale.set(baggy ? 1.08 : 0.92, 0.95, baggy ? 0.98 : 0.84)
-      beanie.userData.on = look.headwear === 'beanie'
+      beanie.userData.on = look.headwear === 'beanie' || look.headwear === 'pom'
       beanie.visible = !firstPerson && beanie.userData.on
       helmet.visible = !firstPerson && !beanie.userData.on
       boarding = look.model === 'snowboard'
