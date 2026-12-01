@@ -49,6 +49,21 @@ export const RUN_DROPS: Record<string, DropSpec[]> = {
     { at: 240, offset: 0, width: 6, depth: 6, height: 4.2 },
     { at: 233, offset: 10, width: 8, depth: 6, height: 3 },
   ],
+  // Tooth Tusk (#171): two rocky gates, each a rock on either flank, about 10 m between
+  // them, so you can ski through fast or drop off a side. The entrance choke is just below
+  // where the line turns off the traverse from the TOOTH/TUSK sign and drops in at 37-40°
+  // (powderhounds: "a scraped chute with exposed rock"; the LiDAR shows no rock this high,
+  // fun first). It sits a metre left of the line, where you come out of that turn. The
+  // second is about 58 m down, where the line drops through a slot in the south wall's
+  // rock band (44-48° on the line, 56-59° either side on the 2 m LiDAR).
+  'Tooth Tusk': [
+    { at: 33, offset: -9.5, width: 6, depth: 4.5, height: 2.2 },
+    { at: 34, offset: 7, width: 6, depth: 4.5, height: 1.8 },
+    { at: 58, offset: -8.5, width: 7, depth: 5, height: 3 },
+    { at: 57, offset: 9, width: 6, depth: 5, height: 2.4 },
+  ],
+  // Sweet Sue: a rock left of the line where its 54-60° band starts, a drop beside the run.
+  'Sweet Sue': [{ at: 29, offset: -10, width: 8, depth: 5, height: 2.8 }],
 }
 
 /**

@@ -37,21 +37,54 @@ export function pointOnMogul(bump: Mogul, across: number, along: number): [numbe
  * bumps zigzag down the hill one turn per row), the bumps touch across the row,
  * crests are 0.6 to 0.72 m and drift slowly along a lane instead of jumping,
  * and the downhill side is less steep, so a crest throws the rider less.
+ *
+ * Run character (2026-11-30, #168 to #170): the run footage
+ * (docs/review/apex-video) tells the bump runs apart, so a few runs get their
+ * own field (corrections RUN_STYLE `mogulShape`). Gunbarrel is "heavily
+ * moguled ... a real Gunbarrel": `heavy` bumps stand taller and further apart,
+ * with deeper troughs between. Mini-Colorado is "a tight glade with deep soft
+ * moguls": `deep` bumps are nearly as tall in shorter rows and narrower lanes,
+ * for quick turns. Under the chair the bumps are "soft irregular traffic bumps
+ * (not zipper lines)": `traffic` keeps the even rows (one turn per row), but
+ * its lanes wander slowly across the run and crests vary a little more, with
+ * no tall ones. The rest keep the even field.
  */
 export const BUMPS = {
   mogul: { start: 20, row: 4.6, laneGap: 4.4, rowShift: 2.2, height: 0.66, heightVary: 0.06, width: 2.2, uphill: 2.5, downhill: 2.2 },
+  heavy: { start: 20, row: 5.4, laneGap: 5, rowShift: 2.5, height: 0.8, heightVary: 0.06, width: 2.5, uphill: 2.9, downhill: 2.5 },
+  deep: { start: 14, row: 4.2, laneGap: 4, rowShift: 2, height: 0.74, heightVary: 0.05, width: 2, uphill: 2.3, downhill: 2 },
   chop: { start: 15, row: 4.4, laneGap: 3.6, rowShift: 2.6, height: 0.3, heightVary: 0.1, width: 1.75, uphill: 2.2, downhill: 1.6 },
 } as const
+
+/** A run's own mogul field (corrections RUN_STYLE): `traffic` is the even field with wandering lanes. */
+export type MogulShape = NonNullable<Run['mogulShape']>
+
+/** How loose a field is: row jitter, sideways scatter, along-the-run stagger, slow lane wander and crest variety, metres. */
+const LOOSENESS = {
+  even: { row: 0.15, scatter: 0.18, stagger: 0.12, wander: 0, heightVary: 0 },
+  traffic: { row: 0.45, scatter: 0.35, stagger: 0.3, wander: 0.8, heightVary: 0.05 },
+} as const
+
+/** The bump spec for a run: chop, its own mogul shape, or the even field. */
+export function mogulSpec(run: Pick<Run, 'moguls' | 'chop' | 'mogulShape'>) {
+  if (!run.moguls) return BUMPS.chop
+  return run.mogulShape === 'heavy' || run.mogulShape === 'deep' ? BUMPS[run.mogulShape] : BUMPS.mogul
+}
 
 /** Lanes across a run: three on a normal mogul run, more on wide ones so the field fills most of the run. */
 export function mogulLanes(run: Run): number {
   const half = runHalfWidth(run)
-  if (run.chop) return Math.max(3, 2 * Math.floor((half * 0.6) / BUMPS.chop.laneGap) + 1)
-  return Math.max(3, 2 * Math.floor((half * 0.62) / BUMPS.mogul.laneGap) + 1)
+  if (run.chop && !run.moguls) return Math.max(3, 2 * Math.floor((half * 0.6) / BUMPS.chop.laneGap) + 1)
+  return Math.max(3, 2 * Math.floor((half * 0.62) / mogulSpec(run).laneGap) + 1)
 }
 
-/** Staggered, irregular rows along mapped mogul (and chop) runs, with smoother shoulders. */
-export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceField, avoid?: (x: number, z: number) => boolean) {
+/**
+ * Staggered, irregular rows along mapped mogul (and chop) runs, with smoother
+ * shoulders. `extra` bumps join the field as they are: snow features found
+ * elsewhere (the bowl's cornices and pillows, world/naturalFeatures.ts).
+ * Mapped bumps skip whatever `avoid` covers, so pass the features' area there.
+ */
+export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceField, avoid?: (x: number, z: number) => boolean, extra: readonly Mogul[] = []) {
   const bumps: Mogul[] = []
   // Overlap check while placing: one bump where mapped runs share a centreline.
   const placed = new Map<string, Mogul[]>()
@@ -61,14 +94,16 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
     [-1.5, 0, 1.5].some((ox) => [-1.5, 0, 1.5].some((oz) => placed.get(cell(x + ox, z + oz))?.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < 1.5 ** 2)))
   for (const run of runs) {
     if (!(run.moguls || run.chop) || run.kind !== 'line') continue
-    const spec = run.moguls ? BUMPS.mogul : BUMPS.chop
+    const chop = !run.moguls
+    const spec = mogulSpec(run)
+    const loose = LOOSENESS[run.mogulShape === 'traffic' ? 'traffic' : 'even']
     // A softer field (a bowl) keeps the rows and lanes of a mogul run with lower crests.
     const scale = run.moguls ? run.mogulScale ?? 1 : 1
     const lanes = mogulLanes(run)
     const offsets = Array.from({ length: lanes }, (_, i) => i - (lanes - 1) / 2)
     for (const line of run.parts) {
       for (let row = 0; ; row++) {
-        const distance = spec.start + row * spec.row + Math.sin(row * 1.64) * (run.chop ? 0.62 : 0.15)
+        const distance = spec.start + row * spec.row + Math.sin(row * 1.64) * (chop ? 0.62 : loose.row)
         const [x, z] = pointAlong(line, distance)
         const [nx, nz] = pointAlong(line, distance + 1)
         const length = Math.hypot(nx - x, nz - z)
@@ -77,10 +112,12 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
         for (const lane of offsets) {
           const shape = row * 1.73 + lane * 2.4 + x * 0.015
           // Chop is looser: more sideways scatter and some gaps in each row.
-          if (run.chop && Math.sin(shape * 2.9 + z * 0.031) > 0.55) continue
-          const scatter = run.chop ? 1.2 * Math.sin(shape * 1.9) : 0.18 * Math.sin(shape)
+          if (chop && Math.sin(shape * 2.9 + z * 0.031) > 0.55) continue
+          // Traffic lanes wander across the run over about 140 m, each to its own beat.
+          const wander = loose.wander * Math.sin(distance * 0.045 + lane * 2.1)
+          const scatter = chop ? 1.2 * Math.sin(shape * 1.9) : loose.scatter * Math.sin(shape) + wander
           const side = lane * spec.laneGap + (row % 2 - 0.5) * spec.rowShift + scatter
-          const stagger = (run.chop ? 1.1 : 0.12) * Math.cos(shape * 1.2)
+          const stagger = (chop ? 1.1 : loose.stagger) * Math.cos(shape * 1.2)
           const bx = x + side * dirZ + dirX * stagger
           const bz = z - side * dirX + dirZ * stagger
           if (surfaceAt(surface, bx, bz) !== SurfaceId.powder || !Number.isFinite(grid.heightAt(bx, bz)) || avoid?.(bx, bz)) continue
@@ -90,15 +127,18 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
           // field) they are lower, so a rider who stops there is not boxed into a hollow.
           const ground = grid.sampleTerrain(bx, bz)
           const slopeDeg = ground ? (Math.acos(Math.min(1, ground.normal.y)) * 180) / Math.PI : 20
-          const grow = run.chop ? 1 : Math.min(1, Math.max(0.5, (slopeDeg - 8) / 8)) * Math.min(1, 0.45 + row * 0.2)
+          const grow = chop ? 1 : Math.min(1, Math.max(0.5, (slopeDeg - 8) / 8)) * Math.min(1, 0.45 + row * 0.2)
           const bump = {
             x: bx, z: bz, dirX, dirZ,
             // Chop varies bump to bump. Mogul crests drift slowly down each lane (a few rows
-            // from a little lower to a little higher) so the rhythm holds from one bump to the next.
-            height: (run.chop ? spec.height + spec.heightVary * Math.sin(shape * 0.86) : spec.height + spec.heightVary * Math.sin(row * 0.45 + lane * 1.9)) * scale * grow,
-            width: spec.width + (run.chop ? 0.24 : 0.08) * Math.cos(shape),
-            uphill: spec.uphill + (run.chop ? 0.25 : 0.1) * Math.sin(shape),
-            downhill: spec.downhill + (run.chop ? 0.22 : 0.08) * Math.cos(shape * 0.61),
+            // from a little lower to a little higher) so the rhythm holds from one bump to the next;
+            // traffic bumps add a little bump-to-bump variety on top, never above the field's tallest.
+            height: (chop
+              ? spec.height + spec.heightVary * Math.sin(shape * 0.86)
+              : spec.height + spec.heightVary * Math.sin(row * 0.45 + lane * 1.9) - loose.heightVary * (1 + Math.sin(shape * 0.86))) * scale * grow,
+            width: spec.width + (chop ? 0.24 : 0.08) * Math.cos(shape),
+            uphill: spec.uphill + (chop ? 0.25 : 0.1) * Math.sin(shape),
+            downhill: spec.downhill + (chop ? 0.22 : 0.08) * Math.cos(shape * 0.61),
           }
           bumps.push(bump)
           const key = cell(bx, bz)
@@ -108,6 +148,7 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
       }
     }
   }
+  bumps.push(...extra)
   let field = bumpField(bumps)
   const sampleTerrain: SampleTerrain = (x, z) => {
     const base = grid.sampleTerrain(x, z)

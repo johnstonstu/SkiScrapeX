@@ -10,9 +10,8 @@ import { buildExposure } from '../world/exposure'
 import { EXTRA_PEAKS, SUMMIT_HUT_FOOTPRINT } from '../world/corrections'
 import { apexMountainTowers, beaconsfieldTowers } from '../world/telecom'
 import { createTelecomView } from '../render/scenery/telecomView'
-import { buildMoguls } from '../world/moguls'
 import { trackMask, type TrackMask } from '../world/raceTrack'
-import { buildCliffs, nearOutcrop, placeRunDrops, placeTowerDrop, TOWER_DROP } from '../world/cliffs'
+import { buildSnowFeatures } from '../world/snowFeatures'
 import { createSnowDeform, createStamper } from '../world/snowDeform'
 import { createSnowPatchView } from '../render/terrain/snowPatchView'
 import { createCliffView } from '../render/terrain/cliffView'
@@ -29,6 +28,7 @@ import { buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, par
 import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
+import { courseDressing } from '../world/mogulCourse'
 import { createSurfaceSampler } from '../world/snow'
 import { createTerrainView } from '../render/terrain/terrainView'
 import { createMogulView, MOGUL_DETAIL } from '../render/terrain/mogulView'
@@ -107,13 +107,9 @@ export function buildApexStage(
   options.phase?.('apex: surface')
   const terrain = createTerrainView(grid, surface, canopy, lighting, quality.terrain)
   options.phase?.('apex: terrain view')
-  // Rock drops on West Bank (beside a Quickdraw tower) and The Pit; moguls stay off the rocks.
-  const quickdraw = resort.lifts.find((l) => TOWER_DROP.lift.test(l.name))
-  const towerDrop = placeTowerDrop(grid, resort.runs, quickdraw?.towers ?? [])
-  const outcrops = [...placeRunDrops(grid, resort.runs), ...(towerDrop ? [towerDrop] : [])]
-  const nearRock = (x: number, z: number) => outcrops.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.width / 2 + 4) ** 2 + (o.depth + 4) ** 2)
-  const moguls = buildMoguls(grid, resort.runs, surface, nearRock)
-  const cliffs = buildCliffs(outcrops, moguls.sampleTerrain)
+  // Rock drops (West Bank beside a Quickdraw tower, The Pit, the Tooth Tusk choke), the bowl's
+  // cornices and pillows, and the moguls, which stay off both.
+  const { quickdraw, outcrops, nearRock, comp, moguls, cliffs, clearOfTrees } = buildSnowFeatures(grid, resort, surface, canopy)
   // Moguls and chop: drawn near the camera only, coarser on Low (the physics keeps every bump).
   const mogulView = createMogulView(moguls, terrain.material, MOGUL_DETAIL[quality.level])
   scene.add(terrain.mesh, mogulView.object, createCliffView(outcrops, grid.heightAt))
@@ -127,8 +123,8 @@ export function buildApexStage(
     density: quality.forestDensity,
     originElevation: world.manifest.originElevation,
   })
-  // Clean run-ins and landings around the rock drops.
-  for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => !nearOutcrop(outcrops, t.x, t.z))
+  // Clean run-ins and landings around the rock drops, and no trunks through a cornice or pillow.
+  for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => clearOfTrees(t.x, t.z))
   forest.count = forest.chunks.reduce((n, c) => n + c.trees.length, 0)
   const trunks = indexTrunks(forest)
   options.phase?.('apex: forest')
@@ -230,12 +226,14 @@ export function buildApexStage(
     const ring: [number, number][] = [[tower.x - r, tower.z - r], [tower.x + r, tower.z - r], [tower.x + r, tower.z + r], [tower.x - r, tower.z + r]]
     solid.push({ id: `telecom-${solid.length}`, name: 'Telecom tower', kind: 'hut', type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
-  // Summit snow fence and the Tooth/Tusk signpost (Rise & Alpine video); both are solid.
+  // Summit snow fence and the Tooth/Tusk signpost (Rise & Alpine video), and the standing mogul
+  // course's blue fence down Kristi's (NORAM footage); the fences and the signpost are solid.
   const fences = quickdraw ? summitFence(grid, quickdraw.top, resort.runs, resort.lifts.map((l) => l.line), runHalfWidth, nearRock) : []
   const signpost = toothTuskSignpost(resort.runs.find((run) => run.name === 'Tooth Tusk'), grid)
-  const landmarks = createLandmarkView(fences, signpost, grid.heightAt)
+  const course = comp ? courseDressing(comp) : null
+  const landmarks = createLandmarkView(fences, signpost, grid.heightAt, course)
   scene.add(landmarks.object)
-  for (const line of fences) {
+  for (const line of [...fences, ...(course ? [course.fence] : [])]) {
     for (let i = 1; i < line.length; i++) solid.push(wallSolid(`fence-${solid.length}`, line[i - 1], line[i], 0.4))
   }
   if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2))

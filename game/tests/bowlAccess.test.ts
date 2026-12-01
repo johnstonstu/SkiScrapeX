@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { loadApexWorld } from './apexWorld'
-import { buildMoguls } from '../src/world/moguls'
+import { buildSnowFeatures } from '../src/world/snowFeatures'
 import { createSurfaceSampler } from '../src/world/snow'
 import { polylineLength, type Point2, type Run } from '../src/world/resort'
 import { OVERLAY_RUNS } from '../src/world/runOverlay'
@@ -55,7 +55,10 @@ describe.skipIf(!hasData)('Quickdraw bowl access', () => {
 
   it('reaches the bottom of every bowl run from the chair without pushing', () => {
     const { grid, resort, surface, canopy } = world!
-    const { sampleTerrain, onMogul } = buildMoguls(grid, resort.runs, surface)
+    // The snow the game builds: moguls, the rim's cornices and pillows (#171), rock drops.
+    const snow = buildSnowFeatures(grid, resort, surface, canopy)
+    const { sampleTerrain } = snow.cliffs
+    const { onMogul } = snow.moguls
     const env: SkiEnv = { sampleSurface: createSurfaceSampler(grid, surface, canopy, { onMogul }) }
     const ridge = resort.runs.find((r) => r.name === "Grandmother's Trail")!.parts.reduce((a, b) => (polylineLength(b) > polylineLength(a) ? b : a))
     for (const name of BOWL) {

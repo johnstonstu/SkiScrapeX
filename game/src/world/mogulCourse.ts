@@ -2,7 +2,9 @@
  * The mogul comp course as pure data: a straight lane down the fall line, a
  * zipper of bumps the racer weaves through (one turn, one beat, per bump),
  * outer columns of bumps for the look of a comp field, and two air ramps (the
- * top air and the bottom air). Laid on the terrain only while the comp runs.
+ * top air and the bottom air). It stands on Kristi's all season
+ * (world/snowFeatures.ts `standingMogulCourse`), with its fence and padded
+ * markers (`courseDressing`), and the comp lays the same course when it runs.
  */
 import type { Mogul } from './moguls'
 import { headingFor, type Point2 } from './resort'
@@ -89,6 +91,44 @@ export function buildMogulCourse(start: Point2, end: Point2, airShares: [number,
     bumps.push({ x, z, dirX, dirZ, height: AIR_HEIGHT, width: 2.8, uphill: 6, downhill: 0.8, ramp: true })
   }
   return { ...base, length, turns, airs, bumps }
+}
+
+/**
+ * The course's dressing, as the NORAM training and race footage shows it
+ * (docs/review/apex-video/notes/video-lap-2026-11-28.md, video 1): "a blue
+ * fence on the skier's right along the whole lane", right at its edge, and
+ * "red/orange rectangular padded markers inside the course edges" on both
+ * sides. At Apex the fence also parts the lane from Adrian's Alley's groomer.
+ */
+export const COURSE_DRESSING = {
+  /** The fence, metres right of the lane centre (the outer bumps end about 6.5 m out). */
+  fence: 7,
+  /** Padded markers: metres either side of the centre, metres apart down the lane, and the gap left at each end. */
+  pads: 6.6,
+  padSpacing: 12,
+  padInset: 6,
+} as const
+
+/** One padded marker lying on the snow at the lane edge. */
+export interface CoursePad {
+  x: number
+  z: number
+  /** Down the lane, radians: atan2(dirX, dirZ). */
+  yaw: number
+}
+
+/** The fence line (the lane's whole length, skier's right) and the padded markers down both edges. */
+export function courseDressing(course: Pick<MogulCourse, 'line' | 'dirX' | 'dirZ' | 'length'>): { fence: Point2[]; pads: CoursePad[] } {
+  const { fence, pads, padSpacing, padInset } = COURSE_DRESSING
+  const yaw = Math.atan2(course.dirX, course.dirZ)
+  const markers: CoursePad[] = []
+  for (let s = padInset; s <= course.length - padInset; s += padSpacing) {
+    for (const side of [-1, 1]) {
+      const [x, z] = lanePoint(course, s, side * pads)
+      markers.push({ x, z, yaw })
+    }
+  }
+  return { fence: [lanePoint(course, 0, fence), lanePoint(course, course.length, fence)], pads: markers }
 }
 
 /** Heading (skier convention) down the lane. */

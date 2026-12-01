@@ -107,12 +107,17 @@ export const RUN_SPLITS: { name: string; at: [number, number]; upper: string; lo
  * `surfaceObserved` and `mogulsObserved`), which are snapshots of single days:
  * grooming at Apex changes day to day, so these are the usual state, not a rule.
  */
-export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mogulScale?: number; chop?: boolean; packed?: boolean; halfWidth?: number }> = {
+export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mogulScale?: number; mogulShape?: Run['mogulShape']; chop?: boolean; packed?: boolean; halfWidth?: number }> = {
   // Mogul lanes need room; the LiDAR clearing under Quickdraw is wide (49 m median), and
-  // powderhounds.com describes "wide-open bumps such as those under the quad chair".
-  'West Bank': { groomed: false, moguls: true, halfWidth: 20 },
-  // A wide big-mountain face, room to ski around the drops.
-  'The Pit': { groomed: false, halfWidth: 22 },
+  // powderhounds.com describes "wide-open bumps such as those under the quad chair". The
+  // footage under the chair shows "soft irregular traffic bumps (not zipper lines)" (#170).
+  'West Bank': { groomed: false, moguls: true, mogulShape: 'traffic', halfWidth: 20 },
+  // A wide big-mountain face, room to ski around the drops. Footage: "chopped powder with
+  // small-to-medium moguls, ungroomed" (#170), where the game had smooth powder.
+  'The Pit': { groomed: false, chop: true, halfWidth: 22 },
+  // Mini-Colorado (L12): "a tight glade with deep soft moguls between the trees" in the
+  // footage (#170); it had no bumps.
+  'Mini-Colorado': { groomed: false, moguls: true, mogulShape: 'deep' },
   // Moguls seen in frames. Half widths are the LiDAR median open width halved,
   // less a little for the summer-to-winter edge, so the mogul lanes fit.
   // Sunbowl: "wide open bowl, ungroomed with moguls throughout" (66 m open).
@@ -124,16 +129,19 @@ export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mo
   // Old Mill: ungroomed with moguls in both clips (70 m open).
   'Old Mill': { groomed: false, moguls: true, halfWidth: 22 },
   // Kristi's Run: the freestyle mogul course. Stu (2026-11-28): "a man-made mogul run down the middle
-  // that goes right towards the freestyle cabin". The Nor-Am comp lays its own course on top
-  // (world/events.ts flattens these bumps while it runs).
+  // that goes right towards the freestyle cabin". The Nor-Am comp course (its lane, bumps and two airs)
+  // stands all season (world/snowFeatures.ts standingMogulCourse); this field covers the run above and below it.
   "Kristi's Run": { groomed: false, moguls: true },
-  // Gunbarrel: already a mogul run in OSM; a narrow corridor (22 m open).
-  Gunbarrel: { groomed: false, moguls: true },
+  // Gunbarrel: already a mogul run in OSM; a narrow corridor (22 m open). "Heavily moguled
+  // ... a real Gunbarrel" in the footage (#169): bigger bumps, further apart.
+  Gunbarrel: { groomed: false, moguls: true, mogulShape: 'heavy' },
   // K2: "narrow ungroomed line" with moguls (61 m open, tight at the top).
   K2: { groomed: false, moguls: true, halfWidth: 18 },
   // Ungroomed in the Romagnoli powder-day clips: soft bumps and chop, no corduroy.
   Crusher: { groomed: false, chop: true },
-  Hanks: { groomed: false, chop: true },
+  // Hanks: soft bumps and chop in the same powder-day clips, and "a narrow corridor ... medium soft
+  // moguls" in another lap (#168): a mogul field at Sunbowl's softer height, not chop.
+  Hanks: { groomed: false, moguls: true, mogulScale: 0.8 },
   // "Packed/skier-tracked rather than freshly groomed" (Oviatt).
   "Grandmother's Trail": { packed: true },
   // A narrow cut (23 m open in the LiDAR); the blue-run default of 40 m cut into its trees.
