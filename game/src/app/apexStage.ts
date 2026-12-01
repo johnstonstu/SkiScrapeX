@@ -121,7 +121,7 @@ export function buildApexStage(
   const { quickdraw, outcrops, nearRock, comp, moguls, cliffs, clearOfTrees } = buildSnowFeatures(grid, resort, surface, canopy)
   // Moguls and chop: drawn near the camera only, coarser on Low (the physics keeps every bump).
   const mogulView = createMogulView(moguls, terrain.material, MOGUL_DETAIL[quality.level])
-  scene.add(terrain.mesh, mogulView.object, createCliffView(outcrops, grid.heightAt))
+  scene.add(terrain.mesh, mogulView.object, createCliffView(outcrops, grid.heightAt, terrain.material))
   options.phase?.('apex: moguls')
   const apron = buildApron(grid, world.horizon)
   scene.add(createApronView(apron, lighting).mesh)

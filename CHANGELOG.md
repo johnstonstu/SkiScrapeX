@@ -25,6 +25,7 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 - **Drag the rider to turn them** on the stand.
 - **Phone:** shorter heading so the list gets the height, and 44 px tap targets for swatches and chips.
 - The drop-in pick shows the same ski and board drawings.
+- **Cliff sides look like rock now.** The drops on The Pit, Tooth Tusk, Sweet Sue and West Bank had flat slab sides. One broken wall now wraps the sides and face: it leans out as it drops, steps in bands with snow on the ledges, rounds the corners, carries a snow cap over the top edge and has snow drifted against its foot. The tops and drifts use the slope's own snow, so they meet it without a seam. Looks only: the rock you ride and jump is unchanged.
 
 ## 0.9.79 (unreleased): Steer + body controls (experimental)
 
