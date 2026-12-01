@@ -55,7 +55,7 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
   const outcrops = steps.map((s) => s.outcrop)
   const cliffs = buildCliffs(outcrops, grid.sampleTerrain)
   // Only the cliff band is rock; every other step is a drift of the same snow as the hill.
-  scene.add(createCliffView(steps.filter((s) => s.rock).map((s) => s.outcrop), grid.heightAt))
+  scene.add(createCliffView(steps.filter((s) => s.rock).map((s) => s.outcrop), grid.heightAt, terrain.material))
   const snowForms = createSnowFormView(steps.filter((s) => !s.rock).map((s) => s.outcrop), grid.heightAt, terrain.material)
   scene.add(snowForms.mesh)
 

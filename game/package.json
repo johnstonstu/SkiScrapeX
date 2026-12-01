@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "tune": "vitest run --config tuning/vitest.config.ts",
     "pack:rider": "node scripts/pack-rider.mjs",
-    "gen:backcountry": "esbuild scripts/gen-backcountry.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/gen-backcountry.mjs && node node_modules/.cache/gen-backcountry.mjs"
+    "gen:backcountry": "esbuild scripts/gen-backcountry.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/gen-backcountry.mjs && node node_modules/.cache/gen-backcountry.mjs",
+    "ride:backcountry": "esbuild scripts/ride-backcountry.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ride-backcountry.mjs && node node_modules/.cache/ride-backcountry.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
