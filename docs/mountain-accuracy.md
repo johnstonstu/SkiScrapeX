@@ -113,6 +113,41 @@ So the lift line and Ridge Run start well, and the two summit traverses are the 
 
 After the glide tracks and booster gates (`world/glide.ts`, same bot, one two-second push then no input): Grandfather's Trail first 550 m in 38 s, Grandmother's Trail first 300 m in 20 s (was 35 s holding forward), Stock's Traverse 900 m in 58 s (was 75 s). This is fun over accuracy: the real traverses need skating.
 
+## GPS lap check (2026-12-01)
+
+A local rider's own Slopes recordings (55 days at Apex), checked against the game's lines with `tools/likeness/` (`slopes_import.py`, then `track_check.py`; see its README). The recordings stay outside the repository; only the results below are kept here. 219 run laps and 187 lift rides fell inside the terrain crop.
+
+Calibration: GPS on a lift should sit on its line, and it does. The T-Bar and Stock's Chair rides sit 1.1 to 1.4 m from their lines, Quickdraw 5.0 m (144 rides). So the frame is right, and an offset of more than about 10 m on a run means something.
+
+What the laps say:
+
+- The network fits. About 95% of the points ridden at speed are within 35 m of a game run line or inside a mapped area. Most runs with three or more laps sit within 2 to 9 m of the laps (Juniper 2.7 m over 27 laps, Stock's Traverse 2.7 m over 62, Rookie's Trail 3.3 m over 38, Chute 8.5 m over 14).
+- The LiDAR cut traces are confirmed where they were ridden: L1 1.9 m, L9 4.8 m, L4 8.2 m. Chaser, placed from local knowledge, sits 7.3 m from four laps with a 4 m spread between them.
+- The guessed bowl lines (Toilet Bowl, both Essendales, Tooth Tusk, Sweet Sue) have at most two laps each, so the recordings neither confirm nor move them. Two or three laps traverse the Hang 'em High ridge west of the Tooth Tusk line before dropping in.
+- Consistent offsets over 10 m: West Bank's old OSM head (part 1) sits 40 m from six laps, but the laps fan across the whole open slope under the chair, so it is a wide run rather than a misplaced line. Hidden Gold sits 10 m from five laps (spread 3.8 m), and Easy Rider 12 m from 11 laps, both inside their run widths.
+- Riding the game has no line for: the trees between L9 and L11 left of the chair (many laps, no single line, so a glade candidate), a short tree line from Juniper's top toward Face, and village ski-in paths (left out on purpose).
+
+No run line was moved in this pass: no line had both enough laps and an offset beyond its own width.
+
+Speeds ridden (median and 90th percentile, km/h, points within 25 m of the run):
+
+| Run | Laps | Median | p90 |
+|---|---|---|---|
+| Grandfather's Trail | 95 | 33 | 48 |
+| Rookie's Trail | 85 | 36 | 46 |
+| Stock's Traverse | 64 | 34 | 43 |
+| Juniper | 41 | 39 | 58 |
+| Wild Bill | 34 | 52 | 63 |
+| Motherlode | 20 | 54 | 68 |
+| Chute | 19 | 44 | 69 |
+| Highway 97 | 21 | 39 | 61 |
+| West Bank | 24 | 28 | 44 |
+| Tongue | 17 | 25 | 43 |
+| Okanagan Run | 8 | 56 | 94 |
+| Hanks, K2, Sunbowl (moguls) | 6 each | 21 | 33 to 36 |
+
+Against the game: after the glide tracks a bot covers Grandfather's first 550 m at about 52 km/h and Stock's Traverse at about 56 km/h, well above the 33 to 34 km/h median ridden. That is the fun-over-accuracy choice above, now with a number on it.
+
 ## Freestyle footage (2026-11-28)
 
 - Nor-Am and Timber Tour invitations (fis-ski.com, freestylebc.ski): the mogul events are "on Kristi's Run", athletes "access the venue from the t-bar" and "must ride the t-bar to the top". Youth moguls run on a separate "Lil' Kristi's". Castanet: "two jumps built into the course", rebuilt from scratch each season. None of the pages gives the course length, width or pitch.
