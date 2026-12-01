@@ -16,7 +16,7 @@ function summit() {
   const lift = resort.lifts.find((l) => /quickdraw/i.test(l.name))!
   const footprint = buildBuildings(resort.buildings, grid.heightAt).find((b) => b.id === SUMMIT_HUT_FOOTPRINT)!.ring
   const hut = placeHut(resort.lifts, resort.runs, grid, footprint)!
-  const solid = (id: string, ring: Point2[]): Building => ({ id, name: id, kind: 'hut', ring, base: 0, eaves: 0, roof: null, palette: 0 })
+  const solid = (id: string, ring: Point2[]): Building => ({ id, name: id, kind: 'hut', type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 })
   const solids = indexBuildings([solid('hut', hutRing(hut)), solid('sled', hutSled(hut).ring)])
   const line = lift.line
   const [ax, az] = line[line.length - 2]

@@ -2,6 +2,7 @@ import type { TerrainGrid } from './terrainGrid'
 import { BUILDING_WALLS, buildingName } from './corrections'
 import type { Canopy } from './surface'
 import { nearestOnPolyline, pointInRing, type Point2 } from './resort'
+import { buildingType, ROOF_PITCH_DEGREES, type BuildingType, type Entrance } from './buildingStyle'
 
 /**
  * Building shells from OSM footprints. Pure data: footprints, wall and roof
@@ -11,6 +12,8 @@ export interface Building {
   id: string
   name: string | null
   kind: string
+  /** Chalet, lodge, townhouse row, shed or civic (the fire hall): picks the roof pitch and the dressing. */
+  type: BuildingType
   /** Counter-clockwise footprint seen from above (+X east, +Z south), not closed. */
   ring: Point2[]
   /** Lowest ground under the footprint; walls start a little below it. */
@@ -22,6 +25,8 @@ export interface Building {
   palette: number
   /** Known wall colour (hex), overriding the palette. */
   wall?: string
+  /** The front door, once `placeEntrance` has run (world/buildingStyle.ts). */
+  door?: Entrance | null
 }
 
 /** Ridge along the long axis of the footprint's oriented bounding box. */
@@ -43,7 +48,6 @@ export interface FeatureBuilding {
 }
 
 const LEVEL_METRES = 3
-const ROOF_PITCH = Math.tan((32 * Math.PI) / 180)
 
 export function buildBuildings(
   features: FeatureBuilding[],
@@ -68,11 +72,13 @@ export function buildBuildings(
     const box = orientedBox(ring)
     const fill = area / (4 * box.halfLength * box.halfWidth)
     const name = buildingName(feature.name ?? feature.tags?.name)
+    const type = buildingType(kind, area, levels, name)
+    const pitch = Math.tan((ROOF_PITCH_DEGREES[type] * Math.PI) / 180)
     // Heroes prefer a pitched roof so snow and chimneys read; still need a box-like OBB.
     const hero = name === 'Gunbarrel Saloon' || name === 'Apex Mountain Inn'
     const roof: GableRoof | null =
       (fill > 0.82 && box.halfWidth < 14) || (hero && fill > 0.65 && box.halfWidth < 18)
-        ? { ...box, rise: Math.max(box.halfWidth, 3.5) * ROOF_PITCH }
+        ? { ...box, rise: Math.max(box.halfWidth, 3.5) * pitch }
         : null
     // Inside a footprint the first-return surface measures the roof. Keep cells
     // clear of the eave so nearby trees do not supply the building height.
@@ -99,11 +105,12 @@ export function buildBuildings(
       id: feature.id ?? `building/${index}`,
       name,
       kind,
+      type,
       ring,
       base: low - 0.6,
       eaves,
       roof,
-      palette: hash(feature.id ?? String(index)) % 6,
+      palette: hash(feature.id ?? String(index)) % 8,
       wall: BUILDING_WALLS[name ?? ''],
     })
   })
