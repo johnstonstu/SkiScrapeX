@@ -3,6 +3,7 @@
  * (tests/riderClipping.test.ts) so both look at the same bodies. No DOM.
  */
 import { newPressState, type Rail, type RailPress, type SkiInput, type SkiState, type SurfaceSample } from '../sim'
+import { newLegState, readLegs, type LegInput } from '../sim/legs'
 import type { SkierPose } from '../render/rider/skierView'
 
 export interface LabPose {
@@ -82,6 +83,17 @@ export const LAB_POSES: LabPose[] = [
       const rail = { kind: 'rail', points: [[0, 0, 0], [0, 0, 5]] } as unknown as Rail
       s.rail = { rail, s: 1, vs: 5, balance: Math.sin(t * 1.7) * 0.4, balanceRate: 0, style: '5050', headingOffset: 0, entrySpeed: 5, metres: 1, ...newPressState(true), press, pressTime: 1 }
       return idle
+    },
+  })),
+  // Steer + body: a manual on the snow (the weight held on the tail or the nose), the balance rocking.
+  ...([-1, 1] as const).map((end) => ({
+    label: end > 0 ? 'Nose manual' : 'Tail manual',
+    animated: true,
+    setup: (s: SkiState, t: number) => {
+      s.speed = 14
+      const legs: LegInput = { tip: [0, 0], fore: [end * 0.6, end * 0.6], manual: 0 }
+      s.legs = { ...newLegState(readLegs(legs)), press: end, pressTime: 1 + t, pressHeld: 1, manual: true, balance: Math.sin(t * 1.9) * 0.5 }
+      return { ...idle, legs }
     },
   })),
   {

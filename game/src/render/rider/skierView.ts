@@ -58,7 +58,16 @@ const BOARD_FORE_SHIFT = 0.11
  * radians back toward the middle of the board, and in a manual the arms come out
  * `MANUAL_ARMS_OUT` metres and see-saw by up to `MANUAL_ARMS_ROCK` metres with the balance.
  */
-const BOARD_PRESS_SHIFT = 0.15
+const BOARD_PRESS_SHIFT = 0.17
+/** ...and drop this far, metres, so the leg over the pressed end folds instead of standing straight. */
+const BOARD_PRESS_DROP = 0.12
+/**
+ * Board press arms, chest space, metres at a full press: the hand over the free end of the board
+ * lifts and reaches along it (`PRESS_FREE_HAND`: along the board, up), the hand over the pressed
+ * end goes out along the board and a little up (`PRESS_HELD_HAND`).
+ */
+const PRESS_FREE_HAND = [0.16, 0.3] as const
+const PRESS_HELD_HAND = [0.16, 0.14] as const
 const BOARD_PRESS_COUNTER = 0.1
 const MANUAL_ARMS_OUT = 0.12
 /** A press sinks the board rider's knees by this much of the knee bend, and a manual lifts the board's free end this much further, radians. */
@@ -1667,7 +1676,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         const legLean = THREE.MathUtils.clamp(incline.x - roll, -0.45, 0.45) * legFollow +
           (toeSide(boardEdge) * BOARD_TOE_LEAN - heelSide(boardEdge) * BOARD_HEEL_SIT) * legFollow +
           bodyLean.x * BOARD_LEAN_LEGS * legFollow
-        placeBoardHips(THREE.MathUtils.clamp(flex + (leanIn - leanOut * 0.6) * BOARD_LEAN_FLEX + (rail ? 0 : Math.abs(press.x) * BOARD_PRESS_FLEX), 0, 1.1), legLean, foreAft, boardLift)
+        placeBoardHips(THREE.MathUtils.clamp(flex + (leanIn - leanOut * 0.6) * BOARD_LEAN_FLEX + (rail ? 0 : Math.abs(press.x) * BOARD_PRESS_FLEX), 0, 1.1), legLean, foreAft, boardLift + (rail ? 0 : Math.abs(press.x) * BOARD_PRESS_DROP))
         // Torso: a forward hinge plus a share of the lean, so on the toe edge it stays
         // fairly upright over the toes and on the heel edge the chest comes over the knees.
         const keep = incline.x > 0 ? BOARD_TORSO_TOE : BOARD_TORSO_HEEL
@@ -1818,6 +1827,14 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         if (!boarding) {
           hand.y -= inside * leanIn * BODY_LEAN_HAND_DROP
           hand.x += side * inside * leanIn * 0.05
+        }
+        // A press on a board: the hand over the free end comes up and along the board, the other goes out over the pressed end.
+        if (boarding && !rail && !air) {
+          const amount = Math.abs(press.x)
+          const free = side * press.x < 0
+          const [along, up] = free ? PRESS_FREE_HAND : PRESS_HELD_HAND
+          hand.x += side * along * amount
+          hand.y += up * amount
         }
         // A manual: arms out, see-sawing with the balance.
         hand.x += side * manualOn.x * MANUAL_ARMS_OUT
