@@ -23,7 +23,7 @@ import { LIFT_CLEAR, PARK_CLEAR, placeVillageProps, PROP_NAMES, propRing } from 
 import { buildVillage, hutRing, hutSled } from '../world/village'
 import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
-import { chooseExit } from './liftExit'
+import { chooseExit, runsLeaving } from './liftExit'
 import { buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkSignSides, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
 import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
@@ -406,6 +406,7 @@ function summitBoardFor(
     sample,
     blocked,
     lineDistanceSq: (x, z) => nearestOnPolyline(x, z, line).distanceSq,
+    leaving: runsLeaving(runs, lift.top),
   })
   // Clear of the top station and the chairs coming round the bullwheel,
   // ...and of the operator hut across the unload, which is not a solid.

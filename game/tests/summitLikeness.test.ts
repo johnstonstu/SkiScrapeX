@@ -5,7 +5,7 @@ import { SUMMIT_HUT_FOOTPRINT } from '../src/world/corrections'
 import { HUT_DECK, hutOnFootprint, hutRing, hutSled, placeHut } from '../src/world/village'
 import { isUnnamedRun, nearestOnPolyline, pointInRing, type Point2 } from '../src/world/resort'
 import { placeSummitBoard, summitExits } from '../src/world/summitBoard'
-import { chooseExit } from '../src/app/liftExit'
+import { chooseExit, runsLeaving } from '../src/app/liftExit'
 import { trailSignSpots } from '../src/render/scenery/signView'
 
 const deg = (r: number) => (r * 180) / Math.PI
@@ -26,6 +26,7 @@ function summit() {
     sample: grid.sampleTerrain,
     blocked: (x, z) => Boolean(solids.hit(x, z)),
     lineDistanceSq: (x, z) => nearestOnPolyline(x, z, line).distanceSq,
+    leaving: runsLeaving(resort.runs, lift.top),
   })
   return { grid, resort, lift, footprint, hut, spot }
 }
@@ -59,6 +60,16 @@ describe('Quickdraw summit likeness', () => {
   it('leaves the chair unload where it was: hut, deck and sled are well clear of it', () => {
     const { hut, spot } = summit()
     for (const [x, z] of [...hutRing(hut), ...hutSled(hut).ring]) expect(Math.hypot(x - spot.x, z - spot.z)).toBeGreaterThan(24)
+  })
+
+  it('sets the rider down facing the middle of the runs, so the bowls are not behind them', () => {
+    // Stu (2026-12-01): the unload swung you right to face north, so Crusher and Toilet Bowl meant turning round.
+    const { resort, spot } = summit()
+    for (const name of ['Crusher', 'Toilet Bowl', 'Ridge Run', 'West Bank']) {
+      const run = resort.runs.find((r) => r.name === name && r.parts[0])!
+      const [x, z] = run.parts[0][0]
+      expect(Math.abs(deg(wrap(Math.atan2(x - spot.x, z - spot.z) - spot.face)))).toBeLessThan(90)
+    }
   })
 
   it('lists every named summit exit on one board ahead of the unload', () => {

@@ -46,8 +46,9 @@ export interface CheerPlan {
 const REACTION = 0.22
 
 const PITCH: Record<Shout, { man: [number, number]; woman: [number, number]; seconds: [number, number] }> = {
-  // A whoop is head voice: high, nearly a whistle.
-  woo: { man: [600, 800], woman: [860, 1120], seconds: [0.5, 0.95] },
+  // A whoop is a shout cracking up into head voice. Pitched lower than it was
+  // (600-800 / 860-1120 Hz), where it read as a slide whistle (Stu, 2026-12-01: "low quality").
+  woo: { man: [500, 700], woman: [760, 980], seconds: [0.5, 0.95] },
   yeww: { man: [350, 460], woman: [500, 660], seconds: [0.7, 1.1] },
   yeah: { man: [225, 300], woman: [360, 460], seconds: [0.36, 0.55] },
   ooh: { man: [185, 240], woman: [310, 390], seconds: [0.75, 1.1] },
@@ -146,6 +147,10 @@ export function shoutCurves(voice: CheerVoice, random: () => number): ShoutCurve
   // Everyone's shout is a little different.
   const lean = 0.85 + random() * 0.3
   let drift = 0
+  // Jitter and shimmer: no two cycles of a real voice have quite the same length or loudness.
+  // A perfectly steady oscillator is what makes a synthesized voice sound like a synth.
+  let jitter = 0
+  let shimmer = 0
   for (let i = 0; i < n; i++) {
     const u = i / (n - 1)
     const t = u * seconds
@@ -173,9 +178,11 @@ export function shoutCurves(voice: CheerVoice, random: () => number): ShoutCurve
         from = [540, 920, 2500]; to = [390, 800, 2400]; open = smooth((u - 0.15) / 0.8)
     }
     drift = drift * 0.9 + (random() - 0.5) * 0.004
+    jitter = jitter * 0.35 + (random() - 0.5) * 0.011
+    shimmer = shimmer * 0.5 + (random() - 0.5) * 0.09
     // Vibrato comes in once the note is held, as it does when people sustain a shout.
     const vibrato = Math.sin(t * vibratoHz * Math.PI * 2 + vibratoPhase) * 0.014 * smooth((u - 0.35) / 0.3)
-    const pitch = voice.pitch * shape * (1 + vibrato + drift)
+    const pitch = voice.pitch * shape * (1 + vibrato + drift + jitter)
     curves.pitch[i] = pitch
     // A shouter opens the mouth until the first resonance sits on the pitch, which is what makes a shout carry.
     const f1 = Math.max(lerp(from[0], to[0], open) * tract, pitch * 1.03)
@@ -185,7 +192,7 @@ export function shoutCurves(voice: CheerVoice, random: () => number): ShoutCurve
     curves.f2[i] = Math.max(f2, f1 * 1.25)
     curves.f3[i] = Math.max(lerp(from[2], to[2], open) * tract, curves.f2[i] * 1.2)
     const fade = smooth(t / attack) * smooth((seconds - t) / release)
-    curves.amp[i] = fade * (0.82 + 0.18 * Math.sin(Math.PI * Math.min(1, u * 1.4)))
+    curves.amp[i] = Math.min(1, fade * (0.82 + 0.18 * Math.sin(Math.PI * Math.min(1, u * 1.4))) * (1 + shimmer))
     // Air at the start and as the voice lets go.
     curves.breath[i] = fade * (0.25 + 0.75 * Math.max(1 - smooth(t / 0.09), smooth((u - 0.7) / 0.3)))
   }
@@ -193,7 +200,11 @@ export function shoutCurves(voice: CheerVoice, random: () => number): ShoutCurve
 }
 
 /** How fast the overtones of the voice fall away: a head-voice whoop is nearly pure, a shout is bright and buzzy. */
-const TILT: Record<Shout, number> = { woo: 1.6, yeww: 1.05, yeah: 0.95, ooh: 1.35 }
+const TILT: Record<Shout, number> = { woo: 1.3, yeww: 1.05, yeah: 0.95, ooh: 1.35 }
+/** A second, slightly sharp source under each voice, so it is not one perfect oscillator (ratio, level). */
+const DOUBLE = { ratio: 1.006, level: 0.38, lag: 0.014 }
+/** The fourth resonance (Hz at a tract of 1, Q, dB): the ring that makes a voice sound present, not boxed. */
+const F4 = { hz: 3400, q: 4, gain: 5 }
 /**
  * How far each of the three resonances stands out of the voice, dB. They
  * shape the overtones without removing the ones between them: a voice cut
@@ -214,6 +225,7 @@ export interface CrowdTools {
 export function createCrowd(ctx: BaseAudioContext, tools: CrowdTools) {
   const { random, noise } = tools
   const waves = new Map<Shout, PeriodicWave>()
+
   const wave = (shout: Shout) => {
     let made = waves.get(shout)
     if (!made) {
@@ -234,12 +246,23 @@ export function createCrowd(ctx: BaseAudioContext, tools: CrowdTools) {
     const folds = ctx.createOscillator()
     folds.setPeriodicWave(wave(voice.shout))
     folds.frequency.setValueCurveAtTime(curves.pitch, time, seconds)
+    // The double: a hair sharp and late, with its own wobble, mixed under the main source.
+    const twin = shoutCurves(voice, random).pitch.map((hz) => hz * DOUBLE.ratio)
+    const double = ctx.createOscillator()
+    double.setPeriodicWave(wave(voice.shout))
+    double.frequency.setValueCurveAtTime(twin, time + DOUBLE.lag, seconds - DOUBLE.lag)
+    const doubleLevel = ctx.createGain()
+    doubleLevel.gain.value = DOUBLE.level
+    const source = ctx.createGain()
+    source.gain.value = 1 / (1 + DOUBLE.level)
+    folds.connect(source)
+    double.connect(doubleLevel).connect(source)
     const level = ctx.createGain()
     level.gain.value = 0
     level.gain.setValueCurveAtTime(curves.amp.map((v) => v * voice.level), time, seconds)
     level.connect(out)
     // A hard "yeah" has gravel in it.
-    let voiced: AudioNode = folds
+    let voiced: AudioNode = source
     if (voice.shout === 'yeah') {
       const rasp = ctx.createGain()
       rasp.gain.value = 0.8
@@ -250,7 +273,7 @@ export function createCrowd(ctx: BaseAudioContext, tools: CrowdTools) {
       growl.connect(depth).connect(rasp.gain)
       growl.start(time)
       growl.stop(end + 0.05)
-      folds.connect(rasp)
+      source.connect(rasp)
       voiced = rasp
     }
     // Breath: noise through the same mouth.
@@ -259,14 +282,26 @@ export function createCrowd(ctx: BaseAudioContext, tools: CrowdTools) {
     air.loop = true
     const airLevel = ctx.createGain()
     airLevel.gain.value = 0
-    airLevel.gain.setValueCurveAtTime(curves.breath.map((v) => v * 0.12), time, seconds)
-    air.connect(airLevel)
+    airLevel.gain.setValueCurveAtTime(curves.breath.map((v) => v * 0.2), time, seconds)
+    // Breath is a hiss in the upper mids, not full-band static.
+    const hiss = ctx.createBiquadFilter()
+    hiss.type = 'bandpass'
+    hiss.frequency.value = 2600 * voice.tract
+    hiss.Q.value = 0.7
+    air.connect(hiss).connect(airLevel)
     const mouth = ctx.createGain()
     mouth.gain.value = MAKEUP[voice.shout]
     voiced.connect(mouth)
     airLevel.connect(mouth)
     let shaped: AudioNode = mouth
     const tracks: [Float32Array, number][] = [[curves.f1, 3], [curves.f2, 5], [curves.f3, 6]]
+    const ring = ctx.createBiquadFilter()
+    ring.type = 'peaking'
+    ring.frequency.value = F4.hz * voice.tract
+    ring.Q.value = F4.q
+    ring.gain.value = F4.gain
+    shaped.connect(ring)
+    shaped = ring
     tracks.forEach(([track, q], i) => {
       const peak = ctx.createBiquadFilter()
       peak.type = 'peaking'
@@ -287,6 +322,8 @@ export function createCrowd(ctx: BaseAudioContext, tools: CrowdTools) {
     shaped.connect(top).connect(bottom).connect(level)
     folds.start(time)
     folds.stop(end + 0.05)
+    double.start(time + DOUBLE.lag)
+    double.stop(end + 0.05)
     air.start(time, random() * (noise.duration - 0.1))
     air.stop(end + 0.05)
   }

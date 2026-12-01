@@ -10,6 +10,7 @@
  * Yaws here are travel directions: (sin yaw, cos yaw) in x and z.
  */
 import type { SampleTerrain } from '../sim'
+import type { Point2 } from '../world/resort'
 
 export interface ExitOptions {
   /** Chairs unload straight ahead down a ramp; surface lifts step aside. */
@@ -19,6 +20,12 @@ export interface ExitOptions {
   blocked: (x: number, z: number) => boolean
   /** Squared distance from (x, z) to the lift line, metres². */
   lineDistanceSq: (x: number, z: number) => number
+  /**
+   * Which way the runs leaving the top head (`runsLeaving`). On a flat top the rider then
+   * faces the middle of them, so every run is a turn either way: facing the biggest drop
+   * put the Quickdraw bowls (Crusher, Toilet Bowl) behind you.
+   */
+  leaving?: number[]
 }
 
 export interface ExitSpot {
@@ -156,11 +163,53 @@ export function chooseExit(x: number, z: number, lineYaw: number, options: ExitO
     // On a flat top (the Quickdraw summit) the ground underfoot says nothing:
     // face the way the hill falls away, so the first view is the runs.
     const fall = fallLine(best.x, best.z, options.sample)
-    const front = fall && fall.pitch < FLAT_TOP_PITCH ? frontYaw(best.x, best.z, options.sample, (yaw) => frontOpen(best!.x, best!.z, yaw, options)) : null
+    const flatTop = Boolean(fall && fall.pitch < FLAT_TOP_PITCH)
+    const open = (yaw: number) => frontOpen(best!.x, best!.z, yaw, options)
+    const front = flatTop ? (middleYaw(options.leaving ?? [], open) ?? frontYaw(best.x, best.z, options.sample, open)) : null
     return { yaw: best.yaw, x: best.x, z: best.z, face: front ?? best.face }
   }
   // Nowhere good: straight on (chairs) or a plain step aside, as before.
   const yaw = lineYaw + (options.aerial ? 0 : 1.25)
   const reach = reaches[0]
   return { yaw, x: x + Math.sin(yaw) * reach, z: z + Math.cos(yaw) * reach, face: yaw }
+}
+
+/** Metres from a lift top within which a run counts as leaving it, and how far down it its heading is read. */
+const LEAVING = { near: 40, along: 80 }
+
+/** The headings (yaw) of the runs that start at `top`: from their first point to 80 m down. */
+export function runsLeaving(runs: readonly { name?: string | null; kind?: string; parts: Point2[][] }[], top: Point2): number[] {
+  const out: number[] = []
+  for (const run of runs) {
+    const part = run.parts[0]
+    if (!part || part.length < 2 || (run.kind && run.kind !== 'line')) continue
+    if (Math.hypot(part[0][0] - top[0], part[0][1] - top[1]) > LEAVING.near) continue
+    let along = 0
+    let end = part[part.length - 1]
+    for (let i = 1; i < part.length; i++) {
+      along += Math.hypot(part[i][0] - part[i - 1][0], part[i][1] - part[i - 1][1])
+      if (along >= LEAVING.along) {
+        end = part[i]
+        break
+      }
+    }
+    out.push(Math.atan2(end[0] - part[0][0], end[1] - part[0][1]))
+  }
+  return out
+}
+
+/** The open direction nearest the middle of `headings` (their circular mean), or null with none or no clear middle. */
+export function middleYaw(headings: readonly number[], open: (yaw: number) => boolean): number | null {
+  if (headings.length < 2) return null
+  const sx = headings.reduce((sum, h) => sum + Math.sin(h), 0)
+  const sz = headings.reduce((sum, h) => sum + Math.cos(h), 0)
+  if (Math.hypot(sx, sz) < 1e-3) return null
+  const mean = Math.atan2(sx, sz)
+  let best: number | null = null
+  for (let i = 0; i < 72; i++) {
+    const yaw = (i / 72) * Math.PI * 2
+    if (!open(yaw)) continue
+    if (best === null || Math.cos(yaw - mean) > Math.cos(best - mean)) best = wrap(yaw)
+  }
+  return best
 }
