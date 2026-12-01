@@ -1,7 +1,10 @@
 name: Tag release
 
-# Tags main with vX.Y.Z when a push changes the version in game/package.json.
-# The tag message comes from the CHANGELOG.md heading for that version.
+# Tags main with vX.Y.Z when a push changes the version in game/package.json,
+# and publishes a GitHub Release for it with that version's CHANGELOG.md section.
+# The tag message and release title come from the CHANGELOG.md heading.
+#
+# Run it by hand with `releases` to publish Releases for tags that have none.
 #
 # Run it by hand with `backfill` to tag older merge commits, for example
 # "v0.9.35=d3d19ff v0.9.36=69ee94d". Tags that already exist are skipped.
@@ -18,6 +21,10 @@ on:
         description: 'Tags to create, as space separated vX.Y.Z=commit pairs. Leave empty to re-run the check for the latest push to main.'
         required: false
         default: 'v0.9.35=d3d19ff v0.9.36=69ee94d v0.9.37=ecde489 v0.9.38=0d8bd1b'
+      releases:
+        description: 'Publish GitHub Releases for these existing tags, space separated (e.g. "v0.9.73"). When set, backfill is ignored.'
+        required: false
+        default: ''
       dry_run:
         description: 'Only print what would be tagged'
         type: boolean
@@ -36,7 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          # The pushed commit on main, or the commit a hand run was started from (so a
+          # change to this workflow can be tried from its branch before it merges).
+          ref: ${{ github.sha }}
           # Full history, so the previous push and backfill commits are present.
           fetch-depth: 0
 
@@ -48,6 +57,7 @@ jobs:
       - name: Tag pushed version
         if: github.event_name == 'push'
         env:
+          GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: bash .github/scripts/tag-release.sh push "$BEFORE" "$AFTER"
@@ -55,10 +65,14 @@ jobs:
       - name: Tag by hand
         if: github.event_name == 'workflow_dispatch'
         env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASES: ${{ inputs.releases }}
           PAIRS: ${{ inputs.backfill }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: |
-          if [ -n "$PAIRS" ]; then
+          if [ -n "$RELEASES" ]; then
+            bash .github/scripts/tag-release.sh release "$RELEASES"
+          elif [ -n "$PAIRS" ]; then
             bash .github/scripts/tag-release.sh backfill "$PAIRS"
           else
             bash .github/scripts/tag-release.sh push "" "$(git rev-parse HEAD)"

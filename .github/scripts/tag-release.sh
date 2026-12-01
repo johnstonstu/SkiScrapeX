@@ -10,6 +10,13 @@
 #     Tags each listed commit. Each commit must be on origin/main and its
 #     game/package.json must hold the version the tag names.
 #
+#   tag-release.sh release "v0.9.73 v0.9.62 ..."
+#     Publishes a GitHub Release for each existing tag that has none yet.
+#
+# Every tag this script makes, or finds already made, also gets a GitHub Release
+# (shown on the repo's Releases page) with that version's CHANGELOG.md section as
+# its notes, unless it already has one. That needs GH_TOKEN.
+#
 # A tag that already exists on origin is left alone. The message is
 # "vX.Y.Z: <title>" from the CHANGELOG.md heading "## X.Y.Z (date): Title" at
 # that commit, falling back to the PR title or commit subject.
@@ -56,12 +63,51 @@ remote_tag_sha() {
   fi
 }
 
+notes_for() {
+  # The CHANGELOG.md notes for a version at a commit: its own section (without the
+  # heading), then the sections of any unreleased versions in between, down to the
+  # previous release tag before that commit.
+  local sha=$1 version=$2 prev log
+  prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$sha^1" 2>/dev/null || true)
+  prev=${prev#v}
+  # Read the whole file first: awk stops early, which would break a pipe under pipefail.
+  log=$(git show "$sha:CHANGELOG.md" 2>/dev/null || true)
+  awk -v head="^## ${version//./[.]} " -v stop="^## ${prev//./[.]} " -v prev="$prev" '
+    $0 ~ head { on = 1; next }
+    on && prev != "" && $0 ~ stop { exit }
+    on && prev == "" && /^## / { exit }
+    on { print }' <<<"$log"
+}
+
+make_release() {
+  # A GitHub Release for an existing tag, unless it has one already.
+  local tag=$1 sha=$2 version=$3 title notes
+  if gh release view "$tag" >/dev/null 2>&1; then
+    echo "$tag already has a release, skipping."
+    return 0
+  fi
+  title=$(message_for "$sha" "$version")
+  notes=$(mktemp)
+  notes_for "$sha" "$version" > "$notes"
+  [ -s "$notes" ] || echo "See CHANGELOG.md." > "$notes"
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "Would publish release $tag: \"$title\" ($(wc -l < "$notes") lines of notes)"
+    return 0
+  fi
+  gh release create "$tag" --verify-tag --title "$title" --notes-file "$notes"
+  echo "Published release $tag."
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    echo "- release \`$tag\` published" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
 make_tag() {
   local tag=$1 sha=$2 version=$3 existing msg
   existing=$(remote_tag_sha "$tag")
   if [ -n "$existing" ]; then
     if [ "$existing" = "$sha" ]; then
       echo "$tag already exists on ${sha:0:7}, skipping."
+      make_release "$tag" "$sha" "$version"
     else
       echo "::warning title=Tag exists elsewhere::$tag already points to ${existing:0:7}, not ${sha:0:7}. Left as it is."
     fi
@@ -78,6 +124,7 @@ make_tag() {
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo "- \`$tag\` on \`${sha:0:7}\`: $msg" >> "$GITHUB_STEP_SUMMARY"
   fi
+  make_release "$tag" "$sha" "$version"
 }
 
 check_semver() {
@@ -126,8 +173,22 @@ case "${1:-}" in
     done
     exit $status
     ;;
+  release)
+    status=0
+    for tag in ${2:?tags}; do
+      version=${tag#v}
+      check_semver "$version"
+      sha=$(remote_tag_sha "$tag")
+      if [ -z "$sha" ]; then
+        echo "::error::$tag: no such tag on $REMOTE."; status=1; continue
+      fi
+      git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q "$REMOTE" "refs/tags/$tag:refs/tags/$tag"
+      make_release "$tag" "$sha" "$version"
+    done
+    exit $status
+    ;;
   *)
-    echo "usage: $0 push BEFORE AFTER | backfill 'vX.Y.Z=sha ...'" >&2
+    echo "usage: $0 push BEFORE AFTER | backfill 'vX.Y.Z=sha ...' | release 'vX.Y.Z ...'" >&2
     exit 2
     ;;
 esac

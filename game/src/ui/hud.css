@@ -82,6 +82,38 @@
   transition: transform 120ms linear;
 }
 
+/*
+ * Steer + body readout (experimental): a pad from above, over the speed. The dot is the
+ * rider's weight (the right stick); the lit side is the inside of the turn, the yellow tick
+ * where the weight works best in this part of it. The pad takes the colour of what it is doing.
+ */
+#legs-hud {
+  position: fixed; z-index: 2; left: calc(var(--safe-l) + 0.2rem); bottom: calc(var(--safe-b) + 6.6rem);
+  display: grid; justify-items: center; gap: 0.15rem; min-width: 8.5rem; padding: 0.45rem 0.6rem 0.5rem;
+  border-radius: var(--radius-sm); background: rgba(6, 16, 26, 0.46);
+  text-shadow: 0 1px 6px rgba(4, 12, 20, 0.6); pointer-events: none;
+  --ski: rgba(244, 248, 251, 0.8);
+}
+#legs-hud[hidden] { display: none; }
+#legs-hud svg { overflow: visible; }
+#legs-hud .legs-pad { fill: rgba(244, 248, 251, 0.08); stroke: var(--ski); stroke-width: 1.6; transition: stroke var(--fast); }
+#legs-hud :is(.legs-ski, .legs-board) { fill: rgba(244, 248, 251, 0.2); }
+#legs-hud .legs-board, #legs-hud.board .legs-ski { display: none; }
+#legs-hud.board .legs-board { display: inline; }
+#legs-hud .legs-in { stroke: var(--ski); stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity var(--fast); }
+#legs-hud .legs-target { stroke: var(--gold); stroke-width: 2; stroke-linecap: round; opacity: 0; transition: opacity var(--fast); }
+#legs-hud.turning .legs-target { opacity: 0.85; }
+#legs-hud .legs-weight { fill: var(--snow); transition: fill var(--fast); }
+#legs-hud.on-target .legs-weight { fill: var(--gold); }
+#legs-hud b { min-height: 1.1em; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+#legs-hud small { min-height: 1.1em; font: 500 0.64rem var(--mono); color: var(--muted); white-space: nowrap; }
+#legs-hud[data-state="carve"] { --ski: var(--good); }
+#legs-hud[data-state="skid"] { --ski: var(--warn); }
+#legs-hud[data-state="wash"] { --ski: var(--bad); }
+#legs-hud:is([data-state="press"], [data-state="butter"]) { --ski: #8fd0ff; }
+#legs-hud[data-state="load"] { --ski: var(--gold); }
+#legs-hud[data-state="pose"] { --ski: #ff9de2; }
+
 /* Top right: pause. */
 #buttons { top: var(--safe-t); right: var(--safe-r); display: flex; gap: 0.4rem; }
 #btn-menu {
@@ -108,7 +140,7 @@
 
 #pause-menu[hidden], body:has(#runs:not([hidden]), #style:not([hidden]), #settings:not([hidden]), #challenges:not([hidden]), #results:not([hidden]), #title-screen:not([hidden])) #pause-menu { display: none; }
 .paused #touch { visibility: hidden; }
-.paused :is(#hint, #coach, #trick, #speedo, #help) { display: none; }
+.paused :is(#hint, #coach, #trick, #speedo, #help, #legs-hud) { display: none; }
 
 #debug {
   top: 7.5rem; left: var(--safe-l);
@@ -365,7 +397,7 @@ body:has(#ride:not([hidden])) #credits { display: none; }
 #beat-strip .beat-meta { position: absolute; left: 0; bottom: 0; font-size: 0.7rem; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
 
 /* The title screen stands alone: nothing in-game behind it. */
-body:has(#title-screen:not([hidden])) :is(#hud, #buttons, #map-panel, #help, #touch, #hint, #run-card, #coach, #speedo) { display: none; }
+body:has(#title-screen:not([hidden])) :is(#hud, #buttons, #map-panel, #help, #touch, #hint, #run-card, #coach, #speedo, #legs-hud) { display: none; }
 
 /* Phones. */
 .touch .hud-version { display: none; }
@@ -427,7 +459,7 @@ body:has(#title-screen:not([hidden])) :is(#hud, #buttons, #map-panel, #help, #to
 }
 #cine.on #btn-cine-skip { opacity: 0.9; pointer-events: auto; transition-delay: 0.8s; }
 #btn-cine-skip:hover { color: var(--text); }
-body.cinematic :is(#hud, #buttons, #map-panel, #help, #touch, #hint, #run-card, #coach, #speedo, #ride, #credits, #trick) { display: none; }
+body.cinematic :is(#hud, #buttons, #map-panel, #help, #touch, #hint, #run-card, #coach, #speedo, #ride, #credits, #trick, #legs-hud) { display: none; }
 body.hud-enter :is(#hud, #buttons, #map-panel, #speedo, #touch) { animation: hud-enter 0.9s var(--ease) both; }
 @keyframes hud-enter { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {

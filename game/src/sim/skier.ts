@@ -5,6 +5,17 @@ import { SURFACES, blendSurface, groomedEverywhere, type SampleSurface, type Sur
 import type { Rail } from './rails'
 import { railAt } from './rails'
 import {
+  LEGS,
+  legEffects,
+  legPose,
+  newLegState,
+  readLegs,
+  turnProgress,
+  type LegInput,
+  type LegState,
+  type LegTechnique,
+} from './legs'
+import {
   FREESTYLE,
   captureRail,
   foldRailRide,
@@ -26,6 +37,7 @@ import {
   trickName,
   trickPoints,
   tryCaptureRail,
+  heldPose,
   type AirState,
   type GrabKind,
   type RailAir,
@@ -87,6 +99,13 @@ export interface SkiInput {
   grabKind?: GrabKind
   /** -1..1 in the air: positive front flip, negative back flip. On a rail: positive nose press, negative tail press. */
   pitch?: number
+  /**
+   * Two-stick skis (experimental, `legs.ts`): each stick one ski. `steer` is still the
+   * sticks' mean sideways and `pitch` their mean up/down; this adds what they do apart.
+   */
+  legs?: LegInput
+  /** Letting go of the crouch this step is standing up, not a pop (a flick that never came). */
+  noPop?: boolean
 }
 
 export type TurnModel = 'classic' | 'wide'
@@ -194,6 +213,8 @@ export interface SkiState {
   pivot: number
   /** Last trick or rail scored; `seq` increases with each one. */
   trick: TrickEvent | null
+  /** Two-stick skis: what the sticks are doing (null with one stick). */
+  legs: LegState | null
   time: number
 }
 
@@ -255,6 +276,7 @@ export function createSkiState(pose?: { x?: number; y?: number; z?: number; head
     flipLock: false,
     pivot: 0,
     trick: null,
+    legs: null,
     time: 0,
   }
 }
@@ -316,32 +338,64 @@ export function stepSkier(
   state.crashGrace = Math.max(0, state.crashGrace - dt)
   const steer = clamp(input.steer, -1, 1)
   const brake = clamp(input.brake, 0, 1)
+  const legs = input.legs ? readLegs(input.legs) : null
+  if (!legs) state.legs = null
+  else if (!state.legs) state.legs = newLegState(legs)
+  else state.legs.tech = legs
   // Forward means different things at different speeds: skate when slow, a pole push
   // when cruising (a tap is one stroke), and a tuck when held or already fast.
   state.tuckTime = input.tuck ? state.tuckTime + dt : 0
   state.poling =
     input.tuck && state.grounded && state.speed >= PHYSICS.skateMaxSpeed && state.speed < PHYSICS.polePushMaxSpeed && state.tuckTime < PHYSICS.tuckHold
   state.tuck = input.tuck && !state.poling
+  // Two-stick skis: forward held at cruising speed is a nose press, not a tuck, and a nose press or
+  // a butter under way neither skates nor tucks.
+  if (
+    state.legs &&
+    state.grounded &&
+    (state.legs.buttering || state.legs.press > 0 || (state.legs.tech.fore >= LEGS.pressLevel && state.speed >= PHYSICS.skateMaxSpeed && state.speed < LEGS.pressMaxSpeed && state.tuckTime >= PHYSICS.tuckHold))
+  ) {
+    state.tuck = false
+  }
   if (state.offMap) {
     holdOffMap(state)
     return
   }
   if (state.crashed > 0) {
     state.pivot = 0
+    if (state.legs) {
+      endPress(state)
+      state.legs.pending = null
+    }
     stepCrashed(state, sampleTerrain, dt)
     finish(state, steer, brake)
     return
   }
   const jump = Boolean(input.jump)
-  const released = state.jumpHeld && !jump
+  // A crouch let go without a flick is standing up (two-stick skis), not a pop.
+  // A nollie has no crouch to let go of: it pops on the flick itself, once.
+  const nollie = Boolean(state.legs) && input.legs?.pop === 'nollie' && !state.legs!.popped
+  if (state.legs) state.legs.popped = Boolean(input.legs?.pop)
+  if (nollie && state.grounded) state.popCharge = Math.max(state.popCharge, LEGS.nollieCharge)
+  const released = (state.jumpHeld && !jump && !input.noPop) || nollie
   state.jumpHeld = jump
   trackRailWindup(state, steer, jump, released, dt)
+  // Two-stick skis: a flick that swings sideways throws the spin that way (the wind-up).
+  if (state.legs && released && input.legs?.throw) state.windup = clamp(input.legs.throw, -1, 1)
   if (state.rail) {
+    if (state.legs) {
+      endPress(state)
+      scorePending(state)
+    }
     stepOnRail(state, input, steer, jump, released, sampleTerrain, dt, env)
     finish(state, steer, brake)
     return
   }
   if (!state.grounded) {
+    if (state.legs) {
+      endPress(state)
+      scorePending(state)
+    }
     stepAir(state, input, steer, released, sampleTerrain, dt, env)
     finish(state, steer, brake)
     return
@@ -352,7 +406,9 @@ export function stepSkier(
   // Crouch while held; remember the spin direction as pre-wind.
   if (jump) {
     state.popCharge = Math.min(1, state.popCharge + dt / FREESTYLE.chargeTime)
-    state.windup = Math.abs(steer) > PHYSICS.steerDeadzone ? steer : state.windup * 0.9
+    // Two-stick skis turn with the sticks sideways while loading a pop, so that is not a wind-up:
+    // spin on the snow comes from a butter's swivel instead (carried by the pop).
+    state.windup = state.legs ? 0 : Math.abs(steer) > PHYSICS.steerDeadzone ? steer : state.windup * 0.9
   }
   // Hands off the steering on a glide track, the skis follow the track round its bends (and ease
   // back toward its middle), so being carried along a cat track does not run you off its edge.
@@ -370,7 +426,11 @@ export function stepSkier(
   }
   // Crouched on a rail's take-on, the stick winds up a spin onto it rather than steering off the line.
   const takeOn = (jump || released) && Boolean(env.rails?.length) && railStartAhead(env.rails ?? [], state, { x: state.vx, y: state.vy, z: state.vz })
-  stepGround(state, takeOn ? 0 : steer, brake, sampleTerrain, dt, env, released, input.directionalSteering)
+  stepGround(state, takeOn ? 0 : steer, brake, sampleTerrain, dt, env, released, input.directionalSteering, input.legs?.pop)
+  if (state.legs) {
+    if (state.grounded && !state.offMap && state.crashed <= 0) trackPress(state, dt)
+    else endPress(state)
+  }
   if (pivot !== 0) {
     state.pivot = state.grounded && !state.offMap ? moveTowardZero(pivot, FREESTYLE.hop180RateMax * dt) : 0
     state.heading = wrapAngle(state.heading - state.pivot)
@@ -394,6 +454,7 @@ function stepGround(
   env: SkiEnv,
   pop: boolean,
   directionalSteering = false,
+  flick?: LegInput['pop'],
 ): void {
   const ground = readSample(sampleTerrain, state.x, state.z)
   if (!ground) {
@@ -408,7 +469,7 @@ function stepGround(
   state.unweight = Math.max(0, state.unweight - dt)
   state.pitch = pitchOf(n)
   if (state.ridingSwitch && state.speed < PHYSICS.stillSpeed) state.ridingSwitch = false
-  const stanceOffset = state.ridingSwitch ? Math.PI : 0
+  let stanceOffset = state.ridingSwitch ? Math.PI : 0
   let travelBearing = state.heading + stanceOffset
   const frame = skiFrame(travelBearing, n)
   const planar = projectOnPlane({ x: state.vx, y: state.vy, z: state.vz }, n)
@@ -418,12 +479,48 @@ function stepGround(
   const braking = brake > PHYSICS.brakeEngage
   const travel = Math.atan2(-planar.x, planar.z)
   const brakeSide = chooseBrakeSide(steer, travelBearing, travel)
-  const steerMag = Math.abs(steer)
+  // Two-stick skis: how the sticks change grip, turn rate and rotation this step (all 1 or 0 with the sticks together).
+  const legState = state.legs
+  const tech = legState?.tech ?? null
+  const fallHere = fallLineHeading(n)
+  let effects = tech && legState
+    ? legEffects(tech, {
+        progress: fallHere === null ? 0 : turnProgress(wrapAngle(travelBearing - fallHere), steer, (PHYSICS.maxTraverseDeg * Math.PI) / 180),
+        speed,
+        pressHeld: legState.pressHeld,
+        buttering: legState.buttering,
+      })
+    : null
+  // A butter let go with the skis across the path does not stop dead on its edges: the skis
+  // swivel on, flat, to the next heading in line with the travel (or back, if barely past it).
+  if (effects && legState) {
+    // The sticks take a settling butter back only by swivelling it themselves.
+    if (effects.butter && (effects.pivot !== 0 || legState.settle === 0)) legState.settle = 0
+    else {
+      if (legState.buttering && legState.settle === 0 && speed > 0.8) {
+        const off = wrapAngle(travelBearing - travel)
+        if (Math.abs(off) > (LEGS.settleFromDeg * Math.PI) / 180) {
+          let way = Math.sign(legState.pivotRate || legState.carry || -off)
+          if (way * off > 0 && Math.abs(off) < (LEGS.settleBackDeg * Math.PI) / 180) way = -way
+          legState.settle = way * (way * off < 0 ? Math.abs(off) : Math.PI - Math.abs(off))
+        }
+      }
+      if (legState.settle !== 0) {
+        const turn = Math.sign(legState.settle) * Math.min(Math.abs(legState.settle), LEGS.settleRate * dt)
+        legState.settle = Math.abs(legState.settle - turn) < 1e-4 ? 0 : legState.settle - turn
+        effects = { ...effects, butter: true, pivot: turn / dt }
+      }
+    }
+  }
+  const buttering = Boolean(effects?.butter)
+  const steerMag = buttering ? 0 : Math.abs(steer)
   const edgeMag = braking ? Math.max(steerMag, PHYSICS.brakeEdge * brake) : steerMag
   const edgeSign = steerMag > PHYSICS.steerDeadzone ? Math.sign(steer) : braking ? brakeSide : 0
   const edgeCap = Math.min(PHYSICS.maxEdgeDeg, surface.maxEdgeDeg, directionalSteering && !braking ? keyboardEdgeCap(speed) : Infinity)
   let edgeTarget = (edgeSign * edgeMag * edgeCap * Math.PI) / 180
-  if (edgeSign === 0 && speed > 0.5) {
+  // A butter or a pivot rides flat skis: no uphill edge to catch while they swivel.
+  const swivelling = buttering || (effects !== null && effects.pivot !== 0)
+  if (edgeSign === 0 && speed > 0.5 && !swivelling) {
     // Stick centred across the hill: stand on the uphill edges, as a skier
     // does without thinking, so a traverse holds instead of side-slipping.
     const fall = fallLineHeading(n)
@@ -435,6 +532,7 @@ function stepGround(
   }
   // The edge rolls on and off at a finite rate instead of snapping.
   const edgeStep = (PHYSICS.edgeRateDeg * Math.PI * dt) / 180
+  const edgeBefore = state.edgeAngle
   state.edgeAngle = clampStep(state.edgeAngle, edgeTarget, edgeStep)
   const edgeRad = Math.abs(state.edgeAngle)
   const edgeDeg = (edgeRad * 180) / Math.PI
@@ -455,17 +553,20 @@ function stepGround(
     // Neither is limited by grip: if the snow cannot turn the travel
     // direction as fast, the skis skid and the skid scrubs speed. That is how
     // a skier controls speed on a steep pitch.
-    const yawRate = skiYawRate(speed, steerMag, edgeRad, sidecut, env.turnModel) * Math.min(1, powderYaw)
+    const yawRate = skiYawRate(speed, steerMag, edgeRad, sidecut, env.turnModel) * Math.min(1, powderYaw) * (effects?.yaw ?? 1)
     // Slow on gentle ground (cat tracks, flats) the stick just turns, so you can
     // face any way; on a real pitch it aims at a traverse even when stopped.
     // Every input (keys, pad, touch) aims at a traverse measured from the fall line,
     // so holding one way settles across the hill and the other way links the turn.
     const gentle = speed < PHYSICS.turnAroundSpeed && Math.hypot(n.x, n.z) < PHYSICS.turnAroundSlopeSin
     const before = travelBearing
-    travelBearing = slewHeading(travelBearing, steer, yawRate, dt, gentle ? null : fallLineHeading(n))
+    if (!buttering) travelBearing = slewHeading(travelBearing, steer, yawRate, dt, gentle ? null : fallLineHeading(n))
+    // Two-stick skis: a twist pivots flat skis, and a butter swivels them round the pressed
+    // end, free of the traverse and of the carve's lead limit (the skis slide across the path).
+    if (effects && effects.pivot !== 0) travelBearing = wrapAngle(travelBearing + effects.pivot * Math.min(1, powderYaw) * dt)
     // Arcade carve: the skis may not swing further across the path than
     // `maxLeadDeg`, so the turn rounds out on the edge instead of sliding out.
-    if (speed > PHYSICS.skateMaxSpeed && state.washout <= 0) {
+    if (speed > PHYSICS.skateMaxSpeed && state.washout <= 0 && !swivelling) {
       const cap = (PHYSICS.maxLeadDeg * Math.PI) / 180
       const leadBefore = wrapAngle(before - travel)
       const lead = wrapAngle(travelBearing - travel)
@@ -475,6 +576,21 @@ function stepGround(
     }
   }
 
+  // Swivelled more than a quarter turn off the path: the tails now lead, so ride switch (and back).
+  if (swivelling && speed > 0.8 && Math.abs(wrapAngle(travelBearing - travel)) > Math.PI / 2) {
+    state.ridingSwitch = !state.ridingSwitch
+    stanceOffset = state.ridingSwitch ? Math.PI : 0
+    travelBearing = wrapAngle(travelBearing + Math.PI)
+  }
+  if (legState) {
+    legState.buttering = buttering
+    legState.pivotRate = effects?.pivot ?? 0
+    legState.progress = effects ? turnProgressOf(travelBearing, fallHere, steer) : 0
+    legState.grip = effects?.grip ?? 1
+    legState.yaw = effects?.yaw ?? 1
+    legState.skidShown = effects?.skidShown ?? 0
+    legState.pose = null
+  }
   state.heading = wrapAngle(travelBearing - stanceOffset)
   const edged = skiFrame(travelBearing, n)
   along = dot(planar, edged.forward)
@@ -486,14 +602,15 @@ function stepGround(
   state.carveStatus = edgeDeg >= 1 ? turned.status : 'straight'
   // Edge hold: required centripetal over the lateral acceleration the edge
   // can hold. Near the limit the edge chatters; well past it it washes out.
-  const available = edgeGrip(normalAccel, edgeRad, false, surface.latMax)
+  // Two-stick skis: technique adds or costs edge hold (1 with the sticks together).
+  const available = edgeGrip(normalAccel, edgeRad, false, surface.latMax) * (effects?.grip ?? 1)
   const required = edgeDeg >= 1 && Number.isFinite(state.carveRadius) ? (speed * speed) / state.carveRadius : 0
   state.gripRatio = available > 0 ? required / available : 0
   // Deep powder plows rather than washing an edge; groomed/ice still wash out.
   // Washout only softens grip and chatters; it does not tip into a crash on its own.
   if (
     state.sink < PHYSICS.powderNoWashoutSink &&
-    state.gripRatio > surface.washoutRatio &&
+    state.gripRatio > surface.washoutRatio * (effects?.washout ?? 1) &&
     edgeDeg > 35 &&
     speed > 8 &&
     state.washout <= 0
@@ -502,7 +619,7 @@ function stepGround(
   }
   const band = clamp((state.gripRatio - 1) / 1.2, 0, 1)
   state.chatter = speed > 8 && edgeDeg > 30 ? surface.chatter * Math.sin(band * Math.PI) : 0
-  let gripScale = 1
+  let gripScale = effects ? effects.grip * (buttering ? LEGS.butterGrip : 1) : 1
   if (state.washout > 0) gripScale *= PHYSICS.washoutGrip
   if (state.chatter > 0) gripScale *= 1 - 0.15 * state.chatter * (0.5 + 0.5 * Math.sin(state.time * Math.PI * 2 * 12))
 
@@ -568,7 +685,7 @@ function stepGround(
     along = turnedAlong
     across = turnedAcross
   }
-  state.skid = planarSpeed > 0.4 ? Math.sin(attack) : 0
+  state.skid = planarSpeed > 0.4 ? Math.max(Math.sin(attack), effects?.skidShown ?? 0) : 0
   const cutting = edgeGrip(normalAccel, edgeRad, false, surface.latMax) * gripScale
   const scrub = PHYSICS.skidFriction * cutting * Math.sin(attack) * (braking ? PHYSICS.brakeSkidScale : 1) * dt
   const sliding = Math.hypot(along, across)
@@ -614,6 +731,27 @@ function stepGround(
     }
   } else {
     state.sink = Math.max(0, state.sink - dt * 2)
+  }
+
+  // Two-stick skis: a wedge scrubs like a snowplough (it cannot hold a steep pitch), a butter
+  // grinds its pressed end through the snow while the skis are across the travel, and the
+  // weight back as the edge comes off gives a little speed out of the turn.
+  if (effects && effects.wedgeDecel > 0) {
+    const mag = Math.hypot(along, across)
+    const cut = effects.wedgeDecel * Math.max(n.y, 0) * dt
+    const keep = mag > cut ? (mag - cut) / mag : 0
+    along *= keep
+    across *= keep
+  }
+  if (buttering) {
+    const mag = Math.hypot(along, across)
+    const cut = LEGS.butterDrag * Math.sin(attack) * Math.max(n.y, 0) * dt
+    const keep = mag > cut ? (mag - cut) / mag : 0
+    along *= keep
+    across *= keep
+  }
+  if (tech && tech.fore < 0 && speed > LEGS.reboundMinSpeed && Math.abs(state.edgeAngle) < Math.abs(edgeBefore) - 1e-4 && Math.abs(edgeBefore) >= (LEGS.reboundFromDeg * Math.PI) / 180) {
+    along += LEGS.reboundAccel * -tech.fore * dt
   }
 
   if (brake > 0) {
@@ -674,9 +812,18 @@ function stepGround(
       const charge = state.popCharge
       // Hop 180: out of switch any pop with a direction; from forward a held crouch, and not
       // in a mogul field, where the crouch is for soaking up bumps while steering.
-      const armed = state.ridingSwitch || (charge >= FREESTYLE.hop180SwitchCharge && !overMogul)
-      const turn = Math.abs(steer) > PHYSICS.steerDeadzone ? Math.sign(steer) : Math.abs(state.windup) > FREESTYLE.hop180Windup ? Math.sign(state.windup) : 0
+      // Two-stick skis: the sticks are sideways for every turn, so a hop round needs switch, a
+      // thrown flick or a butter's swivel; the throw or the swivel picks the way round.
+      const carried = legState && Math.abs(legState.carry) >= LEGS.carryHop ? Math.sign(legState.carry) : 0
+      const thrown = Math.abs(state.windup) > FREESTYLE.hop180Windup ? Math.sign(state.windup) : 0
+      const armed = legState
+        ? (state.ridingSwitch && !buttering) || thrown !== 0 || carried !== 0
+        : state.ridingSwitch || (charge >= FREESTYLE.hop180SwitchCharge && !overMogul)
+      const turn = legState && (thrown || carried)
+        ? thrown || carried
+        : Math.abs(steer) > PHYSICS.steerDeadzone ? Math.sign(steer) : thrown
       hop180 = armed ? turn * Math.PI : 0
+      if (legState && hop180) hop180 = hopToLine(turn, wrapAngle(travelBearing - Math.atan2(-vx, vz)))
       hop180Armed = armed
       // In deep snow a switch rider's hop round beats the bounce.
       if (state.sink > 0.1 && charge < 0.7 && !(state.ridingSwitch && hop180 !== 0)) {
@@ -722,6 +869,24 @@ function stepGround(
         if (pop && env.rails?.length) beginRailAir(state, 'on', null, sampleTerrain, env.rails, steer, popVec)
         // Thrown up crouched (a take-on's lip) before letting go: the pop can still come.
         else if (!pop && state.jumpHeld) state.air.coyote = charge
+        // Two-stick skis: a butter's swivel carries into the spin, and a butter popped out of
+        // names the trick and brings its points (it does not also score on the snow).
+        if (legState && pop) {
+          const swivel = (legState.buttering ? legState.pivotRate : legState.carry) * LEGS.butterCarry
+          state.air.spinRate = clamp(state.air.spinRate + swivel, -FREESTYLE.spinRateMax, FREESTYLE.spinRateMax)
+          const swung = Math.abs(legState.butter)
+          const butter = legState.buttering && swung >= Math.PI / 2
+            ? { prefix: `${legState.press > 0 ? 'Nose' : 'Tail'} Butter`, points: butterScore(swung).points }
+            : legState.pending
+          state.air.prefix = butter?.prefix ?? (flick === 'nollie' ? 'Nollie' : '')
+          state.air.bonus = butter?.points ?? 0
+          // A butter's swing on the snow counts in the name, with the spin in the air.
+          state.air.snowSpin = countedSwing(!butter ? 0 : legState.buttering && swung >= Math.PI / 2 ? legState.butter : (legState.pending?.swing ?? 0))
+          legState.pending = null
+          legState.buttering = false
+          legState.butter = 0
+          legState.settle = 0
+        }
       }
       return
     }
@@ -793,9 +958,19 @@ function stepAir(
       }
     }
   }
+  // Two-stick skis: the sticks pulled apart pose the legs (Iron Cross, Spread Eagle, Daffy).
+  if (state.legs) {
+    const { pose } = legPose(state.legs.tech)
+    state.legs.pose = pose
+    air.posing = pose !== null
+    if (pose) {
+      air.poses ??= {}
+      air.poses[pose] = (air.poses[pose] ?? 0) + dt
+    }
+  }
   const dSpin = stepRotation(
     air,
-    { steer, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind },
+    { steer, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum },
     dt,
     env.assist ?? true,
   )
@@ -862,7 +1037,9 @@ function stepAir(
   const short = hop180 ? quick - air.spin : 0
   const landHeading = wrapAngle(state.heading + short)
   if (hop180) air.spin = quick
-  const landing = gradeLanding(velocity, n, landHeading, air, Boolean(input.grab))
+  // Landing with the legs still posed is like landing still holding a grab.
+  const legsOut = Boolean(input.grab) || Boolean(air.posing)
+  const landing = gradeLanding(velocity, n, landHeading, air, legsOut)
   const tangent = projectOnPlane(velocity, n)
   // Short hops (bumps, small pops, rail approaches) are not graded harshly.
   const hop = (air.time < 0.55 && Math.abs(air.flip) < 0.7 && Math.abs(air.spin) < 1.15) || hop180
@@ -871,7 +1048,7 @@ function stepAir(
     state.surface.depth > 0.15 &&
     landing.flipErrDeg < 50 &&
     landing.spinErrDeg < 50 &&
-    !input.grab
+    !legsOut
   let grade = hop && landing.grade !== 'crash' ? 'clean' : landing.grade
   if (grade === 'crash' && powderCushion) grade = 'sketchy'
   // Soften the normal hit a little even on graded landings so big drops absorb through the legs.
@@ -908,7 +1085,9 @@ function stepAir(
   }
   // A comp counts every air off its features; free skiing ignores small hops.
   const judged = Boolean(env.judgedAirs) && air.time > JUDGED_AIR_MIN
-  if (!hop || hop180 || judged) finishAir(state, grade, landing.switchLanding, landing.efh, judged)
+  // Two-stick skis: a short hop still scores a held leg pose, or a butter popped into it.
+  const legsTrick = Boolean(state.legs) && ((air.bonus ?? 0) > 0 || Boolean(air.snowSpin) || heldPose(air) !== null)
+  if (!hop || hop180 || judged || legsTrick) finishAir(state, grade, landing.switchLanding, landing.efh, judged)
   else state.air = null
 }
 
@@ -917,16 +1096,23 @@ function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: b
   const air = state.air
   state.air = null
   if (!air) return
-  const tricky = judged || air.time > 0.5 || Math.abs(air.spin) > 2.5 || Math.abs(air.flip) > 3 || air.grabTime > 0.3
+  const pose = heldPose(air)
+  const bonus = air.bonus ?? 0
+  // Two-stick skis: a butter popped into the air is named for the whole way round, snow and air.
+  const spin = air.spin + (air.snowSpin ?? 0)
+  const tricky = judged || air.time > 0.5 || Math.abs(spin) > 2.5 || Math.abs(air.flip) > 3 || air.grabTime > 0.3 || pose !== null || bonus > 0
   if (!tricky) return
-  const spinDeg = Math.round(Math.abs(air.spin) / Math.PI) * 180
+  const spinDeg = Math.round(Math.abs(spin) / Math.PI) * 180
   const flips = Math.round(Math.abs(air.flip) / (Math.PI * 2))
   const hop = Boolean(air.quick) && spinDeg === 180 && flips === 0 && !judged
+  // The stance the trick started in: a butter that swung past a quarter turn changed it on the snow.
+  const stanceChanges = Math.floor((Math.abs(air.snowSpin ?? 0) + Math.PI / 2) / Math.PI)
+  const startedSwitch = stanceChanges % 2 === 1 ? !state.switchTakeoff : state.switchTakeoff
   state.trick = {
     seq: (state.trick?.seq ?? 0) + 1,
     kind: 'air',
-    name: trickName(air.spin, air.flip, air.grabTime > 0.3 ? air.grab : null, state.switchTakeoff, air.corkTime),
-    points: hop ? (grade === 'crash' ? 0 : FREESTYLE.hop180Points) : trickPoints(air, grade),
+    name: trickName(spin, air.flip, air.grabTime > 0.3 ? air.grab : null, startedSwitch, air.corkTime, pose?.pose ?? null, air.prefix ?? ''),
+    points: (hop ? (grade === 'crash' ? 0 : FREESTYLE.hop180Points) : trickPoints(air, grade)) + (grade === 'crash' ? 0 : bonus),
     grade,
     efh,
     airTime: air.time,
@@ -937,6 +1123,123 @@ function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: b
     switchLanding,
     railMetres: 0,
     ...(hop ? { hop: true } : {}),
+  }
+}
+
+/**
+ * Two-stick skis: the hop round from skis `off` (radians) across the line of travel, turning
+ * `way` (+1 or -1), to the next heading in line with it (forward or switch). Out of a butter
+ * already a good way round, that finishes the half turn; otherwise it is about a half turn.
+ */
+export function hopToLine(way: number, off: number): number {
+  if (way * off < 0 && Math.abs(off) >= Math.PI / 4) return way * Math.abs(off)
+  return way * Math.PI - off
+}
+
+/** Two-stick skis: turn progress of the skis' line, -1 (start) to 1 (finish), or 0 on the flat. */
+function turnProgressOf(travelBearing: number, fall: number | null, steer: number): number {
+  return fall === null ? 0 : turnProgress(wrapAngle(travelBearing - fall), steer, (PHYSICS.maxTraverseDeg * Math.PI) / 180)
+}
+
+/** Two-stick skis: time a nose or tail press on the snow, and how far a butter has swivelled. */
+function trackPress(state: SkiState, dt: number): void {
+  const legs = state.legs
+  if (!legs) return
+  // The swivel a pop can carry: the butter's own, fading when it slows or stops.
+  const faded = moveTowardZero(legs.carry, (LEGS.butterRate / LEGS.carryTime) * dt)
+  const rate = legs.buttering ? legs.pivotRate : 0
+  legs.carry = rate !== 0 && (Math.sign(rate) !== Math.sign(faded) || Math.abs(rate) >= Math.abs(faded)) ? rate : faded
+  if (legs.pending) {
+    legs.pending.left -= dt
+    if (legs.pending.left <= 0) scorePending(state)
+  }
+  const tech: LegTechnique = legs.tech
+  const press = tech.press
+  const floor = LEGS.pressMinSpeed
+  const pressing = press !== 0 && state.speed >= floor && (legs.buttering || state.speed < LEGS.pressMaxSpeed)
+  // A butter let go keeps counting while the skis swivel on into line (`settle`).
+  if (legs.settle !== 0 && legs.press !== 0) {
+    legs.pressTime += dt
+    legs.butter += legs.pivotRate * dt
+    return
+  }
+  if (!pressing || press !== legs.press) endPress(state, true)
+  if (!pressing) return
+  legs.press = press
+  // The weight forward or back through a carve is technique, not a press to score.
+  if (legs.buttering || Math.abs(tech.turn) < LEGS.turnFull) legs.pressTime += dt
+  // A butter arms only from a press held near straight; a diagonal push is a turn with the weight forward or back.
+  if (Math.abs(tech.turn) < LEGS.turnFrom) legs.pressHeld += dt
+  if (legs.buttering) legs.butter += legs.pivotRate * dt
+}
+
+/** What a butter that swung this far (radians) scores, in half turns, counting up to `butterMaxDeg`. */
+function butterScore(swung: number): { halves: number; points: number } {
+  if (swung < (LEGS.butterMinDeg * Math.PI) / 180) return { halves: 0, points: 0 }
+  const halves = Math.min(Math.round(LEGS.butterMaxDeg / 180), Math.max(1, Math.round(swung / Math.PI)))
+  return { halves, points: LEGS.butterPoints * halves }
+}
+
+/** A butter's swing as it counts toward a name: signed, at most `butterMaxDeg`. */
+function countedSwing(swing: number): number {
+  const cap = (LEGS.butterMaxDeg * Math.PI) / 180
+  return clamp(swing, -cap, cap)
+}
+
+/**
+ * End a press. On the snow it scores: a press by how long it was held, and a butter by how
+ * far it swung, after a moment (`carryTime`) in case a flick pops it into the air. Into the
+ * air or onto a rail it does not score.
+ */
+function endPress(state: SkiState, score = false): void {
+  const legs = state.legs
+  if (!legs) return
+  if (score && legs.press !== 0) {
+    const end = legs.press > 0 ? 'Nose' : 'Tail'
+    const swung = Math.abs(legs.butter)
+    const butter = butterScore(swung)
+    const press = legs.pressTime >= LEGS.pressMinTime ? Math.round(LEGS.pressPoints * Math.min(legs.pressTime, LEGS.pressMaxTime)) : 0
+    if (swung >= Math.PI / 2) {
+      if (legs.pending) scorePending(state)
+      legs.pending = butter.halves
+        ? { name: `${end} Butter ${butter.halves * 180}`, points: butter.points, spinDeg: butter.halves * 180, prefix: `${end} Butter`, swing: legs.butter, left: LEGS.carryTime }
+        : { name: press ? `${end} Press` : '', points: press, spinDeg: 0, prefix: `${end} Butter`, swing: legs.butter, left: LEGS.carryTime }
+    } else if (press) {
+      snowTrick(state, `${end} Press`, press, 0)
+    }
+  }
+  legs.press = 0
+  legs.pressTime = 0
+  legs.pressHeld = 0
+  legs.butter = 0
+  legs.buttering = false
+  legs.settle = 0
+}
+
+/** Score a butter that ended on the snow and did not pop into the air. */
+function scorePending(state: SkiState): void {
+  const pending = state.legs?.pending
+  if (!pending) return
+  state.legs!.pending = null
+  if (pending.name) snowTrick(state, pending.name, pending.points, pending.spinDeg)
+}
+
+function snowTrick(state: SkiState, name: string, points: number, spinDeg: number): void {
+  state.trick = {
+    seq: (state.trick?.seq ?? 0) + 1,
+    kind: 'snow',
+    name,
+    points,
+    grade: 'clean',
+    efh: 0,
+    airTime: 0,
+    spinDeg,
+    flips: 0,
+    grab: null,
+    grabTime: 0,
+    switchLanding: state.ridingSwitch,
+    railMetres: 0,
+    hop: true,
   }
 }
 

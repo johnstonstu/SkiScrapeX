@@ -48,7 +48,7 @@ export function riseAbove(box: Box, blockers: readonly Box[], gap = GAP): number
 }
 
 /** Corner pieces that never move; everything else keeps clear of them. */
-export const FIXED = ['#hud', '#speedo', '#buttons', '#map-panel', '#debug', '#touch .hold', '#touch .marker', '#touch .steer-ghost', '.pocket.on', '.pocket-peek.on']
+export const FIXED = ['#hud', '#speedo', '#legs-hud', '#buttons', '#map-panel', '#debug', '#touch .hold', '#touch .marker', '#touch .steer-ghost', '.pocket.on', '.pocket-peek.on']
 /** Top centre column, in stacking order. */
 export const TOP = ['#hint', '#marker-note', '#course-cue', '#coach', '#trick']
 /** Bottom centre column, in stacking order from the bottom edge up. */

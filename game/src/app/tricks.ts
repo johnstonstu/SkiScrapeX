@@ -156,7 +156,9 @@ export function createTrickFeed(
         stats.bestName = trick.name
         stats.bestPoints = points
       }
-      const grade = trick.kind === 'rail'
+      const grade = trick.kind === 'snow'
+        ? 'On the snow'
+        : trick.kind === 'rail'
         ? (trick.slipped ? 'Slipped off' : trick.grade === 'sketchy' ? 'Sketchy landing' : 'Clean exit')
         : trick.grade === 'perfect' ? 'Perfect landing' : trick.grade === 'sketchy' ? 'Sketchy landing' : 'Clean landing'
       const note = trick.kind === 'air' && spot ? ` · ${SPOT_NOTE[spot]}${sweet ? ` +${Math.round(SWEET_SPOT_BONUS * 100)}%` : ''}` : ''

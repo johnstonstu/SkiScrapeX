@@ -49,9 +49,41 @@ export interface RiderLook {
   print?: GarmentPrint
 }
 
-export type SkiGraphic = 'solid' | 'stripes' | 'chevron' | 'camo' | 'fade' | 'checker' | 'topo' | 'nugget'
+export type SkiGraphic = 'solid' | 'stripes' | 'chevron' | 'camo' | 'fade' | 'checker' | 'sunset' | 'topo' | 'nugget'
 /** The last two are rewards (see app/progress.ts UNLOCKS). */
-export const SKI_GRAPHICS: SkiGraphic[] = ['solid', 'stripes', 'chevron', 'camo', 'fade', 'checker', 'topo', 'nugget']
+export const SKI_GRAPHICS: SkiGraphic[] = ['solid', 'stripes', 'chevron', 'camo', 'fade', 'checker', 'sunset', 'topo', 'nugget']
+
+/**
+ * Graphics painted from a file instead of a canvas: art from the asset library
+ * (tools/assets/game_textures.py makes the game copy). They keep their own
+ * colours and ignore the outfit's ski colours.
+ */
+const ART_GRAPHICS: Partial<Record<SkiGraphic, string>> = {
+  // Broad diagonal stripes in ivory, oxide red, marigold and plum, cut to the deck's 0.28 by 1.56 m.
+  sunset: 'models/rider/board/sunset.webp',
+}
+const artLoads = new Map<string, Promise<THREE.Texture | null>>()
+
+/** Load (once, shared by every rider) a file-painted top sheet; null if it fails. */
+function loadArtGraphic(file: string): Promise<THREE.Texture | null> {
+  let pending = artLoads.get(file)
+  if (!pending) {
+    pending = new THREE.TextureLoader()
+      .loadAsync(`${import.meta.env.BASE_URL}${file}`)
+      .then((texture) => {
+        texture.colorSpace = THREE.SRGBColorSpace
+        applyTextureBudget(texture)
+        return texture
+      })
+      .catch((error: unknown) => {
+        artLoads.delete(file) // try again next time
+        console.warn(`Top sheet ${file} failed to load; the board stays plain.`, error)
+        return null
+      })
+    artLoads.set(file, pending)
+  }
+  return pending
+}
 
 /** Top-sheet pattern, painted along the ski (v = tail to tip) on a canvas. */
 function skiGraphicTexture(graphic: SkiGraphic, base: string, accent: string): THREE.CanvasTexture {
@@ -780,8 +812,23 @@ export function buildRider() {
       mat.pantsPatch.color.copy(mat.pants.color).multiplyScalar(0.72)
       mat.helmet.color.set(look.helmet)
       const graphic = look.skiGraphic ?? 'solid'
-      mat.skiTop.map?.dispose()
-      if (graphic === 'solid') {
+      // File-painted top sheets are shared between riders, so only canvas ones are disposed.
+      if (!mat.skiTop.map?.userData.shared) mat.skiTop.map?.dispose()
+      const art = ART_GRAPHICS[graphic]
+      const token = {}
+      mat.skiTop.userData.graphic = token
+      if (art) {
+        // Plain in the ski colour until the art arrives; a later pick wins if it comes first.
+        mat.skiTop.map = null
+        mat.skiTop.color.set(look.skis)
+        void loadArtGraphic(art).then((texture) => {
+          if (!texture || mat.skiTop.userData.graphic !== token) return
+          texture.userData.shared = true
+          mat.skiTop.map = texture
+          mat.skiTop.color.set(0xffffff)
+          mat.skiTop.needsUpdate = true
+        })
+      } else if (graphic === 'solid') {
         mat.skiTop.map = null
         mat.skiTop.color.set(look.skis)
       } else {
