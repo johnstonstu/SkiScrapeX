@@ -319,17 +319,17 @@ export function createStylePanel(
 
     // ---- Clothes -----------------------------------------------------------
     const jacket = section('jacket', 'Jacket')
-    optionRow(jacket, 'Cut', 'jacketStyle', [['shell', 'Shell'], ['parkrat', 'Park rat'], ['racer', 'Racer'], ['hoodie', 'Hoodie'], ['puffer', 'Puffer']])
+    optionRow(jacket, 'Cut', 'jacketStyle', [['shell', 'Shell'], ['parkrat', 'Park rat'], ['racer', 'Racer'], ['hoodie', 'Hoodie'], ['puffer', 'Puffer'], ['anorak', 'Anorak']])
     swatchRow(jacket, 'jacket', 'Jacket colour')
     swatchRow(jacket, 'jacketAccent', 'Panel colour')
     optionRow(jacket, 'Print', 'print', GARMENT_PRINTS.map((p) => [p, PRINT_LABELS[p]] as [string, string]))
 
     const pants = section('pants', 'Pants')
-    optionRow(pants, 'Cut', 'pantsStyle', [['baggy', 'Baggy'], ['slim', 'Slim'], ['race', 'Race']])
+    optionRow(pants, 'Cut', 'pantsStyle', [['baggy', 'Baggy'], ['slim', 'Slim'], ['race', 'Race'], ['bib', 'Bib']])
     swatchRow(pants, 'pants', 'Pants colour')
 
     const head = section('head', 'Head and hands', 'Head')
-    optionRow(head, 'Headwear', 'headwear', [['helmet', 'Helmet'], ['beanie', 'Beanie'], ['cap', 'Cap']])
+    optionRow(head, 'Headwear', 'headwear', [['helmet', 'Helmet'], ['visor', 'Visor helmet'], ['beanie', 'Beanie'], ['pom', 'Pom beanie'], ['bucket', 'Bucket hat'], ['cap', 'Cap']])
     swatchRow(head, 'helmet', headwearColourLabel(outfit.headwear))
     swatchRow(head, 'gaiter', 'Neck gaiter colour')
     optionRow(head, 'Gloves', 'gloves', [['mitt', 'Mitts'], ['glove', 'Gloves'], ['pipe', 'Pipe gloves']])

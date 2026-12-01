@@ -20,15 +20,35 @@ import { createGarmentMaterial, createRiderWeather, type GarmentSurface, type Ri
 import { buildPackStraps } from './packStraps'
 import { applyPrint, type GarmentPrint } from './garmentPrints'
 
-export type JacketStyle = 'shell' | 'parkrat' | 'racer' | 'hoodie' | 'puffer'
-export type PantsStyle = 'baggy' | 'slim' | 'race'
+export type JacketStyle = 'shell' | 'parkrat' | 'racer' | 'hoodie' | 'puffer' | 'anorak'
+export type PantsStyle = 'baggy' | 'slim' | 'race' | 'bib'
 export type GloveStyle = 'mitt' | 'glove' | 'pipe'
-export type Headwear = 'helmet' | 'beanie' | 'cap'
+export type Headwear = 'helmet' | 'visor' | 'beanie' | 'pom' | 'bucket' | 'cap'
 
-export const JACKET_STYLES: JacketStyle[] = ['shell', 'parkrat', 'racer', 'hoodie', 'puffer']
-export const PANTS_STYLES: PantsStyle[] = ['baggy', 'slim', 'race']
+export const JACKET_STYLES: JacketStyle[] = ['shell', 'parkrat', 'racer', 'hoodie', 'puffer', 'anorak']
+export const PANTS_STYLES: PantsStyle[] = ['baggy', 'slim', 'race', 'bib']
 export const GLOVE_STYLES: GloveStyle[] = ['mitt', 'glove', 'pipe']
-export const HEADWEAR: Headwear[] = ['helmet', 'beanie', 'cap']
+export const HEADWEAR: Headwear[] = ['helmet', 'visor', 'beanie', 'pom', 'bucket', 'cap']
+
+/**
+ * Which goggles go with the headwear: with a helmet their strap runs round the
+ * shell (head_goggles_helmet), a visor helmet has its own lens, and everything
+ * else wears them on the head.
+ */
+export function gogglesFor(headwear: Headwear): string | null {
+  return headwear === 'helmet' ? 'head_goggles_helmet' : headwear === 'visor' ? null : 'head_goggles'
+}
+
+/**
+ * How one hand is held, 0..1 each. Both 0 is the fist round a pole grip the
+ * gloves are modelled in; `relax` loosens it to a half-open hand at rest and
+ * `open` spreads the fingers flat. They are the gloves' morph targets
+ * (`relax_L`, `open_L`, ...) from build_rider.py.
+ */
+export interface HandPose {
+  relax: number
+  open: number
+}
 
 interface GarmentSource {
   name: string
@@ -38,6 +58,8 @@ interface GarmentSource {
   normal: THREE.Texture | null
   normalScale: THREE.Vector2
   lens: boolean
+  /** Morph target names by index (the gloves' hand shapes); a new mesh on this geometry does not get them on its own. */
+  morphNames?: string[]
   /** Fetches this garment's mask and normal map into `mask` and `normal` (shared by every rider). */
   loadMaps?: () => Promise<void>
 }
@@ -56,7 +78,8 @@ export function loadGarmentMaps(asset: RiderAsset, names?: Iterable<string>): Pr
 
 /** The garments a rider shows for one outfit choice. */
 export function garmentsFor(choice: { jacket: JacketStyle; pants: PantsStyle; gloves: GloveStyle; headwear: Headwear }): string[] {
-  return [`jacket_${choice.jacket}`, `pants_${choice.pants}`, `gloves_${choice.gloves}`, 'head_face', 'head_goggles', `head_${choice.headwear}`]
+  const goggles = gogglesFor(choice.headwear)
+  return [`jacket_${choice.jacket}`, `pants_${choice.pants}`, `gloves_${choice.gloves}`, 'head_face', ...(goggles ? [goggles] : []), `head_${choice.headwear}`]
 }
 
 /** A 1x1 stand-in so a garment's material compiles with its final maps before the JPEGs arrive. */
@@ -167,6 +190,7 @@ export function loadRiderAsset(url = `${import.meta.env.BASE_URL}models/rider.gl
           normal: material.normalMap,
           normalScale: material.normalScale.clone(),
           lens: slot === 'lens',
+          morphNames: Object.entries(mesh.morphTargetDictionary ?? {}).sort((a, b) => a[1] - b[1]).map(([key]) => key),
         }
         if (!material.map && !material.normalMap) attachLazyMaps(source, material.userData, base)
         list.push(source)
@@ -201,9 +225,15 @@ const SURFACE: Record<string, GarmentSurface> = {
   jacket_puffer: { roughness: 0.48, sheen: 0.18, loose: 0.002, band: [1.02, 1.2], sleeve: 0.3 },
   pants_baggy: { roughness: 0.82, loose: 0.007, band: [0.25, 0.95] },
   pants_slim: { roughness: 0.8, loose: 0.003, band: [0.25, 0.7] },
+  jacket_anorak: { roughness: 0.74, sheen: 0.16, loose: 0.006, band: [0.88, 1.25], sleeve: 0.6 },
   pants_race: { roughness: 0.6, sheen: 0.15 },
+  pants_bib: { roughness: 0.72, sheen: 0.16, loose: 0.005, band: [0.25, 0.85] },
   head_helmet: { roughness: 0.3, metalness: 0.05, sheen: 0 },
+  head_visor: { roughness: 0.3, metalness: 0.05, sheen: 0 },
   head_goggles: { roughness: 0.5, sheen: 0.05 },
+  head_goggles_helmet: { roughness: 0.5, sheen: 0.05 },
+  head_pom: { roughness: 0.95, sheen: 0.3 },
+  head_bucket: { roughness: 0.85, sheen: 0.2 },
   head_face: { roughness: 0.78, sheen: 0.25 },
 }
 
@@ -225,6 +255,8 @@ export interface RiderSkin {
   setFirstPersonBoard(on: boolean, gloves?: number): void
   /** Show backpack straps shaped to the current jacket. */
   setPack(on: boolean): void
+  /** Hold the hands: `left` is the rider's left (+X). Gloves without the morph targets stay in their grip. */
+  setHands(left: HandPose, right: HandPose): void
   /** Wind, time and snow for this rider's garments. */
   readonly weather: RiderWeather
 }
@@ -255,6 +287,7 @@ export function createRiderSkin(
           uniforms.set(name, made.uniforms)
         }
         const mesh = new THREE.SkinnedMesh(source.geometry, material)
+        if (source.morphNames?.length) mesh.morphTargetDictionary = Object.fromEntries(source.morphNames.map((key, i) => [key, i]))
         mesh.name = name
         mesh.castShadow = true
         mesh.visible = false
@@ -343,6 +376,22 @@ export function createRiderSkin(
     setPack(on) {
       pack = on
       refresh()
+    },
+    setHands(left, right) {
+      for (const [name, list] of meshes) {
+        if (!name.startsWith('gloves_')) continue
+        for (const mesh of list) {
+          const keys = mesh.morphTargetDictionary
+          const weights = mesh.morphTargetInfluences
+          if (!keys || !weights) continue
+          for (const [side, pose] of [['L', left], ['R', right]] as const) {
+            const relax = keys[`relax_${side}`]
+            const open = keys[`open_${side}`]
+            if (relax !== undefined) weights[relax] = pose.relax
+            if (open !== undefined) weights[open] = pose.open
+          }
+        }
+      }
     },
   }
 }

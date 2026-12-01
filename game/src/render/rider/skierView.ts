@@ -184,6 +184,9 @@ export function skiHipHeight(flex: number, tuck: number, hipBack: number): numbe
   return SKI_LIFT + ANKLE_IN_SKI.y + HIP_SOCKET_DROP + Math.sqrt(Math.max(0.01, chord * chord - back * back))
 }
 
+/** How quickly the fingers move between grip, relaxed and open (per second). */
+const HAND_SHAPE_RATE = 9
+
 /** How far a hand reaches from its shoulder in a grab (a little short of a straight arm), metres. */
 const GRAB_REACH = (UPPER_ARM + FORE_ARM) * 0.94
 const GRAB_MAX_ROLL = 0.3
@@ -425,6 +428,29 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   }
   let boardRoll = 0
   const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
+
+  /**
+   * How the gloves hold each hand (their morph targets; see RiderSkin.setHands).
+   * On skis both hands keep the fist round the pole grip. On a board the hands
+   * hang half open, a hand holding a grab closes on the edge, and in the air,
+   * on a rail or in a fall the free hands open out for balance.
+   */
+  const hands = [{ relax: 0, open: 0 }, { relax: 0, open: 0 }]
+  const poseHands = (onBoard: boolean, fallen: boolean, grabs: GrabSpec[], onRail: boolean, dt: number) => {
+    const k = ease(HAND_SHAPE_RATE, dt)
+    const flying = Math.max(0, Math.min(1, airBlend.x))
+    for (let i = 0; i < 2; i++) {
+      const holding = grabs.some((spec) => spec.hand === i) ? grabBlend : 0
+      const open = onBoard ? Math.max(fallen ? 1 : 0, onRail ? 0.85 : 0, flying * 0.7) * (1 - holding) : 0
+      // The shapes' deltas add, so relax only makes up what open leaves.
+      const relax = onBoard ? (1 - holding) * (1 - open) : 0
+      hands[i].relax += (relax - hands[i].relax) * k
+      hands[i].open += (open - hands[i].open) * k
+    }
+    // arms[0] is the rider's left (side +1).
+    const left = arms[0].side > 0 ? 0 : 1
+    rig.setHands(hands[left], hands[1 - left])
+  }
 
   // ---- Crossfade between modes ---------------------------------------------
   const animated: THREE.Object3D[] = [
@@ -1934,6 +1960,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           placeArm(spec.hand, target.clone(), tipAt.clone(), true)
         }
       }
+      poseHands(boarding, crashed, grabSpecs, Boolean(rail), dt)
       handSpringsLive = true
       applyFade(dt)
       syncBackBoot()

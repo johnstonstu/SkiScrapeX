@@ -8,6 +8,8 @@ AO), from the front, three-quarter, side and back, saved as one strip.
     ns["build_all"]()
     exec(open(r"<repo>/tools/blender/review_rider.py").read(), ns)
     ns["review"]({"jacket": "shell", ...}, r"<out.png>")
+    ns["review"](..., closeup="hand", shape_keys={"open_L": 1.0})
+    ns["review_hands"]("mitt", r"<out.png>")
 
 Run after build_all in the same namespace; it swaps the garments' materials
 for preview ones, so export first.
@@ -35,6 +37,11 @@ DEFAULT_COLOURS = {
     "head_helmet": ("#f2f5f8", "#f2f5f8", "#15181c"),
     "head_beanie": ("#f2f5f8", "#8f1c20", "#1b1f24"),
     "head_cap": ("#f2f5f8", "#8f1c20", "#8f1c20"),
+    "head_goggles_helmet": ("#15181c", "#15181c", "#8f1c20"),
+    "head_pom": ("#f2f5f8", "#8f1c20", "#1b1f24"),
+    "head_bucket": ("#c9b48a", "#8f1c20", "#1b1f24"),
+    "head_visor": ("#f2f5f8", "#8f1c20", "#15181c"),
+    "pants_bib": ("#27313f", "#3b4a5e", "#c9ccd1"),
 }
 
 
@@ -143,14 +150,26 @@ def look_at(cam, eye, target):
     cam.rotation_euler = (Vector(target) - Vector(eye)).to_track_quat("-Z", "Y").to_euler()
 
 
-def review(outfit, path, colours=None, closeup=False):
-    """outfit: {"jacket": style, "pants": style, "gloves": style, "headwear": style}."""
+def goggles_for(headwear):
+    """The goggles the game shows with a headwear style: none under the visor helmet,
+    the over-the-shell strap with the plain helmet, the plain pair otherwise."""
+    return {"visor": None, "helmet": "head_goggles_helmet"}.get(headwear, "head_goggles")
+
+
+def dress(outfit, colours=None, shape_keys=None):
+    """Show one outfit with preview materials. shape_keys: {"relax_L": 1.0, ...} on the gloves."""
     colours = {**DEFAULT_COLOURS, **(colours or {})}
     scene = bpy.context.scene
     arm = scene.objects["RiderRig"]
     shown = {f"jacket_{outfit['jacket']}", f"pants_{outfit['pants']}", f"gloves_{outfit['gloves']}",
-             "head_face", "head_goggles", f"head_{outfit['headwear']}"}
-    rough = {"jacket_racer": 0.45, "jacket_puffer": 0.5, "jacket_shell": 0.65, "head_helmet": 0.3, "head_goggles": 0.5}
+             "head_face", f"head_{outfit['headwear']}"}
+    goggles = outfit.get("goggles", goggles_for(outfit["headwear"]))
+    if goggles and goggles in scene.objects:
+        shown.add(goggles)
+    elif goggles:
+        shown.add("head_goggles")
+    rough = {"jacket_racer": 0.45, "jacket_puffer": 0.5, "jacket_shell": 0.65, "jacket_anorak": 0.72, "head_helmet": 0.3,
+             "head_visor": 0.3, "head_goggles": 0.5, "head_goggles_helmet": 0.5}
     for obj in scene.objects:
         if obj.type != "MESH" or obj.parent != arm:
             continue
@@ -163,23 +182,30 @@ def review(outfit, path, colours=None, closeup=False):
             mats.append(lens_material())
         for i, m in enumerate(mats):
             obj.data.materials[i] = m
-    pose_stance(arm)
-    cam = setup_stage()
-    target = (0, 0, 1.75) if closeup else (0, 0, 1.25)
-    dist = 1.5 if closeup else 3.6
-    frames = []
-    for angle in (0, 35, 90, 180):
-        a = math.radians(angle)
-        eye = (dist * math.sin(a), -dist * math.cos(a), target[2] + (0.1 if closeup else 0.35))
-        look_at(cam, eye, target)
-        tmp = os.path.join(os.path.dirname(path), f"_view{angle}.png")
-        scene.render.filepath = tmp
-        bpy.ops.render.render(write_still=True)
-        img = bpy.data.images.load(tmp)
-        frames.append(np.array(img.pixels[:], dtype=np.float32).reshape(img.size[1], img.size[0], 4))
-        bpy.data.images.remove(img)
-        os.remove(tmp)
-    strip = np.concatenate(frames, axis=1)
+        if obj.data.shape_keys:
+            for block in obj.data.shape_keys.key_blocks[1:]:
+                block.value = (shape_keys or {}).get(block.name, 0.0)
+    return arm
+
+
+def shoot(cam, eye, target, folder):
+    look_at(cam, eye, target)
+    scene = bpy.context.scene
+    tmp = os.path.join(folder, "_view.png")
+    scene.render.filepath = tmp
+    bpy.ops.render.render(write_still=True)
+    img = bpy.data.images.load(tmp)
+    frame = np.array(img.pixels[:], dtype=np.float32).reshape(img.size[1], img.size[0], 4)
+    bpy.data.images.remove(img)
+    os.remove(tmp)
+    return frame
+
+
+def save_strip(frames, path, columns=None):
+    """Frames side by side, or `columns` to a row with the first row at the top."""
+    columns = columns or len(frames)
+    rows = [np.concatenate(frames[i:i + columns], axis=1) for i in range(0, len(frames), columns)]
+    strip = np.concatenate(rows[::-1], axis=0)
     out = bpy.data.images.new("review_strip", strip.shape[1], strip.shape[0], alpha=True)
     out.pixels = strip.ravel()
     out.filepath_raw = path
@@ -187,3 +213,53 @@ def review(outfit, path, colours=None, closeup=False):
     out.save()
     bpy.data.images.remove(out)
     return path
+
+
+def hand_views(arm, outfit, side="L", dist=0.75):
+    """Camera (eye, target) pairs round one posed hand: from the front, the thumb side, the back and below."""
+    glove = bpy.context.scene.objects[f"gloves_{outfit['gloves']}"]
+    deps = bpy.context.evaluated_depsgraph_get()
+    posed = glove.evaluated_get(deps).data
+    sign = 1 if side == "L" else -1
+    pts = [glove.matrix_world @ posed.vertices[v.index].co for v in glove.data.vertices if v.co.x * sign > 0]
+    centre = sum(pts, Vector()) / len(pts)
+    # The hand bone's own axes, so the views follow the arm: Y runs down the hand, and
+    # game +Z (the way the fingers curl) is Blender -Y in the rest pose.
+    m = (arm.matrix_world @ arm.pose.bones["hand_" + side].matrix).to_3x3() @ arm.data.bones["hand_" + side].matrix_local.to_3x3().inverted()
+    lateral, front, up = (m @ Vector(a) for a in ((sign, 0, 0), (0, -1, 0), (0, 0, 1)))
+    return [(centre + d.normalized() * dist, centre) for d in (front + 0.25 * up, -lateral + 0.4 * front + 0.2 * up, -front + 0.25 * up, front - 1.2 * up)]
+
+
+def review(outfit, path, colours=None, closeup=False, shape_keys=None, stance=STANCE):
+    """
+    outfit: {"jacket": style, "pants": style, "gloves": style, "headwear": style}, plus an
+    optional "goggles": object name or None (default: what the game pairs with the headwear).
+    closeup: False for the whole rider, True for the head, "hand" for the left hand.
+    shape_keys: glove shape key values, e.g. {"open_L": 1.0}.
+    """
+    arm = dress(outfit, colours, shape_keys)
+    pose_stance(arm, stance)
+    cam = setup_stage()
+    folder = os.path.dirname(path)
+    if closeup == "hand":
+        return save_strip([shoot(cam, eye, target, folder) for eye, target in hand_views(arm, outfit)], path)
+    target = (0, 0, 1.75) if closeup else (0, 0, 1.25)
+    dist = 1.5 if closeup else 3.6
+    frames = []
+    for angle in (0, 35, 90, 180):
+        a = math.radians(angle)
+        eye = (dist * math.sin(a), -dist * math.cos(a), target[2] + (0.1 if closeup else 0.35))
+        frames.append(shoot(cam, eye, target, folder))
+    return save_strip(frames, path)
+
+
+def review_hands(gloves, path, jacket="shell", colours=None):
+    """One glove style in its three poses (rows: grip, relax, open) from the front, the thumb side and the back."""
+    frames = []
+    outfit = {"jacket": jacket, "pants": "baggy", "gloves": gloves, "headwear": "helmet"}
+    for pose in (None, "relax", "open"):
+        arm = dress(outfit, colours, {pose + "_L": 1.0, pose + "_R": 1.0} if pose else None)
+        pose_stance(arm, {})
+        cam = setup_stage()
+        frames += [shoot(cam, eye, target, os.path.dirname(path)) for eye, target in hand_views(arm, outfit, dist=0.5)[:3]]
+    return save_strip(frames, path, columns=3)

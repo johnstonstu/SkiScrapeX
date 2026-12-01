@@ -16,6 +16,9 @@ describe('Rider & gear wording', () => {
     expect(headwearColourLabel('helmet')).toBe('Helmet colour')
     expect(headwearColourLabel('beanie')).toBe('Beanie colour')
     expect(headwearColourLabel('cap')).toBe('Cap colour')
+    expect(headwearColourLabel('visor')).toBe('Helmet colour')
+    expect(headwearColourLabel('pom')).toBe('Beanie colour')
+    expect(headwearColourLabel('bucket')).toBe('Hat colour')
   })
 
   it('names palette colours and falls back to the hex', () => {
