@@ -25,3 +25,9 @@ _tmp*/
 # Headless playtest output (game/scripts/playtest)
 playtest-out/
 pt-*/
+
+# Personal GPS recordings and anything derived from them that still shows tracks
+# (tools/likeness: keep them in $SKISCRAPEX_RUNS_DIR, outside the repository)
+*.slopes
+*.gpx
+/runs-local/

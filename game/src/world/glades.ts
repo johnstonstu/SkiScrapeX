@@ -41,6 +41,14 @@ export const GLADES: GladeArea[] = [
     name: 'Hidden Gold', difficulty: 'advanced', cover: 0.47,
     ring: [[2085, 1800], [2100, 1775], [2160, 1748], [2230, 1718], [2268, 1712], [2310, 1742], [2360, 1775], [2420, 1808], [2445, 1832], [2420, 1850], [2340, 1878], [2290, 1885], [2250, 1868], [2190, 1848], [2110, 1822]],
   },
+  {
+    // GPS lap check (2026-12-01): skier's left of Quickdraw near the top, between Tongue and the
+    // chair. Twelve of a local rider's laps leave the groomers and ride through this stretch of
+    // spaced trees, and the LiDAR canopy here is broken (31% cover, the same as the trail-map
+    // glades). It is not on the trail map, so the name is a placeholder until a local names it.
+    name: 'Tongue Glades', difficulty: 'advanced', cover: 0.31,
+    ring: [[1595, 1300], [1600, 1262], [1660, 1235], [1720, 1195], [1770, 1170], [1820, 1150], [1880, 1120], [1930, 1115], [1935, 1160], [1900, 1185], [1830, 1215], [1770, 1240], [1720, 1270], [1660, 1300], [1620, 1315]],
+  },
 ]
 
 /** Glades as area runs: named on the map and HUD, ungroomed, and they keep (thinned) trees. */
