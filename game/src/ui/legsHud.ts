@@ -37,15 +37,15 @@ export function createLegsHud(root: HTMLElement) {
   el.setAttribute('aria-hidden', 'true')
   const ski = (x: number, cls: string) => `<rect class="${cls}" x="${x - 2.5}" y="-19" width="5" height="38" rx="2.5"/>`
   el.innerHTML =
-    `<svg viewBox="-34 -32 68 64" width="68" height="64">` +
+    `<svg viewBox="-34 -32 76 64" width="76" height="64">` +
     `<rect class="legs-pad" x="-26" y="-28" width="52" height="56" rx="10"/>` +
     `<line class="legs-in" x1="0" y1="-17" x2="0" y2="17"/>` +
     `<g class="legs-gear">${ski(-5, 'legs-ski')}${ski(5, 'legs-ski')}<rect class="legs-board" x="-5" y="-21" width="10" height="42" rx="5"/></g>` +
     `<line class="legs-target" x1="-20" y1="0" x2="20" y2="0"/>` +
     `<circle class="legs-weight" cx="0" cy="0" r="4.5"/>` +
-    `<g class="legs-balance"><rect class="legs-track" x="30" y="-26" width="6" height="52" rx="3"/>` +
-    `<rect class="legs-zone" x="30" y="-9" width="6" height="18"/>` +
-    `<rect class="legs-mark" x="27.5" y="-2" width="11" height="4" rx="2"/></g></svg><b></b><small></small>`
+    `<g class="legs-balance"><rect class="legs-track" x="33" y="-26" width="6" height="52" rx="3"/>` +
+    `<rect class="legs-zone" x="33" y="-9" width="6" height="18"/>` +
+    `<rect class="legs-mark" x="30.5" y="-2" width="11" height="4" rx="2"/></g></svg><b></b><small></small>`
   root.append(el)
   const gear = el.querySelector<SVGGElement>('.legs-gear')!
   const inside = el.querySelector<SVGLineElement>('.legs-in')!
