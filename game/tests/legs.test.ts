@@ -492,3 +492,23 @@ describe('steer + body: manuals on the snowboard', () => {
     expect(s.legs!.manual).toBe(false)
   })
 })
+
+describe('steer + body: slipping out of a manual is a slash', () => {
+  it('swings the board across and back, scrubs a lot of speed, and rides on', () => {
+    const { s, slope } = rider(0, 60)
+    let across = 0
+    let slashed = false
+    playBody(s, slope.sampleTerrain, (t) => body(0, 0, t < 1.5 ? -0.76 : 0), 3.5, () => {
+      if (s.legs!.slash > 0) slashed = true
+      if (slashed) across = Math.max(across, Math.abs(wrap(s.heading)) * (180 / Math.PI))
+    }, true)
+    const flat = rider(0, 60)
+    playBody(flat.s, flat.slope.sampleTerrain, () => body(0, 0, 0), 3.5, undefined, true)
+    expect(slashed).toBe(true)
+    expect(across).toBeGreaterThan(45)
+    expect(s.crashed).toBe(0)
+    expect(s.speed).toBeLessThan(flat.s.speed * 0.72)
+    expect(s.speed).toBeGreaterThan(flat.s.speed * 0.4)
+    expect(Math.abs(wrap(s.heading)) * (180 / Math.PI)).toBeLessThan(12)
+  })
+})

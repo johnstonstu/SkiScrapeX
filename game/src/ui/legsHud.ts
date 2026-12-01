@@ -9,8 +9,11 @@ import type { SkiState } from '../sim/skier'
  * (lean the dot toward it to tighten, away to skid) and a tick marks where the weight works
  * best for that part of the turn: on the tips as the edges bite, easing back through the finish
  * (the dot lights up on it). Under the pad, one word for what the weight is doing and the grip
- * and turn rate it gives. In a manual a meter beside the pad shows the balance: keep the marker
- * in the middle band by easing the stick (up the meter is further over the pressed end).
+ * and turn rate it gives.
+ *
+ * A manual's balance is not on the pad: it is a small curve by the rider's feet (`#balance-gauge`),
+ * there only while a manual is held, with a dot that runs along it. The middle is balanced, the
+ * right end is too far over the pressed end of the board (a slash), the left is dropping flat.
  */
 const STEER_DEG = 22
 /** How far the weight dot travels from the middle of the pad, in the drawing's units. */
@@ -28,6 +31,26 @@ export interface LegsHudFrame {
   weight?: readonly [number, number]
   /** On a snowboard: one board is drawn. */
   board?: boolean
+  /** Where the rider's feet are on screen, CSS pixels: the balance curve sits just under them. Null centres it low on the screen. */
+  anchor?: { x: number; y: number } | null
+}
+
+/** The balance curve: half its width and its sag in the drawing's units, and the share of it either side of the middle that is safe. */
+const GAUGE_HALF = 34
+const GAUGE_SAG = 9
+const GAUGE_SAFE = 0.35
+/** A point on the curve, -1 (left end) to 1 (right end): a shallow smile, lowest in the middle. */
+function arcPoint(u: number): [number, number] {
+  const c = Math.max(-1, Math.min(1, u))
+  return [c * GAUGE_HALF, GAUGE_SAG * (1 - c * c)]
+}
+function arcPath(from: number, to: number): string {
+  const points: string[] = []
+  for (let i = 0; i <= 12; i++) {
+    const [x, y] = arcPoint(from + ((to - from) * i) / 12)
+    points.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
+  }
+  return points.join(' ')
 }
 
 export function createLegsHud(root: HTMLElement) {
@@ -37,21 +60,26 @@ export function createLegsHud(root: HTMLElement) {
   el.setAttribute('aria-hidden', 'true')
   const ski = (x: number, cls: string) => `<rect class="${cls}" x="${x - 2.5}" y="-19" width="5" height="38" rx="2.5"/>`
   el.innerHTML =
-    `<svg viewBox="-34 -32 76 64" width="76" height="64">` +
+    `<svg viewBox="-34 -32 68 64" width="68" height="64">` +
     `<rect class="legs-pad" x="-26" y="-28" width="52" height="56" rx="10"/>` +
     `<line class="legs-in" x1="0" y1="-17" x2="0" y2="17"/>` +
     `<g class="legs-gear">${ski(-5, 'legs-ski')}${ski(5, 'legs-ski')}<rect class="legs-board" x="-5" y="-21" width="10" height="42" rx="5"/></g>` +
     `<line class="legs-target" x1="-20" y1="0" x2="20" y2="0"/>` +
-    `<circle class="legs-weight" cx="0" cy="0" r="4.5"/>` +
-    `<g class="legs-balance"><rect class="legs-track" x="33" y="-26" width="6" height="52" rx="3"/>` +
-    `<rect class="legs-zone" x="33" y="-9" width="6" height="18"/>` +
-    `<rect class="legs-mark" x="30.5" y="-2" width="11" height="4" rx="2"/></g></svg><b></b><small></small>`
+    `<circle class="legs-weight" cx="0" cy="0" r="4.5"/></svg><b></b><small></small>`
   root.append(el)
   const gear = el.querySelector<SVGGElement>('.legs-gear')!
   const inside = el.querySelector<SVGLineElement>('.legs-in')!
   const target = el.querySelector<SVGLineElement>('.legs-target')!
   const dot = el.querySelector<SVGCircleElement>('.legs-weight')!
-  const mark = el.querySelector<SVGRectElement>('.legs-mark')!
+  // The balance curve by the rider: a shallow arc, a notch at its middle and a dot that runs along it.
+  const gauge = document.createElement('div')
+  gauge.id = 'balance-gauge'
+  gauge.setAttribute('aria-hidden', 'true')
+  gauge.innerHTML =
+    `<svg viewBox="-40 -6 80 22" width="80" height="22"><path class="gauge-arc" d="${arcPath(-1, 1)}"/>` +
+    `<path class="gauge-safe" d="${arcPath(-GAUGE_SAFE, GAUGE_SAFE)}"/><circle class="gauge-dot" cx="0" cy="0" r="3.6"/></svg>`
+  root.append(gauge)
+  const gaugeDot = gauge.querySelector<SVGCircleElement>('.gauge-dot')!
   const word = el.querySelector('b')!
   const detail = el.querySelector('small')!
   const last = new Map<object, string>()
@@ -62,9 +90,10 @@ export function createLegsHud(root: HTMLElement) {
   }
 
   return {
-    update({ show, legs, state, loaded, weight = [0, 0], board = false }: LegsHudFrame) {
+    update({ show, legs, state, loaded, weight = [0, 0], board = false, anchor = null }: LegsHudFrame) {
       if (!show || !legs) {
         if (!el.hidden) el.hidden = true
+        gauge.classList.remove('on')
         return
       }
       if (el.hidden) el.hidden = false
@@ -102,11 +131,21 @@ export function createLegsHud(root: HTMLElement) {
       })
       // A manual's balance: up the meter is further over the pressed end.
       const manual = Boolean(grounded && ls?.manual && ls.press !== 0)
-      el.classList.toggle('manual', manual)
+      gauge.classList.toggle('on', manual)
       if (manual && ls) {
-        const my = (-ls.balance * 24 - 2).toFixed(1)
-        set(mark, my, () => mark.setAttribute('y', my))
-        el.classList.toggle('tipping', Math.abs(ls.balance) > 0.6)
+        // Right along the curve is too far over the pressed end (it ends in a slash), left is the board dropping flat.
+        const [gx, gy] = arcPoint(ls.balance)
+        const at = `${gx.toFixed(1)} ${gy.toFixed(1)}`
+        set(gaugeDot, at, () => {
+          gaugeDot.setAttribute('cx', gx.toFixed(1))
+          gaugeDot.setAttribute('cy', gy.toFixed(1))
+        })
+        gauge.classList.toggle('tipping', Math.abs(ls.balance) > 0.6)
+        const place = anchor ? `${Math.round(anchor.x)}px ${Math.round(anchor.y)}px` : ''
+        set(gauge, place, () => {
+          gauge.style.left = anchor ? `${Math.round(anchor.x)}px` : ''
+          gauge.style.top = anchor ? `${Math.round(anchor.y)}px` : ''
+        })
       }
       el.classList.toggle('turning', turning)
       el.classList.toggle('on-target', onTarget)
@@ -128,6 +167,7 @@ export function describe(state: SkiState, ls: SkiState['legs'], loaded: 'tails' 
   if (!ls || !grounded) return ['', '', '']
   const tech = ls.tech
   const flick = loaded === 'tails' ? 'flick up: ollie' : loaded === 'tips' ? 'flick down: nollie' : ''
+  if (ls.slash > 0) return ['Slash', '', 'skid']
   if (ls.buttering) {
     const deg = Math.round((Math.abs(ls.butter) * 180) / Math.PI)
     return [`${ls.press > 0 ? 'Nose' : 'Tail'} butter ${deg}°`, flick || 'sideways swivels', 'butter']

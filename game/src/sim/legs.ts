@@ -141,14 +141,17 @@ export const LEGS = {
    * middle at `manualTip` per second per unit off, the snow rocks it by up to `manualWobble` per
    * second (growing by `manualTire` of that per second held), and the stick moves it at
    * `manualStick` per second at either end of its band. At -1 the board drops flat (the press
-   * ends and scores); at 1 it slips out: the press ends unscored and `manualSlip` of the speed
-   * is scrubbed.
+   * ends and scores); at 1 it slips out into a slash: the press ends unscored, the board swings
+   * `slashSwing` radians across the travel and back over `slashTime` seconds throwing snow, and
+   * `slashScrub` of the speed goes with it. It never crashes (Stu, 2026-12-01).
    */
   manualTip: 0.7,
   manualWobble: 0.3,
   manualTire: 0.15,
   manualStick: 1.6,
-  manualSlip: 0.12,
+  slashTime: 0.7,
+  slashSwing: 1.2,
+  slashScrub: 0.4,
   pressPoints: 45,
   pressMaxTime: 4,
   butterMinDeg: 150,
@@ -332,6 +335,10 @@ export interface LegState {
   balance: number
   /** A manual was lost: no new press until the stick has let go of this one. */
   dropped: boolean
+  /** A slash after slipping out of a manual: seconds left, the way the board swings (1 or -1) and its scrub, m/s². */
+  slash: number
+  slashWay: number
+  slashDecel: number
   /** Free rotation rate of the skis this step, rad/s (carried into a spin by a pop). */
   pivotRate: number
   /** Grip scale, turn rate scale and skid shown this step, for the readout. */
@@ -364,5 +371,5 @@ export interface PendingButter {
 }
 
 export function newLegState(tech: LegTechnique): LegState {
-  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, manual: false, balance: 0, dropped: false, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, popped: false, carry: 0, pending: null }
+  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, manual: false, balance: 0, dropped: false, slash: 0, slashWay: 1, slashDecel: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, popped: false, carry: 0, pending: null }
 }

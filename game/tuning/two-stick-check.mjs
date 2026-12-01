@@ -77,7 +77,7 @@ const state = () => page.evaluate(() => {
   const hud = document.querySelector('#legs-hud')
   return {
     t: +s.time.toFixed(2), kmh: +(s.speed * 3.6).toFixed(1), grounded: s.grounded, switch: s.ridingSwitch, heading: +(s.heading * 57.3).toFixed(0),
-    tuck: s.tuck, legs: s.legs && { press: s.legs.press, manual: s.legs.manual, balance: +s.legs.balance.toFixed(2), buttering: s.legs.buttering, butterDeg: +(s.legs.butter * 57.3).toFixed(0), pose: s.legs.pose, grip: +s.legs.grip.toFixed(2), yaw: +s.legs.yaw.toFixed(2) },
+    tuck: s.tuck, legs: s.legs && { press: s.legs.press, manual: s.legs.manual, balance: +s.legs.balance.toFixed(2), slash: +s.legs.slash.toFixed(2), buttering: s.legs.buttering, butterDeg: +(s.legs.butter * 57.3).toFixed(0), pose: s.legs.pose, grip: +s.legs.grip.toFixed(2), yaw: +s.legs.yaw.toFixed(2) },
     air: s.air && { spinDeg: +(s.air.spin * 57.3).toFixed(0), prefix: s.air.prefix ?? '' },
     trick: s.trick && `${s.trick.name} (${s.trick.grade}, ${s.trick.points})`,
     hud: hud && { hidden: hud.hidden, state: hud.dataset.state, word: hud.querySelector('b')?.textContent, detail: hud.querySelector('small')?.textContent },
@@ -127,6 +127,12 @@ await shot('01-start')
     log.manual = await state(); log.manualCrouch = await page.evaluate(() => window.__game.skier.popCharge ?? null)
     await pad(0, 0, 0, 0); await gameWait(0.5)
     log.afterManual = await state()
+    // Held too far over: it slashes out, scrubs speed and rides on.
+    await place(60)
+    await pad(0, 0, 0, 0.79); log.slashed = await until(() => window.__game.skier.legs?.slash > 0, null, 8000)
+    await gameWait(0.3); log.slash = await state(); await shot('05-slash')
+    await pad(0, 0, 0, 0); await gameWait(1.2)
+    log.afterSlash = await state()
   }
   // Nose press on the right stick, butter with the left, flick the right stick down out of it.
   await place(20)

@@ -6,7 +6,7 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 
 ### Added
 
-- **Manuals on the snowboard (steer + body controls, experimental).** Hold the right stick partway back for a tail manual or partway forward for a nose manual, at any speed. A balance meter appears beside the readout: ease the stick to keep the marker in the green. Too far over and it slips out and scrubs speed; too light and the board drops flat. Right back is still the crouch that loads an ollie.
+- **Manuals on the snowboard (steer + body controls, experimental).** Hold the right stick partway back for a tail manual or partway forward for a nose manual, at any speed. A small balance curve appears under the rider while the manual is held: ease the stick to keep the dot in the green middle. Too far over and the board slashes across, throwing snow and scrubbing a lot of speed (no crash); too light and the board drops flat. Right back is still the crouch that loads an ollie.
 
 ### Changed
 

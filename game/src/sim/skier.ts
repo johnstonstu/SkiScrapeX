@@ -511,6 +511,13 @@ function stepGround(
         effects = { ...effects, butter: true, pivot: turn / dt }
       }
     }
+    // Slipped out of a manual: the board slashes across the travel and back, throwing snow and scrubbing speed.
+    if (legState.slash > 0) {
+      const half = LEGS.slashTime / 2
+      const rate = (legState.slashWay * LEGS.slashSwing) / half
+      effects = { ...effects, butter: true, pivot: legState.slash > half ? rate : -rate, wedgeDecel: effects.wedgeDecel + legState.slashDecel, skidShown: 1 }
+      legState.slash = Math.max(0, legState.slash - dt)
+    }
   }
   const buttering = Boolean(effects?.butter)
   const steerMag = buttering ? 0 : Math.abs(steer)
@@ -1175,13 +1182,12 @@ function trackPress(state: SkiState, dt: number): void {
     legs.balance += (LEGS.manualTip * legs.balance + rock + LEGS.manualStick * tech.manual!) * dt
     if (Math.abs(legs.balance) >= 1) {
       const slipped = legs.balance > 0
-      if (slipped) {
-        const keep = 1 - LEGS.manualSlip
-        state.vx *= keep
-        state.vz *= keep
-        state.speed *= keep
-      }
       endPress(state, !slipped)
+      if (slipped) {
+        legs.slash = LEGS.slashTime
+        legs.slashWay = Math.sign(tech.turn) || 1
+        legs.slashDecel = (state.speed * LEGS.slashScrub) / LEGS.slashTime
+      }
       legs.dropped = true
       return
     }

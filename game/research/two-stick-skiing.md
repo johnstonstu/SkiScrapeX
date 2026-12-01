@@ -54,8 +54,11 @@ there to `BODY.manualLoad` it is a manual (nose or tail, any speed, started near
 that it is the old deep press and, on the tails, the crouch that loads the flick. A manual has a
 balance (`LEGS.manual*`, `LegState.balance`): it falls away from the middle, the snow rocks it and
 the stick's place in the band holds it. Left alone it lasts about 3.5 s. Falling toward flat ends
-the press and scores it; going too far over slips out, unscored, and scrubs speed. The readout
-shows the balance on a meter beside the pad. Skis do not have it yet.
+the press and scores it; going too far over is a slash (`LEGS.slash*`): unscored, the board swings
+across and back throwing snow and about 40% of the speed goes, never a crash (Stu: slipping out
+should not cost you at full speed, a big slash that slows you a bunch). The balance shows on a
+small curve under the rider's feet, only while the manual is held (Stu found the meter by the pad
+too much and is not sure a gauge is needed at all). Skis do not have it yet.
 
 ### Still to hammer out
 
