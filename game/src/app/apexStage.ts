@@ -19,6 +19,8 @@ import { createCliffView } from '../render/terrain/cliffView'
 import { buildApron } from '../world/apron'
 import { indexTrunks, plantApronForest, plantForest } from '../world/forest'
 import { buildBuildings, indexBuildings, type Building } from '../world/buildings'
+import { placeEntrance } from '../world/buildingStyle'
+import { LIFT_CLEAR, PARK_CLEAR, placeVillageProps, PROP_NAMES, propRing } from '../world/villageProps'
 import { buildVillage, hutRing, hutSled } from '../world/village'
 import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
@@ -148,19 +150,39 @@ export function buildApexStage(
   const shells = buildBuildings(resort.buildings, grid.heightAt, canopy ? { grid, canopy } : undefined)
   const hutFootprint = shells.find((b) => b.id === SUMMIT_HUT_FOOTPRINT)?.ring ?? null
   const buildings = shells.filter((b) => b.id !== SUMMIT_HUT_FOOTPRINT)
-  const buildingView = createBuildingView(buildings, options.scenery?.buildings ?? null)
+  for (const building of buildings) building.door = placeEntrance(building, resort.roads)
+  // Decks first: the building view keeps snow banks off the walls they lean on.
+  const village = buildVillage(grid, canopy, resort.roads, resort.runs, buildings, resort.lifts, undefined, hutFootprint)
+  const props = placeVillageProps(buildings, resort.roads, village.decks, {
+    heightAt: grid.heightAt,
+    avoid: [
+      ...resort.lifts.map((lift) => ({ line: lift.line, clear: LIFT_CLEAR })),
+      ...parkSites.map((site) => ({ line: site.featureLine ?? site.line, clear: PARK_CLEAR })),
+    ],
+  })
+  const buildingView = createBuildingView(buildings, options.scenery?.buildings ?? null, {
+    detail: quality.villageDetail,
+    heightAt: grid.heightAt,
+    decks: village.decks,
+    props,
+  })
   scene.add(buildingView.object)
   options.phase?.('apex: terrain, forest, lifts, buildings')
 
-  const village = buildVillage(grid, canopy, resort.roads, resort.runs, buildings, resort.lifts, undefined, hutFootprint)
   const villageView = createVillageView(village, grid.heightAt, { detail: quality.villageDetail })
   scene.add(villageView.object)
   options.phase?.('apex: village')
   const solid: Building[] = [...buildings]
+  // Racks, tables and woodpiles are solid up to their height: riders in the air clear them.
+  props.forEach((prop, i) => {
+    const ground = grid.heightAt(prop.x, prop.z)
+    const base = Number.isFinite(ground) ? ground : 0
+    solid.push({ id: `prop-${i}`, name: PROP_NAMES[prop.kind], kind: 'prop', type: 'shed', ring: propRing(prop), base, eaves: base + prop.height, roof: null, palette: 0 })
+  })
   if (village.hut) {
     // The hut with its deck, and the patrol sled parked beside it.
-    solid.push({ id: 'hut', name: 'Billy Goat Hut', kind: 'hut', ring: hutRing(village.hut), base: 0, eaves: 0, roof: null, palette: 0 })
-    solid.push({ id: 'hut-sled', name: 'Patrol snowmobile', kind: 'hut', ring: hutSled(village.hut).ring, base: 0, eaves: 0, roof: null, palette: 0 })
+    solid.push({ id: 'hut', name: 'Billy Goat Hut', kind: 'hut', type: 'shed', ring: hutRing(village.hut), base: 0, eaves: 0, roof: null, palette: 0 })
+    solid.push({ id: 'hut-sled', name: 'Patrol snowmobile', kind: 'hut', type: 'shed', ring: hutSled(village.hut).ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
 
   const centres = buildings.map((b) => centroid(b.ring))
@@ -206,7 +228,7 @@ export function buildApexStage(
   for (const tower of localTowers) {
     const r = tower.kind === 'cabinet' ? 1.7 : tower.kind === 'lattice' ? 1.9 : 0.8
     const ring: [number, number][] = [[tower.x - r, tower.z - r], [tower.x + r, tower.z - r], [tower.x + r, tower.z + r], [tower.x - r, tower.z + r]]
-    solid.push({ id: `telecom-${solid.length}`, name: 'Telecom tower', kind: 'hut', ring, base: 0, eaves: 0, roof: null, palette: 0 })
+    solid.push({ id: `telecom-${solid.length}`, name: 'Telecom tower', kind: 'hut', type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
   // Summit snow fence and the Tooth/Tusk signpost (Rise & Alpine video); both are solid.
   const fences = quickdraw ? summitFence(grid, quickdraw.top, resort.runs, resort.lifts.map((l) => l.line), runHalfWidth, nearRock) : []
@@ -329,7 +351,7 @@ export function buildApexStage(
     },
     describe: () =>
       `${forestView.drawn.toLocaleString()} / ${forest.count.toLocaleString()} trees (${forest.source}) · ${buildings.length} buildings · ` +
-      `${village.cars.length} cars in ${village.lots.length} lots · ${village.decks.length} decks` +
+      `${village.cars.length} cars in ${village.lots.length} lots · ${village.decks.length} decks · ${props.length} props` +
       (grid.detail ? ` · ${terrain.detailTiles} 2 m tiles` : ''),
   }
   return {
@@ -359,7 +381,7 @@ function wallSolid(id: string, a: [number, number], b: [number, number], half: n
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
   const nx = (-(b[1] - a[1]) / length) * half, nz = ((b[0] - a[0]) / length) * half
   const ring: [number, number][] = [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]]
-  return { id, name: null, kind: 'fence', ring, base: 0, eaves: 0, roof: null, palette: 0 }
+  return { id, name: null, kind: 'fence', type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 }
 }
 
 /**

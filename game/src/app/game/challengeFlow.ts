@@ -247,7 +247,9 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       tricks.show(what, `${kmh} km/h`, 'crash')
     }
     if (game.skier.crashed > 0) return
-    const building = game.stage.buildings?.hit(game.skier.x, game.skier.z)
+    let building = game.stage.buildings?.hit(game.skier.x, game.skier.z) ?? null
+    // Racks, tables and woodpiles are low: a rider in the air above one clears it.
+    if (building?.kind === 'prop' && game.skier.y > building.eaves + 0.15) building = null
     if (building) {
       // Step back outside the wall so getting up (or a slow nudge) is not another hit.
       const out = pushOutOfRing(game.skier.x, game.skier.z, building.ring)
@@ -257,7 +259,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       const ground = game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
       if (ground && game.skier.grounded) game.skier.y = ground.height
       if (into * 3.6 > 15) {
-        wipe('Ran into a building', into)
+        wipe(building.kind === 'prop' && building.name ? `Ran into a ${building.name.toLowerCase()}` : 'Ran into a building', into)
         return
       }
       // Slow: lose the speed into the wall and slide along it.
