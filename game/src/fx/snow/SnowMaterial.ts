@@ -102,6 +102,9 @@ varying float vTerrain;
 attribute vec2 aFlags;
 // Coarse surface under a detail vertex: height, then normal.
 attribute vec4 aBase;
+// Bump meshes (moguls, cornices, pillows): the slope of the ground under the bump, so a
+// steep bump face reads as snow, not rock. Zero (the default) on the terrain itself.
+attribute vec3 aGround;
 uniform vec2 uDetailCentre;
 uniform vec2 uDetailMorph;
 
@@ -118,7 +121,7 @@ void main() {
   vec4 worldPosition = modelMatrix * vec4(p, 1.0);
   vWorld = worldPosition.xyz;
   vNormal = mat3(modelMatrix) * n;
-  vGround = vNormal;
+  vGround = dot(aGround, aGround) > 0.25 ? mat3(modelMatrix) * aGround : vNormal;
   vDeform = 0.0;
   vec3 transformedNormal = normalMatrix * n;
   #include <shadowmap_vertex>
@@ -689,7 +692,7 @@ export class SnowMaterial extends ShaderMaterial {
     });
     // Meshes without these attributes (moguls, coarse-only terrain) must read
     // zeros, not a generic value another program left in the slot.
-    Object.assign(this.defaultAttributeValues as Record<string, number[]>, { aFlags: [0, 0], aBase: [0, 0, 1, 0] });
+    Object.assign(this.defaultAttributeValues as Record<string, number[]>, { aFlags: [0, 0], aBase: [0, 0, 1, 0], aGround: [0, 0, 0] });
     this.u = uniforms;
     this.dummyMask = maskDummy;
     this.dummyTrack = trackDummy;

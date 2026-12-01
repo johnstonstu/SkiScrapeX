@@ -16,6 +16,8 @@ export interface Run {
   moguls?: boolean
   /** Bump height on this mogul run as a share of a full mogul field's (softer, lower bumps under 1; corrections RUN_STYLE). */
   mogulScale?: number
+  /** The run's own kind of mogul field (world/moguls.ts BUMPS; corrections RUN_STYLE). */
+  mogulShape?: 'heavy' | 'deep' | 'traffic'
   /** Ungroomed chop: lower, looser bumps than a mogul field (corrections RUN_STYLE). */
   chop?: boolean
   /** Packed and skier-tracked rather than freshly groomed: groomed snow without the corduroy. */

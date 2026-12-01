@@ -1,8 +1,12 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { fencePosts, type FenceLine, type Signpost } from '../../world/landmarks'
+import type { CoursePad } from '../../world/mogulCourse'
 
 const FENCE_ORANGE = new THREE.Color(0xe8641e)
+/** The mogul course's fence and padded markers (NORAM footage): blue mesh, red-orange pads. */
+const COURSE_BLUE = new THREE.Color(0x2a62c9)
+const PAD_RED = new THREE.Color(0xe0442a)
 const POST_DARK = new THREE.Color(0x4a3a2c)
 const WIRE_GREY = new THREE.Color(0x6d6a66)
 const WOOD = new THREE.Color(0x7a5a3e)
@@ -14,12 +18,23 @@ const FENCE_HEIGHT = 1.25
 const SLAT_WIDTH = 0.06
 const SLAT_GAP = 0.1
 
+/** The mogul comp course's standing dressing on Kristi's (world/mogulCourse.ts `courseDressing`). */
+export interface CourseDressing {
+  fence: FenceLine
+  pads: CoursePad[]
+}
+
 /**
- * Summit snow fence and the Tooth/Tusk signpost. Everything solid is one
- * vertex-coloured mesh (one draw call); the sign lettering is a second mesh
- * on a small canvas texture.
+ * Summit snow fence, the Tooth/Tusk signpost and the mogul course's fence and
+ * padded markers. Each site's solid parts are one vertex-coloured mesh (one
+ * draw call each); the sign lettering is a mesh on a small canvas texture.
  */
-export function createLandmarkView(fences: FenceLine[], signpost: Signpost | null, heightAt: (x: number, z: number) => number) {
+export function createLandmarkView(
+  fences: FenceLine[],
+  signpost: Signpost | null,
+  heightAt: (x: number, z: number) => number,
+  course: CourseDressing | null = null,
+) {
   const group = new THREE.Group()
   group.name = 'landmarks'
   const parts: THREE.BufferGeometry[] = []
@@ -27,16 +42,19 @@ export function createLandmarkView(fences: FenceLine[], signpost: Signpost | nul
     const h = heightAt(x, z)
     return Number.isFinite(h) ? h : 0
   }
-  const box = (size: [number, number, number], at: [number, number, number], yaw: number, color: THREE.Color, tilt = 0) => {
+  /** `tilt` leans the box sideways (about its local Z); `pitch` raises its +Z end (about local X). */
+  const box = (size: [number, number, number], at: [number, number, number], yaw: number, color: THREE.Color, tilt = 0, pitch = 0) => {
     const geometry = new THREE.BoxGeometry(...size)
     geometry.rotateZ(tilt)
+    geometry.rotateX(-pitch)
     geometry.rotateY(yaw)
     geometry.translate(...at)
     paint(geometry, color)
     parts.push(geometry)
   }
 
-  for (const line of fences) {
+  /** A slat fence on stakes along `line`, in `color`, following the ground. */
+  const slatFence = (line: FenceLine, color: THREE.Color) => {
     const posts = fencePosts(line)
     for (let i = 0; i < posts.length; i++) {
       const [x, z] = posts[i]
@@ -47,7 +65,7 @@ export function createLandmarkView(fences: FenceLine[], signpost: Signpost | nul
       // Posts lean a little, as snow-fence stakes do.
       box([0.08, FENCE_HEIGHT + 0.5, 0.08], [x, y + (FENCE_HEIGHT + 0.5) / 2 - 0.25, z], yaw, POST_DARK, 0.04 * Math.sin(i * 2.3))
       if (i === 0) continue
-      // Vertical orange slats wired between this post and the last, following the ground.
+      // Vertical slats wired between this post and the last, following the ground.
       const [px, pz] = posts[i - 1]
       const span = Math.hypot(x - px, z - pz)
       const segmentYaw = Math.atan2(x - px, z - pz)
@@ -56,18 +74,20 @@ export function createLandmarkView(fences: FenceLine[], signpost: Signpost | nul
         const t = (k + 0.5) / count
         const sx = px + (x - px) * t, sz = pz + (z - pz) * t
         const height = FENCE_HEIGHT * (0.94 + 0.06 * Math.sin(k * 1.7 + i))
-        box([0.015, height, SLAT_WIDTH], [sx, ground(sx, sz) + height / 2 - 0.1, sz], segmentYaw, FENCE_ORANGE)
+        box([0.015, height, SLAT_WIDTH], [sx, ground(sx, sz) + height / 2 - 0.1, sz], segmentYaw, color)
       }
-      // Two twisted wires carry the slats; snow banks against the foot of the fence.
-      for (const h of [0.25, FENCE_HEIGHT - 0.2]) {
-        const mx = (px + x) / 2, mz = (pz + z) / 2
-        box([0.025, 0.025, span], [mx, ground(mx, mz) + h, mz], segmentYaw, WIRE_GREY)
-      }
-      const mx = (px + x) / 2, mz = (pz + z) / 2
-      box([0.5, 0.22, span], [mx, ground(mx, mz) + 0.04, mz], segmentYaw, SNOW)
+      // Two twisted wires carry the slats; snow banks against the foot of the fence. Both run
+      // post to post, so they climb with the ground where a fence runs down the fall line.
+      const rise = y - ground(px, pz)
+      const pitch = Math.atan2(rise, span)
+      const run = Math.hypot(span, rise)
+      const mx = (px + x) / 2, mz = (pz + z) / 2, my = y - rise / 2
+      for (const h of [0.25, FENCE_HEIGHT - 0.2]) box([0.025, 0.025, run], [mx, my + h, mz], segmentYaw, WIRE_GREY, 0, pitch)
+      box([0.5, 0.22, run], [mx, my + 0.04, mz], segmentYaw, SNOW, 0, pitch)
     }
   }
 
+  for (const line of fences) slatFence(line, FENCE_ORANGE)
   const fenceParts = parts.length
   let lettering: THREE.Mesh | null = null
   const disposables: { dispose(): void }[] = []
@@ -101,10 +121,27 @@ export function createLandmarkView(fences: FenceLine[], signpost: Signpost | nul
     group.add(lettering)
   }
 
-  // One mesh per site (summit fence, signpost), so each is culled on its own.
+  // Kristi's comp course: the blue fence down the skier's right, padded markers lying at both edges.
+  const signParts = parts.length
+  if (course) {
+    slatFence(course.fence, COURSE_BLUE)
+    for (const pad of course.pads) {
+      // Lying on the slope: the pad's downhill end (+Z) sits lower than its uphill end.
+      const dx = Math.sin(pad.yaw) * 0.45, dz = Math.cos(pad.yaw) * 0.45
+      const rise = ground(pad.x + dx, pad.z + dz) - ground(pad.x - dx, pad.z - dz)
+      box([0.32, 0.2, 0.9], [pad.x, ground(pad.x, pad.z) + 0.08, pad.z], pad.yaw, PAD_RED, 0, Math.atan2(rise, 0.9))
+    }
+  }
+
+  // One mesh per site (summit fence, signpost, comp course), so each is culled on its own.
   const solidMaterial = new THREE.MeshLambertMaterial({ vertexColors: true })
   disposables.push(solidMaterial)
-  for (const [name, site] of [['summit-fence', parts.slice(0, fenceParts)], ['tooth-tusk-signpost', parts.slice(fenceParts)]] as const) {
+  const sites = [
+    ['summit-fence', parts.slice(0, fenceParts)],
+    ['tooth-tusk-signpost', parts.slice(fenceParts, signParts)],
+    ['mogul-course', parts.slice(signParts)],
+  ] as const
+  for (const [name, site] of sites) {
     if (!site.length) continue
     const geometry = mergeGeometries(site)!
     for (const part of site) part.dispose()

@@ -248,7 +248,7 @@ function nearestIndex(line: Point2[], [x, z]: Point2): number {
 
 /** Join legs into one line, dropping points closer than 1 m to the previous one. */
 /** `parks`: the game's park sites, so a park leg runs down the park's straight drop-in axis like a park run does. */
-export function stitch(resort: Resort, legs: Leg[], parks?: ParkSite[]): Point2[] {
+export function stitch(resort: Pick<Resort, 'runs' | 'parks'>, legs: Leg[], parks?: ParkSite[]): Point2[] {
   const out: Point2[] = []
   for (const leg of legs) {
     let line: Point2[]
@@ -380,7 +380,7 @@ export function raceTrack(course: EventCourse): { line: Point2[]; halfWidth: num
   return { line: course.line, halfWidth }
 }
 
-export function buildEventCourse(resort: Resort, def: EventDef, parks?: ParkSite[], heightAt?: (x: number, z: number) => number): EventCourse {
+export function buildEventCourse(resort: Pick<Resort, 'runs' | 'parks'>, def: EventDef, parks?: ParkSite[], heightAt?: (x: number, z: number) => number): EventCourse {
   const stitched = trimLine(stitch(resort, def.legs, parks), def.startTrim ?? 0)
   const line: Point2[] = def.straight ? [stitched[0], pointAlong(stitched, def.straight)] : stitched
   const length = polylineLength(line)
