@@ -246,6 +246,9 @@ describe('two-stick skis: steer + body', () => {
   it('in the air the right stick poses the legs', () => {
     const reader = createTwoStick()
     const pose = (rx: number, ry: number) => legPose(readLegs(reader.read({ lx: 0, ly: 0, rx, ry }, 0, 1, 'body', true).legs)).pose
+    // Still held down from a nollie flick at takeoff: no pose until the stick has been back to the middle.
+    expect(pose(0, 1)).toBeNull()
+    expect(pose(0, 0)).toBeNull()
     expect(pose(-1, 0)).toBe('cross')
     expect(pose(1, 0)).toBe('spread')
     expect(pose(0, 1)).toBe('daffy')

@@ -85,6 +85,7 @@ export function createTwoStick() {
   let side = 0
   let leftAt = 0
   let loadedAt = 0
+  let poseArmed = false
   let popUntil = -Infinity
   let popKind: 'ollie' | 'nollie' = 'ollie'
   let popThrow = 0
@@ -102,15 +103,19 @@ export function createTwoStick() {
       if (body) {
         const steer = clamp1(sticks.lx * sensitivity)
         const by = clamp1(-sticks.ry)
-        const bx = Math.abs(sticks.rx) <= BODY.leanFrom ? 0 : clamp1((Math.sign(sticks.rx) * (Math.abs(sticks.rx) - BODY.leanFrom)) / (1 - BODY.leanFrom))
+        let bx = Math.abs(sticks.rx) <= BODY.leanFrom ? 0 : clamp1((Math.sign(sticks.rx) * (Math.abs(sticks.rx) - BODY.leanFrom)) / (1 - BODY.leanFrom))
         mean = by
         sideways = steer
         if (airborne) {
           // Right stick left crosses the tips (Iron Cross), right spreads them (Spread Eagle), down is a Daffy.
-          const daffy = by <= -BODY.pose ? -by : 0
+          // The stick is still up or down from the flick at takeoff: it poses only once it has been back to the middle.
+          if (Math.abs(sticks.rx) < FLICK.rearm && Math.abs(by) < FLICK.rearm) poseArmed = true
+          const daffy = poseArmed && by <= -BODY.pose ? -by : 0
+          if (!poseArmed) bx = 0
           tip = [clamp1(steer - bx), clamp1(steer + bx)]
           fore = [daffy, -daffy]
         } else {
+          poseArmed = false
           const way = clamp1(steer / BODY.turnFrom)
           const lean = bx * way
           bodyLean = lean
