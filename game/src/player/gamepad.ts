@@ -29,7 +29,7 @@ export function createGamepadInput() {
    * (`left` is LT's travel 0..1). RB slows down and stops; LT no longer brakes, so a grab held
    * into a landing does not slow the rider.
    */
-  const state = { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0, rx: 0, ry: 0 }
+  const state = { x: 0, y: 0, jump: false, tuck: false, left: 0, right: false, brake: 0, rx: 0, ry: 0 }
   const marker = createHoldTap()
   return {
     state,
@@ -55,7 +55,7 @@ export function createGamepadInput() {
     },
     poll(now: number, inMenu: boolean, actions: Set<Action>) {
       const commands: MenuCommand[] = []
-      Object.assign(state, { x: 0, y: 0, jump: false, left: 0, right: false, brake: 0, rx: 0, ry: 0 })
+      Object.assign(state, { x: 0, y: 0, jump: false, tuck: false, left: 0, right: false, brake: 0, rx: 0, ry: 0 })
       const pads = Array.from(navigator.getGamepads?.() ?? [])
       const current = index === undefined ? null : pads[index]
       const pad = current?.connected ? current : pads.find((p) => p?.connected && p.axes.length >= 2 && p.buttons.length >= 10)
@@ -106,6 +106,8 @@ export function createGamepadInput() {
         state.rx = rx
         state.ry = ry
         state.jump = available(0)
+        // X / Square: tuck, for two-stick skis (the sticks are busy).
+        state.tuck = available(2)
         const trigger = (i: number) => (menuButtons.has(i) ? 0 : (pad.buttons[i]?.value ?? 0) || (down(i) ? 1 : 0))
         state.left = trigger(6)
         state.right = trigger(7) > 0.3

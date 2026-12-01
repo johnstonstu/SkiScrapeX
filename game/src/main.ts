@@ -225,7 +225,7 @@ let riderPicked = false
 const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges]
 const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
 const overlaysOpen = () => Boolean(activeOverlay())
-const guide = createPauseGuide(ui.menu, () => settings.keys, () => settings.twoStick && outfit.model !== 'snowboard')
+const guide = createPauseGuide(ui.menu, () => settings.keys, () => (settings.twoStick && outfit.model !== 'snowboard' ? settings.twoStickStyle : null))
 const keyLabels = createKeyLabels(document.body)
 const menuNavigation = createMenuNavigation()
 const parkHud = createParkHud(ui.hint)
@@ -348,10 +348,10 @@ void loadTelemetry({
 /** Apply one setting (or all of them) without a reload. */
 function applySetting(key?: keyof Settings) {
   const all = key === undefined
-  if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate' || key === 'twoStick') {
-    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick && outfit.model !== 'snowboard' })
+  if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate' || key === 'twoStick' || key === 'twoStickStyle') {
+    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick && outfit.model !== 'snowboard', twoStickStyle: settings.twoStickStyle })
   }
-  if (all || key === 'twoStick') guide.refresh()
+  if (all || key === 'twoStick' || key === 'twoStickStyle') guide.refresh()
   if (all || key === 'keys') {
     controls.setKeyBindings(settings.keys)
     keyLabels.set(settings.keys)
@@ -1075,6 +1075,7 @@ function drawMenuBackdrop(dt: number) {
 }
 
 function readPlayInput() {
+  controls.setAirborne(Boolean(game.skier) && !game.skier.grounded && !game.skier.rail)
   const input = controls.read()
   // A tuck (W) held into a jump should not become a flip: flips need a fresh press in the air.
   if (game.skier && !game.skier.grounded) {

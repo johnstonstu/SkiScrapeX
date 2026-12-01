@@ -30,6 +30,8 @@ export interface LegInput {
   tip: readonly [number, number]
   /** [left ski, right ski], -1..1: weight toward its tip (+) or its tail (-). Up or down on that stick. */
   fore: readonly [number, number]
+  /** Steer + body style: the body's lean along the turn, -1 (right out of it) to 1 (right into it). Adds to what the skis already say. */
+  lean?: number
   /** Set for a moment when a flick pops: off the tails (ollie) or the tips (nollie). */
   pop?: 'ollie' | 'nollie'
   /** With a pop, -1..1: the sticks swung sideways through the flick, throwing a spin that way. */
@@ -67,6 +69,16 @@ export const LEGS = {
   /** With the skis flat, a full twist pivots them on the snow at this rate, rad/s. */
   pivotRate: 2.4,
 
+  /**
+   * Steer + body style, on top of the twist and stem the lean is read as: a full lean into the
+   * turn adds this much turn rate and grip; a full lean out loses this much grip and scrubs this
+   * hard (m/s², times the cosine of the pitch).
+   */
+  leanTighten: 0.2,
+  leanGrip: 0.1,
+  leanSlip: 0.15,
+  leanScrub: 2,
+
   /** Stem (outside stick further over): grip lost and skid shown at a full stem in a turn. */
   stemGripLoss: 0.25,
   stemSkid: 0.45,
@@ -80,14 +92,9 @@ export const LEGS = {
 
   /** Mean up or down past this is a press (nose or tail); it also loads a flick pop. */
   pressLevel: 0.55,
-  /** Forward is a press, not a tuck or a pole push, between these speeds, m/s. Above it is a tuck. */
+  /** A press holds between these speeds, m/s. Faster, up or down is just the weight forward or back. */
   pressMinSpeed: 1.2,
   pressMaxSpeed: 11,
-  /**
-   * Below skating speed, up on both sticks skates on the flat and presses on a slope at least
-   * this steep, degrees. Once a nose press is going it holds down to `pressMinSpeed` anywhere.
-   */
-  pressSlopeDeg: 5,
   /** A press must be held this long, near straight, before sideways swivels the skis into a butter, s. */
   butterArm: 0.15,
   /** Butters only below this speed: faster, the edges bite and sideways carves, m/s. */
@@ -163,6 +170,8 @@ export interface LegTechnique {
   splay: number
   /** Pressing the tips (1), the tails (-1) or neither (0). */
   press: -1 | 0 | 1
+  /** The body's lean along the turn, -1..1 (0 with one stick per ski). */
+  lean: number
 }
 
 export function readLegs(legs: LegInput): LegTechnique {
@@ -185,6 +194,7 @@ export function readLegs(legs: LegInput): LegTechnique {
     wedge: clamp((inward - w) / (1 - w), 0, 1),
     splay: clamp((-inward - w) / (0.5 - w), 0, 1),
     press: fore >= LEGS.pressLevel ? 1 : fore <= -LEGS.pressLevel ? -1 : 0,
+    lean: clamp(legs.lean ?? 0, -1, 1),
   }
 }
 
@@ -241,11 +251,16 @@ export function legEffects(t: LegTechnique, ctx: LegContext): LegEffects {
   grip *= 1 - LEGS.insideGripLoss * t.splay * turning
   grip *= 1 - LEGS.splayGripLoss * t.splay * (1 - turning)
 
+  const leanIn = Math.max(0, t.lean) * turning
+  const leanOut = Math.max(0, -t.lean) * turning
+  grip *= 1 + LEGS.leanGrip * leanIn - LEGS.leanSlip * leanOut
+
   const washout = 1 - LEGS.insideWashout * t.splay * turning
 
   let yaw = 1
   yaw *= 1 + LEGS.tipBite * forward * (0.5 + 0.5 * top) * turning - LEGS.tailRun * back * top * turning
   yaw *= 1 + LEGS.twistTighten * intoPlus - LEGS.twistOpen * intoMinus
+  yaw *= 1 + LEGS.leanTighten * leanIn
   yaw = Math.max(0.35, yaw)
 
   // A press held near straight arms a butter: then sideways swivels the skis round the pressed end.
@@ -258,7 +273,7 @@ export function legEffects(t: LegTechnique, ctx: LegContext): LegEffects {
     washout,
     yaw,
     pivot,
-    wedgeDecel: LEGS.wedgeDecel * t.wedge,
+    wedgeDecel: LEGS.wedgeDecel * t.wedge + LEGS.leanScrub * leanOut,
     skidShown: LEGS.stemSkid * t.stem,
     butter,
   }

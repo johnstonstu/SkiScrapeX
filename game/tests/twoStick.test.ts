@@ -25,9 +25,9 @@ describe('two-stick skis: the sticks', () => {
     expect(read.fore).toBeCloseTo(0)
     // Steering sensitivity scales the sideways, as it does for one stick.
     expect(reader.read({ lx: 0.5, ly: 0, rx: 0.5, ry: 0 }, 0.02, 1.5).steer).toBeCloseTo(0.75)
-    // Up and down past the dead band flip in the air; both up tucks (or presses, by speed).
+    // Up and down past the dead band flip in the air; both up presses and never tucks (the tuck is on a button).
     expect(reader.read(both(0.3), 0.04).pitch).toBe(0)
-    expect(reader.read(both(0.8), 0.06)).toMatchObject({ tuck: true })
+    expect(reader.read(both(0.8), 0.06)).toMatchObject({ tuck: false })
   })
 
   it('a flick down then up pops an ollie, held long enough for a frame with no physics step', () => {

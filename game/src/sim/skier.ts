@@ -331,7 +331,7 @@ export function stepSkier(
   if (
     state.legs &&
     state.grounded &&
-    (state.legs.buttering || state.legs.press > 0 || (state.speed >= PHYSICS.skateMaxSpeed && state.speed < LEGS.pressMaxSpeed && state.tuckTime >= PHYSICS.tuckHold))
+    (state.legs.buttering || state.legs.press > 0 || (state.legs.tech.fore >= LEGS.pressLevel && state.speed >= PHYSICS.skateMaxSpeed && state.speed < LEGS.pressMaxSpeed && state.tuckTime >= PHYSICS.tuckHold))
   ) {
     state.tuck = false
   }
@@ -1070,11 +1070,7 @@ function trackPress(state: SkiState, dt: number): void {
   }
   const tech: LegTechnique = legs.tech
   const press = tech.press
-  // Up on both sticks below skating speed skates on the flat: there a nose press starts only
-  // above skating speed (then holds down to the slowest press). On a slope, and for a tail
-  // press, from walking pace.
-  const flat = state.pitch < (LEGS.pressSlopeDeg * Math.PI) / 180
-  const floor = press > 0 && legs.press !== press && flat ? PHYSICS.skateMaxSpeed : LEGS.pressMinSpeed
+  const floor = LEGS.pressMinSpeed
   const pressing = press !== 0 && state.speed >= floor && (legs.buttering || state.speed < LEGS.pressMaxSpeed)
   // A butter let go keeps counting while the skis swivel on into line (`settle`).
   if (legs.settle !== 0 && legs.press !== 0) {

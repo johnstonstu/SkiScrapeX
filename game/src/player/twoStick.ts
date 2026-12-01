@@ -30,6 +30,27 @@ export const FLICK = {
   throwFull: 0.6,
 }
 
+/**
+ * The second style, "steer + body" (Stu, 2026-12-01: one stick per ski was hard to read, and it
+ * was hard to jump and pick a direction). The left stick steers as it always has; the right
+ * stick is your weight. Leaning it into the turn tightens and grips, leaning it out skids and
+ * scrubs, up and down put the weight on the tips or tails (presses, and butters with the left
+ * stick). The right stick alone flicks the pop, so the left is free to pick the way round. It is
+ * turned into the same two-ski input, so the ski model in `sim/legs.ts` is shared.
+ */
+export const BODY = {
+  /** Right stick sideways inside this is standing centred. */
+  leanFrom: 0.2,
+  /** Left stick sideways over which a lean counts fully as into or out of the turn. */
+  turnFrom: 0.15,
+  /** A full lean out pushes the outside ski this much further over than the inside (0.5 is a full stem). */
+  stem: 0.5,
+  /** A crouch held this long with the left stick over throws the pop that way (a hop 180, or a wound-up spin off a jump), seconds. */
+  throwHold: 0.2,
+  /** In the air the right stick poses the legs past this. */
+  pose: 0.6,
+}
+
 /** Up or down on the sticks past this flips in the air and picks the grab (as on the one stick). */
 const PITCH_LEVEL = 0.45
 
@@ -49,7 +70,7 @@ export interface TwoStickRead {
   fore: number
   /** Up/down for flips and rail presses (0 inside the dead band). */
   pitch: number
-  /** Both sticks forward: push along, or tuck at speed. */
+  /** Steer + body: left stick forward pushes along, or tucks at speed. (One stick per ski tucks on a button.) */
   tuck: boolean
   /** A pop is loaded (crouched and charging). */
   jump: boolean
@@ -63,6 +84,7 @@ export function createTwoStick() {
   let phase: 'idle' | 'loaded' | 'leaving' | 'spent' = 'idle'
   let side = 0
   let leftAt = 0
+  let loadedAt = 0
   let popUntil = -Infinity
   let popKind: 'ollie' | 'nollie' = 'ollie'
   let popThrow = 0
@@ -70,16 +92,45 @@ export function createTwoStick() {
   let standUntil = -Infinity
   return {
     /** `now` in seconds. `sensitivity` scales the sideways, as the Steering sensitivity setting does for one stick. */
-    read(sticks: Sticks, now: number, sensitivity = 1): TwoStickRead {
-      const tip: [number, number] = [clamp1(sticks.lx * sensitivity), clamp1(sticks.rx * sensitivity)]
-      const fore: [number, number] = [clamp1(-sticks.ly), clamp1(-sticks.ry)]
-      const mean = (fore[0] + fore[1]) / 2
-      const sideways = (tip[0] + tip[1]) / 2
+    read(sticks: Sticks, now: number, sensitivity = 1, style: 'skis' | 'body' = 'skis', airborne = false): TwoStickRead {
+      const body = style === 'body'
+      let tip: [number, number]
+      let fore: [number, number]
+      let mean: number
+      let sideways: number
+      let bodyLean = 0
+      if (body) {
+        const steer = clamp1(sticks.lx * sensitivity)
+        const by = clamp1(-sticks.ry)
+        const bx = Math.abs(sticks.rx) <= BODY.leanFrom ? 0 : clamp1((Math.sign(sticks.rx) * (Math.abs(sticks.rx) - BODY.leanFrom)) / (1 - BODY.leanFrom))
+        mean = by
+        sideways = steer
+        if (airborne) {
+          // Right stick left crosses the tips (Iron Cross), right spreads them (Spread Eagle), down is a Daffy.
+          const daffy = by <= -BODY.pose ? -by : 0
+          tip = [clamp1(steer - bx), clamp1(steer + bx)]
+          fore = [daffy, -daffy]
+        } else {
+          const way = clamp1(steer / BODY.turnFrom)
+          const lean = bx * way
+          bodyLean = lean
+          const into = Math.max(0, lean)
+          const out = Math.max(0, -lean) * BODY.stem
+          tip = [clamp1(steer + out), clamp1(steer - out)]
+          fore = [clamp1(by + way * into), clamp1(by - way * into)]
+        }
+      } else {
+        tip = [clamp1(sticks.lx * sensitivity), clamp1(sticks.rx * sensitivity)]
+        fore = [clamp1(-sticks.ly), clamp1(-sticks.ry)]
+        mean = (fore[0] + fore[1]) / 2
+        sideways = (tip[0] + tip[1]) / 2
+      }
       if (phase === 'idle') {
         if (Math.abs(mean) >= FLICK.load) {
           phase = 'loaded'
           side = Math.sign(mean)
           loadTip = sideways
+          loadedAt = now
         }
       } else if (phase === 'loaded') {
         loadTip = sideways
@@ -96,7 +147,8 @@ export function createTwoStick() {
         } else if (-side * mean >= FLICK.reach) {
           phase = 'spent'
           popKind = side < 0 ? 'ollie' : 'nollie'
-          const swing = sideways - loadTip
+          // One stick per ski throws with the swing of the flick; steer + body with the left stick held through a crouch.
+          const swing = body ? (leftAt - loadedAt >= BODY.throwHold ? sideways : 0) : sideways - loadTip
           popThrow = Math.abs(swing) < FLICK.throwFrom ? 0 : clamp1(swing / FLICK.throwFull)
           popUntil = now + FLICK.hold
           standUntil = -Infinity
@@ -109,13 +161,18 @@ export function createTwoStick() {
       } else if (Math.abs(mean) < FLICK.rearm) {
         phase = 'idle'
       }
-      const legs: LegInput = now < popUntil ? { tip, fore, pop: popKind, ...(popThrow ? { throw: popThrow } : {}) } : { tip, fore }
+      const lean = bodyLean !== 0 ? { lean: bodyLean } : {}
+      const legs: LegInput = now < popUntil ? { tip, fore, ...lean, pop: popKind, ...(popThrow ? { throw: popThrow } : {}) } : { tip, fore, ...lean }
+      // Steer + body: the left stick keeps its own up and down (tuck or push along, flips, grab choice).
+      const leftFore = clamp1(-sticks.ly)
+      const pitchFrom = body ? leftFore : mean
       return {
         legs,
-        steer: (tip[0] + tip[1]) / 2,
+        steer: body ? sideways : (tip[0] + tip[1]) / 2,
         fore: mean,
-        pitch: Math.abs(mean) > PITCH_LEVEL ? mean : 0,
-        tuck: mean >= LEGS.pressLevel,
+        pitch: Math.abs(pitchFrom) > PITCH_LEVEL ? pitchFrom : 0,
+        // One stick per ski has no stick left for a tuck: it is on a button (X / Square), which works in both styles.
+        tuck: body && leftFore >= LEGS.pressLevel && Math.abs(leftFore) >= Math.abs(sticks.lx),
         jump: phase === 'loaded' || phase === 'leaving',
         noPop: now < standUntil,
       }

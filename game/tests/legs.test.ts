@@ -168,15 +168,95 @@ describe('two-stick skis: the ski model', () => {
     expect(butter(22)).toBeGreaterThan(3)
   })
 
-  it('both sticks up skates on the flat below skating speed and presses on a slope', () => {
-    const flat = rider(0, 6)
-    play(flat.s, flat.slope.sampleTerrain, () => ski(0, 0, 0.9), 1.5)
-    expect(flat.s.speed).toBeGreaterThan(6 / 3.6)
-    expect(flat.s.legs!.press).toBe(0)
+  it('both sticks up is a nose press, never a tuck: the tuck is on a button', () => {
     const slope = rider(10, 10)
     play(slope.s, slope.slope.sampleTerrain, () => ski(0, 0, 0.9), 1)
     expect(slope.s.legs!.press).toBe(1)
     expect(slope.s.tuck).toBe(false)
+  })
+})
+
+/** Steer + body: left stick steers, right stick is the weight. Pad axes, y positive down. */
+const body = (steer: number, leanX = 0, weight = 0): Sticks => ({ lx: steer, ly: 0, rx: leanX, ry: -weight })
+function playBody(s: SkiState, terrain: ReturnType<typeof rider>['slope']['sampleTerrain'], thumbs: (t: number) => Sticks, seconds: number, each?: () => void) {
+  const reader = createTwoStick()
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    const read = reader.read(thumbs(t), t, 1, 'body', !s.grounded)
+    const input: SkiInput = { steer: read.steer, brake: 0, tuck: read.tuck, jump: read.jump, noPop: read.noPop, pitch: read.pitch, legs: read.legs }
+    for (let k = 0; k < 2; k++) {
+      stepSkier(s, input, terrain, FIXED_DT, {})
+      each?.()
+    }
+  }
+}
+
+describe('two-stick skis: steer + body', () => {
+  const turned = (leanX: number) => {
+    const { s, slope } = rider(15, 45)
+    playBody(s, slope.sampleTerrain, () => body(0.8, leanX), 0.8)
+    return { deg: Math.abs(wrap(s.heading)) * (180 / Math.PI), kmh: s.speed * 3.6 }
+  }
+
+  it('the left stick alone skis exactly like one stick', () => {
+    const a = rider(15, 40)
+    const b = rider(15, 40)
+    playBody(a.s, a.slope.sampleTerrain, (t) => body(Math.sin(t * 2) * 0.9), 3)
+    for (let t = 0; t < 3; t += 1 / 60) for (let k = 0; k < 2; k++) stepSkier(b.s, { steer: Math.sin(t * 2) * 0.9, brake: 0, tuck: false, jump: false }, b.slope.sampleTerrain, FIXED_DT, {})
+    expect(a.s.x).toBeCloseTo(b.s.x, 6)
+    expect(a.s.z).toBeCloseTo(b.s.z, 6)
+  })
+
+  it('leaning into the turn tightens it; leaning out skids and scrubs speed', () => {
+    const plain = turned(0), into = turned(1), out = turned(-1)
+    expect(into.deg).toBeGreaterThan(plain.deg * 1.1)
+    expect(out.kmh).toBeLessThan(plain.kmh - 1)
+  })
+
+  it('the right stick flicks the pop; the left stick held through a crouch picks the way round', () => {
+    const hop = (steer: number, crouch: number) => {
+      const { s, slope } = rider(8, 25)
+      const tricks: string[] = []
+      let flew = 0
+      playBody(s, slope.sampleTerrain, (t) => {
+        const weight = t < 0.5 ? 0 : t < 0.5 + crouch ? -0.95 : t < 0.5 + crouch + 0.15 ? 0.8 : 0
+        return body(t >= 0.5 && t < 0.5 + crouch + 0.15 ? steer : 0, 0, weight)
+      }, 3, () => {
+        if (!s.grounded) flew += FIXED_DT
+        if (s.trick && tricks[tricks.length - 1] !== `${s.trick.name}|${s.trick.grade}`) tricks.push(`${s.trick.name}|${s.trick.grade}`)
+      })
+      return { flew, tricks, sw: s.ridingSwitch }
+    }
+    const straight = hop(0, 0.4)
+    expect(straight.flew).toBeGreaterThan(0.35)
+    expect(straight.sw).toBe(false)
+    const thrown = hop(0.9, 0.4)
+    expect(thrown.sw).toBe(true)
+    expect(thrown.tricks).toEqual(['180|clean'])
+  })
+
+  it('a press on the right stick butters with the left', () => {
+    const { s, slope } = rider(8, 15)
+    const names: string[] = []
+    playBody(s, slope.sampleTerrain, (t) => body(t >= 0.5 && t < 1.7 ? 1 : 0, 0, t < 3.2 ? 0.85 : 0), 4, () => {
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    })
+    expect(names).toEqual(['Nose Butter 360'])
+  })
+
+  it('in the air the right stick poses the legs', () => {
+    const reader = createTwoStick()
+    const pose = (rx: number, ry: number) => legPose(readLegs(reader.read({ lx: 0, ly: 0, rx, ry }, 0, 1, 'body', true).legs)).pose
+    expect(pose(-1, 0)).toBe('cross')
+    expect(pose(1, 0)).toBe('spread')
+    expect(pose(0, 1)).toBe('daffy')
+    expect(pose(0, -1)).toBeNull()
+    expect(pose(0, 0)).toBeNull()
+  })
+
+  it('left stick up tucks; the right stick never does', () => {
+    const reader = createTwoStick()
+    expect(reader.read({ lx: 0, ly: -0.9, rx: 0, ry: 0 }, 0, 1, 'body').tuck).toBe(true)
+    expect(reader.read({ lx: 0, ly: 0, rx: 0, ry: -0.9 }, 0.1, 1, 'body').tuck).toBe(false)
   })
 })
 

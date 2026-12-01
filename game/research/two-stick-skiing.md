@@ -17,7 +17,30 @@ purpose; this pass is about how the controls feel. Not played by a human yet.
   tails with flat skis, swivelling round the pressed end. The pop is borrowed from EA Skate's
   flick: load one way, flick through to the other.
 
-## Mapping
+## Two styles
+
+Stu's first play (2026-12-01): one stick per ski is "kind of cool" but not there yet, and it is
+hard to jump and choose a direction. So there are now two styles under Settings > Two-stick
+style, on the same ski model, to compare:
+
+- **Steer + body** (the default style). The left stick steers as it always has. The right stick
+  is your weight: lean it into the turn to tighten and grip, out of the turn to skid and scrub,
+  up and down for tips and tails (presses, and butters with the left stick). The right stick
+  alone flicks the pop (down then up is an ollie), so the left stick is free to pick the way
+  round: hold it over while you crouch for a hop 180 or a wound-up spin. In the air the left
+  stick spins and flips and the right stick poses the legs (left Iron Cross, right Spread Eagle,
+  down Daffy). Left stick up tucks.
+- **One stick per ski**, the table below.
+
+Tuck is on X / Square in both styles (Stu, 2026-12-01), so both sticks up is always a nose press.
+
+Under the hood the body style is turned into the same two-ski input (`player/twoStick.ts`
+`BODY`): a lean into the turn reads as the outside ski ahead, a lean out as a stem, plus its own
+extra strength (`LEGS.leanTighten`, `leanGrip`, `leanSlip`, `leanScrub`). A full lean in gives
+about 1.56 times the turn rate and 1.27 times the grip; a full lean out about 0.64 times the grip
+and 2 m/s² of scrub.
+
+## Mapping (one stick per ski)
 
 | Sticks | On the snow |
 | --- | --- |
@@ -28,8 +51,9 @@ purpose; this pass is about how the controls feel. Not played by a human yet.
 | Both tips in | Wedge: slows like a snowplough, stops on a green, cannot hold a blue |
 | Tips apart, or the inside stick further over | Loses grip |
 | One up, one down, going straight | Pivots the skis on the spot |
-| Both up | Skate below skating speed on the flat; nose press on a slope or at cruising speed; tuck above about 40 km/h |
+| Both up | Nose press (below about 40 km/h) |
 | Both down | Tail press |
+| X / Square | Tuck (skates or poles when slow) |
 | Hold a press near straight, then sideways | Butter: the skis swivel round the pressed end, through switch |
 | Let go of a butter | The skis swivel on into line (forward or switch), so it never stops dead across the hill |
 | Both down, then flick up | Ollie. Up then down is a nollie. A / Cross still pops. Easing back or letting go just stands up |
@@ -55,7 +79,8 @@ word for what the sticks are doing and the grip and turn rate against the sticks
   `carryTime`, `carryHop`, `butterMaxDeg`), the settle after a butter (`settleFromDeg` 8,
   `settleBackDeg` 30, `settleRate` 4.2 rad/s), scoring, poses (`poseLevel`, `poseMinTime`,
   `posePoints`) and `spinMomentum`.
-- `src/player/twoStick.ts` `FLICK`: `load` (the press level), `reach` 0.4, `window` 0.2 s,
+- `src/player/twoStick.ts` `BODY` (steer + body): `leanFrom`, `turnFrom`, `stem`, `throwHold` 0.2 s,
+  `pose`. `FLICK`: `load` (the press level), `reach` 0.4, `window` 0.2 s,
   `rearm`, `hold`, `throwFrom`, `throwFull`.
 - Every number is a first guess. `npm run tune` prints the probe tables
   (`tuning/twoStick.test.ts`): linked turns on a blue, hard turns on a black, wedge, butters, long
@@ -74,8 +99,8 @@ word for what the sticks are doing and the grip and turn rate against the sticks
 
 ## What to feel for
 
-1. Both sticks up is a nose press between about 18 and 40 km/h, not a tuck. A tuck on a button
-   may suit better.
+1. Which style reads better, and whether the lean in steer + body is strong enough to feel
+   without making plain left-stick skiing feel weak.
 2. Loading a flick crouches for as long as the sticks are held up or down, which includes leaning
    on the tips through a turn.
 3. Moving the weight from tips to tails quickly while carving does not pop a nollie (it would
