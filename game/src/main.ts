@@ -192,7 +192,7 @@ skierView.setColours(outfit)
 /** Put a changed outfit on the rider, the snow effects and the ski model, and save it. */
 function applyOutfit(next: typeof outfit) {
   // Steer + body works on skis and the board; leg poses in the air are for skis.
-  controls.setOptions({ twoStick: settings.twoStick, twoStickPoses: next.model !== 'snowboard' })
+  controls.setOptions({ twoStick: settings.twoStick, twoStickPoses: next.model !== 'snowboard', twoStickManuals: next.model === 'snowboard' })
   skierView.setColours(next)
   effects.setBoard(next.model === 'snowboard')
   rig.setBoard(next.model === 'snowboard')
@@ -286,6 +286,7 @@ const pocket = createPocketPlayer(music, {
   },
 })
 const headOnScreen = new THREE.Vector3()
+const feetOnScreen = new THREE.Vector3()
 const haptics = createHaptics((weak, strong, ms) => controls.rumble(weak, strong, ms))
 const gearDrops = createGearDrops(scene)
 const effects = createSnowEffects(scene, lighting, pixelRatio, quality)
@@ -349,7 +350,7 @@ void loadTelemetry({
 function applySetting(key?: keyof Settings) {
   const all = key === undefined
   if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate' || key === 'twoStick') {
-    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick, twoStickPoses: outfit.model !== 'snowboard' })
+    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick, twoStickPoses: outfit.model !== 'snowboard', twoStickManuals: outfit.model === 'snowboard' })
   }
   if (all || key === 'twoStick') guide.refresh()
   if (all || key === 'keys') {
@@ -607,7 +608,7 @@ async function boot() {
 function startApex(world: World, scenery?: SceneryAssets) {
   ui.status.textContent = 'Building the village…'
   scene.add(apexRoot)
-  const apex = buildApexStage(world, apexRoot, lighting, { quality, viewDistance: settings.viewDistance, ski: SKI_MODELS[outfit.model], phase: perf.phase, scenery })
+  const apex = buildApexStage(world, apexRoot, lighting, { quality, viewDistance: settings.viewDistance, ski: SKI_MODELS[outfit.model], phase: perf.phase, scenery, treeCards: !params.has('nocards') })
   game.stage = apex.stage
   game.stage.env.assist = settings.landingAssist
   game.stageReady = true
@@ -1288,7 +1289,13 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   }
   hud.update(frameMs, steps)
   // Two-stick skis (experimental): the two skis and what they are doing, off the lift.
-  legsHud.update({ show: controls.twoStick && !game.ride, legs: input.legs, state: game.skier, loaded: controls.flickLoaded, weight: controls.bodyWeight, board: outfit.model === 'snowboard' })
+  // The balance curve sits just under the rider's feet on screen (low centre in first person).
+  let feet: { x: number; y: number } | null = null
+  if (game.skier.legs?.manual && rig.mode !== 'first') {
+    feetOnScreen.set(game.skier.x, game.skier.y, game.skier.z).project(camera)
+    if (feetOnScreen.z < 1 && Math.abs(feetOnScreen.x) < 0.9 && feetOnScreen.y > -0.8 && feetOnScreen.y < 0.9) feet = { x: ((feetOnScreen.x + 1) / 2) * window.innerWidth, y: ((1 - feetOnScreen.y) / 2) * window.innerHeight + 14 }
+  }
+  legsHud.update({ show: controls.twoStick && !game.ride, legs: input.legs, state: game.skier, loaded: controls.flickLoaded, weight: controls.bodyWeight, board: outfit.model === 'snowboard', anchor: feet })
   // The flag belongs to the stage it was dropped on (the demo park and test slopes have their own coordinates).
   markerFlag.update(dt, game.skier.x, game.skier.z, camera.position, sessionMarker?.stage === game.stage)
   controls.setRiding(Boolean(game.ride))

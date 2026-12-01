@@ -77,13 +77,30 @@ const state = () => page.evaluate(() => {
   const hud = document.querySelector('#legs-hud')
   return {
     t: +s.time.toFixed(2), kmh: +(s.speed * 3.6).toFixed(1), grounded: s.grounded, switch: s.ridingSwitch, heading: +(s.heading * 57.3).toFixed(0),
-    tuck: s.tuck, legs: s.legs && { press: s.legs.press, buttering: s.legs.buttering, butterDeg: +(s.legs.butter * 57.3).toFixed(0), pose: s.legs.pose, grip: +s.legs.grip.toFixed(2), yaw: +s.legs.yaw.toFixed(2) },
+    tuck: s.tuck, legs: s.legs && { press: s.legs.press, manual: s.legs.manual, balance: +s.legs.balance.toFixed(2), slash: +s.legs.slash.toFixed(2), buttering: s.legs.buttering, butterDeg: +(s.legs.butter * 57.3).toFixed(0), pose: s.legs.pose, grip: +s.legs.grip.toFixed(2), yaw: +s.legs.yaw.toFixed(2) },
     air: s.air && { spinDeg: +(s.air.spin * 57.3).toFixed(0), prefix: s.air.prefix ?? '' },
     trick: s.trick && `${s.trick.name} (${s.trick.grade}, ${s.trick.points})`,
     hud: hud && { hidden: hud.hidden, state: hud.dataset.state, word: hud.querySelector('b')?.textContent, detail: hud.querySelector('small')?.textContent },
   }
 })
 const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) })
+// The rider from the side (the game camera sits behind, where a shift along the board cannot be seen):
+// one frame drawn with a camera 4 m off the rider's toe side, read straight back off the canvas.
+const sideShot = async (name) => {
+  const url = await page.evaluate(() => {
+    const g = window.__game
+    const s = g.skier
+    const T = g.three
+    const v = Math.hypot(s.vx, s.vz) || 1
+    const fx = s.vx / v, fz = s.vz / v
+    const cam = new T.PerspectiveCamera(32, g.renderer.domElement.width / g.renderer.domElement.height, 0.1, 500)
+    cam.position.set(s.x + fz * 4.2, s.y + 1.1, s.z - fx * 4.2)
+    cam.lookAt(s.x, s.y + 0.8, s.z)
+    g.renderer.render(g.scene, cam)
+    return g.renderer.domElement.toDataURL('image/png')
+  })
+  writeFileSync(join(out, `${name}.png`), Buffer.from(url.split(',')[1], 'base64'))
+}
 /** Back up the hill and set a speed, pointing down the fall line (the test slope runs +z). */
 const place = (kmh) => page.evaluate((v) => {
   const s = window.__game.skier
@@ -106,7 +123,7 @@ await shot('01-start')
   // Left stick steers; right stick leans into the turn, then out of it.
   await place(45)
   await pad(0.8, 0, 0, 0); await gameWait(0.6)
-  log.carve = await state(); await shot('02-carve')
+  log.carve = await state(); await shot('02-carve'); await sideShot('02-carve-side')
   await pad(0.8, 0, 0.9, 0); await gameWait(0.6)
   log.leanIn = await state(); await shot('03-lean-in')
   await place(45)
@@ -119,6 +136,31 @@ await shot('01-start')
   await pad(0, 0, 0, 0, { 2: 1 }); await gameWait(0.8)
   log.tuckButton = await state()
   await pad(0, 0, 0, 0); await gameWait(0.3)
+  // Snowboard: a tail manual at speed, the right stick held partway back (no crouch).
+  if (gear === 'board') {
+    await place(60)
+    await pad(0, 0, 0, 0.55); await gameWait(0.4)
+    await shot('05-manual'); await sideShot('05-manual-side'); await gameWait(0.6)
+    log.manual = await state(); log.manualCrouch = await page.evaluate(() => window.__game.skier.popCharge ?? null)
+    await pad(0, 0, 0, 0); await gameWait(0.5)
+    log.afterManual = await state()
+    // Held too far over: it slashes out, scrubs speed and rides on.
+    await place(60)
+    await pad(0, 0, 0, 0.79); log.slashed = await until(() => window.__game.skier.legs?.slash > 0, null, 8000)
+    await gameWait(0.3); log.slash = await state(); await shot('05-slash')
+    await pad(0, 0, 0, 0); await gameWait(1.2)
+    log.afterSlash = await state()
+    // A butter out of a manual at speed: left stick right over swivels the board on its tail.
+    await place(60)
+    await pad(0, 0, 0, 0.55); await gameWait(0.5)
+    await pad(1, 0, 0, 0.55); await gameWait(0.45)
+    log.manualButter = await state(); await shot('05-manual-butter'); await sideShot('05-manual-butter-side')
+    await gameWait(1.0)
+    log.manualButterLate = await state()
+    await pad(0, 0, 0, 0); await gameWait(1.5)
+    log.afterManualButter = await state()
+    log.manualButterTrick = await page.evaluate(() => window.__game.skier.trick?.name ?? null)
+  }
   // Nose press on the right stick, butter with the left, flick the right stick down out of it.
   await place(20)
   await pad(0, 0, 0, -0.9); await gameWait(0.5)

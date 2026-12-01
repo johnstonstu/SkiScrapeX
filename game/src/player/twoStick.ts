@@ -50,6 +50,15 @@ export const BODY = {
   throwHold: 0.2,
   /** In the air the right stick poses the legs past this. */
   pose: 0.6,
+  /**
+   * Manuals (snowboard): the right stick held up or down between these two, going near straight,
+   * holds the weight on the nose or tail at any speed, with a balance to keep. Past the second it
+   * is a crouch (down) and loads the flick pop, so the pop loads there, not at the press line.
+   */
+  manualFrom: 0.3,
+  manualLoad: 0.8,
+  /** The middle share of that band where the stick neither adds to nor eases the manual: a thumb does not hold a stick to a hair. */
+  manualRest: 0.3,
 }
 
 /** Up or down on the sticks past this flips in the air and picks the grab (as on the one stick). */
@@ -87,6 +96,7 @@ export function createTwoStick() {
   let leftAt = 0
   let loadedAt = 0
   let weight: [number, number] = [0, 0]
+  let manualOn = false
   let poseArmedX = false
   let poseArmedY = false
   let popUntil = -Infinity
@@ -96,7 +106,7 @@ export function createTwoStick() {
   let standUntil = -Infinity
   return {
     /** `now` in seconds. `sensitivity` scales the sideways, as the Steering sensitivity setting does for one stick. */
-    read(sticks: Sticks, now: number, sensitivity = 1, style: 'skis' | 'body' = 'skis', at: boolean | 'snow' | 'air' | 'rail' = 'snow', poses = true): TwoStickRead {
+    read(sticks: Sticks, now: number, sensitivity = 1, style: 'skis' | 'body' = 'skis', at: boolean | 'snow' | 'air' | 'rail' = 'snow', poses = true, manuals = false): TwoStickRead {
       const where = at === true ? 'air' : at === false ? 'snow' : at
       const airborne = where === 'air'
       const body = style === 'body'
@@ -105,6 +115,8 @@ export function createTwoStick() {
       let mean: number
       let sideways: number
       let bodyLean = 0
+      let manual: number | undefined
+      const loadAt = body && manuals ? BODY.manualLoad : FLICK.load
       let railLean = 0
       if (body) {
         const steer = clamp1(sticks.lx * sensitivity)
@@ -132,8 +144,20 @@ export function createTwoStick() {
           bodyLean = lean
           const into = Math.max(0, lean)
           const out = Math.max(0, -lean) * BODY.stem
+          // A manual: the stick held partway up or down. It starts near straight and then holds through a turn.
+          const depth = Math.abs(by)
+          manualOn = manuals && where === 'snow' && depth >= BODY.manualFrom && (manualOn || Math.abs(steer) < LEGS.turnFull)
+          let weightFore = by
+          if (manualOn) {
+            weightFore = Math.sign(by) * Math.max(depth, LEGS.pressLevel)
+            const mid = (BODY.manualFrom + BODY.manualLoad) / 2
+            if (depth < BODY.manualLoad) {
+              const off = clamp1((depth - mid) / (BODY.manualLoad - mid))
+              manual = Math.abs(off) <= BODY.manualRest ? 0 : (Math.sign(off) * (Math.abs(off) - BODY.manualRest)) / (1 - BODY.manualRest)
+            }
+          }
           tip = [clamp1(steer + out), clamp1(steer - out)]
-          fore = [clamp1(by + way * into), clamp1(by - way * into)]
+          fore = [clamp1(weightFore + way * into), clamp1(weightFore - way * into)]
         }
       } else {
         tip = [clamp1(sticks.lx * sensitivity), clamp1(sticks.rx * sensitivity)]
@@ -143,7 +167,7 @@ export function createTwoStick() {
         weight = [0, mean]
       }
       if (phase === 'idle') {
-        if (Math.abs(mean) >= FLICK.load) {
+        if (Math.abs(mean) >= loadAt) {
           phase = 'loaded'
           side = Math.sign(mean)
           loadTip = sideways
@@ -151,7 +175,7 @@ export function createTwoStick() {
         }
       } else if (phase === 'loaded') {
         loadTip = sideways
-        if (side * mean < FLICK.load) {
+        if (side * mean < loadAt) {
           phase = 'leaving'
           leftAt = now
         }
@@ -169,7 +193,7 @@ export function createTwoStick() {
           popThrow = Math.abs(swing) < FLICK.throwFrom ? 0 : clamp1(swing / FLICK.throwFull)
           popUntil = now + FLICK.hold
           standUntil = -Infinity
-        } else if (side * mean >= FLICK.load) {
+        } else if (side * mean >= loadAt) {
           phase = 'loaded'
         } else if (now - leftAt > FLICK.window) {
           phase = 'idle'
@@ -178,7 +202,7 @@ export function createTwoStick() {
       } else if (Math.abs(mean) < FLICK.rearm) {
         phase = 'idle'
       }
-      const lean = bodyLean !== 0 ? { lean: bodyLean } : {}
+      const lean = { ...(bodyLean !== 0 ? { lean: bodyLean } : {}), ...(manual !== undefined ? { manual } : {}) }
       const legs: LegInput = now < popUntil ? { tip, fore, ...lean, pop: popKind, ...(popThrow ? { throw: popThrow } : {}) } : { tip, fore, ...lean }
       // Steer + body: the left stick keeps its own up and down (tuck or push along, flips, grab choice).
       const leftFore = clamp1(-sticks.ly)
@@ -205,6 +229,7 @@ export function createTwoStick() {
       popUntil = -Infinity
       standUntil = -Infinity
       weight = [0, 0]
+      manualOn = false
     },
     /** Steer + body: where the right stick has the weight, [sideways, tail to tip], each -1 to 1, for the readout. */
     get weight(): readonly [number, number] {

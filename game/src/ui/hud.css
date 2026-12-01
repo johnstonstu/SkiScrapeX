@@ -103,6 +103,20 @@
 #legs-hud .legs-in { stroke: var(--ski); stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity var(--fast); }
 #legs-hud .legs-target { stroke: var(--gold); stroke-width: 2; stroke-linecap: round; opacity: 0; transition: opacity var(--fast); }
 #legs-hud.turning .legs-target { opacity: 0.85; }
+/* A manual's balance: a small curve under the rider's feet, there only while the manual is held. */
+#balance-gauge {
+  position: fixed; z-index: 2; left: 50%; top: 70%; transform: translate(-50%, 0);
+  opacity: 0; transition: opacity 0.18s ease; pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgba(4, 12, 20, 0.55));
+}
+#balance-gauge.on { opacity: 0.9; }
+#balance-gauge svg { display: block; overflow: visible; }
+#balance-gauge path { fill: none; stroke-linecap: round; }
+#balance-gauge .gauge-arc { stroke: rgba(244, 248, 251, 0.5); stroke-width: 2; }
+#balance-gauge .gauge-safe { stroke: var(--good); stroke-width: 3.2; }
+#balance-gauge .gauge-dot { fill: var(--snow); stroke: rgba(6, 16, 26, 0.55); stroke-width: 1; transition: fill var(--fast); }
+#balance-gauge.tipping .gauge-dot { fill: var(--bad); }
+.paused #balance-gauge, body:has(#title-screen:not([hidden])) #balance-gauge { display: none; }
 #legs-hud .legs-weight { fill: var(--snow); transition: fill var(--fast); }
 #legs-hud.on-target .legs-weight { fill: var(--gold); }
 #legs-hud b { min-height: 1.1em; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }

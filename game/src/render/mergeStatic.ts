@@ -16,7 +16,9 @@ export function mergeStatic(root: THREE.Object3D, keep: (object: THREE.Object3D)
     if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh || keep(object)) return
     if (Array.isArray(object.material) || !object.visible) return
     const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone()
-    for (const name of Object.keys(geometry.attributes)) if (name !== 'position' && name !== 'normal') geometry.deleteAttribute(name)
+    // Textured parts (a material marked keepUV, e.g. woodTiles.ts cladding) keep their tile coordinates.
+    const keepUV = Boolean(object.material.userData.keepUV)
+    for (const name of Object.keys(geometry.attributes)) if (name !== 'position' && name !== 'normal' && !(keepUV && name === 'uv')) geometry.deleteAttribute(name)
     if (!geometry.getAttribute('normal')) geometry.computeVertexNormals()
     geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, object.matrixWorld))
     const entry = byMaterial.get(object.material) ?? { parts: [], cast: false, receive: false }

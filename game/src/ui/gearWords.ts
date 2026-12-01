@@ -23,7 +23,8 @@ export function gearWords(ride: Ride): { section: string; colour: string; graphi
 export const ridingLine = (ride: Ride, skiLabel: string): string => (ride === 'snowboard' ? 'Snowboard' : `Skis · ${skiLabel}`)
 
 /** What the headwear colour row is called for the headwear worn. */
-export const headwearColourLabel = (headwear: string): string => `${headwear === 'beanie' ? 'Beanie' : headwear === 'cap' ? 'Cap' : 'Helmet'} colour`
+const HEADWEAR_WORDS: Record<string, string> = { beanie: 'Beanie', pom: 'Beanie', bucket: 'Hat', cap: 'Cap' }
+export const headwearColourLabel = (headwear: string): string => `${HEADWEAR_WORDS[headwear] ?? 'Helmet'} colour`
 
 /** A small line drawing of the gear, seen from above: a pair of skis with poles, or one board with its bindings. */
 export function rideIcon(ride: Ride): string {

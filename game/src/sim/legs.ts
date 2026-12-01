@@ -36,6 +36,12 @@ export interface LegInput {
   pop?: 'ollie' | 'nollie'
   /** With a pop, -1..1: the sticks swung sideways through the flick, throwing a spin that way. */
   throw?: number
+  /**
+   * Steer + body: the weight is held partway onto the nose or tail (a manual). -1..1 is where in
+   * that band the stick sits: 0 the middle, -1 barely on, 1 nearly a crouch. A manual holds at
+   * any speed and has a balance to keep (`LEGS.manual*`); undefined is a plain press.
+   */
+  manual?: number
 }
 
 export const LEGS = {
@@ -129,6 +135,29 @@ export const LEGS = {
   carryHop: 1.5,
   /** Scoring on the snow. */
   pressMinTime: 0.8,
+  /**
+   * A manual (steer + body: the weight held partway onto the nose or tail). Its balance runs -1
+   * (the board dropping flat) to 1 (too far over the end). Left alone it falls away from the
+   * middle at `manualTip` per second per unit off, the snow rocks it by up to `manualWobble` per
+   * second (growing by `manualTire` of that per second held), and the stick moves it at
+   * `manualStick` per second at either end of its band. At -1 the board drops flat (the press
+   * ends and scores); at 1 it slips out into a slash: the press ends unscored, the board swings
+   * `slashSwing` radians across the travel and back over `slashTime` seconds throwing snow, and
+   * `slashScrub` of the speed goes with it. It never crashes (Stu, 2026-12-01).
+   */
+  manualTip: 0.7,
+  manualWobble: 0.3,
+  manualTire: 0.15,
+  manualStick: 1.6,
+  /** A manual that leaves the snow carries on if it is held again within this long, s. */
+  manualAir: 1.5,
+  /** A manual's pressed end throws this much snow (as a share of a full skid's). */
+  manualSpray: 0.2,
+  /** A manual above `butterMaxSpeed` butters once the turn passes this; less steers it. */
+  manualButterFrom: 0.7,
+  slashTime: 0.7,
+  slashSwing: 1.2,
+  slashScrub: 0.4,
   pressPoints: 45,
   pressMaxTime: 4,
   butterMinDeg: 150,
@@ -173,6 +202,8 @@ export interface LegTechnique {
   splay: number
   /** Pressing the tips (1), the tails (-1) or neither (0). */
   press: -1 | 0 | 1
+  /** A manual: where the stick sits in its band, -1..1; null for a plain press or none. */
+  manual: number | null
   /** The body's lean along the turn, -1..1 (0 with one stick per ski). */
   lean: number
 }
@@ -197,6 +228,7 @@ export function readLegs(legs: LegInput): LegTechnique {
     wedge: clamp((inward - w) / (1 - w), 0, 1),
     splay: clamp((-inward - w) / (0.5 - w), 0, 1),
     press: fore >= LEGS.pressLevel ? 1 : fore <= -LEGS.pressLevel ? -1 : 0,
+    manual: legs.manual === undefined ? null : clamp(legs.manual, -1, 1),
     lean: clamp(legs.lean ?? 0, -1, 1),
   }
 }
@@ -267,8 +299,10 @@ export function legEffects(t: LegTechnique, ctx: LegContext): LegEffects {
   yaw = Math.max(0.35, yaw)
 
   // A press held near straight arms a butter: then sideways swivels the skis round the pressed end.
+  // Faster than `butterMaxSpeed` only a manual butters, and it takes the stick well over: less than that steers the manual.
   const slow = ctx.speed < LEGS.butterMaxSpeed
-  const butter = t.press !== 0 && slow && (ctx.buttering || (ctx.pressHeld >= LEGS.butterArm && Math.abs(t.turn) > LEGS.turnFrom))
+  const from = slow ? LEGS.turnFrom : LEGS.manualButterFrom
+  const butter = t.press !== 0 && (slow || t.manual !== null) && (ctx.buttering || (ctx.pressHeld >= LEGS.butterArm && Math.abs(t.turn) > from))
   const pivot = butter ? t.turn * LEGS.butterRate : t.twist * LEGS.pivotRate * (1 - turning)
 
   return {
@@ -304,6 +338,15 @@ export interface LegState {
   /** Swivelling round the pressed end, and how far it has turned this press (signed, radians). */
   buttering: boolean
   butter: number
+  /** The press is a manual with a balance to hold, and that balance (-1 dropping flat, 1 slipping out). */
+  manual: boolean
+  balance: number
+  /** A manual was lost: no new press until the stick has let go of this one. */
+  dropped: boolean
+  /** A slash after slipping out of a manual: seconds left, the way the board swings (1 or -1) and its scrub, m/s². */
+  slash: number
+  slashWay: number
+  slashDecel: number
   /** Free rotation rate of the skis this step, rad/s (carried into a spin by a pop). */
   pivotRate: number
   /** Grip scale, turn rate scale and skid shown this step, for the readout. */
@@ -320,6 +363,8 @@ export interface LegState {
   carry: number
   /** A butter that ended on the snow: it scores once `carryTime` has passed, unless a pop takes it into the air first. */
   pending: PendingButter | null
+  /** A manual that left the snow (off a roll): its end, time and balance, kept `left` seconds for the landing to pick up. */
+  held: { press: -1 | 1; time: number; balance: number; left: number } | null
 }
 
 export interface PendingButter {
@@ -336,5 +381,5 @@ export interface PendingButter {
 }
 
 export function newLegState(tech: LegTechnique): LegState {
-  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, popped: false, carry: 0, pending: null }
+  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, manual: false, balance: 0, dropped: false, slash: 0, slashWay: 1, slashDecel: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, popped: false, carry: 0, pending: null, held: null }
 }

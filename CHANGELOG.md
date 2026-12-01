@@ -2,7 +2,28 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.82 (unreleased): Second combined playtest build
+
+One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), snowboard manuals (steer + body), the Rider & gear page (0.9.80), broken cliff sides, and:
+
+### Added
+- **Rider gear, batch 1 and 2.** Anorak, bib pants, one-piece suit, visor helmet, pom beanie, bucket hat, hair in six colours, curved goggles (strap round the helmet shell, snug under caps), and jointed hands: fists on the pole grips, half open on a board, closed on a grab. Riders on the hill wear them sometimes.
+- **Sunset on skis** with its own cut, so the stripes keep their angle.
+- **Silver cedar siding** on the Quickdraw operator hut.
+- **Forest card trial** (High and above): painted tree cards in place of the near mesh trees where the Quickdraw crosses 1900 m, thinning out at the edge. `?nocards` turns it off for a side-by-side.
+
+## 0.9.81 (unreleased): Snowboard push-off
+
+### Fixed
+
+- **The snowboarder's pushing foot stays on the leg.** Skating along the flat, the end of each push reached about 8 cm further than the leg is long, so the boot came away from the bottom of the pant leg. The foot now slides in under the hip just enough for the leg to reach it.
+
 ## 0.9.80 (unreleased): Rider & gear page
+
+### Added
+
+- **Manuals on the snowboard (steer + body controls, experimental).** Hold the right stick partway back for a tail manual or partway forward for a nose manual, at any speed. A small balance curve appears under the rider while the manual is held: ease the stick to keep the dot in the green middle. Too far over and the board slashes across, throwing snow and scrubbing a lot of speed (no crash); too light and the board drops flat. Right back is still the crouch that loads an ollie.
+- **Butters out of a manual, at any speed (snowboard, steer + body controls).** In a manual a little left stick steers; pushed right over, the board swivels round on the pressed end and a half turn or more scores as a butter. The shoulders and arms wind round ahead of the board, and the pressed end throws a light plume of snow. Flick out of it and the spin carries into the air. A manual ridden off a roll carries on, with its time, if it is still held on landing.
 
 ### Changed
 
@@ -14,6 +35,7 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 - **Drag the rider to turn them** on the stand.
 - **Phone:** shorter heading so the list gets the height, and 44 px tap targets for swatches and chips.
 - The drop-in pick shows the same ski and board drawings.
+- **Cliff sides look like rock now.** The drops on The Pit, Tooth Tusk, Sweet Sue and West Bank had flat slab sides. One broken wall now wraps the sides and face: it leans out as it drops, steps in bands with snow on the ledges, rounds the corners, carries a snow cap over the top edge and has snow drifted against its foot. The tops and drifts use the slope's own snow, so they meet it without a seam. Looks only: the rock you ride and jump is unchanged.
 
 ## 0.9.79 (unreleased): Steer + body controls (experimental)
 

@@ -17,7 +17,7 @@ import { jacketGeometry, fabricWeave } from './riderCloth'
 import { ClothPhysics } from './clothPhysics'
 import type { RiderSnow } from './riderSnow'
 import type { GarmentPrint } from './garmentPrints'
-import { createRiderSkin, garmentsFor, loadGarmentMaps, loadRiderAsset, type GarmentColours, type GloveStyle, type Headwear, type JacketStyle, type PantsStyle, type RiderAsset, type RiderSkin } from './riderSkin'
+import { createRiderSkin, garmentsFor, loadGarmentMaps, loadRiderAsset, type GarmentColours, type GloveStyle, type HandPose, type Headwear, type JacketStyle, type PantsStyle, type RiderAsset, type RiderSkin } from './riderSkin'
 
 /** Binding centres and boot yaw in the snowboard's local frame. */
 export const BOARD_BINDINGS = [
@@ -47,6 +47,8 @@ export interface RiderLook {
   backpack?: boolean
   /** Printed jacket fabric (garmentPrints.ts). */
   print?: GarmentPrint
+  /** Hair colour, seen under soft hats. */
+  hair?: string
 }
 
 export type SkiGraphic = 'solid' | 'stripes' | 'chevron' | 'camo' | 'fade' | 'checker' | 'sunset' | 'topo' | 'nugget'
@@ -58,9 +60,10 @@ export const SKI_GRAPHICS: SkiGraphic[] = ['solid', 'stripes', 'chevron', 'camo'
  * (tools/assets/game_textures.py makes the game copy). They keep their own
  * colours and ignore the outfit's ski colours.
  */
-const ART_GRAPHICS: Partial<Record<SkiGraphic, string>> = {
-  // Broad diagonal stripes in ivory, oxide red, marigold and plum, cut to the deck's 0.28 by 1.56 m.
-  sunset: 'models/rider/board/sunset.webp',
+export const ART_GRAPHICS: Partial<Record<SkiGraphic, { board: string; ski: string }>> = {
+  // Broad diagonal stripes in ivory, oxide red, marigold and plum, cut separately to the deck
+  // (0.28 by 1.56 m) and to a ski (0.13 by 1.83 m) so the bands keep their angle on both.
+  sunset: { board: 'models/rider/board/sunset.webp', ski: 'models/rider/board/sunset-ski.webp' },
 }
 const artLoads = new Map<string, Promise<THREE.Texture | null>>()
 
@@ -230,6 +233,10 @@ export type RiderRig = ReturnType<typeof buildRider>
  * (+1 left, -1 right).
  */
 export const REST_HIP_HEIGHT = 1.14
+
+/** Hair colours to pick from (and for riders on the hill); the first is the default. */
+export const HAIR_COLOURS = ['#4a3424', '#1b1712', '#8a5a33', '#d8b26a', '#b4482a', '#e6e2da']
+export const DEFAULT_HAIR = HAIR_COLOURS[0]
 export const REST_ARM_SPREAD = 0.6
 export const REST_LEG_SPREAD = 0.06
 
@@ -257,6 +264,8 @@ export function buildRider() {
   const mat = {
     skiBase: m(0x1d2a36, 0.35, 0.2),
     skiTop: m(0xffc21a, 0.4),
+    /** The snowboard deck: its own material so file-painted graphics can be cut to its shape. */
+    boardTop: m(0xffc21a, 0.4),
     skiEdge: m(0x9aa3ad, 0.25, 0.9),
     jacket: m(0xd42a2f, 0.82),
     jacketPanel: m(0x8f1c20, 0.85),
@@ -384,7 +393,7 @@ export function buildRider() {
     const position = geometry.attributes.position
     const uv = geometry.attributes.uv
     for (let i = 0; i < position.count; i++) uv.setXY(i, (position.getX(i) + 0.14) / 0.28, (position.getZ(i) + half) / (2 * half))
-    const deck = new THREE.Mesh(geometry, mat.skiTop)
+    const deck = new THREE.Mesh(geometry, mat.boardTop)
     const base = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 1.4), mat.skiBase)
     base.rotation.x = Math.PI / 2
     base.position.y = -0.001
@@ -689,6 +698,7 @@ export function buildRider() {
     { bone: pomBone, axis: new THREE.Vector3(0, 1, 0), follow: 0.55, maxAngle: 0.8, hz: 2.2, zeta: 0.25, drag: 0.4, upright: true },
   ])
   let lastLook: RiderLook | null = null
+  let lastHands: { left: HandPose; right: HandPose } | null = null
   const hideProcedural = () => {
     if (!skin) return
     for (const part of proceduralBody) part.visible = false
@@ -706,8 +716,14 @@ export function buildRider() {
       gloves_pipe: { base: '#2b2f36', accent: '#7a6450', trim: dark },
       head_face: { base: look.gaiter ?? '#59606b', accent: '#e2b08a', trim: '#3b2a20' },
       head_goggles: { base: '#15181c', accent: '#15181c', trim: accent },
+      head_goggles_helmet: { base: '#15181c', accent: '#15181c', trim: accent },
+      head_goggles_snug: { base: '#15181c', accent: '#15181c', trim: accent },
+      head_hair: { base: look.hair ?? DEFAULT_HAIR, accent: '#' + new THREE.Color(look.hair ?? DEFAULT_HAIR).multiplyScalar(0.7).getHexString(), trim: dark },
       head_helmet: { base: look.helmet, accent: look.helmet, trim: '#15181c' },
+      head_visor: { base: look.helmet, accent: look.helmet, trim: '#15181c' },
       head_beanie: { base: look.helmet, accent, trim: dark },
+      head_pom: { base: look.helmet, accent, trim: dark },
+      head_bucket: { base: look.helmet, accent, trim: accent },
       head_cap: { base: look.helmet, accent, trim: accent },
     }
     skin.apply(lookChoice(look), colours)
@@ -767,6 +783,8 @@ export function buildRider() {
       skin.setFirstPerson(firstPerson)
       if (lastLook) applySkin(lastLook)
       if (lastWeather) rigApi.setWeather(lastWeather.time, lastWeather.wind, lastWeather.snow)
+      // A rider posed before the body arrived (the lab's held poses) keeps its hands.
+      if (lastHands) skin.setHands(lastHands.left, lastHands.right)
       hideProcedural()
     },
     /**
@@ -800,6 +818,11 @@ export function buildRider() {
     setFirstPersonBoard(on: boolean, gloves = 0) {
       skin?.setFirstPersonBoard(on, gloves)
     },
+    /** See `RiderSkin.setHands`; the code-built body keeps its fists. */
+    setHands(left: HandPose, right: HandPose) {
+      lastHands = { left: { ...left }, right: { ...right } }
+      skin?.setHands(left, right)
+    },
     setColours(look: RiderLook) {
       lastLook = look
       mat.jacket.color.set(look.jacket)
@@ -812,30 +835,28 @@ export function buildRider() {
       mat.pantsPatch.color.copy(mat.pants.color).multiplyScalar(0.72)
       mat.helmet.color.set(look.helmet)
       const graphic = look.skiGraphic ?? 'solid'
-      // File-painted top sheets are shared between riders, so only canvas ones are disposed.
-      if (!mat.skiTop.map?.userData.shared) mat.skiTop.map?.dispose()
+      // Skis and the deck share a canvas graphic; file-painted ones are shared between
+      // riders. Dispose only this rider's canvas, once.
+      const old = mat.skiTop.map
+      if (old && !old.userData.shared) old.dispose()
       const art = ART_GRAPHICS[graphic]
       const token = {}
-      mat.skiTop.userData.graphic = token
-      if (art) {
-        // Plain in the ski colour until the art arrives; a later pick wins if it comes first.
-        mat.skiTop.map = null
-        mat.skiTop.color.set(look.skis)
-        void loadArtGraphic(art).then((texture) => {
-          if (!texture || mat.skiTop.userData.graphic !== token) return
+      const canvas = !art && graphic !== 'solid' ? skiGraphicTexture(graphic, look.skis, look.skiAccent ?? '#1b1f24') : null
+      for (const [top, file] of [[mat.skiTop, art?.ski], [mat.boardTop, art?.board]] as const) {
+        top.userData.graphic = token
+        // Plain in the ski colour until any art arrives; a later pick wins if it comes first.
+        top.map = canvas
+        top.color.set(canvas ? 0xffffff : look.skis)
+        top.needsUpdate = true
+        if (!file) continue
+        void loadArtGraphic(file).then((texture) => {
+          if (!texture || top.userData.graphic !== token) return
           texture.userData.shared = true
-          mat.skiTop.map = texture
-          mat.skiTop.color.set(0xffffff)
-          mat.skiTop.needsUpdate = true
+          top.map = texture
+          top.color.set(0xffffff)
+          top.needsUpdate = true
         })
-      } else if (graphic === 'solid') {
-        mat.skiTop.map = null
-        mat.skiTop.color.set(look.skis)
-      } else {
-        mat.skiTop.map = skiGraphicTexture(graphic, look.skis, look.skiAccent ?? '#1b1f24')
-        mat.skiTop.color.set(0xffffff)
       }
-      mat.skiTop.needsUpdate = true
       mat.gaiter.color.set(look.gaiter ?? '#59606b')
       const baggy = (look.pantsStyle ?? look.fit ?? 'baggy') === 'baggy'
       const shape = jacketGeometry(baggy)
@@ -856,7 +877,7 @@ export function buildRider() {
         ;(arm.elbow.children[0] as THREE.Mesh).scale.setScalar(k)
       }
       for (const cap of shoulderCaps) cap.scale.set(baggy ? 1.08 : 0.92, 0.95, baggy ? 0.98 : 0.84)
-      beanie.userData.on = look.headwear === 'beanie'
+      beanie.userData.on = look.headwear === 'beanie' || look.headwear === 'pom'
       beanie.visible = !firstPerson && beanie.userData.on
       helmet.visible = !firstPerson && !beanie.userData.on
       boarding = look.model === 'snowboard'
