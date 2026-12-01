@@ -340,6 +340,8 @@ export function buildApexStage(
       signs.update(camera)
       parkView?.update(camera)
       lifts.clearView(camera)
+      // The 3 m summit board is a speck past a few hundred metres but five draws everywhere (the base included).
+      if (summitBoard && summitBoardView) summitBoardView.object.visible = Math.hypot(camera.x - summitBoard.x, camera.z - summitBoard.z) < SUMMIT_BOARD_DRAWN
       const now = performance.now()
       summitFlags.update(Math.min(0.1, (now - lastFlagTime) / 1000))
       boosterView.update(now / 1000)
@@ -371,6 +373,9 @@ function centroid(ring: [number, number][]): [number, number] {
   for (const [px, pz] of ring) ((x += px), (z += pz))
   return [x / ring.length, z / ring.length]
 }
+
+/** Metres from the camera within which the summit direction board is drawn (3 m wide: about 7 px at 500 m on a 1280 px screen). */
+const SUMMIT_BOARD_DRAWN = 500
 
 /** A thin solid from `a` to `b`, `half` metres either side: a run of fence, or a post. */
 function wallSolid(id: string, a: [number, number], b: [number, number], half: number, kind: 'fence' | 'post' = 'fence'): Building {
