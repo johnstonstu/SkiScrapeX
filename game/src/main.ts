@@ -92,6 +92,7 @@ import { createLiftRides } from './app/game/liftRide'
 import { createChallengeFlow } from './app/game/challengeFlow'
 import { createHud } from './app/game/hud'
 import { startFrameLoop } from './app/game/frameLoop'
+import { captureError, installErrorCapture } from './app/errorCapture'
 import { loadTelemetry, type Telemetry } from './telemetry'
 import { createRenderer, fitToWindow, nextPaint, recompileMaterials, warmShaders, watchForGpuReset } from './app/game/graphics'
 import { createMarker, dropRefusal, type SessionMarker } from './app/sessionMarker'
@@ -103,6 +104,7 @@ import './ui/touch.css'
 import './ui/hudSlots.css'
 import './ui/dropIn.css'
 
+installErrorCapture()
 const params = new URLSearchParams(location.search)
 const turnModel = (params.get('turns') ?? params.get('turn')) === 'wide' ? 'wide' : 'classic'
 const perf = createPerfProbe(params.has('perf'))
@@ -583,7 +585,7 @@ async function boot() {
       if (!skipTitle) showTitle()
     } catch (error) {
       releaseRiderAsset()
-      console.error(error)
+      captureError(error, 'Loading the mountain')
       ui.status.textContent = 'Apex data not found. Showing test slopes.'
       startDev('pitch')
       setTimeout(() => (ui.status.textContent = ''), 5000)

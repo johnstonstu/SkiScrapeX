@@ -9,6 +9,7 @@ import type { createStylePanel } from '../../ui/riderPanel'
 import type { Controls } from '../../player/input'
 import type { getUi } from '../dom'
 import { escapeHtml, formatTime } from '../format'
+import { nextGoal } from '../ticket'
 import { KEYS, writeJson } from '../storage'
 import { MAX_MULTIPLIER, parkAdvice, type createTrickFeed } from '../tricks'
 import type { createRaceDirector } from '../raceDirector'
@@ -199,6 +200,9 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
 
   function showRunCard(name: string, time: number, record: boolean, pointsRecord = false, stoke = 0) {
     const { stats } = game.session
+    // What to go for on the next lap, from the day ticket (#175): a new player sees one thing to try without opening a menu.
+    const ticket = game.goals?.ticket()
+    const next = ticket ? nextGoal(ticket) : null
     const points = tricks.total
     ui.runCard.innerHTML =
       `<strong>${escapeHtml(name)}</strong>` +
@@ -209,7 +213,8 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       `<span><b>${Math.round(stats.vertical)}</b>m vertical</span>` +
       (points ? `<span><b>${points.toLocaleString()}</b>points${pointsRecord ? ' · best lap' : ''}</span>` : '') +
       (stoke > 0 ? `<span><b>+${stoke.toLocaleString()}</b>Stoke</span>` : '') +
-      '</span>'
+      '</span>' +
+      (next ? `<span class="run-card-next">Next: ${escapeHtml(next.text)} <b>+${next.stoke.toLocaleString()}</b></span>` : '')
     // Replay the entry animation when a new card replaces one still showing.
     ui.runCard.hidden = true
     void ui.runCard.offsetWidth

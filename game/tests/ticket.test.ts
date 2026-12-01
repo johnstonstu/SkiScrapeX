@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RANKS, STOKE, backfillStoke, medalStoke, rankOf } from '../src/app/stoke'
-import { TICKET_SIZE, applyEvent, dayIndex, dayOf, dealDaily, emptyTicket, fillTicket, goalShare, makeGoal, ticketEvent, type DealContext, type Goal } from '../src/app/ticket'
+import { TICKET_SIZE, applyEvent, dayIndex, dayOf, dealDaily, emptyTicket, fillTicket, goalShare, makeGoal, nextGoal, ticketEvent, type DealContext, type Goal } from '../src/app/ticket'
 import { UNLOCKS, emptyProgress, unlockedIds } from '../src/app/progress'
 import { KITS, REWARD_COLOURS } from '../src/ui/riderPanel'
 
@@ -171,5 +171,20 @@ describe('dealing the ticket', () => {
     expect(dayOf(new Date(2026, 10, 28, 23, 59))).toBe('2026-11-28')
     // The days of a month do not all land on one run.
     expect(new Set(Array.from({ length: 30 }, (_, d) => dayIndex(`2026-11-${d + 1}`, 3))).size).toBe(3)
+  })
+})
+
+describe('nextGoal (what to try on the next lap)', () => {
+  const at = (key: string, amount: number, spec: Goal['spec'] = { kind: 'vertical', metres: 1000 }): Goal => ({ key, spec, text: key, stoke: 100, amount })
+
+  it('suggests the ticket goal closest to done, the first dealt on a tie', () => {
+    expect(nextGoal({ goals: [at('a', 100), at('b', 600), at('c', 300)], daily: null })?.key).toBe('b')
+    expect(nextGoal({ goals: [at('a', 0), at('b', 0)], daily: null })?.key).toBe('a')
+  })
+
+  it('falls back to the Run of the Day, and to nothing when all is done', () => {
+    const daily = at('daily', 0, { kind: 'finish', id: 'time:Juniper' })
+    expect(nextGoal({ goals: [], daily })?.key).toBe('daily')
+    expect(nextGoal({ goals: [at('done', 1000)], daily: null })).toBeNull()
   })
 })
