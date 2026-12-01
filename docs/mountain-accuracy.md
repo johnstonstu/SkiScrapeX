@@ -58,6 +58,19 @@ Read zone by zone and compared with the game's lines:
 - **Wild Side inset:** Any Which Way glades, Jackpot, Wildly Easy (running down and left under Jackpot), Gun Slinger, Shootout, Showdown, Bob's Run and Hang 'em High along the ridge, all down to Grandmother's Trail and on to Stock's. Match.
 - **Hidden Gold (changed):** the map paints it as a purple wedge with its point at the Stock's top station, Whipsaw above and Finger below, marked with a black diamond. The game had it on the other side of Whipsaw, west of the top station, in the run-out of the bowl runs. It is now the wedge of trees below the top station between Sluice Box, Finger and Maverick, and OpenStreetMap's unnamed black run from the top station through that wedge is named Hidden Gold and keeps its trees (it was a groomed 30 m corridor with no name). Confidence: medium. The map art is not to scale, so the wedge could also take in the trees south of Maverick.
 
+## Quickdraw summit and unload (0.9.76, issue #167)
+
+Checked standing at the unload, against the 2023 map order, OpenStreetMap, the LiDAR and the 2026-11 review notes (`docs/review/apex-visual-improvements.md`, item 31):
+
+| What | Real | Game before | Game now |
+|---|---|---|---|
+| First choices off the chair | West Bank under the chair, Grouse Gulch on its other side, Ridge Run to Stock's, Grandfather's north, Grandmother's south along the ridge, the bowl (Golden Eagle, The Great Wall) off the ridge to the south-east | All seven start within 25 m of the unload and head the right way (West Bank 90, Ridge Run 101, Great Wall 141, Golden Eagle 169, Grandmother's 203, Grandfather's 306, Grouse Gulch 55 degrees) | Unchanged, plus a direction board that names all seven with measured arrows |
+| Billy Goat Hut | Log cabin beside the lift top, formerly a cafe, now ski patrol; review asks for a "Ski Patrol / First Aid" sign, a deck and a parked snowmobile | 5 by 4 m cabin on the OSM footprint, 45 m from the lift top, door facing away from the lift | 6.2 by 7.1 m (the footprint), door and deck toward the lift, patrol board, name board, snowmobile |
+| Trail signs | Named runs only | Boards also stood at "Unnamed cut L11" and "L13" | Unnamed runs carry no board |
+| Plateau and fencing | Flat, wind-scoured, rimed trees, orange slat fence at the rollovers | From LiDAR; fence placed where the ground first holds 24 degrees | Unchanged |
+
+Not verified, needs someone who knows the hill: which wall the hut's door is really in and whether it has a deck on that side (no readable photo); whether the real summit has a single direction board, and where; the hut's real distance from the unload (the game uses OSM's 45 m).
+
 ## Where the game chooses fun over accuracy
 
 1. **The bowl runs are cut lanes.** The LiDAR puts trees over about half of the drawn Essendale Ward 1 and 2, Tooth Tusk and Sweet Sue lines and a quarter of Toilet Bowl. The real runs are a tight tree traverse into an open bowl with saplings (Essendale) and a rock choke into a gully that ends in "steep tight trees" (Tooth, powderhounds). The game clears a 12 to 20 m lane down each so they ski cleanly at speed.

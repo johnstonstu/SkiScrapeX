@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Village } from '../../world/village'
 import { mergeStatic } from '../mergeStatic'
+import { billyGoatHut } from './summitHut'
 
 type HeightAt = (x: number, z: number) => number
 export type VillageDetail = 'full' | 'mid' | 'lite'
@@ -138,14 +139,15 @@ export function createVillageView(
 
   // ---- Billy Goat Hut ----
   if (village.hut) {
-    const hut = billyGoatHut()
+    const hut = billyGoatHut(village.hut.width, village.hut.depth)
     hut.position.set(village.hut.x, heightAt(village.hut.x, village.hut.z) - 0.2, village.hut.z)
     hut.rotation.y = village.hut.heading
     group.add(hut)
     hut.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true
     })
-    mergeStatic(hut)
+    // The painted boards keep their own meshes (the merge drops texture coordinates).
+    mergeStatic(hut, (o) => Boolean(o.userData.keep))
     hut.traverse((o) => {
       if (o instanceof THREE.Mesh) disposables.push(o.geometry)
     })
@@ -223,56 +225,4 @@ function patioSet() {
   parts.push(colourise(new THREE.ConeGeometry(0.16, 1.1, 8).rotateX(Math.PI).translate(0, 1.95, 0), canvas))
   parts.push(colourise(new THREE.SphereGeometry(0.1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 2.48, 0), snow))
   return mergeGeometries(parts)!
-}
-
-/** Small log cabin with a snow-loaded gable roof, stovepipe and a patrol sign. */
-function billyGoatHut() {
-  const hut = new THREE.Group()
-  const logs = new THREE.MeshStandardMaterial({ color: '#6e4a2f', roughness: 0.9 })
-  const dark = new THREE.MeshStandardMaterial({ color: '#3a281b', roughness: 0.9 })
-  const snow = new THREE.MeshStandardMaterial({ color: '#eef3f7', roughness: 0.95 })
-  const glass = new THREE.MeshStandardMaterial({ color: '#f3c46a', emissive: '#6a4410', roughness: 0.3 })
-  const w = 5, d = 4, h = 2.6
-  for (let y = 0.15; y < h; y += 0.3) {
-    for (const [sx, sz, len, rot] of [[0, d / 2, w + 0.4, 0], [0, -d / 2, w + 0.4, 0], [w / 2, 0, d + 0.4, Math.PI / 2], [-w / 2, 0, d + 0.4, Math.PI / 2]] as const) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, len, 7), logs)
-      log.rotation.set(0, rot, Math.PI / 2)
-      log.position.set(sx, y, sz)
-      hut.add(log)
-    }
-  }
-  const rise = 1.5
-  const roofShape = new THREE.Shape([new THREE.Vector2(-w / 2 - 0.5, 0), new THREE.Vector2(w / 2 + 0.5, 0), new THREE.Vector2(0, rise)])
-  const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(roofShape, { depth: d + 0.8, bevelEnabled: false }).translate(0, h, -(d + 0.8) / 2), dark)
-  hut.add(gable)
-  // Heavy snow load on both roof planes.
-  const slope = Math.atan2(rise, w / 2 + 0.5)
-  const plane = Math.hypot(rise, w / 2 + 0.5)
-  for (const s of [-1, 1]) {
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(plane, 0.35, d + 1), snow)
-    cap.position.set(s * (w / 4 + 0.25), h + rise / 2 + 0.12, 0)
-    cap.rotation.z = -s * slope
-    hut.add(cap)
-  }
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.9, 0.1), dark)
-  door.position.set(-0.9, 0.95, d / 2 + 0.16)
-  const window1 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.7, 0.08), glass)
-  window1.position.set(1.0, 1.4, d / 2 + 0.16)
-  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 8), new THREE.MeshStandardMaterial({ color: '#2a2d31', metalness: 0.6, roughness: 0.5 }))
-  pipe.position.set(1.4, h + rise * 0.6 + 0.4, -0.6)
-  // Ski patrol sign: white board, red cross.
-  const board = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.05), new THREE.MeshStandardMaterial({ color: '#f4f4f0' }))
-  board.position.set(0, h + 0.35, d / 2 + 0.45)
-  const red = new THREE.MeshStandardMaterial({ color: '#c81e1e' })
-  const crossA = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.06), red)
-  const crossB = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.06), red)
-  crossA.position.copy(board.position).z += 0.02
-  crossB.position.copy(board.position).z += 0.02
-  // A drift banked against the uphill wall.
-  const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), snow)
-  drift.scale.set(w * 0.65, 1.2, 1.6)
-  drift.position.set(0, 0, -d / 2 - 0.4)
-  hut.add(door, window1, pipe, board, crossA, crossB, drift)
-  hut.name = 'billy-goat-hut'
-  return hut
 }

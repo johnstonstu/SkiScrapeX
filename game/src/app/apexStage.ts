@@ -19,7 +19,9 @@ import { createCliffView } from '../render/terrain/cliffView'
 import { buildApron } from '../world/apron'
 import { indexTrunks, plantApronForest, plantForest } from '../world/forest'
 import { buildBuildings, indexBuildings, type Building } from '../world/buildings'
-import { buildVillage } from '../world/village'
+import { buildVillage, hutSolids } from '../world/village'
+import { directionBoard } from '../world/summitBoard'
+import { BOARD_HALF_WIDTH, createSummitBoardView } from '../render/scenery/summitBoardView'
 import { buildingsClearOfParks, buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
 import { pointAlong, runHalfWidth } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
@@ -33,7 +35,7 @@ import { createLiftView } from '../render/scenery/liftView'
 import { createBuildingView } from '../render/scenery/buildingView'
 import { createVillageView } from '../render/scenery/villageView'
 import { createRoadView } from '../render/scenery/roadView'
-import { createSignView } from '../render/scenery/signView'
+import { createSignView, type PlaceLabel } from '../render/scenery/signView'
 import { createParkView } from '../render/scenery/parkView'
 import { mergeStatic } from '../render/mergeStatic'
 import type { SceneryAssets } from '../render/scenery/sceneryAssets'
@@ -155,10 +157,8 @@ export function buildApexStage(
   options.phase?.('apex: village')
   const solid: Building[] = [...buildings]
   if (village.hut) {
-    const { x, z, heading } = village.hut
-    const c = Math.cos(heading), s = Math.sin(heading)
-    const ring = [[-2.7, -2.2], [2.7, -2.2], [2.7, 2.2], [-2.7, 2.2]].map(([px, pz]) => [x + px * c + pz * s, z - px * s + pz * c] as [number, number])
-    solid.push({ id: 'hut', name: 'Billy Goat Hut', kind: 'hut', ring, base: 0, eaves: 0, roof: null, palette: 0 })
+    // The cabin with its deck, and the patrol snowmobile beside it.
+    for (const [i, ring] of hutSolids(village.hut).entries()) solid.push({ id: i ? 'hut-sled' : 'hut', name: 'Billy Goat Hut', kind: 'hut', ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
 
   const centres = buildings.map((b) => centroid(b.ring))
@@ -168,7 +168,7 @@ export function buildApexStage(
     return Number.isFinite(h) ? h : apron.heightAt(x, z)
   }
   scene.add(createRoadView(resort.roads, anyHeight, nearVillage).object)
-  const places = buildings.filter((b) => b.name).map((b) => {
+  const places: PlaceLabel[] = buildings.filter((b) => b.name).map((b) => {
     const [x, z] = centroid(b.ring)
     return { name: b.name!, x, z, y: b.eaves + (b.roof?.rise ?? 0) + 3 }
   })
@@ -177,7 +177,9 @@ export function buildApexStage(
       name: 'Billy Goat Hut',
       x: village.hut.x,
       z: village.hut.z,
-      y: anyHeight(village.hut.x, village.hut.z) + 5,
+      y: anyHeight(village.hut.x, village.hut.z) + 7,
+      // The name is painted under the gable.
+      board: false,
     })
   }
   // OSM's Beaconsfield node carries Apex Mountain's 2247 m; label peaks from the LiDAR instead.
@@ -188,6 +190,9 @@ export function buildApexStage(
   options.phase?.('apex: solids')
   const signs = createSignView(resort.runs, peaks, anyHeight, places)
   scene.add(signs.object)
+  // The direction board past the Quickdraw unload: every run off the summit, with an arrow.
+  const summitBoard = quickdraw ? directionBoard(quickdraw, resort.runs, (x, z) => Number.isFinite(grid.heightAt(x, z))) : null
+  if (summitBoard) scene.add(createSummitBoardView(summitBoard, grid.heightAt).object)
   scene.add(createBoundaryView(resort.boundary, grid.heightAt, resort.roads).object)
   const summitFlags = createSummitFlags(resort.lifts, grid.heightAt)
   scene.add(summitFlags.object)
@@ -213,6 +218,11 @@ export function buildApexStage(
     for (let i = 1; i < line.length; i++) solid.push(wallSolid(`fence-${solid.length}`, line[i - 1], line[i], 0.4))
   }
   if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2))
+  if (summitBoard) {
+    const reach = BOARD_HALF_WIDTH + 0.2
+    const ax = Math.cos(summitBoard.yaw) * reach, az = -Math.sin(summitBoard.yaw) * reach
+    solid.push(wallSolid('summit-board', [summitBoard.x - ax, summitBoard.z - az], [summitBoard.x + ax, summitBoard.z + az], 0.25))
+  }
   let lastFlagTime = performance.now()
 
   // Park features sit on top of the LiDAR ground; rebuilt when a layout changes.

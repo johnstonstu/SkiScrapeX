@@ -4,8 +4,9 @@ import { createStaticBatch } from './mergeStatic'
 import type { Peak, Run } from '../../world/resort'
 import { pointAlong } from '../../world/resort'
 import { gladeEntry } from '../../world/glades'
+import { isUnnamedRun } from '../../world/summitBoard'
 
-const SYMBOL: Record<string, { shape: 'circle' | 'square' | 'diamond' | 'double'; color: string }> = {
+export const SYMBOL: Record<string, { shape: 'circle' | 'square' | 'diamond' | 'double'; color: string }> = {
   novice: { shape: 'circle', color: '#2e9e4a' },
   easy: { shape: 'circle', color: '#2e9e4a' },
   intermediate: { shape: 'square', color: '#2266c4' },
@@ -21,6 +22,8 @@ export interface PlaceLabel {
   z: number
   /** Height to float the label at, metres in the local frame. */
   y: number
+  /** False where the place carries its own painted name (the Billy Goat Hut): no timber board. */
+  board?: boolean
 }
 
 /** How far down its run a trail-head board stands, and how far to the skier's right, metres. */
@@ -38,7 +41,7 @@ export function trailSignSpots(runs: readonly Run[]): Map<string, { x: number; z
   const heads: { name: string; line: [number, number][] }[] = []
   const seen = new Set<string>()
   for (const run of runs) {
-    if (run.kind !== 'line' || !run.name || run.name === 'Unnamed run' || seen.has(run.name) || !run.parts[0] || run.parts[0].length < 2) continue
+    if (run.kind !== 'line' || isUnnamedRun(run.name) || seen.has(run.name) || !run.parts[0] || run.parts[0].length < 2) continue
     seen.add(run.name)
     heads.push({ name: run.name, line: run.parts[0] })
   }
@@ -95,7 +98,7 @@ export function createSignView(
 
   const spots = trailSignSpots(runs)
   for (const run of runs) {
-    if (run.kind !== 'line' || !run.name || run.name === 'Unnamed run' || seen.has(run.name)) continue
+    if (run.kind !== 'line' || isUnnamedRun(run.name) || seen.has(run.name)) continue
     seen.add(run.name)
     const spot = spots.get(run.name)
     if (!spot) continue
@@ -132,7 +135,7 @@ export function createSignView(
   // with the floating label for distance. Faces the approach from +Z by default.
   for (const place of places) {
     const ground = heightAt(place.x, place.z)
-    if (Number.isFinite(ground)) {
+    if (place.board !== false && Number.isFinite(ground)) {
       const face = trailBoard(
         place.name,
         null,
@@ -258,31 +261,7 @@ function signCanvas(text: string, symbol: { shape: string; color: string } | nul
   g.fill()
   g.stroke()
   let left = 28
-  if (symbol) {
-    g.fillStyle = symbol.color
-    const cy = 64
-    if (symbol.shape === 'circle') {
-      g.beginPath()
-      g.arc(left + 30, cy, 30, 0, Math.PI * 2)
-      g.fill()
-    } else if (symbol.shape === 'square') {
-      g.fillRect(left, cy - 30, 60, 60)
-    } else {
-      const diamonds = symbol.shape === 'double' ? 2 : 1
-      for (let i = 0; i < diamonds; i++) {
-        const cx = left + 30 + i * 42
-        g.beginPath()
-        g.moveTo(cx, cy - 34)
-        g.lineTo(cx + 26, cy)
-        g.lineTo(cx, cy + 34)
-        g.lineTo(cx - 26, cy)
-        g.closePath()
-        g.fill()
-      }
-      left += (diamonds - 1) * 42
-    }
-    left += 78
-  }
+  if (symbol) left = drawDifficultySymbol(g, symbol, left, 64, 1) + 18
   g.fillStyle = '#1f2a33'
   let size = 54
   g.font = `700 ${size}px system-ui, sans-serif`
@@ -295,3 +274,34 @@ function signCanvas(text: string, symbol: { shape: string; color: string } | nul
   return canvas
 }
 
+
+/**
+ * Paint a difficulty symbol (green circle, blue square, black diamond or two)
+ * with its left edge at `left`, centred on `cy`; returns its right edge.
+ */
+export function drawDifficultySymbol(g: CanvasRenderingContext2D, symbol: { shape: string; color: string }, left: number, cy: number, scale: number): number {
+  const r = 30 * scale
+  g.fillStyle = symbol.color
+  if (symbol.shape === 'circle') {
+    g.beginPath()
+    g.arc(left + r, cy, r, 0, Math.PI * 2)
+    g.fill()
+    return left + 2 * r
+  }
+  if (symbol.shape === 'square') {
+    g.fillRect(left, cy - r, 2 * r, 2 * r)
+    return left + 2 * r
+  }
+  const diamonds = symbol.shape === 'double' ? 2 : 1
+  for (let i = 0; i < diamonds; i++) {
+    const cx = left + r + i * 42 * scale
+    g.beginPath()
+    g.moveTo(cx, cy - 34 * scale)
+    g.lineTo(cx + 26 * scale, cy)
+    g.lineTo(cx, cy + 34 * scale)
+    g.lineTo(cx - 26 * scale, cy)
+    g.closePath()
+    g.fill()
+  }
+  return left + 2 * r + (diamonds - 1) * 42 * scale
+}

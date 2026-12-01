@@ -2,6 +2,23 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.76 (unreleased): The Quickdraw summit reads at a glance
+
+First section of the Apex likeness tracker (#166): the Quickdraw summit and unload (#167). Not played yet; the checks below are tests and headless captures.
+
+### Fixed
+
+- **The Billy Goat Hut faces the lift.** Its door was on the far side: coming off the chair you saw a blank log wall and a snow drift (the heading used the skier's sign convention on a scenery model). The door wall is now whichever wall of the mapped footprint looks most squarely at the Quickdraw top.
+- **No more timber boards reading "Unnamed cut L13".** Runs nobody has named yet (the LiDAR traces and OSM's nameless ways) get no trail-head board or floating label. The run name in the HUD and on the map still shows them. On the summit this removes the L11 and L13 boards.
+
+### Changed
+
+- **The hut is the size of the real one and looks like the patrol cabin it is.** It was a 5 by 4 m box on a 6.2 by 7.1 m footprint. It is now built to that footprint, 45 m from the lift top where OpenStreetMap maps it: log walls, a snow-loaded gable roof carried out over a railed deck with steps, a lit window on three sides, a stovepipe, "BILLY GOAT HUT" under the gable, a red-cross "SKI PATROL / FIRST AID" board by the door, skis leaning on the wall and a patrol snowmobile parked on the side away from Grandfather's Trail (`render/scenery/summitHut.ts`). The cabin, its deck and the snowmobile are solid.
+
+### Added
+
+- **A direction board off the chair.** Some 35 m past the Quickdraw unload (beyond where riders come to rest and the room the unload looks for, so the unload itself is unchanged), facing the chairs, one tall timber board lists every run that leaves the summit, left to right as you read it, each with its difficulty symbol and an arrow: West Bank, Ridge Run, The Great Wall, Golden Eagle, Grandmother's Trail, Grandfather's Trail, Grouse Gulch (`world/summitBoard.ts`, `render/scenery/summitBoardView.ts`). The arrows are measured from the runs, not written by hand: `tests/summitBoard.test.ts` follows each arrow's bearing 55 m from the unload and lands inside the corridor of the run it names. The board picks the spot clearest of the packed runs and the lift line, and is solid. This is a game aid: whether the real summit has one board like this is not confirmed.
+
 ## 0.9.73 (2026-11-29): Triggers are your hands, cleaner mogul airs, controller-friendly menus, one music at a time
 
 From Stu, playing the 0.9.71 test build with a controller: "right trigger will be like your right hand grab, and left trigger will be your left hand grab ... it's really kind of not comfortable to use Y as a grab." And: "when you jump ... over top of mogul bumps, your board or your skis kind of follow the terrain under you", "the layout of them could use like a pass over in their size and kind of rhythm", and "once in a while with the moguls ... you get a really big, huge pop and go humongous off of them."

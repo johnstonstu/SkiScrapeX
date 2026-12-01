@@ -30,8 +30,36 @@ export interface Deck {
 export interface Hut {
   x: number
   z: number
-  /** Facing, radians (0 faces +Z). */
+  /** Which way the door wall looks, radians: atan2(dx, dz), so 0 faces +Z. */
   heading: number
+  /** Length of the door wall, metres. */
+  width: number
+  /** How far the hut runs back from the door wall, metres. */
+  depth: number
+}
+
+/** The hut's size where there is no mapped footprint: the real one's, 6.2 by 7.1 m. */
+export const HUT_SIZE = { width: 6.2, depth: 7.1 } as const
+/** Deck in front of the door: metres deep, floor height, and how far the roof reaches over it. */
+export const HUT_DECK = { depth: 2.4, height: 0.35, porch: 1.5 } as const
+/**
+ * The patrol snowmobile beside the hut, in the hut's frame (+Z out of the door):
+ * metres past the left wall (the side away from Grandfather's Trail), along, and its turn.
+ */
+export const HUT_SLED = { out: 2.6, z: 1.4, yaw: 0.5, halfWidth: 0.6, halfLength: 1.6 } as const
+
+/** Solid footprints at the hut, world metres: the cabin with its deck, then the snowmobile. */
+export function hutSolids(hut: Hut): Point2[][] {
+  const c = Math.cos(hut.heading), s = Math.sin(hut.heading)
+  const world = ([px, pz]: Point2): Point2 => [hut.x + px * c + pz * s, hut.z - px * s + pz * c]
+  const hw = hut.width / 2 + 0.35, back = -hut.depth / 2 - 0.3, front = hut.depth / 2 + HUT_DECK.depth + 0.1
+  const cabin: Point2[] = [[-hw, back], [hw, back], [hw, front], [-hw, front]]
+  const sx = -(hut.width / 2 + HUT_SLED.out), sc = Math.cos(HUT_SLED.yaw), ss = Math.sin(HUT_SLED.yaw)
+  const sled: Point2[] = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => {
+    const px = a * HUT_SLED.halfWidth, pz = b * HUT_SLED.halfLength
+    return [sx + px * sc + pz * ss, HUT_SLED.z - px * ss + pz * sc]
+  })
+  return [cabin.map(world), sled.map(world)]
 }
 
 export interface Village {
@@ -268,10 +296,24 @@ export function placeHut(lifts: Lift[], runs: Run[], grid: TerrainGrid, footprin
   const lift = lifts.find((l) => /quickdraw/i.test(l.name))
   if (!lift) return null
   const [tx, tz] = lift.top
-  // The real hut's OSM footprint wins over a guessed spot. Door faces the lift top.
+  // The real hut's OSM footprint wins over a guessed spot: the hut is built to its
+  // walls, and the door is in whichever wall looks most squarely at the lift top.
   if (footprint && footprint.length >= 3) {
     const [x, z] = centroid(footprint)
-    return { x, z, heading: Math.atan2(-(tx - x), tz - z) }
+    const toLift = Math.hypot(tx - x, tz - z) || 1
+    const lx = (tx - x) / toLift, lz = (tz - z) / toLift
+    if (footprint.length === 4) {
+      let best = { facing: -Infinity, heading: 0, width: 0, depth: 0 }
+      for (let i = 0; i < 4; i++) {
+        const [ax, az] = footprint[i], [bx, bz] = footprint[(i + 1) % 4], [cx, cz] = footprint[(i + 2) % 4]
+        const mx = (ax + bx) / 2 - x, mz = (az + bz) / 2 - z
+        const out = Math.hypot(mx, mz) || 1
+        const facing = (mx / out) * lx + (mz / out) * lz
+        if (facing > best.facing) best = { facing, heading: Math.atan2(mx, mz), width: Math.hypot(bx - ax, bz - az), depth: Math.hypot(cx - bx, cz - bz) }
+      }
+      return { x, z, heading: best.heading, width: best.width, depth: best.depth }
+    }
+    return { x, z, heading: Math.atan2(lx, lz), ...HUT_SIZE }
   }
   const [bx, bz] = lift.bottom
   const len = Math.hypot(tx - bx, tz - bz)
@@ -291,7 +333,7 @@ export function placeHut(lifts: Lift[], runs: Run[], grid: TerrainGrid, footprin
         if (score > bestScore) {
           bestScore = score
           // Door faces the lift top.
-          best = { x, z, heading: Math.atan2(-(tx - x), tz - z) }
+          best = { x, z, heading: Math.atan2(tx - x, tz - z), ...HUT_SIZE }
         }
       }
     }

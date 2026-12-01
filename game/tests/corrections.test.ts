@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { applyCorrections, buildingName, DROPPED_BUILDINGS, SUMMIT_HUT_FOOTPRINT } from '../src/world/corrections'
-import { placeHut } from '../src/world/village'
+import { HUT_DECK, hutSolids, placeHut } from '../src/world/village'
 import { createTerrainGrid } from '../src/world/terrainGrid'
 import { OVERLAY_RUNS } from '../src/world/runOverlay'
-import { resortFromFeatures, type Resort } from '../src/world/resort'
+import { pointInRing, resortFromFeatures, type Resort } from '../src/world/resort'
 import { loadDiskGrid } from './diskGrid'
 
 describe('Apex corrections', () => {
@@ -26,11 +26,30 @@ describe('Apex corrections', () => {
   it('puts the hut on its footprint, door toward the lift top', () => {
     const grid = createTerrainGrid({ columns: 21, rows: 21, stepMetres: 5 }, new Float32Array(21 * 21).fill(500))
     const lift = { name: 'Quickdraw', top: [50, 20], bottom: [50, 90] } as never
-    const hut = placeHut([lift], [], grid, [[20, 20], [26, 20], [26, 26], [20, 26]])
-    expect(hut?.x).toBeCloseTo(23)
-    expect(hut?.z).toBeCloseTo(23)
-    // Same door convention as the free placement (atan2 of the offset to the lift top).
-    expect(Math.sin(hut!.heading)).toBeLessThan(0)
+    const hut = placeHut([lift], [], grid, [[20, 20], [26, 20], [26, 28], [20, 28]])!
+    expect(hut.x).toBeCloseTo(23)
+    expect(hut.z).toBeCloseTo(24)
+    // The lift top is east of the hut: the door wall is the east wall (+Z of the model turned to +X).
+    expect(Math.sin(hut.heading)).toBeCloseTo(1)
+    expect(Math.cos(hut.heading)).toBeCloseTo(0)
+    // The door end is the 8 m east wall; the hut runs 6 m back from it.
+    expect(hut.width).toBeCloseTo(8)
+    expect(hut.depth).toBeCloseTo(6)
+  })
+
+  it('keeps skiers out of the hut, off its deck and off the patrol snowmobile', () => {
+    const hut = { x: 100, z: 100, heading: Math.PI / 2, width: 6, depth: 7 }
+    const [cabin, sled] = hutSolids(hut)
+    const inside = (ring: [number, number][], x: number, z: number) => pointInRing(x, z, ring)
+    expect(inside(cabin, 100, 100)).toBe(true)
+    // The deck is out of the door, east of the cabin.
+    expect(inside(cabin, 100 + 3.5 + HUT_DECK.depth - 0.3, 100)).toBe(true)
+    expect(inside(cabin, 100 + 3.5 + HUT_DECK.depth + 1.5, 100)).toBe(false)
+    expect(inside(cabin, 100 - 3.5 - 1.5, 100)).toBe(false)
+    // The snowmobile is beside the cabin, clear of its walls.
+    const cx = sled.reduce((sum, p) => sum + p[0], 0) / sled.length, cz = sled.reduce((sum, p) => sum + p[1], 0) / sled.length
+    expect(inside(cabin, cx, cz)).toBe(false)
+    expect(Math.hypot(cx - 100, cz - 100)).toBeLessThan(8)
   })
 
   it('applies official difficulty and adds Apex Mountain', () => {
