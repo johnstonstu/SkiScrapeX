@@ -58,7 +58,7 @@ The bump runs off Quickdraw and the T-Bar were one even mogul field each (or smo
 | Hanks | "A narrow corridor ... medium soft moguls"; soft bumps and chop on a powder day | Low chop (0.2 to 0.4 m) | Soft moguls, four fifths of full height like Sunbowl's (crests about 0.53 m) |
 | The Pit | "Chopped powder with small-to-medium moguls, ungroomed" | Smooth powder round the drops | Chop, clear of the cliff and the rock band |
 | West Bank | Under the chair: "soft irregular traffic bumps (not zipper lines)" | Even field | The same rows (one turn each) with lanes that wander across the run; no taller crests |
-| Kristi's Run | "Two jumps built into the course", rebuilt each season (Castanet) | Even field; the comp course only while the event ran | The comp lane, its bumps and the top and bottom airs stand all season |
+| Kristi's Run | "Two jumps built into the course", rebuilt each season (Castanet); NORAM footage: "a blue fence on the skier's right along the whole lane", red padded markers on both edges | Even field; the comp course only while the event ran | The comp lane, its bumps and the top and bottom airs stand all season, with the blue fence and the padded markers |
 | Chute | "Lots of little booters everywhere", "small booters at the sides" | Smooth corduroy | Twelve side hits at the edges of the steep hallway |
 | Old aerial site (L5) | Local knowledge: "the old aerial site with rollers" | Smooth corduroy | Five rollers on its upper half |
 

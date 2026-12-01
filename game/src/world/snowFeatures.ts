@@ -1,7 +1,7 @@
 import { buildCliffs, nearOutcrop, placeRunDrops, placeTowerDrop, TOWER_DROP } from './cliffs'
 import { buildEventCourse, EVENTS } from './events'
-import { laneCoords, type MogulCourse } from './mogulCourse'
-import { buildMoguls } from './moguls'
+import { COURSE_DRESSING, laneCoords, type MogulCourse } from './mogulCourse'
+import { buildMoguls, BUMPS } from './moguls'
 import { buildNaturalFeatures } from './naturalFeatures'
 import type { Resort } from './resort'
 import type { Canopy, SurfaceField } from './surface'
@@ -19,8 +19,12 @@ export function standingMogulCourse(resort: Pick<Resort, 'runs' | 'parks'>): Mog
   return buildEventCourse(resort, def).moguls ?? null
 }
 
-/** Half width of the standing comp lane that the mapped moguls and trees stay out of, metres (outer bumps reach about 6.2). */
-const COMP_LANE_HALF = 7
+/**
+ * Half width of the standing comp lane that the mapped moguls and trees stay
+ * out of, metres: the fence on its right (7 m out) plus a mogul's half width,
+ * so the fence stands on clean snow and no bump rises through it.
+ */
+const COMP_LANE_HALF = COURSE_DRESSING.fence + BUMPS.mogul.width + 0.2
 
 /**
  * What the game lays on the LiDAR before anyone skis it, in build order: rock

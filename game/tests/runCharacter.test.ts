@@ -5,7 +5,7 @@ import { buildSnowFeatures } from '../src/world/snowFeatures'
 import { BUMPS, type Mogul } from '../src/world/moguls'
 import { NATURAL } from '../src/world/naturalFeatures'
 import { EVENTS, buildEventCourse, raceTrack } from '../src/world/events'
-import { laneCoords, lanePoint } from '../src/world/mogulCourse'
+import { COURSE_DRESSING, courseDressing, laneCoords, lanePoint } from '../src/world/mogulCourse'
 import { mainLine } from '../src/world/challenges'
 import { nearestOnPolyline, pointAlong, polylineLength, runHalfWidth, type Point2, type Run } from '../src/world/resort'
 import { createSurfaceSampler } from '../src/world/snow'
@@ -25,6 +25,8 @@ interface Ride {
   longestAir: number
   /** Each spell off the snow: where it started and how long it lasted. */
   airs: { at: Point2; seconds: number }[]
+  /** Where the rider was, every 0.1 s. */
+  track: Point2[]
 }
 
 /**
@@ -48,7 +50,9 @@ function ride(
   s.speed = speed
   let reached = false, crashes = 0, air = 0, longestAir = 0
   const airs: Ride['airs'] = []
-  for (let t = 0; t < seconds && !reached; t += FIXED_DT) {
+  const track: Point2[] = []
+  for (let t = 0, step = 0; t < seconds && !reached; t += FIXED_DT, step++) {
+    if (step % Math.round(0.1 / FIXED_DT) === 0) track.push([s.x, s.z])
     let k = 0, near = Infinity
     path.forEach(([x, z], i) => {
       const d = (x - s.x) ** 2 + (z - s.z) ** 2
@@ -71,7 +75,7 @@ function ride(
     longestAir = Math.max(longestAir, air)
     reached = Math.hypot(end[0] - s.x, end[1] - s.z) < 12
   }
-  return { reached, crashes, longestAir, airs }
+  return { reached, crashes, longestAir, airs, track }
 }
 
 /** Metres along a line to the point nearest (x, z), and metres right (+) or left (-) of it, looking down the line. */
@@ -273,6 +277,44 @@ describe.skipIf(!hasData)('run character off Quickdraw and the T-Bar', () => {
         const off = result.airs.filter((a) => Math.hypot(a.at[0] - x, a.at[1] - z) < 4)
         expect(Math.max(0, ...off.map((a) => a.seconds)), `${air.name} at ${cap} m/s`).toBeGreaterThan(0.5)
       }
+      // The airs throw the rider straight down the lane, well clear of its fence.
+      const inLane = result.track.map(([x, z]) => laneCoords(comp, x, z)).filter(({ s }) => s > 0 && s < comp.length)
+      expect(Math.max(...inLane.map(({ lateral }) => Math.abs(lateral))), `${cap} m/s`).toBeLessThan(COURSE_DRESSING.pads - 1)
     }
+  })
+
+  it("fences Kristi's course down the skier's right on clean snow, pads both edges, and blocks no trail", () => {
+    const comp = snow.comp!
+    const { fence, pads } = courseDressing(comp)
+    // The fence runs the lane's whole length, 7 m right of its centre (the NORAM footage).
+    const ends = fence.map(([x, z]) => laneCoords(comp, x, z))
+    expect(ends).toHaveLength(2)
+    expect(ends[0].s).toBeCloseTo(0, 5)
+    expect(ends[1].s).toBeCloseTo(comp.length, 5)
+    for (const end of ends) expect(end.lateral).toBeCloseTo(COURSE_DRESSING.fence, 5)
+    // Clean snow under it: no bump rises through it and no tree stands in it.
+    for (let d = 0; d <= comp.length; d += 1) {
+      const [x, z] = lanePoint(comp, d, COURSE_DRESSING.fence)
+      expect(snow.moguls.sampleTerrain(x, z)!.height - world.grid.heightAt(x, z), `${d} m down the fence`).toBeLessThan(0.02)
+      expect(snow.clearOfTrees(x, z), `${d} m down the fence`).toBe(false)
+    }
+    // Padded markers in pairs down both edges, inside the fence and clear of the course's bumps.
+    expect(pads).toHaveLength(2 * (Math.floor((comp.length - 2 * COURSE_DRESSING.padInset) / COURSE_DRESSING.padSpacing) + 1))
+    for (const side of [-1, 1]) expect(pads.filter((pad) => Math.sign(laneCoords(comp, pad.x, pad.z).lateral) === side)).toHaveLength(pads.length / 2)
+    for (const pad of pads) {
+      expect(Math.abs(laneCoords(comp, pad.x, pad.z).lateral)).toBeLessThan(COURSE_DRESSING.fence)
+      expect(snow.moguls.sampleTerrain(pad.x, pad.z)!.height - world.grid.heightAt(pad.x, pad.z)).toBeLessThan(0.02)
+    }
+    // It is solid, so it must not cut a trail: no run's line crosses it, and the groomer it borders
+    // lower down (Adrian's Alley) keeps its line well clear of it.
+    const side = (p: Point2, q: Point2, r: Point2) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]))
+    const crosses = (a: Point2, b: Point2) => side(a, b, fence[0]) !== side(a, b, fence[1]) && side(fence[0], fence[1], a) !== side(fence[0], fence[1], b)
+    for (const r of world.resort.runs) {
+      if (r.kind !== 'line') continue
+      for (const part of r.parts) for (let i = 1; i < part.length; i++) expect(crosses(part[i - 1], part[i]), r.name).toBe(false)
+    }
+    const adrians = mainLine(run("Adrian's Alley"))
+    const gap = Math.min(...stretch(adrians, 0, polylineLength(adrians)).map(([x, z]) => Math.sqrt(nearestOnPolyline(x, z, fence).distanceSq)))
+    expect(gap).toBeGreaterThan(4)
   })
 })
