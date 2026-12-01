@@ -58,9 +58,10 @@ export const SKI_GRAPHICS: SkiGraphic[] = ['solid', 'stripes', 'chevron', 'camo'
  * (tools/assets/game_textures.py makes the game copy). They keep their own
  * colours and ignore the outfit's ski colours.
  */
-const ART_GRAPHICS: Partial<Record<SkiGraphic, string>> = {
-  // Broad diagonal stripes in ivory, oxide red, marigold and plum, cut to the deck's 0.28 by 1.56 m.
-  sunset: 'models/rider/board/sunset.webp',
+export const ART_GRAPHICS: Partial<Record<SkiGraphic, { board: string; ski: string }>> = {
+  // Broad diagonal stripes in ivory, oxide red, marigold and plum, cut separately to the deck
+  // (0.28 by 1.56 m) and to a ski (0.13 by 1.83 m) so the bands keep their angle on both.
+  sunset: { board: 'models/rider/board/sunset.webp', ski: 'models/rider/board/sunset-ski.webp' },
 }
 const artLoads = new Map<string, Promise<THREE.Texture | null>>()
 
@@ -257,6 +258,8 @@ export function buildRider() {
   const mat = {
     skiBase: m(0x1d2a36, 0.35, 0.2),
     skiTop: m(0xffc21a, 0.4),
+    /** The snowboard deck: its own material so file-painted graphics can be cut to its shape. */
+    boardTop: m(0xffc21a, 0.4),
     skiEdge: m(0x9aa3ad, 0.25, 0.9),
     jacket: m(0xd42a2f, 0.82),
     jacketPanel: m(0x8f1c20, 0.85),
@@ -384,7 +387,7 @@ export function buildRider() {
     const position = geometry.attributes.position
     const uv = geometry.attributes.uv
     for (let i = 0; i < position.count; i++) uv.setXY(i, (position.getX(i) + 0.14) / 0.28, (position.getZ(i) + half) / (2 * half))
-    const deck = new THREE.Mesh(geometry, mat.skiTop)
+    const deck = new THREE.Mesh(geometry, mat.boardTop)
     const base = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 1.4), mat.skiBase)
     base.rotation.x = Math.PI / 2
     base.position.y = -0.001
@@ -812,30 +815,28 @@ export function buildRider() {
       mat.pantsPatch.color.copy(mat.pants.color).multiplyScalar(0.72)
       mat.helmet.color.set(look.helmet)
       const graphic = look.skiGraphic ?? 'solid'
-      // File-painted top sheets are shared between riders, so only canvas ones are disposed.
-      if (!mat.skiTop.map?.userData.shared) mat.skiTop.map?.dispose()
+      // Skis and the deck share a canvas graphic; file-painted ones are shared between
+      // riders. Dispose only this rider's canvas, once.
+      const old = mat.skiTop.map
+      if (old && !old.userData.shared) old.dispose()
       const art = ART_GRAPHICS[graphic]
       const token = {}
-      mat.skiTop.userData.graphic = token
-      if (art) {
-        // Plain in the ski colour until the art arrives; a later pick wins if it comes first.
-        mat.skiTop.map = null
-        mat.skiTop.color.set(look.skis)
-        void loadArtGraphic(art).then((texture) => {
-          if (!texture || mat.skiTop.userData.graphic !== token) return
+      const canvas = !art && graphic !== 'solid' ? skiGraphicTexture(graphic, look.skis, look.skiAccent ?? '#1b1f24') : null
+      for (const [top, file] of [[mat.skiTop, art?.ski], [mat.boardTop, art?.board]] as const) {
+        top.userData.graphic = token
+        // Plain in the ski colour until any art arrives; a later pick wins if it comes first.
+        top.map = canvas
+        top.color.set(canvas ? 0xffffff : look.skis)
+        top.needsUpdate = true
+        if (!file) continue
+        void loadArtGraphic(file).then((texture) => {
+          if (!texture || top.userData.graphic !== token) return
           texture.userData.shared = true
-          mat.skiTop.map = texture
-          mat.skiTop.color.set(0xffffff)
-          mat.skiTop.needsUpdate = true
+          top.map = texture
+          top.color.set(0xffffff)
+          top.needsUpdate = true
         })
-      } else if (graphic === 'solid') {
-        mat.skiTop.map = null
-        mat.skiTop.color.set(look.skis)
-      } else {
-        mat.skiTop.map = skiGraphicTexture(graphic, look.skis, look.skiAccent ?? '#1b1f24')
-        mat.skiTop.color.set(0xffffff)
       }
-      mat.skiTop.needsUpdate = true
       mat.gaiter.color.set(look.gaiter ?? '#59606b')
       const baggy = (look.pantsStyle ?? look.fit ?? 'baggy') === 'baggy'
       const shape = jacketGeometry(baggy)

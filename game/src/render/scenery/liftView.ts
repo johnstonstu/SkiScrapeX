@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Lift } from '../../world/resort'
 import { quickdrawSign } from './liftSign'
 import { mergedAsset, partsNamed, placeAsset, type AssetSet } from './sceneryAssets'
+import { cladWith, WOOD_TILES } from './woodTiles'
 
 const TOWER_HEIGHT = 11
 /** Surface lift (T-bar) towers are shorter: the rope only has to clear the hangers. */
@@ -224,6 +225,9 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
         station.add(sign.object)
         disposables.push(sign)
         ;(station.userData.housing as { parts: THREE.Mesh[] } | undefined)?.parts.push(sign.object)
+        // The operator hut beside the unload, the first building a free-ski run sees: weathered
+        // silver cedar siding instead of flat grey paint.
+        disposables.push(...cladWith(station, 'hut_grey', WOOD_TILES.silverCedar))
       }
       // A station stands at the ground under its centre; where the slope falls away
       // under a corner (a hut, a leg, the end of the deck), reach down to the snow.
