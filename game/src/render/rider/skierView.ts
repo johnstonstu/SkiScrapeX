@@ -350,6 +350,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   let spinLead = 0
   let wasRail = false
   let railEntry = 0
+  let entryHop = 1
   let entryTurn = 0
   let lastHeading = 0
   /** Travel direction last frame and the smoothed sideways acceleration of the path, m/s². */
@@ -1009,9 +1010,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const nextMode: Mode = pose === 'sit' ? 'sit' : pose === 'stand' ? 'stand' : crashed ? 'crash' : rail ? 'rail' : 'ski'
       if (nextMode !== mode) startFade(nextMode)
 
-      // Rail entry: crouch → hop-extend while the skis swing onto the feature.
+      // Rail entry: crouch → hop-extend while the skis swing onto the feature. Dropping onto it
+      // from a pop or a spin, the legs just soak up the catch.
       if (rail && !wasRail) {
         railEntry = 1
+        entryHop = rail.fromAir ? 0 : 1
         entryTurn = Math.atan2(Math.sin(lastHeading - state.heading), Math.cos(lastHeading - state.heading))
         crouch.v -= 1.6
         crouch.x = Math.min(crouch.x, 0.35)
@@ -1023,7 +1026,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         const hop = Math.sin(railEntry * Math.PI)
         qFlip.setFromAxisAngle(ay.set(0, 1, 0), entryTurn * railEntry * railEntry)
         root.quaternion.multiply(qFlip)
-        root.position.y += hop * 0.34
+        root.position.y += hop * 0.34 * entryHop
         crouch.x += hop * 0.22
       }
       // A cork tilts the spin axis: pitch the body as it spins and it corkscrews.
