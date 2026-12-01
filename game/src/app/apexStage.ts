@@ -139,7 +139,7 @@ export function buildApexStage(
 
   options.phase?.('apex: forest view')
   const lifts = createLiftView(resort.lifts, grid.heightAt, options.scenery?.lifts ?? null)
-  lifts.object.traverse((child) => (child.castShadow = true))
+  lifts.object.traverse((child) => (child.castShadow = !child.userData.noShadow))
   mergeStatic(lifts.object, (object) => Boolean(object.userData.hood))
   scene.add(lifts.object)
   // The Billy Goat Hut is modelled by hand on its OSM footprint, so that shell is not drawn.

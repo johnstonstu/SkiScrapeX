@@ -1,0 +1,18 @@
+{
+    "note": "Prompts copied from the local asset library (SkiScrapeX-assets/output/<pack>/prompts.json). The packs' prompts.json do not record the generator, model or date; confirm them before a public release.",
+    "processed_by": "tools/assets/game_textures.py",
+    "images": [
+        {
+            "source": "resort-race-01/striped-board.webp",
+            "game_file": "game/public/models/rider/board/sunset.webp",
+            "processing": "centre strip cut to the deck's 0.28:1.56 proportions, 184x1024 WebP",
+            "prompt": "Generate high-resolution original flat 2D graphic artwork, no product mockup, no typography, no logos. full bleed portrait 2:3 PRINT ART, four separated by color alone large sweeping diagonal bands in vermilion marigold burnt orange and deep plum cutting across warm ivory, vintage 1980s race snowboard topsheet graphic, shapes extend through all edges, no board silhouette or background, should crop beautifully to a narrow vertical board"
+        },
+        {
+            "source": "winter-resort-02/quickdraw-quad.webp",
+            "game_file": "game/public/textures/signs/quickdraw-quad.webp",
+            "processing": "resized to 1024x341 WebP",
+            "prompt": "Wide 3:1 horizontal enamel sign. Prominent original Quickdraw Quad lift illustration: FRONT VIEW of exactly FOUR distinct skiers sitting side by side across ONE single wide chairlift bench. Four separate helmeted heads in a row, four jackets alternating cyan, white, lime, cyan, four pairs of dangling skis, one overhanging support arm connected to one cable. Place chair on left third. Right two thirds large legible uppercase lettering QUICKDRAW QUAD. Midcentury ski resort enamel sign, navy #1e225c, sky blue, ivory and a small heritage lime accent #98bc3e, flat frontal full bleed production artwork, no brand logos or additional chairs."
+        }
+    ]
+}

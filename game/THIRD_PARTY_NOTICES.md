@@ -80,6 +80,13 @@ assigned to the user; it is shipped here under the project's MIT licence.
 Outputs are not guaranteed unique. The exact prompts, model and dates are in
 `tools/assets/prompts/`. Raw generations are not kept in the repository.
 
+The striped snowboard top sheet (`public/models/rider/board/sunset.webp`) and
+the Quickdraw Quad panel (`public/textures/signs/quickdraw-quad.webp`) come from
+the project's local AI-generated asset library, cropped and compressed by
+`tools/assets/game_textures.py`. Their prompts are in
+`tools/assets/prompts/asset-library-slice1.json`; the generator and date for
+that library are still to be recorded before a public release.
+
 ## three.js
 
 The game is built on [three.js](https://threejs.org) (`three` on npm), bundled
