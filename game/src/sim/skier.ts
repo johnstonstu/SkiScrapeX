@@ -351,7 +351,11 @@ export function stepSkier(
   }
   const jump = Boolean(input.jump)
   // A crouch let go without a flick is standing up (two-stick skis), not a pop.
-  const released = state.jumpHeld && !jump && !input.noPop
+  // A nollie has no crouch to let go of: it pops on the flick itself, once.
+  const nollie = Boolean(state.legs) && input.legs?.pop === 'nollie' && !state.legs!.popped
+  if (state.legs) state.legs.popped = Boolean(input.legs?.pop)
+  if (nollie && state.grounded) state.popCharge = Math.max(state.popCharge, LEGS.nollieCharge)
+  const released = (state.jumpHeld && !jump && !input.noPop) || nollie
   state.jumpHeld = jump
   // Two-stick skis: a flick that swings sideways throws the spin that way (the wind-up).
   if (state.legs && released && input.legs?.throw) state.windup = clamp(input.legs.throw, -1, 1)

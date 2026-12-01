@@ -57,10 +57,16 @@ describe('two-stick skis: the sticks', () => {
     expect(letGo.reads.find((r) => r.t > 0.32 && r.t < 0.3 + FLICK.window)!.read.jump).toBe(true)
   })
 
+  it('only the tails load crouches: weight on the tips stays standing and a nollie pops from the flick', () => {
+    const { reads } = run((t) => (t < 0.3 ? both(0.9) : both(-0.8)), 0.6)
+    expect(reads.some((r) => r.read.jump)).toBe(false)
+    expect(reads.some((r) => r.read.legs.pop === 'nollie')).toBe(true)
+  })
+
   it('after a pop the sticks must come back before the next load', () => {
     // Flick up and hold up: no second load (it would read as a nollie) until the sticks centre.
-    const { reads } = run((t) => both(t < 0.3 ? -0.9 : t < 0.36 ? -0.9 + ((t - 0.3) / 0.06) * 1.6 : t < 1 ? 0.9 : t < 1.2 ? 0 : 0.9), 1.5)
-    expect(reads.filter((r) => r.t > 0.5 && r.t < 1).some((r) => r.read.jump)).toBe(false)
+    const { reads } = run((t) => both(t < 0.3 ? -0.9 : t < 0.36 ? -0.9 + ((t - 0.3) / 0.06) * 1.6 : t < 1 ? 0.9 : t < 1.2 ? 0 : -0.9), 1.5)
+    expect(reads.filter((r) => r.t > 0.5 && r.t < 1).some((r) => r.read.jump || r.read.legs.pop)).toBe(false)
     expect(reads.filter((r) => r.t > 1.25).some((r) => r.read.jump)).toBe(true)
   })
 

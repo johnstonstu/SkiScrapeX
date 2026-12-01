@@ -136,6 +136,9 @@ export const LEGS = {
   /** A butter counts up to this far round (a longer one still swivels, but scores and names as this), degrees. */
   butterMaxDeg: 540,
 
+  /** A nollie pops with at least this much of a full crouch's charge (it has no crouch to charge). */
+  nollieCharge: 0.6,
+
   /** In the air: how far apart the sticks must be to pose the legs, and how long a pose must be held to count. */
   poseLevel: 0.6,
   poseMinTime: 0.25,
@@ -311,6 +314,8 @@ export interface LegState {
   pose: LegPose | null
   /** Radians left (signed) of the swivel into line after a butter is let go; 0 when not settling. */
   settle: number
+  /** A flick's pop flag has been acted on (it is held for a few steps). */
+  popped: boolean
   /** Swivel rate a pop would carry into a spin, rad/s: the butter's, fading for `carryTime` after it stops. */
   carry: number
   /** A butter that ended on the snow: it scores once `carryTime` has passed, unless a pop takes it into the air first. */
@@ -331,5 +336,5 @@ export interface PendingButter {
 }
 
 export function newLegState(tech: LegTechnique): LegState {
-  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, carry: 0, pending: null }
+  return { tech, progress: 0, pressTime: 0, pressHeld: 0, press: 0, buttering: false, butter: 0, pivotRate: 0, grip: 1, yaw: 1, skidShown: 0, pose: null, settle: 0, popped: false, carry: 0, pending: null }
 }

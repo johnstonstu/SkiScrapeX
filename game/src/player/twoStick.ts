@@ -73,7 +73,7 @@ export interface TwoStickRead {
   pitch: number
   /** Steer + body: left stick forward pushes along, or tucks at speed. (One stick per ski tucks on a button.) */
   tuck: boolean
-  /** A pop is loaded (crouched and charging). */
+  /** An ollie is loaded on the tails (crouched and charging). */
   jump: boolean
   /** The load was let go without a flick: stand up, do not pop. */
   noPop: boolean
@@ -189,7 +189,9 @@ export function createTwoStick() {
         pitch: Math.abs(pitchFrom) > PITCH_LEVEL ? pitchFrom : 0,
         // One stick per ski has no stick left for a tuck: it is on a button (X / Square), which works in both styles.
         tuck: body && leftFore >= LEGS.pressLevel && Math.abs(leftFore) >= Math.abs(sticks.lx),
-        jump: phase === 'loaded' || phase === 'leaving',
+        // Only the tails load crouches (the ollie). Weight on the tips is a press or a lean forward: it
+        // stays standing, and a nollie pops straight from the flick (`legs.pop`).
+        jump: (phase === 'loaded' || phase === 'leaving') && side < 0,
         noPop: now < standUntil,
       }
     },

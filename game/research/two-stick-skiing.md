@@ -52,8 +52,9 @@ the skis with it.
 - Rails: the right stick presses and balances; the press and the crouch share its up and down.
 - The readout still draws two skis; it wants a weight dot on one pad.
 - Whether a hop 180 should need the held crouch (0.2 s) or any flick with the left stick over.
-- Animation in-betweens: the hands and poles through a lean, the crouch while a flick is loaded,
-  butter and press body shapes, the weight moving through a turn.
+- Animation in-betweens: the hands and poles through a lean, butter and press body shapes, the
+  weight moving through a turn. (Only the tails load crouches now: weight on the tips stays
+  standing and a nollie pops from the flick, `LEGS.nollieCharge`.)
 
 ## The ski model, as one stick per ski drives it
 
@@ -115,8 +116,8 @@ word for what the sticks are doing and the grip and turn rate against the sticks
 ## What to feel for
 
 1. Whether the lean is now dramatic enough, and plain left-stick skiing still feels complete.
-2. Loading a flick crouches for as long as the sticks are held up or down, which includes leaning
-   on the tips through a turn.
+2. Pulling the right stick down crouches for as long as it is held (the ollie load), so a tail
+   press is a crouched press. Weight on the tips does not crouch.
 3. Moving the weight from tips to tails quickly while carving does not pop a nollie (it would
    otherwise read as a flick). Tails to tips in a carve still ollies. Check that neither surprises.
 4. Whether the grip and tightening from good timing are big enough to feel, and small enough that
