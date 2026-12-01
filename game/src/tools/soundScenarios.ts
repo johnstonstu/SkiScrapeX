@@ -67,8 +67,8 @@ const solo = (shout: Shout, pitch: number, seconds: number, woman: boolean): Che
 
 /** Each kind of shout and clap on its own, from a chair 14 m ahead and 10 m up, with nothing else going on. */
 const CHEER_PARTS: [string, CheerPlan][] = [
-  ['whoop (woman)', solo('woo', 1010, 0.8, true)],
-  ['whoop (man)', solo('woo', 700, 0.7, false)],
+  ['whoop (woman)', solo('woo', 880, 0.8, true)],
+  ['whoop (man)', solo('woo', 610, 0.7, false)],
   ['yeww (man)', solo('yeww', 420, 1, false)],
   ['yeww (woman)', solo('yeww', 600, 0.9, true)],
   ['yeah (man)', solo('yeah', 265, 0.48, false)],

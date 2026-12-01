@@ -338,13 +338,9 @@ export function createGoals(options: {
         const n = Math.hypot(ax - x, az - z) || 1
         return { id, kind, name, x, z, dirX: (ax - x) / n, dirZ: (az - z) / n }
       }
-      const all = [
-        ...parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, site.featureLine ?? site.line), challenge: () => this.park(site) })),
-        // Longest runs first, so where two runs share a top the longer one gets the wand.
-        ...[...featuredTimed]
-          .sort((a, b) => polylineLength(lineOf(b)) - polylineLength(lineOf(a)))
-          .map((run) => ({ start: wand(`time:${run.name}`, 'time', run.name, lineOf(run)), challenge: () => this.timed(run) })),
-      ]
+      // Park drop-ins only. A "TIMED RUN · START" banner stood over the top of every featured run
+      // (48 of them) and Stu found them too many (2026-12-01 playtest); timed runs start from the menu.
+      const all = parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, site.featureLine ?? site.line), challenge: () => this.park(site) }))
       // Banners closer than this would overlap: keep the first.
       const kept: typeof all = []
       for (const one of all) if (kept.every((other) => Math.hypot(other.start.x - one.start.x, other.start.z - one.start.z) > 16)) kept.push(one)
