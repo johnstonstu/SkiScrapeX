@@ -36,7 +36,7 @@ const SPECS: Record<Exclude<GarmentPrint, 'none'>, PrintSpec> = {
   buffalo: { file: 'buffalo.jpg', tile: 0.26, ink: 'dark', strength: 0.88 },
   camo: { file: 'camo.jpg', tile: 0.55, ink: 'accent', strength: 1 },
   knit: { file: 'knit.jpg', tile: 0.22, ink: 'light', invert: true, strength: 0.9 },
-  retro: { file: 'retro.jpg', tile: 0.4, ink: 'accent', strength: 1 },
+  retro: { file: 'retro.jpg', tile: 0.4, ink: 'accent', invert: true, strength: 1 }, // shapes on a black ground: the ground is the jacket colour
 }
 
 const INK_DARK = new THREE.Color('#1b1f24')
