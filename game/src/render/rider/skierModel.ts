@@ -47,6 +47,8 @@ export interface RiderLook {
   backpack?: boolean
   /** Printed jacket fabric (garmentPrints.ts). */
   print?: GarmentPrint
+  /** Hair colour, seen under soft hats. */
+  hair?: string
 }
 
 export type SkiGraphic = 'solid' | 'stripes' | 'chevron' | 'camo' | 'fade' | 'checker' | 'sunset' | 'topo' | 'nugget'
@@ -230,6 +232,10 @@ export type RiderRig = ReturnType<typeof buildRider>
  * (+1 left, -1 right).
  */
 export const REST_HIP_HEIGHT = 1.14
+
+/** Hair colours to pick from (and for riders on the hill); the first is the default. */
+export const HAIR_COLOURS = ['#4a3424', '#1b1712', '#8a5a33', '#d8b26a', '#b4482a', '#e6e2da']
+export const DEFAULT_HAIR = HAIR_COLOURS[0]
 export const REST_ARM_SPREAD = 0.6
 export const REST_LEG_SPREAD = 0.06
 
@@ -708,6 +714,8 @@ export function buildRider() {
       head_face: { base: look.gaiter ?? '#59606b', accent: '#e2b08a', trim: '#3b2a20' },
       head_goggles: { base: '#15181c', accent: '#15181c', trim: accent },
       head_goggles_helmet: { base: '#15181c', accent: '#15181c', trim: accent },
+      head_goggles_snug: { base: '#15181c', accent: '#15181c', trim: accent },
+      head_hair: { base: look.hair ?? DEFAULT_HAIR, accent: '#' + new THREE.Color(look.hair ?? DEFAULT_HAIR).multiplyScalar(0.7).getHexString(), trim: dark },
       head_helmet: { base: look.helmet, accent: look.helmet, trim: '#15181c' },
       head_visor: { base: look.helmet, accent: look.helmet, trim: '#15181c' },
       head_beanie: { base: look.helmet, accent, trim: dark },

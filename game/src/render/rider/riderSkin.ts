@@ -20,12 +20,12 @@ import { createGarmentMaterial, createRiderWeather, type GarmentSurface, type Ri
 import { buildPackStraps } from './packStraps'
 import { applyPrint, type GarmentPrint } from './garmentPrints'
 
-export type JacketStyle = 'shell' | 'parkrat' | 'racer' | 'hoodie' | 'puffer' | 'anorak'
+export type JacketStyle = 'shell' | 'parkrat' | 'racer' | 'hoodie' | 'puffer' | 'anorak' | 'onepiece'
 export type PantsStyle = 'baggy' | 'slim' | 'race' | 'bib'
 export type GloveStyle = 'mitt' | 'glove' | 'pipe'
 export type Headwear = 'helmet' | 'visor' | 'beanie' | 'pom' | 'bucket' | 'cap'
 
-export const JACKET_STYLES: JacketStyle[] = ['shell', 'parkrat', 'racer', 'hoodie', 'puffer', 'anorak']
+export const JACKET_STYLES: JacketStyle[] = ['shell', 'parkrat', 'racer', 'hoodie', 'puffer', 'anorak', 'onepiece']
 export const PANTS_STYLES: PantsStyle[] = ['baggy', 'slim', 'race', 'bib']
 export const GLOVE_STYLES: GloveStyle[] = ['mitt', 'glove', 'pipe']
 export const HEADWEAR: Headwear[] = ['helmet', 'visor', 'beanie', 'pom', 'bucket', 'cap']
@@ -36,8 +36,17 @@ export const HEADWEAR: Headwear[] = ['helmet', 'visor', 'beanie', 'pom', 'bucket
  * else wears them on the head.
  */
 export function gogglesFor(headwear: Headwear): string | null {
-  return headwear === 'helmet' ? 'head_goggles_helmet' : headwear === 'visor' ? null : 'head_goggles'
+  if (headwear === 'helmet') return 'head_goggles_helmet'
+  if (headwear === 'visor') return null
+  // Under a cap or a bucket hat the strap hugs the head; a beanie's cuff needs the wider one.
+  return headwear === 'cap' || headwear === 'bucket' ? 'head_goggles_snug' : 'head_goggles'
 }
+
+/** Hair shows from under soft hats, not from under a helmet. */
+export const showsHair = (headwear: Headwear): boolean => headwear !== 'helmet' && headwear !== 'visor'
+
+/** A one-piece suit covers the legs, so no pants are drawn under it. */
+export const wearsPants = (jacket: JacketStyle): boolean => jacket !== 'onepiece'
 
 /**
  * How one hand is held, 0..1 each. Both 0 is the fist round a pole grip the
@@ -79,7 +88,15 @@ export function loadGarmentMaps(asset: RiderAsset, names?: Iterable<string>): Pr
 /** The garments a rider shows for one outfit choice. */
 export function garmentsFor(choice: { jacket: JacketStyle; pants: PantsStyle; gloves: GloveStyle; headwear: Headwear }): string[] {
   const goggles = gogglesFor(choice.headwear)
-  return [`jacket_${choice.jacket}`, `pants_${choice.pants}`, `gloves_${choice.gloves}`, 'head_face', ...(goggles ? [goggles] : []), `head_${choice.headwear}`]
+  return [
+    `jacket_${choice.jacket}`,
+    ...(wearsPants(choice.jacket) ? [`pants_${choice.pants}`] : []),
+    `gloves_${choice.gloves}`,
+    'head_face',
+    ...(goggles ? [goggles] : []),
+    ...(showsHair(choice.headwear) ? ['head_hair'] : []),
+    `head_${choice.headwear}`,
+  ]
 }
 
 /** A 1x1 stand-in so a garment's material compiles with its final maps before the JPEGs arrive. */
@@ -226,12 +243,15 @@ const SURFACE: Record<string, GarmentSurface> = {
   pants_baggy: { roughness: 0.82, loose: 0.007, band: [0.25, 0.95] },
   pants_slim: { roughness: 0.8, loose: 0.003, band: [0.25, 0.7] },
   jacket_anorak: { roughness: 0.74, sheen: 0.16, loose: 0.006, band: [0.88, 1.25], sleeve: 0.6 },
+  jacket_onepiece: { roughness: 0.62, sheen: 0.18, loose: 0.003, band: [0.25, 0.6], sleeve: 0.4 },
   pants_race: { roughness: 0.6, sheen: 0.15 },
   pants_bib: { roughness: 0.72, sheen: 0.16, loose: 0.005, band: [0.25, 0.85] },
   head_helmet: { roughness: 0.3, metalness: 0.05, sheen: 0 },
   head_visor: { roughness: 0.3, metalness: 0.05, sheen: 0 },
   head_goggles: { roughness: 0.5, sheen: 0.05 },
   head_goggles_helmet: { roughness: 0.5, sheen: 0.05 },
+  head_goggles_snug: { roughness: 0.5, sheen: 0.05 },
+  head_hair: { roughness: 0.7, sheen: 0.35 },
   head_pom: { roughness: 0.95, sheen: 0.3 },
   head_bucket: { roughness: 0.85, sheen: 0.2 },
   head_face: { roughness: 0.78, sheen: 0.25 },

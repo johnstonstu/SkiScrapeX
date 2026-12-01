@@ -639,13 +639,14 @@ def pants(spec):
     return parts
 
 
-def finger_chain(root, d0, curl, bends, lengths, radius, sides=6, spread=0.007, taper=0.78):
+def finger_chain(root, d0, curl, bends, lengths, radius, sides=6, spread=0.007, taper=0.78, root_scale=1.0):
     """
     A finger: a tube along a centreline that leaves `root` heading d0 and bends toward
     `curl` by bends[j] radians at the knuckle and at each later joint. radius is
     (half width, half thickness). The vertex count and order depend only on the number
     of joints and sides, never on the pose, so the same call with other angles gives a
-    shape key. The root is left open: it sits inside the palm.
+    shape key. The root is left open: it sits inside the palm (root_scale below 1
+    shrinks the first ring so its edge stays buried and the tube swells out of the palm).
     """
     d0, curl = Vector(d0).normalized(), Vector(curl)
     curl = (curl - d0 * curl.dot(d0)).normalized()
@@ -673,7 +674,7 @@ def finger_chain(root, d0, curl, bends, lengths, radius, sides=6, spread=0.007, 
     rings = []
     for i, s in enumerate(stops):
         pos, normal = frame(s)
-        k = taper if i == len(stops) - 1 else lerp(1.0, 0.93, s / total)
+        k = taper if i == len(stops) - 1 else root_scale if i == 0 else lerp(1.0, 0.93, s / total)
         rings.append([bm.verts.new(pos + side * (radius[0] * k * math.cos(2 * math.pi * q / sides)) + normal * (radius[1] * k * math.sin(2 * math.pi * q / sides))) for q in range(sides)])
     tip = bm.verts.new(frame(total)[0])
     for lo, hi in zip(rings, rings[1:]):
@@ -688,15 +689,83 @@ def finger_chain(root, d0, curl, bends, lengths, radius, sides=6, spread=0.007, 
 # grip); relax and open become shape keys. Per shape: palm radii as factors of the fist's
 # and its centre, the knuckle row (y, z), finger bends at the three joints for the index
 # and the little finger (the two between are interpolated), how far the fingers fan out,
-# and the thumb's root, heading and bends. x values are for the left hand, thumb side negative.
+# the thumb's root, heading and bends, and how much of the mitten pad's width and
+# thickness is left (it flattens to the open palm's own section, so the open mitt is
+# one flat mitten and not a palm with a sleeve on it). x values are for the left hand,
+# thumb side negative.
 HAND_SHAPES = {
-    "grip": dict(palm=(1.0, 1.0, 1.0), centre=(-0.035, 0.0), square=1.0, knuckle=(-0.073, 0.012), bends=((1.45, 1.6, 1.0), (1.45, 1.6, 1.0)), fan=0.0,
+    "grip": dict(pad=(1.0, 1.0), palm=(1.0, 1.0, 1.0), centre=(-0.035, 0.0), square=1.0, knuckle=(-0.073, 0.012), bends=((1.45, 1.6, 1.0), (1.45, 1.6, 1.0)), fan=0.0,
                  thumb=((-0.015, 0.009, 0.03), (-0.717, -0.697, 0.0), (0.0, 0.0))),
-    "relax": dict(palm=(1.02, 1.0, 0.66), centre=(-0.037, 0.002), square=0.9, knuckle=(-0.076, 0.004), bends=((0.3, 0.45, 0.3), (0.55, 0.7, 0.45)), fan=0.035,
+    "relax": dict(pad=(0.95, 0.86), palm=(1.02, 1.0, 0.66), centre=(-0.037, 0.002), square=0.9, knuckle=(-0.076, 0.004), bends=((0.3, 0.45, 0.3), (0.55, 0.7, 0.45)), fan=0.035,
                   thumb=((-0.02, -0.004, 0.018), (-0.5, -0.82, 0.28), (0.1, 0.3))),
-    "open": dict(palm=(1.06, 0.98, 0.5), centre=(-0.04, 0.0), square=0.75, knuckle=(-0.08, 0.0), bends=((-0.05, 0.03, 0.0), (-0.05, 0.03, 0.0)), fan=0.13,
+    "open": dict(pad=(0.94, 0.78), palm=(1.06, 0.98, 0.5), centre=(-0.04, 0.0), square=0.75, knuckle=(-0.08, 0.0), bends=((-0.05, 0.03, 0.0), (-0.05, 0.03, 0.0)), fan=0.13,
                  thumb=((-0.026, -0.012, 0.006), (-0.86, -0.5, 0.08), (0.0, -0.12))),
 }
+
+
+def onepiece(spec):
+    """
+    A one-piece suit: the jacket's torso and sleeves and the pants' legs as one tube
+    graph, rooted at the crotch. Worn with no pants. It follows the torso and leg bones
+    by distance, like the pants do at the hips; no hem bones.
+    """
+    g = Graph()
+    wx, wz = spec["waist"]
+    cx, cz = spec["chest"]
+    hx, hz = spec["hips"]
+    rows = [(1.0, (hx * 0.94, hz * 0.97)), (1.1, (hx, hz))]
+    for y in (1.19, 1.3, 1.42, 1.52):
+        t = sstep(1.19, 1.5, y)
+        rows.append((y, (lerp(wx, cx, t), lerp(wz, cz, t))))
+    rows += [
+        (1.6, (cx * 0.98, cz * 0.98)),
+        (1.68, (cx * 0.78, cz * 0.86)),
+        (1.74, (spec["collar"][0], spec["collar"][0])),
+        (spec["collar"][1] + 0.045, (spec["collar"][0] * 0.97, spec["collar"][0] * 0.97)),
+    ]
+    ids = g.chain([((0, y, -0.003), r) for y, r in rows])
+    for side in ("L", "R"):
+        g.chain(arm_points(side, sizes=spec["sleeve"]), ids[[r[0] for r in rows].index(1.6)])
+        th, kn, an = J["thigh_" + side], J["shin_" + side], ankle(side)
+        d = (an - kn).normalized()
+        t0, t1, k, c, h = spec["leg"]
+        g.chain([
+            (lerp(th, kn, 0.18) + Vector((0, -0.04, 0)), (t0, t0)),
+            (lerp(th, kn, 0.6), (t1, t1)),
+            (kn, (k, k * 1.04)),
+            (lerp(kn, an, 0.5), (c, c)),
+            (an - d * 0.05, (h, h)),
+        ], ids[0])
+    torso = torso_sculpt(spec)
+
+    def sculpt(p, bone, t, out):
+        if bone.startswith("thigh"):
+            return pants_sculpt(p, bone, t, out)
+        if bone.startswith("shin"):
+            # The hems bell out over the boots.
+            return pants_sculpt(p, bone, t, out) + 0.024 * sstep(0.55, 1.0, t)
+        h = torso(p, bone, t, out)
+        if bone in ("hips", "spine", "chest"):
+            # The belt stands a little proud of the cinched waist; the seat fills out below it.
+            h += 0.004 * sstep(SUIT_BELT[0] - 0.012, SUIT_BELT[0], p.y) * sstep(SUIT_BELT[1] + 0.012, SUIT_BELT[1], p.y)
+            h += 0.012 * gauss(p.y, 1.04, 0.07) * max(0.0, -out.z)
+        return h
+
+    parts = Parts()
+    me = g.mesh(subdiv=2)
+    radial(me, sculpt)
+    open_collar(me, spec["collar"][1])
+    parts.add_mesh(me, {"bones": TORSO_BONES + LEG_BONES[1:]})
+    return parts
+
+
+SUIT_BELT = (1.172, 1.214)  # bottom and top of the one-piece's belt
+SUIT_GUARD = 0.42           # top of its leg hem guards
+
+
+def suit_yoke(x, y):
+    """Height above the one-piece's chevron yoke seam, which dips to a point at the centre front and back."""
+    return y - (1.47 + 0.5 * abs(x))
 
 
 def gloves(kind, shape="grip"):
@@ -735,7 +804,8 @@ def gloves(kind, shape="grip"):
         # Fingers hang from the knuckles and curl forward and up into the palm: one mitten pad or four fingers.
         if kind == "mitt":
             bends = [lerp(a, b, 0.5) for a, b in zip(*pose["bends"])]
-            pad = finger_chain((sgn * 0.006, ky + 0.012, kz), down, front, bends, (0.034, 0.044, 0.028), (0.051, 0.0285), sides=10, taper=0.66)
+            pad = finger_chain((sgn * 0.006 * pose["pad"][0], ky + 0.012, kz), down, front, bends, (0.034, 0.044, 0.028),
+                               (0.051 * pose["pad"][0], 0.0285 * pose["pad"][1]), sides=10, taper=0.66, root_scale=0.78)
             parts.add_bm(pad, piece, place)
         else:
             r = 0.012 if kind == "glove" else 0.0105
@@ -853,13 +923,35 @@ def head_part(kind):
         parts.add_bm(crown, rigid, place)
         brim = cylinder(0.11, 0.11, 0.008, seg=20)
         for v in brim.verts:
-            v.co = Vector((v.co.x * 0.95, v.co.y + 0.175 - v.co.z * 0.03, v.co.z * 0.75 + 0.15))
+            # Set above the goggle frame and tipped up a little, so it clears the goggles under it.
+            v.co = Vector((v.co.x * 0.95, v.co.y + 0.2015 + v.co.z * 0.04, v.co.z * 0.75 + 0.15))
         shell(brim, lambda c: True)
         parts.add_bm(brim, rigid, place)
         button = sphere(0.012, 8, 6)
         for v in button.verts:
             v.co.y += 0.29
         parts.add_bm(button, rigid, place)
+    elif kind == "hair":
+        # Short hair for the hats that leave the head bare below them: a shell over the
+        # skull from the temples round the back, from just over the top of the gaiter up
+        # to where every hat has taken over. It stays inside the snug goggle strap and
+        # every hat's crown, and its edges turn in to the skull so nothing gapes.
+        front = 1.02  # radians from straight ahead where the hair starts, just behind the goggle frame's ends
+
+        def hair_point(u, v):
+            a = math.pi + u * (math.pi - front)
+            edge = sstep(1.0, 0.86, abs(u))
+            # The hairline: lowest at the nape, a little higher over the ears, with a sideburn at the front; ragged.
+            low = 0.092 + 0.012 * sstep(0.25, 0.6, abs(u)) * sstep(1.0, 0.8, abs(u)) + 0.004 * math.sin(a * 11.0) * edge
+            t = (v + 1) / 2
+            lip = sstep(0.0, 0.2, t)                 # the bottom row tucks in under the hair
+            y = lerp(low, 0.215, max(0.0, (t - 0.2) / 0.8)) + 0.004 * (1 - lip)
+            k = math.sqrt(max(0.05, 1 - ((y - 0.135) / 0.113) ** 2))
+            # Off the skull by a centimetre at the nape (clear of the gaiter), thinning toward the crown.
+            thick = lerp(0.0105, 0.004, sstep(0.105, 0.2, y)) * edge * lip - 0.003 * (1 - edge * lip)
+            return Vector(((0.097 * k + thick) * math.sin(a), y, (0.105 * k + thick) * math.cos(a)))
+
+        parts.add_bm(surface_grid(26, 5, hair_point), rigid, place)
     elif kind == "pom":
         # A tall chunky bobble hat: a deep rolled cuff, a crown that stands well above
         # the head, and a big pom on the pom bone. The cuff has the same girth as the
@@ -895,6 +987,12 @@ def head_part(kind):
             t = max(0.0, (math.hypot(v.co.x, v.co.z / 1.07) - inner) / (outer - inner))
             # It hangs lower round the sides and back, where it shades the goggle strap.
             v.co.y -= 0.022 * t ** 1.8 * sstep(0.7, 1.6, abs(a))
+            # Narrower and limper at the sides, where an arm thrown round the head would meet it.
+            side = math.sin(a) ** 2
+            pull = 1 - 0.3 * side * t * (outer - inner) / max(1e-6, math.hypot(v.co.x, v.co.z / 1.07))
+            v.co.x *= pull
+            v.co.z *= pull
+            v.co.y -= 0.02 * t ** 1.8 * side
             # Soft cloth: the edge wanders up and down a little.
             v.co.y += t * t * (0.006 * math.sin(3 * a + 1.0) + 0.004 * math.sin(5 * a + 0.4))
         bmesh.ops.solidify(brim, geom=list(brim.faces), thickness=0.006)
@@ -945,7 +1043,7 @@ def head_part(kind):
                 x, y, z = v.co
                 v.co = Vector((sx * 0.1495 + y, 0.163 + x, z + 0.149 * 1.1 * math.cos(span)))
             parts.add_bm(hinge, rigid, place)
-    elif kind in ("goggles", "goggles_helmet"):
+    elif kind in ("goggles", "goggles_helmet", "goggles_snug"):
         # A frame wrapped round the face: tall at the middle with a nose cut-out,
         # tapering to rounded ends at the temples; a lens standing proud of it on a
         # rim; strap round the back.
@@ -982,18 +1080,22 @@ def head_part(kind):
         parts.add_bm(rim, rigid, place)
         if kind == "goggles":
             # Round the head, just outside a beanie's cuff (0.137 by 0.143), which it would otherwise cut through.
-            start, rx, rz, rise = reach * 0.97, 0.139, 0.1455, 0.0
+            start, rx, rz, rise, height, half, ease = reach * 0.97, 0.139, 0.1455, 0.0, 0.158, 0.017, 0.12
+        elif kind == "goggles_snug":
+            # Hugging the head (over head_hair) just above the ears, for hats that leave the head bare there.
+            # It runs below the cap's crown and inside it, and comes in from the frame over a longer stretch.
+            start, rx, rz, rise, height, half, ease = reach * 0.97, 0.108, 0.116, 0.0, 0.148, 0.011, 0.5
         else:
             # Round the outside of the helmet shell (head_helmet: 0.146 by 0.161), climbing a little toward the back.
             # It leaves the frame where the shell's brim starts to cover the temples.
-            start, rx, rz, rise = 0.98, 0.1485, 0.1635, 0.012
+            start, rx, rz, rise, height, half, ease = 0.98, 0.1485, 0.1635, 0.012, 0.158, 0.017, 0.12
 
         def strap_point(u, v):
             a = math.pi + (math.pi - start) * u
             # Outriggers: the first few degrees step out from the frame to the strap's radius.
-            out = sstep(0.0, 0.12, (1 - abs(u)) * (math.pi - start))
+            out = sstep(0.0, ease, (1 - abs(u)) * (math.pi - start))
             back = sstep(0.5, -0.9, math.cos(a))
-            return Vector((lerp(0.131, rx, out) * math.sin(a), 0.158 + rise * back + v * 0.017, lerp(0.131 * 1.1, rz, out) * math.cos(a)))
+            return Vector((lerp(0.131, rx, out) * math.sin(a), height + rise * back + v * half, lerp(0.131 * 1.1, rz, out) * math.cos(a)))
 
         parts.add_bm(surface_grid(24, 1, strap_point, thickness=0.003), rigid, place)
         if kind == "goggles_helmet":
@@ -1069,6 +1171,9 @@ GARMENTS = {
     "jacket_hoodie": dict(kind="jacket", tex=1024, spec=dict(hem=0.98, hem_k=0.94, waist=(0.212, 0.155), chest=(0.218, 0.158), collar=(0.105, 1.78), sleeve=(0.09, 0.082, 0.075, 0.062), hood=(0.128, 1.1, -0.3), cords=True)),
     "jacket_puffer": dict(kind="jacket", tex=1024, spec=dict(hem=1.02, waist=(0.215, 0.16), chest=(0.225, 0.168), collar=(0.122, 1.865), sleeve=(0.094, 0.084, 0.078, 0.07), shape=puff(0.085, 0.012))),
     "jacket_anorak": dict(kind="jacket", tex=1024, spec=dict(hem=0.92, hem_k=0.98, hem_dip=0.035, pinch=0.0, waist=(0.228, 0.168), chest=(0.228, 0.166), collar=(0.122, 1.85), sleeve=(0.096, 0.088, 0.082, 0.07), hood=(0.125, 1.1, -0.3), shape=anorak_shape)),
+    # A one-piece suit, worn with no pants. hem is where its front zip ends, at the crotch.
+    "jacket_onepiece": dict(kind="jacket", tex=1024, spec=dict(onepiece=True, hem=1.0, pinch=0.014, hips=(0.176, 0.138), waist=(0.184, 0.134), chest=(0.204, 0.148), collar=(0.118, 1.865),
+                                                               sleeve=(0.084, 0.074, 0.067, 0.063), leg=(0.108, 0.098, 0.09, 0.088, 0.096))),
     # Pants
     "pants_baggy": dict(kind="pants", tex=1024, spec=dict(waist=(0.19, 0.145), leg=(0.118, 0.108, 0.1, 0.098, 0.106), shape=baggy_pants)),
     "pants_slim": dict(kind="pants", tex=1024, spec=dict(waist=(0.175, 0.13), leg=(0.1, 0.09, 0.083, 0.08, 0.084))),
@@ -1083,6 +1188,8 @@ GARMENTS = {
     "head_face": dict(kind="head", tex=512, spec="face"),
     "head_goggles": dict(kind="head", tex=512, spec="goggles"),
     "head_goggles_helmet": dict(kind="head", tex=512, spec="goggles_helmet"),
+    "head_goggles_snug": dict(kind="head", tex=512, spec="goggles_snug"),
+    "head_hair": dict(kind="head", tex=512, spec="hair"),
     "head_helmet": dict(kind="head", tex=512, spec="helmet"),
     "head_beanie": dict(kind="head", tex=512, spec="beanie"),
     "head_cap": dict(kind="head", tex=512, spec="cap"),
@@ -1095,6 +1202,8 @@ GARMENTS = {
 def make_low(name):
     g = GARMENTS[name]
     builder = {"jacket": jacket, "pants": pants, "gloves": gloves, "head": head_part}[g["kind"]]
+    if g["kind"] == "jacket" and g["spec"].get("onepiece"):
+        builder = onepiece
     parts = builder(g["spec"])
     obj = parts.to_object(name)
     obj["kind"] = g["kind"]
@@ -1130,6 +1239,7 @@ def groove(d, width, depth):
 def fabric_detail(name, p, n, piece):
     """Height offset (metres) for the displaced bake source."""
     kind = GARMENTS[name]["kind"]
+    suit = name == "jacket_onepiece"  # a jacket above the crotch, pants below it
     h = 0.0
     if kind in ("jacket", "pants"):
         # Soft draping folds and fine creases.
@@ -1144,19 +1254,19 @@ def fabric_detail(name, p, n, piece):
         # Fabric hangs: long vertical folds that wander with noise.
         if kind == "jacket" and p.y < 1.4:
             a = math.atan2(p.x, p.z)
-            hang = sstep(1.4, 1.1, p.y)
+            hang = sstep(1.4, 1.1, p.y) * (sstep(1.0, 1.08, p.y) if suit else 1.0)
             h += 0.0022 * hang * math.sin(a * 9 + 2.5 * noise.noise(p * 6.0))
         if kind == "jacket":
             # Compression creases where the jacket bunches over the hips.
             h += 0.003 * gauss(p.y, 1.18, 0.05) * math.sin(p.y * 140 + 3 * noise.noise(p * 10.0)) * min(1.0, abs(n.x) * 1.5 + 0.3)
-        if kind == "pants":
+        if kind == "pants" or suit:
             # Bunched fabric over the boots.
             for s in ("L", "R"):
                 d = (p - ankle(s)).length
                 if d < 0.25:
                     h += 0.004 * sstep(0.25, 0.08, d) * math.sin(p.y * 90 + 4 * noise.noise(p * 15.0))
             # Inseam and outseam, knee panels and a waistband.
-            if name != "pants_bib":
+            if name != "pants_bib" and not suit:
                 h += groove(abs(p.y - 1.15), 0.002, 0.0012)
             if name in ("pants_baggy", "pants_slim", "pants_bib"):
                 w, hh = (0.07, 0.12) if name == "pants_baggy" else (0.06, 0.1) if name == "pants_slim" else (0.072, 0.13)
@@ -1226,7 +1336,20 @@ def fabric_detail(name, p, n, piece):
             if abs(p.y - 1.6) < 0.01 and abs(p.x) < 0.2:
                 h += groove(abs(p.y - 1.6), 0.002, 0.0012)
             hem = GARMENTS[name]["spec"]["hem"]
-            h += groove(abs(p.y - (hem + 0.04)), 0.002, 0.0012)
+            if not suit:
+                h += groove(abs(p.y - (hem + 0.04)), 0.002, 0.0012)
+            else:
+                # Belt with a buckle and keepers, the chevron yoke seam, and the hem guards' top edge.
+                if abs(p.x) < 0.24 and SUIT_BELT[0] - 0.01 < p.y < SUIT_BELT[1] + 0.01:
+                    on = sstep(SUIT_BELT[0] - 0.003, SUIT_BELT[0], p.y) * sstep(SUIT_BELT[1] + 0.003, SUIT_BELT[1], p.y)
+                    h += 0.002 * on + groove(min(abs(p.y - SUIT_BELT[0]), abs(p.y - SUIT_BELT[1])), 0.0015, 0.0014)
+                    if p.z > 0 and abs(p.x) < 0.034:
+                        h += 0.0022 * on * sstep(0.034, 0.03, abs(p.x)) - 0.0012 * on * sstep(0.02, 0.016, abs(p.x))
+                    for kx in (-0.13, 0.13):
+                        h += 0.0015 * on * sstep(0.01, 0.007, abs(p.x - kx))
+                if abs(p.x) < 0.22 and p.y > 1.4:
+                    h += groove(abs(suit_yoke(p.x, p.y)), 0.002, 0.0016)
+                h += groove(abs(p.y - SUIT_GUARD), 0.002, 0.0016) + 0.0012 * sstep(SUIT_GUARD, SUIT_GUARD - 0.01, p.y)
             if name == "jacket_puffer":
                 # Box stitching between the baffles.
                 phase = (p.y / 0.085) % 1.0
@@ -1291,6 +1414,10 @@ def fabric_detail(name, p, n, piece):
         if part == "beanie":
             a = math.atan2(p.x - J["head"].x, p.z)
             h += 0.0012 * math.sin(a * 40) * (1 if p.y < J["head"].y + 0.19 else 0.5)
+        elif part == "hair":
+            # Strands combed down and back, in clumps.
+            a = math.atan2(p.x, p.z)
+            h += 0.0014 * math.sin(a * 70 + 2.5 * noise.noise(p * 14.0)) + 0.0012 * fbm(p, 30.0, 2)
         elif part == "pom":
             if piece.get("rigid") == "pom":
                 # Fluff: deep soft lumps and a finer fuzz over them.
@@ -1392,6 +1519,15 @@ def masks(name, P):
             pull = front * smoothstep(0.007 + e, 0.007 - e, np.abs(x)) * smoothstep(0.012 + e, 0.012 - e, np.abs(y - 1.487))
             side_zip = (x > 0.12) * torso * smoothstep(0.006, 0.004, np.abs(z)) * (y > hem + 0.035) * (y < ANORAK_SIDE_ZIP)
             trim = np.maximum.reduce([snaps, neck_zip, pull, side_zip])
+        elif name == "jacket_onepiece":
+            # Chevron yoke, shoulders, collar, cuffs and the leg hem guards; zip and belt in trim.
+            # The chest below the yoke, the back, the sleeves and the legs stay in the base colour for prints.
+            yoke = smoothstep(-e, e, y - (1.47 + 0.5 * np.abs(x))) * torso
+            shoulders = np.maximum(near(J["upperarm_L"], 0.1), near(J["upperarm_R"], 0.1)) * sleeve
+            guards = smoothstep(SUIT_GUARD + e, SUIT_GUARD - e, y)
+            accent = np.maximum.reduce([yoke, shoulders, collar, cuffs, guards])
+            belt = smoothstep(SUIT_BELT[0] - e, SUIT_BELT[0] + e, y) * smoothstep(SUIT_BELT[1] + e, SUIT_BELT[1] - e, y) * torso
+            trim = np.maximum(belt, smoothstep(0.006, 0.004, np.abs(x)) * (z > 0) * (y > 1.03) * (y < 1.84))
         elif name == "jacket_puffer":
             accent = np.maximum.reduce([collar, cuffs, hemband])
             trim = smoothstep(0.006, 0.004, np.abs(x)) * (z > 0) * (y > hem) * (y < 1.82)
@@ -1453,7 +1589,7 @@ def masks(name, P):
             band = smoothstep(0.012, 0.008, np.abs(y - (hy + 0.165)))
             accent = np.maximum(band, near(J["pom"], 0.06))
         elif part == "cap":
-            accent = (z > 0.1) * (y < hy + 0.2) * 1.0
+            accent = np.maximum((z > 0.1) * (y < hy + 0.2), (z > 0.143) * (y < hy + 0.235)) * 1.0  # the front of the crown's edge and the brim
             trim = near(J["head"] + Vector((0, 0.29, 0)), 0.02)
         elif part == "pom":
             # Cuff and pom in the accent colour, like the beanie's band and pom.
@@ -1472,7 +1608,7 @@ def masks(name, P):
             hinges = (np.abs(x) > 0.1445) * (np.hypot(y - hy - 0.163, z - 0.0116) < 0.0225)
             frame = (np.sqrt(x * x + (y - hy - 0.165) ** 2 + (z / 1.1) ** 2) > 0.1505) * (y > hy + 0.165) * (np.abs(x) < 0.1445)
             accent = np.maximum(hinges, frame) * 1.0
-        elif part in ("goggles", "goggles_helmet"):
+        elif part in ("goggles", "goggles_helmet", "goggles_snug"):
             trim = smoothstep(0.02, -0.01, z)  # the strap round the back takes the trim (accent) colour
     return np.clip(accent, 0, 1), np.clip(trim, 0, 1)
 

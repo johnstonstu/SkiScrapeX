@@ -24,7 +24,7 @@
   "Japan": {
     "pelvis>shin_L": 4.8,
     "shin_L>pelvis": 3.3,
-    "thigh_L>thigh_R": 1.5,
+    "thigh_L>thigh_R": 1.6,
     "thigh_R>thigh_L": 1.3,
     "shin_L>thigh_R": 1,
     "thigh_R>shin_L": 0.7
@@ -38,16 +38,14 @@
     "thigh_R>thigh_L": 1.4,
     "thigh_L>thigh_R": 0.6
   },
-  "Crash": {
-    "head>upperarm_R": 1.4
-  },
+  "Crash": {},
   "Crash tumble": {
     "forearm_R>head": 7,
-    "upperarm_R>head": 6.6,
-    "head>upperarm_R": 5.1,
+    "upperarm_R>head": 6.7,
+    "head>snow": 5.9,
+    "head>upperarm_R": 5,
     "forearm_R>chest": 4.8,
     "head>forearm_R": 4.3,
-    "head>snow": 3.8,
     "chest>forearm_R": 3.7,
     "spine>upperarm_R": 3.2,
     "pelvis>snow": 2.1

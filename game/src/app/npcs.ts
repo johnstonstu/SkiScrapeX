@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { FIXED_DT, beginCrash, createSkiState, stepSkier, type SampleTerrain, type SkiEnv, type SkiInput, type SkiState } from '../sim'
 import { createSkierView, SKI_GRAPHICS } from '../render/rider/skierView'
 import { GLOVE_STYLES, JACKET_STYLES } from '../render/rider/riderSkin'
+import { HAIR_COLOURS } from '../render/rider/skierModel'
 import { PALETTE } from '../ui/riderPanel'
 import { headingFor, pointAlong, polylineLength, type Point2 } from '../world/resort'
 import { makeRandom } from '../world/forest'
@@ -116,6 +117,7 @@ export function createNpcs(
       gloves: pick(GLOVE_STYLES),
       headwear: random() < 0.65 ? (random() < 0.8 ? 'helmet' : 'visor') : pick(['beanie', 'beanie', 'pom', 'bucket', 'cap'] as const),
       backpack: random() < 0.2,
+      hair: pick(HAIR_COLOURS),
       // About a quarter of the hill rides a board.
       model: random() < 0.25 ? 'snowboard' : 'allMountain',
     })

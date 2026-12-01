@@ -44,7 +44,7 @@ snow.receiveShadow = true
 scene.add(snow)
 
 const outfit = params.has('default') ? { ...DEFAULT_OUTFIT } : readOutfit()
-for (const key of ['jacketStyle', 'pantsStyle', 'gloves', 'headwear', 'jacket', 'pants', 'helmet', 'skis', 'gaiter', 'model', 'jacketAccent', 'skiGraphic', 'skiAccent', 'backpack', 'print'] as const) {
+for (const key of ['jacketStyle', 'pantsStyle', 'gloves', 'headwear', 'jacket', 'pants', 'helmet', 'skis', 'gaiter', 'model', 'jacketAccent', 'skiGraphic', 'skiAccent', 'backpack', 'print', 'hair'] as const) {
   const value = params.get(key)
   if (!value) continue
   const word = ['jacketStyle', 'pantsStyle', 'gloves', 'headwear', 'model', 'skiGraphic', 'print'].includes(key)

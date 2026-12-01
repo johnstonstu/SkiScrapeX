@@ -38,6 +38,9 @@ DEFAULT_COLOURS = {
     "head_beanie": ("#f2f5f8", "#8f1c20", "#1b1f24"),
     "head_cap": ("#f2f5f8", "#8f1c20", "#8f1c20"),
     "head_goggles_helmet": ("#15181c", "#15181c", "#8f1c20"),
+    "head_goggles_snug": ("#15181c", "#15181c", "#8f1c20"),
+    "head_hair": ("#3b2a20", "#3b2a20", "#3b2a20"),
+    "jacket_onepiece": ("#2f6fb5", "#f2c230", "#1b1f24"),
     "head_pom": ("#f2f5f8", "#8f1c20", "#1b1f24"),
     "head_bucket": ("#c9b48a", "#8f1c20", "#1b1f24"),
     "head_visor": ("#f2f5f8", "#8f1c20", "#15181c"),
@@ -153,7 +156,12 @@ def look_at(cam, eye, target):
 def goggles_for(headwear):
     """The goggles the game shows with a headwear style: none under the visor helmet,
     the over-the-shell strap with the plain helmet, the plain pair otherwise."""
-    return {"visor": None, "helmet": "head_goggles_helmet"}.get(headwear, "head_goggles")
+    return {"visor": None, "helmet": "head_goggles_helmet", "cap": "head_goggles_snug", "bucket": "head_goggles_snug"}.get(headwear, "head_goggles")
+
+
+def hair_for(headwear):
+    """The game shows head_hair under the hats that leave the head bare, never under a helmet."""
+    return headwear in ("beanie", "pom", "bucket", "cap")
 
 
 def dress(outfit, colours=None, shape_keys=None):
@@ -168,8 +176,11 @@ def dress(outfit, colours=None, shape_keys=None):
         shown.add(goggles)
     elif goggles:
         shown.add("head_goggles")
+    if outfit.get("hair", hair_for(outfit["headwear"])):
+        shown.add("head_hair")
     rough = {"jacket_racer": 0.45, "jacket_puffer": 0.5, "jacket_shell": 0.65, "jacket_anorak": 0.72, "head_helmet": 0.3,
-             "head_visor": 0.3, "head_goggles": 0.5, "head_goggles_helmet": 0.5}
+             "head_visor": 0.3, "head_goggles": 0.5, "head_goggles_helmet": 0.5, "head_goggles_snug": 0.5,
+             "jacket_onepiece": 0.55, "head_hair": 0.6}
     for obj in scene.objects:
         if obj.type != "MESH" or obj.parent != arm:
             continue
@@ -232,8 +243,8 @@ def hand_views(arm, outfit, side="L", dist=0.75):
 
 def review(outfit, path, colours=None, closeup=False, shape_keys=None, stance=STANCE):
     """
-    outfit: {"jacket": style, "pants": style, "gloves": style, "headwear": style}, plus an
-    optional "goggles": object name or None (default: what the game pairs with the headwear).
+    outfit: {"jacket": style, "pants": style or None (the one-piece), "gloves": style, "headwear": style},
+    plus an optional "goggles": object name or None and "hair": bool (defaults: what the game pairs with the headwear).
     closeup: False for the whole rider, True for the head, "hand" for the left hand.
     shape_keys: glove shape key values, e.g. {"open_L": 1.0}.
     """
