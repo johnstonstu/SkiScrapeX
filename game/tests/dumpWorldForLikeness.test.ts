@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { it } from 'vitest'
 import { loadApexWorld } from './apexWorld'
+import { runHalfWidth } from '../src/world/resort'
 
 /**
  * Writes the game's run and lift lines (after corrections and overlays) for
@@ -15,7 +16,7 @@ it.skipIf(!out)('dumps run and lift lines for the GPS lap check', () => {
   writeFileSync(
     out!,
     JSON.stringify({
-      runs: resort.runs.map((r) => ({ id: r.id, name: r.name, difficulty: r.difficulty, kind: r.kind, parts: r.parts })),
+      runs: resort.runs.map((r) => ({ id: r.id, name: r.name, difficulty: r.difficulty, kind: r.kind, halfWidth: r.kind === 'line' ? runHalfWidth(r) : 0, groomed: r.groomed, moguls: !!r.moguls, glade: !!r.glade, parts: r.parts })),
       lifts: resort.lifts.map((l) => ({ name: l.name, line: l.line })),
     }),
   )

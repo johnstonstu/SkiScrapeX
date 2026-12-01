@@ -146,6 +146,15 @@ export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mo
   "Grandmother's Trail": { packed: true },
   // A narrow cut (23 m open in the LiDAR); the blue-run default of 40 m cut into its trees.
   'Dawdler 1': { halfWidth: 11.5 },
+  // The bowl connector from the Stock's top (L16): a 5 to 10 m lane in the LiDAR, kept a little
+  // wider so it skis as a cat-track, not a squeeze.
+  'Unnamed cut L16': { halfWidth: 6 },
+  // GPS lap check (2026-12-01): two narrow groomers the blue-run default (40 m) cut wide into the
+  // forest. The LiDAR clearing is 17 to 30 m (Sweet Louise, narrowest on its lower part) and 18 to
+  // 20 m (Wildly Easy), and the laps hold the middle of it. Kept a little over the clearing so the
+  // edges stay ragged rather than a wall.
+  'Sweet Louise': { halfWidth: 14 },
+  'Wildly Easy': { halfWidth: 12 },
   // Accuracy pass (2026-11-28): the wide groomers. The default blue is about 40 m of corduroy,
   // but these are groomed across clearings 60 to 150 m wide (LiDAR median open width in
   // run-profiles.json, in brackets) and the footage calls each of them wide: Juniper "wide
@@ -205,6 +214,59 @@ export const RUN_LINE_FIXES: Record<string, { head?: Point2[]; keepOldHead?: boo
   Gromit: { head: [[1262, 1318], [1272, 1275]] },
   K: { head: [[1275, 1322], [1297, 1275]] },
   Magnum: { head: [[1404, 1036], [1372, 1020], [1339, 1002]] },
+}
+
+/**
+ * Stretches of a run's line that sit off its real clearing, by name: between
+ * `from` and `to` metres down the line, the line moves `by` metres sideways
+ * (positive to the skier's right, looking downhill), easing in and out over
+ * `ease` metres so the ends stay joined. Only where two independent sources
+ * agree: the middle of the LiDAR canopy clearing and the median of a local
+ * rider's GPS laps (tools/likeness/track_check.py, docs/mountain-accuracy.md).
+ */
+export const RUN_SHIFTS: Record<string, { from: number; to: number; by: number; ease: number }[]> = {
+  // GPS lap check (2026-12-01), 33 laps. The top 100 m runs 10 to 15 m right of the clearing and of
+  // the laps, and the lower 150 m runs 16 to 20 m left of both, so the 50 m groomed corridor cut a
+  // strip of real forest on one side and left open snow standing beside it on the other.
+  'Wild Bill': [
+    { from: 40, to: 85, by: -12, ease: 40 },
+    { from: 650, to: 770, by: 17, ease: 60 },
+  ],
+}
+
+/** Move stretches of a run's main line sideways (see RUN_SHIFTS). The line is resampled every 5 m. */
+export function shiftRunLine(run: Run, shifts: (typeof RUN_SHIFTS)[string]): void {
+  const line = run.parts[0]
+  if (!line || line.length < 2) return
+  const along = [0]
+  for (let i = 1; i < line.length; i++) along.push(along[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]))
+  const total = along[along.length - 1]
+  const at = (d: number): Point2 => {
+    let i = 1
+    while (i < line.length - 1 && along[i] < d) i++
+    const t = (d - along[i - 1]) / Math.max(1e-9, along[i] - along[i - 1])
+    return [line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t, line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t]
+  }
+  const offset = (d: number) =>
+    shifts.reduce((sum, { from, to, by, ease }) => {
+      const k = d < from ? 1 - (from - d) / ease : d > to ? 1 - (d - to) / ease : 1
+      const smooth = Math.max(0, Math.min(1, k))
+      return sum + by * smooth * smooth * (3 - 2 * smooth)
+    }, 0)
+  const count = Math.max(2, Math.round(total / 5) + 1)
+  const out: Point2[] = []
+  for (let i = 0; i < count; i++) {
+    const d = (total * i) / (count - 1)
+    const [x, z] = at(d)
+    const [ax, az] = at(Math.max(0, d - 2.5))
+    const [bx, bz] = at(Math.min(total, d + 2.5))
+    const span = Math.hypot(bx - ax, bz - az) || 1
+    // Downhill tangent (tx, tz); the skier's right is (-tz, tx) in x-east, z-south.
+    const tx = (bx - ax) / span, tz = (bz - az) / span
+    const o = offset(d)
+    out.push([Math.round((x - tz * o) * 10) / 10, Math.round((z + tx * o) * 10) / 10])
+  }
+  run.parts = [out, ...run.parts.slice(1)]
 }
 
 /** Display names for OSM building names with typos or abbreviations. */
@@ -298,6 +360,8 @@ export function applyCorrections(resort: Resort): void {
     if (style) Object.assign(run, style)
     const fix = RUN_LINE_FIXES[run.name]
     if (fix && run.kind === 'line') fixRunLine(run, fix)
+    const shifts = RUN_SHIFTS[run.name]
+    if (shifts && run.kind === 'line') shiftRunLine(run, shifts)
   }
   for (const lift of resort.lifts ?? []) {
     const extra = EXTRA_LIFT_TOWERS[lift.name]

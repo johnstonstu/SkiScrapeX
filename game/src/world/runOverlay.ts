@@ -51,6 +51,10 @@ export const OVERLAY_RUNS: OverlayRun[] = [
   { ref: 'L13', name: 'Unnamed cut L13', difficulty: 'expert', groomed: false, pitch: 33.4, length: 270, drop: 56, points: [[1635, 1590], [1665, 1600], [1675, 1610], [1720, 1605], [1735, 1630], [1760, 1630], [1765, 1635], [1770, 1665], [1760, 1690], [1740, 1710], [1720, 1715]] },
   { ref: 'L14', name: 'Unnamed cut L14', difficulty: 'expert', groomed: false, pitch: 32.5, length: 158, drop: 68, points: [[1835, 1590], [1845, 1600], [1865, 1605], [1880, 1620], [1905, 1610], [1915, 1615], [1920, 1620], [1925, 1670]] },
   { ref: 'L15', name: 'Crusher', difficulty: 'advanced', groomed: true, pitch: 24.7, length: 507, drop: 196, points: [[1610, 1730], [1635, 1775], [1635, 1785], [1665, 1810], [1675, 1830], [1670, 1845], [1685, 1870], [1705, 1865], [1820, 1865], [1855, 1885], [1860, 1880], [1900, 1880], [1915, 1890], [1945, 1895], [1975, 1930]] },
+  // GPS lap check (2026-12-01): a narrow cut from the Stock's top station down into the Quickdraw
+  // bowl floor by Toilet Bowl's run-out. A local rider's laps use it as the way across, and the LiDAR
+  // shows a lane of open canopy 5 to 10 m wide through otherwise closed forest along it.
+  { ref: 'L16', name: 'Unnamed cut L16', difficulty: 'easy', groomed: false, pitch: 6.0, length: 146, drop: 15, points: [[2074, 1830], [2072, 1850], [2071, 1870], [2066, 1890], [2061, 1910], [2050, 1930], [2044, 1950], [2038, 1970]] },
   // The Quickdraw bowl: the north-east-facing horseshoe under the Grandmother's ridge that drains to
   // the top of Stock's, facing back toward Beaconsfield. Bowl pass (2026-11-27): the research drafts
   // started Toilet Bowl and both Essendales 500 to 600 m from the chair, past a 300 m ridge flat, so
