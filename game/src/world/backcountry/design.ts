@@ -81,6 +81,28 @@ export interface GullySpec {
   swingLength: number
 }
 
+/**
+ * A buttress or a basin: the big shapes of the face, tens of metres proud of it or sunk into it, running down
+ * the fall line. Spurs carry the ridges you ride along with the hill falling away either side; basins hold the
+ * couloirs and fan out into aprons below. Every one starts at the ridge (`below[0]`), is fullest between
+ * `below[1]` and `below[2]`, and has faded into the face by `below[3]`.
+ */
+export interface MassifSpec {
+  name: string
+  across: number
+  /** Metres at its fullest: positive stands proud (a spur), negative is sunk (a basin). */
+  relief: number
+  /** Half-width at the base, metres. */
+  width: number
+  below: [number, number, number, number]
+  /** 0 is a rounded crest or floor, 1 a sharp one. */
+  sharp?: number
+  /** Share of the half-width that is flat: a basin's floor, a spur's broad top. */
+  floor?: number
+  /** It grows this much wider by its foot (0.5 is half as wide again). */
+  widen?: number
+}
+
 /** A wall of fall-line spines. */
 export interface SpineSpec {
   across: [number, number]
@@ -112,6 +134,36 @@ export interface PillowLineSpec {
   spacing: number
   width: number
   drop: [number, number]
+}
+
+/**
+ * A band of rock across the fall line, broken into blocks you can drop, with doors between them to ride through:
+ * the narrow way down on a grid too coarse for a narrow chute. Blocks stand on the hill like the cliff band's.
+ */
+export interface RockBandSpec {
+  name: string
+  /** West and east ends, metres across. */
+  across: [number, number]
+  /** Where its west end sits; `slant` metres further down at its east end. */
+  below: number
+  slant?: number
+  /** Face height of its blocks, metres. */
+  height: [number, number]
+  /** Gaps to ride through: centre (metres across) and width of snow between the rocks. */
+  doors: { at: number; width: number }[]
+}
+
+/** Snow-capped rocks stacked down a steep nose: a staircase of pillows, one or two to a step. */
+export interface PillowStackSpec {
+  name: string
+  across: number
+  below: number
+  count: number
+  /** Metres down the hill from one step to the next, and how far either side of the stack's line a pillow sits. */
+  spacing: number
+  spread: number
+  drop: [number, number]
+  width: [number, number]
 }
 
 /** A built hit out on the mountain: park features on a short line down the fall line. */
@@ -197,11 +249,11 @@ export const DESIGN = {
   lines: [
     {
       id: 'spines', shelf: false, name: 'West spines', across: -640,
-      segments: [{ length: 40, pitch: 30 }, { length: 520, pitch: 43 }, { length: 120, pitch: 20 }, { length: 380, pitch: 38 }, { length: 100, pitch: 15 }, { length: 540, pitch: 31 }],
+      segments: [{ length: 40, pitch: 30 }, { length: 520, pitch: 43 }, { length: 120, pitch: 20 }, { length: 180, pitch: 39 }, { length: 40, pitch: 28 }, { length: 160, pitch: 39 }, { length: 100, pitch: 15 }, { length: 200, pitch: 33 }, { length: 50, pitch: 20 }, { length: 290, pitch: 32 }],
     },
     {
       id: 'hourglass', shelf: false, name: 'The Hourglass', across: -380,
-      segments: [{ length: 60, pitch: 36 }, { length: 420, pitch: 45 }, { length: 90, pitch: 12 }, { length: 330, pitch: 40 }, { length: 140, pitch: 20 }, { length: 660, pitch: 31 }],
+      segments: [{ length: 60, pitch: 36 }, { length: 420, pitch: 45 }, { length: 90, pitch: 12 }, { length: 330, pitch: 40 }, { length: 140, pitch: 20 }, { length: 240, pitch: 33 }, { length: 60, pitch: 20 }, { length: 360, pitch: 32 }],
     },
     {
       id: 'main', name: 'Main face', across: 0,
@@ -219,15 +271,15 @@ export const DESIGN = {
     },
     {
       id: 'trench', name: 'The Trench', across: 290,
-      segments: [{ length: 80, pitch: 35 }, { length: 700, pitch: 34 }, { length: 120, pitch: 14 }, { length: 300, pitch: 39 }, { length: 500, pitch: 33 }],
+      segments: [{ length: 80, pitch: 35 }, { length: 230, pitch: 37 }, { length: 60, pitch: 26 }, { length: 200, pitch: 38 }, { length: 50, pitch: 27 }, { length: 160, pitch: 36 }, { length: 120, pitch: 14 }, { length: 300, pitch: 39 }, { length: 180, pitch: 35 }, { length: 60, pitch: 22 }, { length: 260, pitch: 33 }],
     },
     {
       id: 'couloirs', shelf: false, name: 'Dogleg couloirs', across: 540,
-      segments: [{ length: 50, pitch: 34 }, { length: 380, pitch: 45 }, { length: 110, pitch: 14 }, { length: 300, pitch: 40 }, { length: 160, pitch: 21 }, { length: 700, pitch: 31 }],
+      segments: [{ length: 50, pitch: 34 }, { length: 380, pitch: 45 }, { length: 110, pitch: 14 }, { length: 300, pitch: 40 }, { length: 160, pitch: 21 }, { length: 260, pitch: 33 }, { length: 60, pitch: 21 }, { length: 380, pitch: 32 }],
     },
     {
       id: 'east', shelf: false, name: 'East shoulder', across: 800,
-      segments: [{ length: 300, pitch: 31 }, { length: 220, pitch: 44 }, { length: 140, pitch: 12 }, { length: 400, pitch: 38 }, { length: 640, pitch: 32 }],
+      segments: [{ length: 300, pitch: 31 }, { length: 220, pitch: 44 }, { length: 140, pitch: 12 }, { length: 200, pitch: 39 }, { length: 40, pitch: 29 }, { length: 160, pitch: 39 }, { length: 220, pitch: 34 }, { length: 60, pitch: 22 }, { length: 360, pitch: 33 }],
     },
   ] as LineSpec[],
 
@@ -246,6 +298,24 @@ export const DESIGN = {
    * ground eases over `wallBlend` metres into one steady pitch.
    */
   bowl: { flat: 220, upperFlat: 700, curve: 0.0007, ridgeFall: 0.12, wallBlend: 330, crest: 30 },
+
+  /**
+   * The big shapes of the face, west to east: a basin under each couloir line and a spur between them, so a
+   * line is a place with walls and crests beside it rather than a strip of one big pitch.
+   */
+  massif: [
+    { name: 'West wall basin', across: -1005, relief: -30, width: 80, below: [0, 110, 600, 1250], floor: 0.2, widen: 0.4 },
+    { name: 'West buttress', across: -800, relief: 30, width: 130, below: [40, 300, 900, 1350], sharp: 0.6 },
+    { name: 'Hourglass rib', across: -520, relief: 26, width: 72, below: [20, 160, 700, 1060], sharp: 0.75 },
+    { name: 'Hourglass basin', across: -380, relief: -36, width: 110, below: [0, 120, 650, 1120], floor: 0.3, widen: 0.5 },
+    { name: 'Central buttress', across: -165, relief: 30, width: 85, below: [60, 300, 850, 1150], sharp: 0.6 },
+    { name: 'Trench', across: 290, relief: -40, width: 82, below: [0, 100, 900, 1300], floor: 0.2, widen: 0.3 },
+    { name: 'Trench rib', across: 412, relief: 30, width: 70, below: [20, 150, 800, 1150], sharp: 0.75 },
+    { name: 'Couloir cirque', across: 545, relief: -30, width: 190, below: [0, 80, 480, 900], floor: 0.55, widen: 0.2 },
+    { name: 'East shoulder', across: 800, relief: 30, width: 140, below: [80, 400, 900, 1350], sharp: 0.3 },
+    { name: 'East wall rib', across: 960, relief: 25, width: 70, below: [40, 200, 700, 1100], sharp: 0.7 },
+    { name: 'East wall basin', across: 1070, relief: -30, width: 80, below: [0, 100, 600, 1200], floor: 0.2, widen: 0.4 },
+  ] as MassifSpec[],
 
   /** Chutes: every one its own width, length and line. */
   chutes: [
@@ -290,13 +360,13 @@ export const DESIGN = {
   mounds: [
     { id: 'pillows', across: [-210, 210], below: [1385, 1675], cell: 27, chance: 0.6, height: [1.8, 4.6], radius: [7, 11.5], nose: 0.55 },
     { id: 'tree-pillows', across: [-520, 620], below: [1810, 2080], cell: 36, chance: 0.4, height: [1.2, 2.6], radius: [5, 8], nose: 0.55 },
-    { id: 'mushrooms-west', across: [-800, -500], below: [700, 1040], cell: 62, chance: 0.55, height: [3.4, 5.6], radius: [10, 14], nose: 0.4, lip: 0.5 },
+    { id: 'mushrooms-west', across: [-800, -500], below: [700, 905], cell: 62, chance: 0.55, height: [3.4, 5.6], radius: [10, 14], nose: 0.4, lip: 0.5 },
     { id: 'mushrooms-east', across: [430, 670], below: [560, 830], cell: 62, chance: 0.55, height: [3.4, 5.6], radius: [10, 14], nose: 0.4, lip: 0.5 },
     { id: 'knolls-top', across: [-200, 200], below: [215, 335], cell: 95, chance: 0.65, height: [3, 6], radius: [20, 32], nose: 0.6, lip: 0.6 },
     { id: 'knolls-snowfield', across: [660, 960], below: [50, 285], cell: 100, chance: 0.6, height: [3, 6.5], radius: [20, 34], nose: 0.6, lip: 0.5 },
-    { id: 'knolls-apron', across: [-520, -250], below: [590, 880], cell: 100, chance: 0.6, height: [3, 6], radius: [20, 32], nose: 0.6, lip: 0.5 },
+    { id: 'knolls-apron', across: [-520, -250], below: [590, 715], cell: 100, chance: 0.6, height: [3, 6], radius: [20, 32], nose: 0.6, lip: 0.5 },
     { id: 'knolls-west', across: [-820, -430], below: [1180, 1660], cell: 110, chance: 0.6, height: [3, 7], radius: [22, 36], nose: 0.6, lip: 0.4 },
-    { id: 'knolls-east', across: [440, 960], below: [1090, 1660], cell: 110, chance: 0.6, height: [3, 7], radius: [22, 36], nose: 0.6, lip: 0.4 },
+    { id: 'knolls-east', across: [440, 960], below: [1170, 1660], cell: 110, chance: 0.6, height: [3, 7], radius: [22, 36], nose: 0.6, lip: 0.4 },
   ] as MoundSpec[],
 
   /** Pillow lines: staircases of drops. */
@@ -308,6 +378,26 @@ export const DESIGN = {
     { across: 805, from: 720, count: 6, spacing: 27, width: 15, drop: [2, 3.4] },
     { across: 880, from: 700, count: 7, spacing: 23, width: 13, drop: [1.6, 2.8] },
   ] as PillowLineSpec[],
+
+  /** Rock bands with doors: drop a block or thread the slot between two. */
+  rockBands: [
+    { name: 'Face band', across: [-110, 170], below: 540, slant: 14, height: [3.5, 6.5], doors: [{ at: 2, width: 11 }, { at: 96, width: 9 }] },
+    { name: 'Spine band', across: [-715, -565], below: 960, slant: -8, height: [3, 5.5], doors: [{ at: -640, width: 12 }] },
+    { name: 'Hourglass gate', across: [-470, -290], below: 760, slant: 10, height: [4, 7.5], doors: [{ at: -398, width: 12 }, { at: -330, width: 9 }] },
+    { name: 'Cirque band', across: [465, 625], below: 1060, slant: -12, height: [3.5, 6], doors: [{ at: 522, width: 11 }, { at: 588, width: 9 }] },
+    { name: 'Shoulder band', across: [735, 885], below: 1120, slant: 10, height: [3.5, 7], doors: [{ at: 792, width: 12 }] },
+    { name: 'West wall step', across: [-1048, -962], below: 572, height: [4, 6.5], doors: [{ at: -1004, width: 10 }] },
+    { name: 'East wall step', across: [1028, 1112], below: 508, height: [3.5, 6], doors: [{ at: 1071, width: 10 }] },
+  ] as RockBandSpec[],
+
+  /** Pillow stacks on the steep noses where the spurs run out. */
+  pillowStacks: [
+    { name: 'Buttress pillows', across: -800, below: 1130, count: 7, spacing: 15, spread: 14, drop: [1.8, 3.6], width: [8, 14] },
+    { name: 'Rib pillows', across: -520, below: 905, count: 6, spacing: 14, spread: 10, drop: [1.5, 3], width: [7, 12] },
+    { name: 'Second Step pillows', across: -150, below: 880, count: 5, spacing: 14, spread: 10, drop: [1.6, 3.2], width: [8, 13] },
+    { name: 'Trench rib pillows', across: 428, below: 840, count: 5, spacing: 15, spread: 9, drop: [1.6, 3], width: [7, 12] },
+    { name: 'East rib pillows', across: 960, below: 880, count: 6, spacing: 15, spread: 12, drop: [1.8, 3.4], width: [8, 13] },
+  ] as PillowStackSpec[],
 
   /** Ribs and runnels down the whole upper mountain. */
   relief: { height: 7, spacing: 95, length: 380, sharp: 0.65, runnels: { height: 2, spacing: 38, length: 150 }, reach: 1080, clearOfHits: 120 } as ReliefSpec,
@@ -336,6 +426,10 @@ export const DESIGN = {
     { across: -515, below: 14, width: 110, drop: 3.4, runIn: 11 },
     { across: 410, below: 14, width: 90, drop: 3.6, runIn: 11 },
     { across: 900, below: 16, width: 120, drop: 3, runIn: 12 },
+    // Beside the starts on the walls and the spines: drop the cornice or take the roll-in.
+    { across: -598, below: 14, width: 60, drop: 3.2, runIn: 11 },
+    { across: -940, below: 16, width: 50, drop: 3.4, runIn: 11 },
+    { across: 1032, below: 18, width: 46, drop: 3, runIn: 11 },
   ] as StepSpec[],
 
   /** The cliff band: two tiers, growing from west to east, with clear snow between the drops to ride around. */
@@ -412,7 +506,13 @@ export const DESIGN = {
     { id: 'spine-bench', name: 'Spine bench', across: -640, below: 520 },
     { id: 'hanging-snowfield', name: 'Hanging snowfield', across: 800, below: 455 },
     { id: 'trench-bench', name: 'Trench bench', across: 290, below: 720 },
-    { id: 'far-east', name: 'Far east gully', across: 1060, below: 500, hidden: true },
+    { id: 'far-east', name: 'Far east gully', across: 1060, below: 565, hidden: true },
+    // On the spurs: drop the cornice onto a crest with the hill falling away either side. The chute down the
+    // central buttress from its top, and one above the face band's doors.
+    { id: 'hourglass-rib', name: 'Hourglass rib', across: -520, below: 4 },
+    { id: 'buttress-chute', name: 'Buttress chute', across: -150, below: 14 },
+    { id: 'trench-rib', name: 'Trench rib', across: 412, below: 4 },
+    { id: 'rock-doors', name: 'Rock doors', across: 30, below: 470 },
   ] as DropPointSpec[],
 }
 

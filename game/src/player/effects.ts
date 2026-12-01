@@ -305,13 +305,21 @@ export function createSnowEffects(
     }
     if (sledWasAir) {
       sledWasAir = false
+      // Landing: a bloom, bigger in loose snow, and a crater where it buried itself.
       const v = Math.min(1, sled.speed / 20)
-      puffs.burst(roostAt.set(sled.x, sled.y, sled.z), roostV.set(fx * sled.forward, 0, fz * sled.forward), { count: 6 + v * 10, size: 0.7 + v * 0.6, spread: 2 + v * 3, rise: 1 + v, life: 1.3 + v * 0.8, opacity: 0.7, carry: 0.6 })
+      const deep = THREE.MathUtils.smoothstep(sled.depth, 0.1, 0.4)
+      puffs.burst(roostAt.set(sled.x, sled.y, sled.z), roostV.set(fx * sled.forward, 0, fz * sled.forward), { count: (6 + v * 10) * (0.7 + deep * 0.8), size: 0.7 + v * 0.6 + deep * 0.4, spread: 2 + v * 3 + deep, rise: 1 + v + deep, life: 1.3 + v * 0.8 + deep * 0.6, opacity: 0.7, carry: 0.6 })
+      if (deep > 0.2) {
+        craters++
+        deform?.carve(sled.x - fx * 1.2, sled.z - fz * 1.2, sled.x + fx * 1.4, sled.z + fz * 1.4, 0.9, Math.min(sled.depth, 0.12 + sled.sink * 1.4), 0.08, 0.7)
+        tracks.paintMark(sled.x, sled.z, 1.5, 0.75)
+      }
     }
-    // ROOST (first guesses): clouds per second from the track working and from a sideways drift.
+    // ROOST (first guesses): clouds per second from the track working and from a sideways drift;
+    // loose snow throws more of it.
     const work = sled.spinning ? 1 : sled.load * Math.min(1, Math.abs(sled.forward) / 4)
     const drift = Math.min(1, Math.abs(sled.slip) / 4)
-    roostDebt += (work * 14 + drift * 18) * Math.min(dt, 0.05)
+    roostDebt += (work * 14 + drift * 18) * (0.55 + 0.8 * sled.powder) * Math.min(dt, 0.05)
     while (roostDebt >= 1) {
       roostDebt -= 1
       const fromSkis = drift > work * 0.5 && Math.random() < 0.6
@@ -326,15 +334,110 @@ export function createSnowEffects(
     }
   }
 
+  // ---- The sled's snow while it is ridden ----
+  let riddenSled: SledFx | null = null
+  let boardStance = 0.28
+  let boardSkiWidth = 0.11
+  const sledFwd = new THREE.Vector3()
+  const sledSide = new THREE.Vector3()
+  const trackCentre = new THREE.Vector3()
+  const skiContact: SprayInput = { position: left, velocity, skid: 0, carving: 0, lateral }
+  const edgeContact: SprayInput = { position: right, velocity, skid: 0, carving: 0, lateral }
+  const sledContacts = [skiContact, edgeContact]
+  let bandX = Number.NaN
+  let bandZ = Number.NaN
+  let sledBallDebt = 0
+  /**
+   * The spray, tracks and clouds of a ridden sled: a fan off the outside of a carve in loose snow
+   * (from the outside ski and the track's outside edge), two ski grooves and the track's wide band
+   * in the track stamp, a plume behind deep turns and a spinning track, and clumps rolling off them.
+   */
+  function rideSnow(dt: number, sled: SledFx, material: SnowMaterial | null) {
+    const fx = -Math.sin(sled.heading)
+    const fz = Math.cos(sled.heading)
+    normal.set(sled.up.x, sled.up.y, sled.up.z)
+    sledFwd.set(fx, -(sled.up.x * fx + sled.up.z * fz) / Math.max(0.05, sled.up.y), fz).normalize()
+    // forward × up: the rider's right.
+    sledSide.crossVectors(sledFwd, normal).normalize()
+    velocity.set(sled.vx, sled.vy, sled.vz)
+    const out = sled.roll >= 0 ? -1 : 1
+    lateral.copy(sledSide).multiplyScalar(out)
+    centre.set(sled.x, sled.y, sled.z)
+    left.copy(centre).addScaledVector(sledFwd, 1.25).addScaledVector(sledSide, out * 0.5)
+    right.copy(centre).addScaledVector(sledFwd, -0.9).addScaledVector(sledSide, out * 0.24)
+    const fast = Math.min(1, sled.speed / 6)
+    const powder = Math.min(1, sled.powder * (0.45 + sled.sink * 2.5) + sled.carve * 0.4)
+    const skid = Math.min(1, Math.abs(sled.slip) / 3) * fast
+    spray.amount = 0.85 + powder * 0.55
+    setSpray(skiContact, skid, sled.carve * 1.1, sled.grounded, powder, 0)
+    setSpray(edgeContact, skid, sled.carve * 1.25, sled.grounded, powder, 0)
+    spray.update(dt, sled.grounded ? sledContacts : [])
+    if (sled.grounded) {
+      tracks.stance = 1
+      tracks.skiWidth = 0.15
+      trackCentre.copy(centre).addScaledVector(sledFwd, 0.4)
+      tracks.update(dt, { position: trackCentre, direction: velocity, normal, skid, carving: sled.carve, powder, grounded: true })
+      // The track's band behind the skis: a row of marks every 25 cm.
+      const bx = sled.x - fx * 0.6
+      const bz = sled.z - fz * 0.6
+      const gap = Math.hypot(bx - bandX, bz - bandZ)
+      if (gap < 4) {
+        const n = Math.floor(gap / 0.25)
+        for (let k = 1; k <= n; k++) tracks.paintMark(bandX + ((bx - bandX) * k) / n, bandZ + ((bz - bandZ) * k) / n, 0.24, 0.5 + sled.powder * 0.3)
+        if (n > 0) {
+          bandX = bx
+          bandZ = bz
+        }
+      } else {
+        bandX = bx
+        bandZ = bz
+      }
+    } else {
+      tracks.update(dt, null)
+      bandX = Number.NaN
+    }
+    material?.setTrackMap(tracks.stampTexture, tracks.originX, tracks.originZ, tracks.windowMetres, tracks.resolution)
+    const plume = sled.grounded ? sled.powder * fast * (sled.carve * 7 + (sled.spinning ? 3 : 0)) : 0
+    puffs.trail(dt, right, velocity, plume, 0.45 + sled.powder * 0.35, 0.25 + sled.powder * 0.15)
+    puffs.update(dt)
+    // Clumps off the outside of a deep carve and out of a spinning track.
+    const deep = THREE.MathUtils.smoothstep(sled.depth, 0.12, 0.35)
+    sledBallDebt += (10 * deep * sled.carve * fast + (sled.spinning && sled.grounded ? 3 * deep : 0)) * Math.min(dt, 0.05)
+    while (sledBallDebt >= 1) {
+      sledBallDebt -= 1
+      const shove = 1.5 + Math.random() * 2.5
+      const r = 0.04 + Math.random() * 0.06
+      balls.spawn({
+        x: right.x + lateral.x * 0.3 + (Math.random() - 0.5) * 0.5,
+        y: right.y + 0.15,
+        z: right.z + lateral.z * 0.3 + (Math.random() - 0.5) * 0.5,
+        vx: lateral.x * shove + velocity.x * 0.3,
+        vy: 0.8 + Math.random() * 1.4,
+        vz: lateral.z * shove + velocity.z * 0.3,
+        radius: r,
+        grow: 0.012 + 0.012 * deep,
+        maxRadius: 0.14 + Math.random() * 0.12 * deep,
+        life: 5 + Math.random() * 3,
+      })
+    }
+    balls.update(dt, ballGround)
+  }
+
   return {
-    /** The snowmobile's snow: call every frame while a sled is out (puffs move on in `update`). */
-    sled(dt: number, sled: SledFx | null) {
-      if (sled) sledRoost(dt, sled)
+    /**
+     * The snowmobile's snow: call every frame with the location's sled (puffs move on in `update`).
+     * `ridden`: the player is on it, so `update` draws its spray and tracks instead of the skier's.
+     */
+    sled(dt: number, sled: SledFx | null, ridden = false) {
+      if (sled && sled.speed > 0.5) sledRoost(dt, sled)
+      riddenSled = ridden ? sled : null
     },
     /** One wide track for a snowboard, two narrow ones for skis. */
     setBoard(on: boolean) {
-      tracks.stance = on ? 0 : 0.28
-      tracks.skiWidth = on ? 0.27 : 0.11
+      boardStance = on ? 0 : 0.28
+      boardSkiWidth = on ? 0.27 : 0.11
+      tracks.stance = boardStance
+      tracks.skiWidth = boardSkiWidth
     },
     setWeather(density: number, windEast: number, windSouth: number, lighting: Lighting) {
       snowfall.setDensity(density)
@@ -393,6 +496,17 @@ export function createSnowEffects(
         : 0
       streaks?.update(dt, camera.position, velocity, streakTarget)
       shadow.visible = false
+      if (riddenSled) {
+        wasAirborne = false
+        descent = 0
+        wasCrashed = false
+        rideSnow(dt, riddenSled, material)
+        return
+      }
+      if (tracks.stance !== boardStance) {
+        tracks.stance = boardStance
+        tracks.skiWidth = boardSkiWidth
+      }
       if (!ground || state.offMap) {
         wasAirborne = false
         descent = 0
@@ -474,6 +588,9 @@ export interface SledFx {
   x: number
   y: number
   z: number
+  vx: number
+  vy: number
+  vz: number
   heading: number
   forward: number
   speed: number
@@ -481,6 +598,18 @@ export interface SledFx {
   slip: number
   spinning: boolean
   grounded: boolean
+  /** Leaned onto its edge, radians (+ right side down). */
+  roll: number
+  /** Riding this deep in loose snow, metres. */
+  sink: number
+  /** Loose snow ahead of it, metres. */
+  depth: number
+  /** 0 packed .. 1 deep loose snow. */
+  powder: number
+  /** 0..1 carving hard on its edge in loose snow. */
+  carve: number
+  /** Up of its footprint on the snow. */
+  up: { x: number; y: number; z: number }
 }
 const PUFF_SHADE_SCALE = new THREE.Color(0.5, 0.58, 0.72)
 

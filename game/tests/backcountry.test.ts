@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { FIXED_DT, createSkiState, stepSkier, type SkiEnv, type SkiState } from '../src/sim'
 import { DESIGN } from '../src/world/backcountry/design'
-import { generateMountain } from '../src/world/backcountry/generate'
+import { createFrame, generateMountain } from '../src/world/backcountry/generate'
 import { packHeights } from '../src/world/backcountry/pack'
 import { backcountryWorld } from '../src/world/backcountry/loadWorld'
 import { plantBackcountryForest } from '../src/world/backcountry/forest'
@@ -23,11 +23,12 @@ const { grid } = world
 const deg = (rise: number) => (Math.atan(rise) * 180) / Math.PI
 
 describe('backcountry generator', () => {
+  // A second whole generation (about 3.5 s alone): give it room when the full suite runs every file at once.
   it('is the same mountain every time', () => {
     const again = generateMountain(DESIGN)
     expect(again.heights).toEqual(heights)
     expect(again.features).toEqual(features)
-  })
+  }, 20_000)
 
   it('is a big mountain: about 1,700 m from the summit to the hut', () => {
     expect(features.drop).toBeGreaterThan(1640)
@@ -151,6 +152,46 @@ describe('backcountry generator', () => {
     console.log(`cross-sections with 4 m or more of relief: ${report.join(', ')}`)
   })
 
+  it('puts walls beside the couloir lines, leaves every rock band door open and stacks pillows on the spur noses', () => {
+    const frame = createFrame(DESIGN)
+    // The Hourglass and the Trench run in basins: well down them, the ground 70 m either side stands over 10 m above the line.
+    for (const id of ['hourglass', 'trench']) {
+      const line = DESIGN.lines.find((l) => l.id === id)!
+      for (const below of [250, 450]) {
+        const at = (offset: number) => grid.heightAt(...frame.toMap(line.across + offset, below))
+        const floor = at(0)
+        const sides = (at(-70) + at(70)) / 2
+        expect(sides - floor, `${line.name} at ${below} m`).toBeGreaterThan(10)
+      }
+    }
+    // Every rock band: blocks along it, its own heights, and nothing standing in a door.
+    for (const band of DESIGN.rockBands) {
+      const blocks = features.drops.filter((drop) => {
+        if (drop.kind !== 'cliff' || drop.marked) return false
+        const { across, below } = frame.toFrame(drop.x, drop.z)
+        const slant = ((band.slant ?? 0) * (across - band.across[0])) / (band.across[1] - band.across[0])
+        return across >= band.across[0] - 1 && across <= band.across[1] + 1 && Math.abs(below - band.below - slant) < 4
+      })
+      expect(blocks.length, band.name).toBeGreaterThanOrEqual(band.doors.length + 1)
+      for (const block of blocks) {
+        expect(block.height, band.name).toBeGreaterThanOrEqual(band.height[0])
+        expect(block.height, band.name).toBeLessThanOrEqual(band.height[1])
+        const { across } = frame.toFrame(block.x, block.z)
+        for (const door of band.doors) expect(Math.abs(across - door.at), `${band.name} door at ${door.at}`).toBeGreaterThanOrEqual(door.width / 2 + block.width / 2 - 0.2)
+      }
+    }
+    // Every pillow stack has its steps, pillows a step or two wide down the nose.
+    for (const stack of DESIGN.pillowStacks) {
+      const pillows = features.drops.filter((drop) => {
+        if (drop.kind !== 'pillow') return false
+        const { across, below } = frame.toFrame(drop.x, drop.z)
+        return Math.abs(across - stack.across) < stack.spread + stack.width[1] + 3 && below > stack.below - stack.spacing && below < stack.below + stack.count * stack.spacing
+      })
+      expect(pillows.length, stack.name).toBeGreaterThanOrEqual(stack.count)
+      expect(pillows.length, stack.name).toBeLessThanOrEqual(stack.count * 2 + 2)
+    }
+  })
+
   it('finds natural lips on roll-overs all over the upper mountain, a few of them kickers', () => {
     const shelf = features.zones.find((zone) => zone.id === 'shelf')!
     const found = features.drops.filter((drop) => drop.kind === 'natural' || drop.kind === 'kicker')
@@ -264,14 +305,17 @@ describe('riding the backcountry', () => {
     expect(run.t).toBeGreaterThan(150)
   })
 
+  /** Where a line (any [x, z] path down the map) is across the map at `z`. */
+  const along = (path: [number, number][]) => (z: number) => {
+    for (let i = 1; i < path.length; i++) if (z <= path[i][1]) return path[i - 1][0] + ((path[i][0] - path[i - 1][0]) * (z - path[i - 1][1])) / Math.max(1, path[i][1] - path[i - 1][1])
+    return path[path.length - 1][0]
+  }
+
   it('rides every line from its own drop-in on the ridge to the valley', () => {
     const report: string[] = []
     for (const line of features.lines) {
       const path = line.line
-      const targetX = (z: number) => {
-        for (let i = 1; i < path.length; i++) if (z <= path[i][1]) return path[i - 1][0] + ((path[i][0] - path[i - 1][0]) * (z - path[i - 1][1])) / Math.max(1, path[i][1] - path[i - 1][1])
-        return path[path.length - 1][0]
-      }
+      const targetX = along(path)
       const run = ride(path[0][0], path[0][1] + 14, targetX, 70)
       if (process.env.TRACE === line.id) console.log(run.log.join('\n'))
       report.push(`${line.name}: ${run.t.toFixed(0)} s, top ${run.top.toFixed(0)} km/h, ${run.airs} airs (longest ${run.bigAir.toFixed(1)} s), ${run.crashes} crashes, ended at ${run.s.x.toFixed(0)}, ${run.s.z.toFixed(0)}`)
@@ -294,7 +338,14 @@ describe('riding the backcountry', () => {
     const report: string[] = []
     for (const point of features.dropPoints) {
       if (lineStarts.some(([x, z]) => Math.hypot(point.x - x, point.z - z) < 40) || point.id === 'summit' || point.hidden) continue
-      const run = ride(point.x, point.z + 12, (z) => (z < features.zones.find((zone) => zone.id === 'shelf')!.fromZ ? point.x : features.hut.x), 70)
+      // Straight down to the shelf, then home on the nearest line, keeping to this side of the park: aimed straight at
+      // the hut from out east (the Trench rib, 2026-12-01) the rider crosses the jump lanes and cases the gap jump.
+      const shelfZ = features.zones.find((zone) => zone.id === 'shelf')!.fromZ
+      const home = along(features.lines.reduce((a, b) => (Math.abs(along(b.line)(shelfZ) - point.x) < Math.abs(along(a.line)(shelfZ) - point.x) ? b : a)).line)
+      const parkX = along(features.park.line)
+      const side = point.x > parkX(shelfZ) ? 1 : -1
+      const clear = features.park.halfWidth + 20
+      const run = ride(point.x, point.z + 12, (z) => (z < shelfZ ? point.x : side > 0 ? Math.max(home(z), parkX(z) + clear) : Math.min(home(z), parkX(z) - clear)), 70)
       report.push(`${point.name}: ${run.t.toFixed(0)} s, top ${run.top.toFixed(0)} km/h, ${run.airs} airs (longest ${run.bigAir.toFixed(1)} s), ${run.crashes} crashes`)
       expect(run.s.offMap, point.name).toBe(false)
       expect(run.s.z, point.name).toBeGreaterThan(features.hut.z - 400)

@@ -83,13 +83,43 @@ Stu, 2026-11-30: "keep working on the new terrain and the snowmobile and everyth
 - **Binoculars from the pause menu**: on the backcountry, Runs & parks becomes Binoculars. Zoomed in, the glasses cut the haze (a quarter of it at 4x and closer), so far lines can be read.
 - Checked: 643 tests pass (2 new for the sled, 1 for pillows). Captures of the lips and a test drive in project files `backcountry-combined/`.
 
+### Fifth pass: the shape of the face
+
+Stu, 2026-11-29: "more variety of the chutes and steep slopes with different pillows features gullies and natural rolls but keeping things steep ... one just flat, big pitch". Built 2026-12-01 and judged with a test rider down every line and from every start, pitch and relief maps, and chase-camera frames. Not played by a person yet.
+
+- **Spurs and basins across the face.** Eleven big shapes from wall to wall, 70 to 190 m wide and 25 to 40 m proud of the face or sunk into it: a basin under the Hourglass, the Trench, the couloir cirque and each wall couloir, and a buttress or rib between them (`massif` in `design.ts`). The Hourglass and the Trench now run between rock walls, and the rib starts ride a crest with the hill falling away either side. Relief across the lines is 11.7 m on average (was 8.5).
+- **More rolls down every line**: each profile breaks more often, with short benches between the steeps, and the bench edges slant across the hill instead of running level. Pitch breaks along the lines: 4.9 a kilometre (was 3.9).
+- **Seven rock bands with eleven doors**: broken lines of rock 3 to 7.5 m tall across the open face, the Hourglass, the spines, the cirque, the East shoulder and the exits of both wall couloirs. Drop a block or thread the 9 to 12 m slot between two (`rockBands`). They are the narrowest gaps on the mountain.
+- **Five pillow stacks** on the steep noses where the spurs run out: staircases of 5 to 7 steps, one or two pillows to a step (`pillowStacks`). 96 pillows in all (was 55).
+- **Three more cornices** beside the starts on the walls and the spines, and **four new starts**: Hourglass rib and Trench rib (drop the cornice onto the rib), Buttress chute (the summit chute down the central buttress) and Rock doors (above the face band's doors). 22 starts in all.
+- **Rock tops are the hill's snow.** The snowy tops of the cliffs and rock bands were drawn in a plain material that read as grey slabs from above; on the backcountry they now use the terrain's own snow (`createCliffView` takes the snow material; Apex is unchanged).
+- The hidden far east start is 65 m lower, under the east wall's rock step.
+- **`npm run ride:backcountry`** (`scripts/ride-backcountry.ts`): a test rider down every line and from every start, with a table of time, speed, airs and crashes and of the ground along each upper line (pitch, how often it breaks, walls either side, relief across, drops a kilometre). `--out` writes the paths for chase-camera frames; `--offset 0` starts on the start itself.
+- Checked: 643 tests pass. 22 test rides reach the hut with no crashes, from 12 m below each start and from the start itself (the rib starts drop their cornice). Summit to hut is still 1,680 m. The sled track reroutes 430 m shorter (11.4 km, 12.8 degrees at most) and nothing new is within 34 m of it. The binoculars' spot rules keep clear of the new rock. The test rider from the other starts now heads for the nearest line on its side of the park instead of straight at the hut: from the Trench rib that line crossed the jump lanes and cased the XL gap jump.
+
+### Sixth pass: the snowmobile rides the snow
+
+Stu, 2026-11-30: "the call your sled doesn't quite work ... it just needs to TP it to you if it doesn't come initially enough. The snowmobile is a good start. Definitely could use more animation and physics and like maybe working on the snow physics similar to like a ski or snowboard. Look at some other snowmobile games." Ideas taken from Sledders (lean and countersteer, trenching, getting stuck), Snow Moto Racing (snow that remembers the track), Sno-Cross (weight fore and aft) and how real mountain riders sidehill. Judged with a numeric lab, headless call tests and chase-camera frames. Not played by a person yet; every new number is a first guess.
+
+- **The call works every time.** After the first ride the sled button stopped doing anything on foot (its timer only ran while riding). Now, stopped within 60 m, the sled drives itself over to you; farther away, or if it has not reached you within 7 s, or stops closing in for 1.5 s, it is brought to you after a short fade. Press the button again while it is coming to bring it at once. A sled just brought or mounted holds its brake until you drive or steer, so it no longer rolls off a steep face the moment you get on.
+- **Loose snow under the skis.** The sled reads the snow depth ahead (the same loose snow the skier floats in). Stopped or slow it sinks in, up to most of the depth; with speed it climbs on top and planes. Sunk, it packs and pushes snow, pulls away slower (the track slips from a stop) and coasts to a stop sooner. Spin the track below about 15 km/h on a steep climb and it digs itself in. Climbs from a stop in powder up to about 20 degrees; with a run at it, a 30 degree face goes 110 m before it bogs. The groomed sled track is packed snow, so it rides firm there.
+- **Lean it like a ski.** In soft snow the sled rolls into a turn (up to about 45 degrees) and leans into the hill on a sidehill; leaned the right way the skis and track bite like an edge, so a powder carve holds a line and a flat-ridden sidehill slides off downhill. On packed snow it still turns on its skis and rolls out of hard turns. The gas lifts the skis below about 30 km/h (a small wheelie); in the air the sled tips with the steering. Land nose first in deep snow and it buries and loses speed.
+- **Hit a tree or a wall hard and you go over the bars.** Faster than about 40 km/h the rider is thrown clear past the open side and tumbles, and the sled stays where it hit (it used to stop dead with the rider still on it, even at 150 km/h). Get up and press the sled button.
+- **Animation.** Each ski rides its own spring and follows the snow (they hang down in the air); the shocks and spindles move with them; the body squats, sinks into soft snow and rolls about the inside edge. The rider sits on firm snow and stands in powder, hangs the hips off the inside of a lean with the torso back toward upright, puts the uphill boot forward on a sidehill, rides forward on the gas and up climbs, soaks up landings with the knees, and looks into the turn.
+- **Snow it throws.** A roost off the track that grows in powder, spray off the outside ski and the track edge in a carve, a snow plume at speed, a landing burst and a crater scaled to the depth, and a track you can see: the track band and two ski grooves pressed into the snow, and painted marks on the snow behind it. The track sound hisses in powder and rushes in a carve; the engine bogs when it sinks.
+- **The chase camera keeps up.** At speed the follow camera used to trail about 7 m further behind (at 100 km/h the sled was a dot); while driving it now takes back three quarters of that lag.
+- Checked: 651 tests pass, with new ones for the sled in loose snow (sinking and planing, slower launch and coast, climbing and digging in, carve against drift, sidehill hold, wheelie, nose-first burial). Headless call tests: get off then call again, called from 54 m (drives over in 6 s), from 40 to 55 m facing away (brought after 2 s), from 2.2 km (brought).
+
 ### Known gaps
 
-- Chutes are 20 m and wider: the 5 m grid cannot hold a narrower one.
+- Chutes are 20 m and wider: the 5 m grid cannot hold a narrower one. The rock band doors (9 to 12 m) are the tight spots for now.
+- Away from the features the open face can still read as one white sheet in flat light: the relief is in the ground (the maps and the test rides show it) but the snow shading shows little of it at a distance. A light pass on this mountain (a lower, more side-on sun) would bring it out.
 - The snow lips can be hard to see from above on a flat-lit face (only their tinted faces show from below). Shadows help; a readability pass may want a faint edge line.
 - The camera looks almost straight down in the steepest chutes. That is the steeps feel pass.
 - The sled track is 11.8 km and still long; the sled's Ride up the track covers it in about two minutes, and driving straight up the face is quicker.
 - The snowmobile is built from shapes in code; a Blender model is the art pass.
+- Downhill on the gas the sled reaches about 150 km/h on the steeps. Fun or too much is a call for play; a lower top speed is one number (`SLED.aero`).
+- The rider thrown off uses the skier's crash; there is no separate tumble for the sled itself.
 
 ## 0.9.69 (unreleased): The grey backcountry mountain
 

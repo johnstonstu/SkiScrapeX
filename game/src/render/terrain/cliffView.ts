@@ -5,10 +5,15 @@ import { outcropTop, topHeight, type Outcrop } from '../../world/cliffs'
  * Rock outcrops: a snowy top that meets the slope at its uphill edge, a
  * faceted rock face at the lip with snow lodged on its ledges, and rock
  * sides. Flat-shaded triangles, vertex colours, all outcrops in one mesh.
+ * Given the terrain's snow material, the tops are a second mesh drawn in it
+ * (the backcountry, 2026-12-01: from above, Lambert tops read as grey slabs).
  */
-export function createCliffView(outcrops: Outcrop[], heightAt: (x: number, z: number) => number) {
+export function createCliffView(outcrops: Outcrop[], heightAt: (x: number, z: number) => number, snowMaterial?: THREE.ShaderMaterial): THREE.Object3D {
   const positions: number[] = []
   const colours: number[] = []
+  /** With the terrain's snow material the tops are drawn in it, so a rock band's snowy top is the same snow as the hill around it. */
+  const capPositions: number[] = []
+  const capIndices: number[] = []
   const snow = new THREE.Color('#eef3f7')
   const rockLight = new THREE.Color('#99948b')
   const rockDark = new THREE.Color('#5c5852')
@@ -54,12 +59,25 @@ export function createCliffView(outcrops: Outcrop[], heightAt: (x: number, z: nu
         return world(u, b, Math.max(topHeight(o, b, u), ground(u, b)) + 0.05)
       })
     })
-    for (let i = 0; i < nu; i++) {
-      for (let j = 0; j < nv; j++) {
-        const shade = snow.clone().multiplyScalar(0.95 + 0.05 * hash(i + o.seed, j))
-        const c = [shade, shade, shade]
-        tri(top[i][j], top[i + 1][j], top[i][j + 1], c)
-        tri(top[i + 1][j], top[i + 1][j + 1], top[i][j + 1], c)
+    if (snowMaterial) {
+      const start = capPositions.length / 3
+      for (const column of top) for (const p of column) capPositions.push(...p)
+      for (let i = 0; i < nu; i++) {
+        for (let j = 0; j < nv; j++) {
+          const a = start + i * (nv + 1) + j
+          const b = a + nv + 1
+          // Wound so the normals face up (the Lambert top relies on double-sided flat shading instead).
+          capIndices.push(a, a + 1, b, b, a + 1, b + 1)
+        }
+      }
+    } else {
+      for (let i = 0; i < nu; i++) {
+        for (let j = 0; j < nv; j++) {
+          const shade = snow.clone().multiplyScalar(0.95 + 0.05 * hash(i + o.seed, j))
+          const c = [shade, shade, shade]
+          tri(top[i][j], top[i + 1][j], top[i][j + 1], c)
+          tri(top[i + 1][j], top[i + 1][j + 1], top[i][j + 1], c)
+        }
       }
     }
 
@@ -125,5 +143,21 @@ export function createCliffView(outcrops: Outcrop[], heightAt: (x: number, z: nu
   mesh.name = 'cliffs'
   mesh.castShadow = true
   mesh.receiveShadow = true
-  return mesh
+  if (!snowMaterial) return mesh
+  const capGeometry = new THREE.BufferGeometry()
+  capGeometry.setAttribute('position', new THREE.Float32BufferAttribute(capPositions, 3))
+  capGeometry.setIndex(capIndices)
+  capGeometry.computeVertexNormals()
+  capGeometry.computeBoundingSphere()
+  // The hill's snow with its uniforms shared (sun, fog and tracks follow along), rock on steeps off.
+  const capMaterial = snowMaterial.clone()
+  capMaterial.uniforms = { ...snowMaterial.uniforms, uSlopeRockEnabled: { value: 0 } }
+  const caps = new THREE.Mesh(capGeometry, capMaterial)
+  caps.name = 'cliff-tops'
+  caps.castShadow = true
+  caps.receiveShadow = true
+  const group = new THREE.Group()
+  group.name = 'cliffs'
+  group.add(mesh, caps)
+  return group
 }

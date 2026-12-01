@@ -39,6 +39,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   const lastLook = new THREE.Vector3()
   let mode: CameraMode = 'follow'
   let style: CameraStyle = 'steady'
+  let lead = 0
   const eyeQuat = new THREE.Quaternion()
   const lookDown = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.25)
   // Three.js cameras look down -Z; the skier faces +Z, so turn the camera around.
@@ -74,6 +75,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     },
     setStyle(next: CameraStyle) {
       style = next
+    },
+    /** Share of the follow lag at speed taken back (the sled). */
+    setLead(share: number) {
+      lead = share
     },
     /** Raise or lower the follow camera, metres. */
     setLift(metres: number) {
@@ -212,6 +217,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         lift,
         dip: landing * shake,
         rate: THREE.MathUtils.lerp(2.2, 6, handing),
+        lead,
         snap,
         snapHeading: ease && easeTime === 0,
       })

@@ -61,3 +61,21 @@ export function autopilot(sled: SledState, track: readonly Point2[], from: numbe
   const brake = speed > limit + 3 ? 0.6 : 0
   return { input: { throttle, brake, steer }, index, done: false }
 }
+
+/**
+ * Drive to a point (a called sled coming to its rider): steer for it, ease off as it gets close
+ * so it can stop a few metres short, and swing round in a wide arc if it is behind.
+ */
+export function pursue(sled: SledState, tx: number, tz: number): SledInput {
+  const d = Math.hypot(tx - sled.x, tz - sled.z)
+  const want = Math.atan2(-(tx - sled.x), tz - sled.z)
+  const error = Math.atan2(Math.sin(want - sled.heading), Math.cos(want - sled.heading))
+  const steer = Math.max(-1, Math.min(1, error * 2.2))
+  // Fast enough to arrive soon, slow enough to stop by 4 m out on the brake.
+  const limit = Math.min(15, Math.sqrt(Math.max(0, 2 * 4 * (d - 4))))
+  const speed = sled.forward
+  const behind = Math.abs(error) > 1.4
+  const throttle = d < 4.5 ? 0 : speed < (behind ? 6 : limit) ? (behind ? 0.7 : 1) : 0
+  const brake = d < 4.5 || speed > limit + 1.5 ? 1 : 0
+  return { throttle, brake: speed > 0.3 ? brake : 0, steer }
+}

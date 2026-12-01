@@ -11,6 +11,10 @@ export interface SledSound {
   load: number
   /** Metres per second over the snow, for the track noise. */
   speed: number
+  /** 0 packed .. 1 deep loose snow under it: the track noise turns from a rattle to a hiss. */
+  powder?: number
+  /** 0..1 carving on its edge in loose snow: a rush of snow. */
+  carve?: number
   /** Metres from the camera, for the level. */
   distance: number
 }
@@ -97,8 +101,12 @@ export function createSledEngine(ctx: BaseAudioContext, out: AudioNode) {
       n.tone.frequency.setTargetAtTime(380 + sled.load * 1500 + sled.rpm * 900, t, 0.08)
       const near = 1 / (1 + Math.max(0, sled.distance - 3) / 18)
       n.gain.gain.setTargetAtTime((0.05 + sled.load * 0.09 + sled.rpm * 0.04) * near, t, 0.07)
-      n.track.gain.setTargetAtTime(Math.min(1, sled.speed / 20) * 0.05 * near, t, 0.1)
-      n.trackBand.frequency.setTargetAtTime(180 + sled.speed * 22, t, 0.1)
+      // The track over packed snow rattles low; in loose snow it hisses higher, and a carve throws a rush of it.
+      const powder = sled.powder ?? 0
+      const carve = sled.carve ?? 0
+      n.track.gain.setTargetAtTime((Math.min(1, sled.speed / 20) * (0.05 + powder * 0.03) + carve * 0.06) * near, t, 0.1)
+      n.trackBand.frequency.setTargetAtTime(180 + sled.speed * 22 + powder * 700 + carve * 900, t, 0.1)
+      n.trackBand.Q.setTargetAtTime(0.8 - powder * 0.35, t, 0.1)
     },
   }
 }

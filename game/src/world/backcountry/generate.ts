@@ -147,6 +147,33 @@ function createProfile(parts: { id?: string; label?: string; length: number; dro
   return { lostAt, bands, total, drop: lost }
 }
 
+/**
+ * Height the massif adds at a point of the frame: each spur or basin is a crest (or floor) shape across the hill
+ * times how full it is at this distance down. Centres wander a little so no crest is ruled.
+ */
+export function massifAt(design: Design, seed: number, across: number, below: number): number {
+  let h = 0
+  design.massif.forEach((spec, index) => {
+    const [b0, b1, b2, b3] = spec.below
+    if (below <= b0 || below >= b3) return
+    const full = smoothstep(b0, b1, below) * (1 - smoothstep(b2, b3, below))
+    if (full <= 0) return
+    const width = spec.width * (1 + (spec.widen ?? 0) * smoothstep(b0, b3, below))
+    // The centre wanders at most 0.12 widths (fbm stays within -1 to 1): skip the noise when that cannot reach.
+    if (Math.abs(across - spec.across) >= width + 0.12 * spec.width) return
+    const centre = spec.across + fbm(seed + 61 + index * 7, below / 280, index * 3.1, 2) * 0.12 * spec.width
+    const q = Math.abs(across - centre) / width
+    if (q >= 1) return
+    const floor = spec.floor ?? 0
+    const t = Math.max(0, (q - floor) / (1 - floor))
+    const rounded = 1 - t * t * (3 - 2 * t)
+    const sharp = Math.pow(1 - t, 1.7)
+    const shape = rounded + ((spec.sharp ?? 0) * (sharp - rounded))
+    h += spec.relief * shape * full
+  })
+  return h
+}
+
 /** Where a mound field puts its mounds: the same cells the height and the lip blocks both read. */
 function moundIn(seed: number, spec: MoundSpec, salt: number, i: number, j: number) {
   if (cellRandom(seed, i, j, salt) > spec.chance) return null
@@ -236,7 +263,8 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
       // The lines do not meet on ruled edges: where one gives way to the next wanders, and so does how far down each bench sits.
       const upperOnly = smoothstep(0, 160, below) * (1 - smoothstep(frame.upper - 220, frame.upper - 40, below))
       const drift = fbm(seed + 5, x / 430, z / 430, 2) * 75 * upperOnly
-      const sag = fbm(seed + 9, x / 460, z / 460, 2) * 26 * upperOnly
+      // Mostly a function of `across`, so a bench's edge runs on the slant and wanders across the hill without changing any fall line's pitch.
+      const sag = (fbm(seed + 9, across / 210, 0.37, 2) * 46 + fbm(seed + 9, x / 460, z / 460, 2) * 12) * upperOnly
       h = top - lostAt(across + drift, below + sag) - ridgeFall
     } else {
       // Back of the ridge: a flat crest wide enough for the sled track, then a steep face easing into the next valley.
@@ -249,6 +277,9 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     h += fbm(seed + 7, x / 260, z / 260, 3) * 13 * wild
     h += fbm(seed + 13, x / 60, z / 60, 2) * 1.6 * (0.4 + 0.6 * wild)
     if (below < -5) return h
+
+    // The massif: spurs proud of the face and basins sunk into it, tens of metres either way.
+    h += massifAt(design, seed, across, below)
 
     // Ribs and runnels down the fall line over the upper mountain, so a line is never one flat sheet across.
     const reliefHere = smoothstep(25, 110, below) * (1 - smoothstep(frame.upper - 140, frame.upper - 20, below)) * windowed(across, -design.relief.reach, design.relief.reach, 220) * clearOfHits(across, below)
@@ -504,6 +535,59 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     }
     return out
   }
+  /**
+   * Rock bands: a broken line of rock blocks across the hill with doors between them, so you either
+   * drop a block or thread the slot. The band slants and each block sits a little high or low of it.
+   */
+  const rockBands = (): Drop[] =>
+    design.rockBands.flatMap((spec, index) => {
+      const [west, east] = spec.across
+      // The rock between the doors, west to east.
+      const spans: [number, number][] = []
+      let from = west
+      for (const door of [...spec.doors].sort((a, b) => a.at - b.at)) {
+        spans.push([from, door.at - door.width / 2])
+        from = door.at + door.width / 2
+      }
+      spans.push([from, east])
+      const out: Drop[] = []
+      for (const [a, b] of spans) {
+        if (b - a < 6) continue
+        // Blocks of about 16 m, edge to edge (a block's face tapers at its ends, so the band reads broken).
+        const count = Math.max(1, Math.round((b - a) / 16))
+        const width = (b - a) / count
+        for (let m = 0; m < count; m++) {
+          const k = out.length
+          const centre = a + width * (m + 0.5)
+          const below = spec.below + ((spec.slant ?? 0) * (centre - west)) / (east - west) + (cellRandom(seed, index, k, 101) - 0.5) * 6
+          const height = spec.height[0] + (spec.height[1] - spec.height[0]) * cellRandom(seed, index, k, 100)
+          const [x, z] = frame.toMap(centre, below)
+          out.push({ kind: 'cliff', name: null, x: round(x), z: round(z), width: round(width), depth: round(3 * height + 10), height: round(height), marked: false })
+        }
+      }
+      return out
+    })
+  /** Pillow stacks: snow-capped rocks down a steep nose, a staircase with one or two to a step. */
+  const pillowStacks = (): Drop[] =>
+    design.pillowStacks.flatMap((spec, index) => {
+      const out: Drop[] = []
+      for (let k = 0; k < spec.count; k++) {
+        const pair = cellRandom(seed, index, k, 110) < 0.45
+        // The step's line wanders either side of the nose.
+        const line = spec.across + (cellRandom(seed, index, k, 111) - 0.5) * 2 * spec.spread
+        for (const side of pair ? [-1, 1] : [0]) {
+          const n = out.length
+          const size = cellRandom(seed, index, n, 112)
+          const width = spec.width[0] + (spec.width[1] - spec.width[0]) * size
+          const across = line + side * (width / 2 + 2)
+          const below = spec.below + k * spec.spacing + (cellRandom(seed, index, n, 113) - 0.5) * spec.spacing * 0.3
+          const height = spec.drop[0] + (spec.drop[1] - spec.drop[0]) * cellRandom(seed, index, n, 114)
+          const [x, z] = frame.toMap(across, below)
+          out.push({ kind: 'pillow', name: null, x: round(x), z: round(z), width: round(width), depth: round(width * 0.8), height: round(height), marked: false })
+        }
+      }
+      return out
+    })
   const placedDrops: Drop[] = [
     ...design.cliffs.map((spec) => dropAt('cliff', spec)),
     ...design.cornices.map((spec) => dropAt('cornice', spec)),
@@ -512,8 +596,11 @@ export function generateMountain(design: Design = DESIGN, log: (line: string) =>
     ...moundLips(),
     ...pillowDrops(),
     ...pillowLines(),
+    ...rockBands(),
+    ...pillowStacks(),
   ]
   const foundLips = naturalLips(placedDrops)
+  log(`rock bands: ${design.rockBands.length} with ${design.rockBands.reduce((n, band) => n + band.doors.length, 0)} doors; pillow stacks: ${design.pillowStacks.length}`)
   log(`natural lips: ${foundLips.length} found on roll-overs (${foundLips.filter((lip) => lip.kind === 'kicker').length} kickers)`)
 
   /** Each line as a path on the map: down its own `across` to the park shelf, then in to the hut. */
