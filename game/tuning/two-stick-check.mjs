@@ -84,6 +84,23 @@ const state = () => page.evaluate(() => {
   }
 })
 const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) })
+// The rider from the side (the game camera sits behind, where a shift along the board cannot be seen):
+// one frame drawn with a camera 4 m off the rider's toe side, read straight back off the canvas.
+const sideShot = async (name) => {
+  const url = await page.evaluate(() => {
+    const g = window.__game
+    const s = g.skier
+    const T = g.three
+    const v = Math.hypot(s.vx, s.vz) || 1
+    const fx = s.vx / v, fz = s.vz / v
+    const cam = new T.PerspectiveCamera(32, g.renderer.domElement.width / g.renderer.domElement.height, 0.1, 500)
+    cam.position.set(s.x + fz * 4.2, s.y + 1.1, s.z - fx * 4.2)
+    cam.lookAt(s.x, s.y + 0.8, s.z)
+    g.renderer.render(g.scene, cam)
+    return g.renderer.domElement.toDataURL('image/png')
+  })
+  writeFileSync(join(out, `${name}.png`), Buffer.from(url.split(',')[1], 'base64'))
+}
 /** Back up the hill and set a speed, pointing down the fall line (the test slope runs +z). */
 const place = (kmh) => page.evaluate((v) => {
   const s = window.__game.skier
@@ -106,7 +123,7 @@ await shot('01-start')
   // Left stick steers; right stick leans into the turn, then out of it.
   await place(45)
   await pad(0.8, 0, 0, 0); await gameWait(0.6)
-  log.carve = await state(); await shot('02-carve')
+  log.carve = await state(); await shot('02-carve'); await sideShot('02-carve-side')
   await pad(0.8, 0, 0.9, 0); await gameWait(0.6)
   log.leanIn = await state(); await shot('03-lean-in')
   await place(45)
@@ -123,7 +140,7 @@ await shot('01-start')
   if (gear === 'board') {
     await place(60)
     await pad(0, 0, 0, 0.55); await gameWait(0.4)
-    await shot('05-manual'); await gameWait(0.6)
+    await shot('05-manual'); await sideShot('05-manual-side'); await gameWait(0.6)
     log.manual = await state(); log.manualCrouch = await page.evaluate(() => window.__game.skier.popCharge ?? null)
     await pad(0, 0, 0, 0); await gameWait(0.5)
     log.afterManual = await state()
