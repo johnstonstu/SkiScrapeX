@@ -34,6 +34,7 @@ import { createTerrainView } from '../render/terrain/terrainView'
 import { createMogulView, MOGUL_DETAIL } from '../render/terrain/mogulView'
 import { createApronView } from '../render/terrain/apronView'
 import { createForestView } from '../render/scenery/forestView'
+import { trialZone } from '../render/scenery/treeCards'
 import { createLiftView } from '../render/scenery/liftView'
 import { createBuildingView } from '../render/scenery/buildingView'
 import { createVillageView } from '../render/scenery/villageView'
@@ -67,7 +68,15 @@ export function buildApexStage(
   world: World,
   scene: THREE.Object3D,
   lighting: Lighting,
-  options: { quality: QualityProfile; viewDistance: number; ski: SkiModelSpec; phase?: (name: string) => void; scenery?: SceneryAssets },
+  options: {
+    quality: QualityProfile
+    viewDistance: number
+    ski: SkiModelSpec
+    phase?: (name: string) => void
+    scenery?: SceneryAssets
+    /** The forest card trial beside the Quickdraw (treeCards.ts); false turns it off (`?nocards`). */
+    treeCards?: boolean
+  },
 ): ApexStage {
   const { grid, resort, canopy } = world
   const { quality } = options
@@ -134,7 +143,12 @@ export function buildApexStage(
   // The detail object is live: the view distance setting rewrites it in place.
   options.phase?.('apex: apron forest')
   const forestDetail = scaledForest(quality.forest, options.viewDistance)
-  const forestView = createForestView(forest, forestDetail)
+  // Forest card trial: painted cut-outs for the near trees on one stretch beside the Quickdraw.
+  const quickdrawLine = resort.lifts.find((lift) => /quick\s*draw/i.test(lift.name))?.line
+  const cardZone = options.treeCards !== false && quickdrawLine
+    ? trialZone(quickdrawLine, (x, z) => grid.heightAt(x, z) + world.manifest.originElevation)
+    : null
+  const forestView = createForestView(forest, forestDetail, cardZone)
   scene.add(forestView.object)
 
   options.phase?.('apex: forest view')

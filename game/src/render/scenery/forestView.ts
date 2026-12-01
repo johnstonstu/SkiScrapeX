@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { SPECIES_COUNT, Species, type Forest, type Tree } from '../../world/forest'
 import { compactTreeShapes, distantTree, treeShapes } from './treeShapes'
+import { cardFor, cardGeometry, cardMaterial, TREE_CARDS, type CardZone } from './treeCards'
 
 /** Metres a chunk must move past the near distance before it drops back to stand-ins. */
 const NEAR_HYSTERESIS = 30
@@ -47,7 +48,50 @@ export interface ForestDetail {
  */
 export const SIGHT_LINE = { from: { value: new THREE.Vector3() }, to: { value: new THREE.Vector3(0, -1e6, 0) } }
 
-export function createForestView(forest: Forest, detail: ForestDetail) {
+/** Screen-door fade near the camera and on the camera-to-skier sight line (see SIGHT_LINE). */
+function patchSightFade(material: THREE.Material, crownShade: boolean) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSightFrom = SIGHT_LINE.from
+    shader.uniforms.uSightTo = SIGHT_LINE.to
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vCamDist;\nvarying vec3 vWorld;\nvarying float vTreeHeight;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vTreeHeight = position.y;
+        vCamDist = -mvPosition.z;
+        vec4 worldPoint = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          worldPoint = instanceMatrix * worldPoint;
+        #endif
+        vWorld = (modelMatrix * worldPoint).xyz;`,
+      )
+    let fragment = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vCamDist;\nvarying vec3 vWorld;\nvarying float vTreeHeight;\nuniform vec3 uSightFrom;\nuniform vec3 uSightTo;')
+    // Crowns are darker inside and low down, where branches shade each other (shapes are unit height).
+    if (crownShade) fragment = fragment.replace('#include <color_fragment>', '#include <color_fragment>\n        diffuseColor.rgb *= mix(0.7, 1.06, smoothstep(0.08, 0.95, vTreeHeight));')
+    shader.fragmentShader = fragment.replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+        vec3 sight = uSightTo - uSightFrom;
+        float along = clamp(dot(vWorld - uSightFrom, sight) / max(dot(sight, sight), 1e-4), 0.0, 1.0);
+        float off = length(vWorld - (uSightFrom + sight * along));
+        // 1 where the fragment is clear of the sight line (or past the skier).
+        float clear = max(smoothstep(1.6, 3.6, off), step(0.96, along));
+        float keep = mix(smoothstep(3.0, 8.5, vCamDist), 1.0, clear);
+        keep = min(keep, smoothstep(0.8, 1.6, vCamDist));
+        float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (keep < 1.0 && dither > keep) discard;`,
+    )
+  }
+  material.customProgramCacheKey = () => `forest-fade${crownShade ? '-crown' : ''}`
+}
+
+/**
+ * `cards`: the forest card trial (treeCards.ts). Near trees inside the zone are
+ * drawn as painted cut-outs once the atlas has loaded; null leaves the forest as it was.
+ */
+export function createForestView(forest: Forest, detail: ForestDetail, cards: CardZone | null = null) {
   const group = new THREE.Group()
   group.name = 'forest'
   const shapes = detail.compact ? compactTreeShapes() : treeShapes()
@@ -66,40 +110,30 @@ export function createForestView(forest: Forest, detail: ForestDetail) {
   // Trees beside the camera stay solid, so orbit and aerial views keep their
   // forest. Anything closer than about 1.5 m still fades so the camera never
   // sits inside a crown.
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uSightFrom = SIGHT_LINE.from
-    shader.uniforms.uSightTo = SIGHT_LINE.to
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vCamDist;\nvarying vec3 vWorld;\nvarying float vTreeHeight;')
-      .replace(
-        '#include <project_vertex>',
-        `#include <project_vertex>
-        vTreeHeight = position.y;
-        vCamDist = -mvPosition.z;
-        vec4 worldPoint = vec4(transformed, 1.0);
-        #ifdef USE_INSTANCING
-          worldPoint = instanceMatrix * worldPoint;
-        #endif
-        vWorld = (modelMatrix * worldPoint).xyz;`,
-      )
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vCamDist;\nvarying vec3 vWorld;\nvarying float vTreeHeight;\nuniform vec3 uSightFrom;\nuniform vec3 uSightTo;')
-      // Crowns are darker inside and low down, where branches shade each other (shapes are unit height).
-      .replace('#include <color_fragment>', '#include <color_fragment>\n        diffuseColor.rgb *= mix(0.7, 1.06, smoothstep(0.08, 0.95, vTreeHeight));')
-      .replace(
-        '#include <clipping_planes_fragment>',
-        `#include <clipping_planes_fragment>
-        vec3 sight = uSightTo - uSightFrom;
-        float along = clamp(dot(vWorld - uSightFrom, sight) / max(dot(sight, sight), 1e-4), 0.0, 1.0);
-        float off = length(vWorld - (uSightFrom + sight * along));
-        // 1 where the fragment is clear of the sight line (or past the skier).
-        float clear = max(smoothstep(1.6, 3.6, off), step(0.96, along));
-        float keep = mix(smoothstep(3.0, 8.5, vCamDist), 1.0, clear);
-        keep = min(keep, smoothstep(0.8, 1.6, vCamDist));
-        float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (keep < 1.0 && dither > keep) discard;`,
-      )
-  }
+  patchSightFade(material, true)
+  // Card trial: one instanced pool per cut-out, filled with the zone's near trees once the atlas is in.
+  let cardsReady = false
+  let refill = false
+  const cardMat = cards
+    ? cardMaterial(() => {
+      cardsReady = true
+      refill = true
+    })
+    : null
+  if (cardMat) patchSightFade(cardMat, false)
+  const cardShapes = cardMat ? TREE_CARDS.map(cardGeometry) : []
+  const cardPools = cardShapes.map((shape) => {
+    const mesh = new THREE.InstancedMesh(shape, cardMat!, 1)
+    mesh.name = 'tree-cards'
+    mesh.count = 0
+    mesh.visible = false
+    mesh.castShadow = true
+    mesh.frustumCulled = false
+    group.add(mesh)
+    return mesh
+  })
+  /** The card this tree is drawn as now, or -1. */
+  const cardOf = (tree: Tree) => (cardsReady ? cardFor(tree, cards) : -1)
   const transform = new THREE.Object3D()
   const color = new THREE.Color()
   const matrixOf = (tree: Tree) => {
@@ -205,7 +239,7 @@ export function createForestView(forest: Forest, detail: ForestDetail) {
     rings.forEach((ring, r) => {
       const counts = new Array(SPECIES_COUNT).fill(0)
       const inRing = (batch: Batch) => batch.near && (batch.ring === 2 ? 1 : 0) === r
-      for (const batch of batches) if (inRing(batch)) for (const tree of batch.trees) counts[tree.species]++
+      for (const batch of batches) if (inRing(batch)) for (const tree of batch.trees) if (cardOf(tree) < 0) counts[tree.species]++
       ring.pools.forEach((mesh, species) => {
         if (counts[species] > mesh.instanceMatrix.count) {
           const grown = new THREE.InstancedMesh(ring.shapes[species], material, Math.ceil(counts[species] * 1.4))
@@ -221,6 +255,7 @@ export function createForestView(forest: Forest, detail: ForestDetail) {
       for (const batch of batches) {
         if (!inRing(batch)) continue
         for (const tree of batch.trees) {
+          if (cardOf(tree) >= 0) continue
           const mesh = ring.pools[tree.species]
           const i = used[tree.species]++
           mesh.setMatrixAt(i, matrixOf(tree))
@@ -234,6 +269,43 @@ export function createForestView(forest: Forest, detail: ForestDetail) {
         mesh.instanceMatrix.needsUpdate = true
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       })
+    })
+    if (!cardPools.length) return
+    const picked: Tree[][] = cardPools.map(() => [])
+    for (const batch of batches) {
+      if (!batch.near) continue
+      for (const tree of batch.trees) {
+        const card = cardOf(tree)
+        if (card >= 0) picked[card].push(tree)
+      }
+    }
+    cardPools.forEach((pool, card) => {
+      let mesh = pool
+      if (picked[card].length > mesh.instanceMatrix.count) {
+        mesh = new THREE.InstancedMesh(cardShapes[card], cardMat!, Math.ceil(picked[card].length * 1.4))
+        mesh.name = 'tree-cards'
+        mesh.castShadow = true
+        mesh.frustumCulled = false
+        group.remove(pool)
+        pool.dispose()
+        group.add(mesh)
+        cardPools[card] = mesh
+      }
+      picked[card].forEach((tree, i) => {
+        // Cut-outs are painted at their own proportions: no girth wobble.
+        transform.position.set(tree.x, tree.y - 0.3, tree.z)
+        transform.rotation.set(0, tree.rotation, 0)
+        transform.scale.setScalar(tree.height)
+        transform.updateMatrix()
+        mesh.setMatrixAt(i, transform.matrix)
+        // The cut-outs are painted darker than the mesh forest reads in game light: lift them
+        // so the stretch doesn't show as a dark patch from a distance.
+        mesh.setColorAt(i, color.setScalar(1.2 + 0.6 * (tree.tone - 0.75)))
+      })
+      mesh.count = picked[card].length
+      mesh.visible = mesh.count > 0
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     })
   }
 
@@ -292,7 +364,10 @@ export function createForestView(forest: Forest, detail: ForestDetail) {
         }
         if (tile.mesh) tile.mesh.visible = merged && tile.mesh.count > 0
       }
-      if (changed) fillPools()
+      if (changed || refill) {
+        refill = false
+        fillPools()
+      }
     },
     dispose() {
       for (const shape of shapes) shape.dispose()
@@ -304,6 +379,10 @@ export function createForestView(forest: Forest, detail: ForestDetail) {
       for (const batch of batches) batch.far.dispose()
       for (const tile of tiles) tile.mesh?.dispose()
       for (const ring of rings) for (const mesh of ring.pools) mesh.dispose()
+      for (const shape of cardShapes) shape.dispose()
+      for (const mesh of cardPools) mesh.dispose()
+      cardMat?.map?.dispose()
+      cardMat?.dispose()
     },
   }
 }
