@@ -108,6 +108,11 @@ function attachLazyMaps(source: GarmentSource, extras: { mask?: string; normal?:
       ([[source.mask, extras.mask], [source.normal, extras.normal]] as const).map(async ([texture, file]) => {
         if (!texture || !file) return
         const image = await fetchImage(base + file)
+        // Once the stand-in has been drawn, three.js keeps the GPU texture it made for
+        // it (same settings, same cache key) and the photo will not fit in a 1x1
+        // texture ("Texture is immutable", "Offset overflows texture dimensions"), so
+        // the garment stayed flat. Let it go first: the next draw makes one to size.
+        texture.dispose()
         texture.source = new THREE.Source(image)
         texture.needsUpdate = true
       }),
@@ -208,11 +213,13 @@ export interface RiderSkin {
   apply(choice: { jacket: JacketStyle; pants: PantsStyle; gloves: GloveStyle; headwear: Headwear }, colours: Record<string, GarmentColours>): void
   setFirstPerson(on: boolean): void
   /**
-   * First person on a snowboard: the camera rides back over the board, so the
-   * legs, the jacket and the back glove (on this side of the rest pose, +1 left
-   * or -1 right) are not drawn. 0 on skis.
+   * First person on a snowboard: the camera rides back over the board, behind the
+   * head, so the legs, the jacket and the gloves are not drawn (an arm there
+   * reaches out from the middle of the picture, and a glove on its own floats in
+   * front of it). A glove holding a grab is drawn, on the board: `gloves` +1 the
+   * left one, -1 the right, 2 both, 0 neither.
    */
-  setFirstPersonBoard(backArm: number): void
+  setFirstPersonBoard(on: boolean, gloves?: number): void
   /** Show backpack straps shaped to the current jacket. */
   setPack(on: boolean): void
   /** Wind, time and snow for this rider's garments. */
@@ -268,7 +275,8 @@ export function createRiderSkin(
 
   let shown = new Set<string>()
   let firstPerson = false
-  let backArm = 0
+  let board = false
+  let boardGloves = 0
   let pack = false
   // Straps per jacket, built the first time a rider wears that jacket with a pack.
   const straps = new Map<string, THREE.SkinnedMesh | null>()
@@ -287,15 +295,15 @@ export function createRiderSkin(
   const refresh = () => {
     for (const [name, list] of meshes) {
       const head = name.startsWith('head_')
-      // On a board the camera rides back over it: only the front glove is drawn (a sleeve from there is a red slab across the view).
-      const onBoard = firstPerson && backArm !== 0 && (name.startsWith('pants_') || name.startsWith('jacket_'))
       const arm = name.startsWith('gloves_')
+      // On a board the camera rides back over it: no legs or jacket (a sleeve from there is a red slab across the view), and only a glove holding a grab.
+      const onBoard = firstPerson && board && (name.startsWith('pants_') || name.startsWith('jacket_') || (arm && boardGloves === 0))
       for (const mesh of list) mesh.visible = shown.has(name) && !(firstPerson && head) && !onBoard
-      // The first-person camera sits just behind the head: keep the sleeves, drop the body of the jacket.
+      // The first-person camera sits just behind the head: of the jacket, only its shadow (the gloves come up into view on their own).
       const slot = uniforms.get(name)
       if (slot) {
-        slot.uSleevesOnly.value = firstPerson && name.startsWith('jacket_') ? 1 : 0
-        slot.uDropSide.value = firstPerson && arm ? backArm : 0
+        slot.uShadowOnly.value = firstPerson && name.startsWith('jacket_') ? 1 : 0
+        slot.uDropSide.value = firstPerson && board && arm && Math.abs(boardGloves) === 1 ? -boardGloves : 0
       }
     }
     const jacket = [...shown].find((name) => name.startsWith('jacket_'))
@@ -322,9 +330,10 @@ export function createRiderSkin(
       firstPerson = on
       refresh()
     },
-    setFirstPersonBoard(side) {
-      if (side === backArm) return
-      backArm = side
+    setFirstPersonBoard(on, gloves = 0) {
+      if (on === board && gloves === boardGloves) return
+      board = on
+      boardGloves = gloves
       refresh()
     },
     setPack(on) {

@@ -85,9 +85,12 @@ export function createGarmentMaterial(
     uLoose: { value: surface.loose ?? 0 },
     uBand: { value: new THREE.Vector2(...(surface.band ?? [0, 0.01])) },
     uSleeve: { value: surface.sleeve ?? 0 },
-    /** 1 drops the body of a jacket and keeps its sleeves: the first-person camera sits inside the chest. */
-    uSleevesOnly: { value: 0 },
-    /** +1 or -1 drops the glove on that side of the rest pose: the snowboard first-person camera sits over the back hand. */
+    /**
+     * 1 draws only the garment's shadow: the first-person camera sits inside the chest
+     * of a jacket, and its sleeves pass right by it (drawn, they filled the bottom corners).
+     */
+    uShadowOnly: { value: 0 },
+    /** +1 or -1 drops the glove on that side of the rest pose: first person on a snowboard draws only a glove holding a grab. */
     uDropSide: { value: 0 },
   }
   material.onBeforeCompile = (shader) => {
@@ -128,7 +131,7 @@ export function createGarmentMaterial(
         uniform vec3 uAccent;
         uniform vec3 uTrim;
         uniform float uSheen;
-        uniform float uSleevesOnly;
+        uniform float uShadowOnly;
         uniform float uDropSide;
         uniform float uSnowCrash;
         uniform vec3 uSnowSide;
@@ -137,7 +140,7 @@ export function createGarmentMaterial(
       )
       .replace(
         '#include <map_fragment>',
-        `if ( uSleevesOnly > 0.5 && abs( vRestPos.x ) < ${SLEEVE_FROM.toFixed(2)} ) discard;
+        `if ( uShadowOnly > 0.5 ) discard;
         if ( uDropSide * vRestPos.x > ${SLEEVE_FROM.toFixed(2)} ) discard;
         float snowCover = 0.0;
         #ifdef USE_MAP

@@ -1060,7 +1060,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       }
       if (pose === 'sit') {
         // On a chair the camera frames a board rider as it does a skier: legs and board in view.
-        rig.setFirstPersonBoard(0)
+        rig.setFirstPersonBoard(false)
         ridePhase += dt * 1.55
         applySitPose({
           ridePhase,
@@ -1122,8 +1122,6 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // ---- Read the sim ----
       const skiing = pose === 'ski' && state.grounded && !rail && !air
       const stance = state.ridingSwitch ? -1 : 1
-      // First person on a board: the back arm is the right (-X) one riding regular, the left riding switch.
-      rig.setFirstPersonBoard(rig.firstPerson && rig.boarding ? -stance : 0)
       const speed = state.speed
       const still = skiing && speed < 0.5
       stillBlend += ((still ? 1 : 0) - stillBlend) * ease(4, dt)
@@ -1633,6 +1631,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       }
 
       const grabSpecs = grabBlend > 0.02 && air ? grabSpecsFor(lastGrab, boarding) : []
+      // First person on a board shows a glove only once it is on the board, holding a grab.
+      const grabGloves = grabBlend > 0.6 ? grabSpecs.reduce((sides, spec) => (sides === 0 ? arms[spec.hand].side : 2), 0) : 0
+      rig.setFirstPersonBoard(rig.firstPerson && rig.boarding, grabGloves)
       if (grabSpecs.length > 0) foldForGrab(grabSpecs, grabBlend, `${lastGrab}`)
       else grabWarmKey = ''
       if (!boarding && legFollow > 0.001) placeHipsOverSkis(edgeVisual, skateAmount > 0.01 ? stride : 0, legFollow)
@@ -1757,9 +1758,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           hand.lerp(v2.set(pressX, pressY, pressZ), Math.min(1, railBlend.x))
         }
         if (rig.firstPerson) {
-          // Raise the hands into the first-person view.
+          // Raise the hands into the first-person view, elbows still bent (the reach up
+          // and forward locked the arms straight).
           hand.y += FIRST_PERSON.handRaise * (1 - tuck.x)
           hand.z += 0.16
+          keepElbowBent(i, hand)
         }
         if (boarding) {
           // Front hand out over the nose, back hand low over the tail; no poles.

@@ -762,8 +762,8 @@ export function buildRider() {
       return firstPerson
     },
     /** See `RiderSkin.setFirstPersonBoard`. */
-    setFirstPersonBoard(backArm: number) {
-      skin?.setFirstPersonBoard(backArm)
+    setFirstPersonBoard(on: boolean, gloves = 0) {
+      skin?.setFirstPersonBoard(on, gloves)
     },
     setColours(look: RiderLook) {
       lastLook = look
