@@ -91,7 +91,10 @@ function patchSightFade(material: THREE.Material, crownShade: boolean) {
  * `cards`: the forest card trial (treeCards.ts). Near trees inside the zone are
  * drawn as painted cut-outs once the atlas has loaded; null leaves the forest as it was.
  */
-export function createForestView(forest: Forest, detail: ForestDetail, cards: CardZone | null = null) {
+export function createForestView(forest: Forest, detail: ForestDetail, zone: CardZone | null = null) {
+  // Compact trees mean Low, which has no MSAA: the cut-outs' needle and branch edges alias
+  // into flicker there (about 4x the mesh forest in a slow pan), so Low keeps its meshes.
+  const cards = detail.compact ? null : zone
   const group = new THREE.Group()
   group.name = 'forest'
   const shapes = detail.compact ? compactTreeShapes() : treeShapes()
@@ -298,9 +301,8 @@ export function createForestView(forest: Forest, detail: ForestDetail, cards: Ca
         transform.scale.setScalar(tree.height)
         transform.updateMatrix()
         mesh.setMatrixAt(i, transform.matrix)
-        // The cut-outs are painted darker than the mesh forest reads in game light: lift them
-        // so the stretch doesn't show as a dark patch from a distance.
-        mesh.setColorAt(i, color.setScalar(1.2 + 0.6 * (tree.tone - 0.75)))
+        // Per-tree tone like the mesh trees (the card material's glow does the brightness match).
+        mesh.setColorAt(i, color.setScalar(1 + 0.6 * (tree.tone - 0.75)))
       })
       mesh.count = picked[card].length
       mesh.visible = mesh.count > 0

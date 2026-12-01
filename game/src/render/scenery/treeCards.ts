@@ -12,6 +12,8 @@ import { Species, type Tree } from '../../world/forest'
 import { applyTextureBudget } from '../textureBudget'
 
 export const TREE_CARD_ATLAS = 'textures/trees/cards.webp'
+/** Share of the painted colour that shows unlit (see cardMaterial). */
+export const CARD_GLOW = 0.35
 
 /** UV rectangles in the atlas (v up from the bottom) and each cut-out's width over height. */
 export const TREE_CARDS = [
@@ -30,7 +32,13 @@ export interface CardZone {
 }
 
 /** The trial stretch: this far either side of the point, around this elevation (m above sea level). */
-export const TRIAL = { radius: 150, elevation: 1900 } as const
+export const TRIAL = { radius: 150, elevation: 1900, blend: 0.4 } as const
+
+/** A stable 0..1 roll per tree, independent of the aspen pick. */
+function edgeRoll(tree: Tree): number {
+  const v = Math.sin(tree.rotation * 78.233 + tree.x * 0.013) * 43758.5453
+  return v - Math.floor(v)
+}
 
 /**
  * The trial stretch beside a lift: centred on the lift line where it crosses
@@ -62,7 +70,12 @@ export function trialZone(line: readonly (readonly [number, number])[], elevatio
  * stretch's silhouettes vary. Snow ghosts keep their rime-pillar mesh.
  */
 export function cardFor(tree: Tree, zone: CardZone | null): number {
-  if (!zone || (tree.x - zone.x) ** 2 + (tree.z - zone.z) ** 2 > zone.radius ** 2) return -1
+  if (!zone) return -1
+  const reach = Math.hypot(tree.x - zone.x, tree.z - zone.z) / zone.radius
+  if (reach > 1) return -1
+  // The outer part of the stretch blends into the mesh forest: fewer cards toward the edge,
+  // picked per tree so the boundary is a scatter, not a line.
+  if (reach > 1 - TRIAL.blend && edgeRoll(tree) > (1 - reach) / TRIAL.blend) return -1
   switch (tree.species) {
     case Species.Spruce:
     case Species.Fir:
@@ -106,13 +119,19 @@ export function cardGeometry(card: (typeof TREE_CARDS)[number]): THREE.BufferGeo
  * atlas has loaded; until then (or if it fails) the stretch keeps its mesh trees.
  */
 export function cardMaterial(onReady: () => void): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 })
+  // Alpha to coverage softens the cut-out edges with MSAA and keeps thin branches from
+  // popping on and off as they shrink to under a pixel.
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true })
+  // The cut-outs are painted for a flat, overcast light: in the game's sun and sky they come
+  // out darker than the mesh forest beside them. Some of the painting shows unlit.
+  material.emissive.setScalar(CARD_GLOW)
   new THREE.TextureLoader()
     .loadAsync(`${import.meta.env.BASE_URL}${TREE_CARD_ATLAS}`)
     .then((texture) => {
       texture.colorSpace = THREE.SRGBColorSpace
       applyTextureBudget(texture)
       material.map = texture
+      material.emissiveMap = texture
       material.needsUpdate = true
       onReady()
     })

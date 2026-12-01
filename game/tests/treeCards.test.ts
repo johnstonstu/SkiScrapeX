@@ -46,6 +46,24 @@ describe('which trees wear cards', () => {
     expect(cardFor(tree(Species.Spruce), null)).toBe(-1)
   })
 
+  it('thins the cards toward the edge so the stretch blends into the mesh forest', () => {
+    const share = (reach: number) => {
+      let cards = 0
+      const n = 2000
+      for (let i = 0; i < n; i++) {
+        const angle = (i / n) * Math.PI * 2
+        const t = tree(Species.Spruce, Math.cos(angle) * reach * 150, Math.sin(angle) * reach * 150, i * 0.731)
+        if (cardFor(t, zone) >= 0) cards++
+      }
+      return cards / n
+    }
+    expect(share(0.5)).toBe(1)
+    expect(share(0.7)).toBeGreaterThan(0.6)
+    expect(share(0.95)).toBeLessThan(0.25)
+    expect(share(0.95)).toBeGreaterThan(0)
+    expect(share(1.05)).toBe(0)
+  })
+
   it('turns about a third of pines into aspen clumps', () => {
     let aspens = 0
     const n = 2000
@@ -93,6 +111,23 @@ describe('forest view with the trial', () => {
     expect(meshTrees).toBe(trees.length)
     expect(JSON.stringify(trees)).toBe(before)
     view.dispose()
+  })
+})
+
+describe('Low', () => {
+  it('keeps mesh trees on the compact (Low, no MSAA) forest: no card pools at all', () => {
+    const trees = [tree(Species.Spruce, 0, 0)]
+    const forest: Forest = { chunkSize: 128, chunks: [{ cx: 0, cz: 0, trees }], count: 1 } as Forest
+    const names: string[] = []
+    const low = createForestView(forest, { near: 150, mid: 600, midShare: 0.45, farShare: 0.1, compact: true }, { x: 0, z: 0, radius: 150 })
+    low.object.traverse((o) => names.push(o.name))
+    expect(names).not.toContain('tree-cards')
+    low.dispose()
+    names.length = 0
+    const high = createForestView(forest, { near: 300, mid: 600, midShare: 0.5, farShare: 0.2 }, { x: 0, z: 0, radius: 150 })
+    high.object.traverse((o) => names.push(o.name))
+    expect(names).toContain('tree-cards')
+    high.dispose()
   })
 })
 
