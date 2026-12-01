@@ -354,6 +354,7 @@ function applySetting(key?: keyof Settings) {
   }
   if (all || key === 'textSize') document.documentElement.style.fontSize = TEXT_SCALE[settings.textSize] === 1 ? '' : `${TEXT_SCALE[settings.textSize] * 100}%`
   if (all || key === 'volume') sound.setVolume(settings.volume)
+  if (all || key === 'riderVoice') sound.setRiderVoice(settings.riderVoice)
   if (all || key === 'music') music.setEnabled(settings.music)
   if (all || key === 'radioMix') music.setMix(settings.radioMix)
   if (all || key === 'musicVolume') music.setVolume(settings.musicVolume)
