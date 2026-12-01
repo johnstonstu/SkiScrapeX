@@ -8,6 +8,7 @@
  * by every rider.
  */
 import * as THREE from 'three'
+import { createPrintUniforms, PRINT_GLSL } from './garmentPrints'
 
 export interface GarmentSurface {
   roughness: number
@@ -92,6 +93,8 @@ export function createGarmentMaterial(
     uShadowOnly: { value: 0 },
     /** +1 or -1 drops the glove on that side of the rest pose: first person on a snowboard draws only a glove holding a grab. */
     uDropSide: { value: 0 },
+    /** Printed fabric on the base panels (see garmentPrints.ts); off unless a print is applied. */
+    ...createPrintUniforms(),
   }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, own, weather)
@@ -136,7 +139,8 @@ export function createGarmentMaterial(
         uniform float uSnowCrash;
         uniform vec3 uSnowSide;
         uniform float uSnowLegHeight;
-        uniform float uSnowLegAmount;`,
+        uniform float uSnowLegAmount;
+        ${PRINT_GLSL}`,
       )
       .replace(
         '#include <map_fragment>',
@@ -145,7 +149,7 @@ export function createGarmentMaterial(
         float snowCover = 0.0;
         #ifdef USE_MAP
           vec4 garmentMask = texture2D( map, vMapUv );
-          vec3 garmentColour = mix( mix( uBase, uAccent, garmentMask.r ), uTrim, garmentMask.g );
+          vec3 garmentColour = mix( mix( garmentPrint( uBase, vRestPos, vRestNormal ), uAccent, garmentMask.r ), uTrim, garmentMask.g );
           diffuseColor.rgb *= garmentColour * garmentMask.b;
           // Snow: crash patches gather on the side that hit the snow; powder cakes the legs
           // from the boots up with a ragged edge. Both thin out as their amounts fade.
