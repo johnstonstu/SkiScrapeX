@@ -220,6 +220,10 @@ export const BUILDING_WALLS: Record<string, string> = {
   'Apex Mountain Inn': '#d3a948',
   // Barn-red timber from the aerial; modest hero tint for the Saloon shell.
   'Gunbarrel Saloon': '#8c3b2b',
+  // Dark grey board walls in the base-area photo on the 2023 trail map, beside the T-Bar
+  // bottom (numbers 1 to 3 there: Snow School, The Edge Bistro, Mountain Shop). A shade
+  // lighter than the photo so the north walls still read grey, not black, in game light.
+  'The Edge Bistro': '#76716b',
 }
 
 /** Named shells that get a modest hero massing pass in buildingView (not a rebuild). */
