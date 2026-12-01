@@ -339,7 +339,7 @@ export function createGoals(options: {
         return { id, kind, name, x, z, dirX: (ax - x) / n, dirZ: (az - z) / n }
       }
       // Park drop-ins only. A "TIMED RUN · START" banner stood over the top of every featured run
-      // (48 of them) and Stu found them too many (2026-12-01 playtest); timed runs start from the menu.
+      // (48 of them) and read as clutter in the 2026-12-01 playtest; timed runs start from the menu.
       const all = parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, site.featureLine ?? site.line), challenge: () => this.park(site) }))
       // Banners closer than this would overlap: keep the first.
       const kept: typeof all = []

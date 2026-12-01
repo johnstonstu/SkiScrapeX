@@ -244,6 +244,9 @@ export function indexBuildings(buildings: Building[], cell = 32) {
  */
 export const WIPEOUT_INTO_KMH = { solid: 15, fence: 30 }
 
+/** A snow or course fence stands 1.25 m (render/scenery/landmarkView.ts); a rider in the air this far above the snow is over it. */
+export const FENCE_CLEARED_AT = 1.5
+
 /** The crash line for running into `solid` at `intoKmh` along its normal, or null when the rider slides along it. */
 export function solidWipeout(solid: Pick<Building, 'kind' | 'name'>, intoKmh: number): string | null {
   const fence = solid.kind === 'fence'
