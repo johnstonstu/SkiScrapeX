@@ -2,6 +2,16 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.82 (unreleased): Second combined playtest build
+
+One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), snowboard manuals (steer + body), the Rider & gear page (0.9.80), broken cliff sides, and:
+
+### Added
+- **Rider gear, batch 1 and 2.** Anorak, bib pants, one-piece suit, visor helmet, pom beanie, bucket hat, hair in six colours, curved goggles (strap round the helmet shell, snug under caps), and jointed hands: fists on the pole grips, half open on a board, closed on a grab. Riders on the hill wear them sometimes.
+- **Sunset on skis** with its own cut, so the stripes keep their angle.
+- **Silver cedar siding** on the Quickdraw operator hut.
+- **Forest card trial** (High and above): painted tree cards in place of the near mesh trees where the Quickdraw crosses 1900 m, thinning out at the edge. `?nocards` turns it off for a side-by-side.
+
 ## 0.9.81 (unreleased): Snowboard push-off
 
 ### Fixed
