@@ -98,6 +98,7 @@ import { createRenderer, fitToWindow, nextPaint, recompileMaterials, warmShaders
 import { createMarker, dropRefusal, type SessionMarker } from './app/sessionMarker'
 import { createMarkerFlag } from './render/markerFlag'
 import { createMarkerHud } from './ui/markerHud'
+import { createLegsHud } from './ui/legsHud'
 import type { Spawn } from './sim/slopes'
 import './ui/hudMinimal.css'
 import './ui/touch.css'
@@ -183,12 +184,15 @@ const landingMarker = createLandingMarker()
 let sessionMarker: SessionMarker | null = null
 const markerFlag = createMarkerFlag(scene)
 const markerHud = createMarkerHud(document.body)
+const legsHud = createLegsHud(document.body)
 scene.add(landingMarker.object)
 const sunFocus = new THREE.Vector3()
 const outfit = readOutfit()
 skierView.setColours(outfit)
 /** Put a changed outfit on the rider, the snow effects and the ski model, and save it. */
 function applyOutfit(next: typeof outfit) {
+  // Steer + body works on skis and the board; leg poses in the air are for skis.
+  controls.setOptions({ twoStick: settings.twoStick, twoStickPoses: next.model !== 'snowboard' })
   skierView.setColours(next)
   effects.setBoard(next.model === 'snowboard')
   rig.setBoard(next.model === 'snowboard')
@@ -221,7 +225,7 @@ let riderPicked = false
 const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges]
 const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
 const overlaysOpen = () => Boolean(activeOverlay())
-const guide = createPauseGuide(ui.menu, () => settings.keys)
+const guide = createPauseGuide(ui.menu, () => settings.keys, () => (settings.twoStick ? (outfit.model === 'snowboard' ? 'board' : 'skis') : null))
 const keyLabels = createKeyLabels(document.body)
 const menuNavigation = createMenuNavigation()
 const parkHud = createParkHud(ui.hint)
@@ -344,9 +348,10 @@ void loadTelemetry({
 /** Apply one setting (or all of them) without a reload. */
 function applySetting(key?: keyof Settings) {
   const all = key === undefined
-  if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate') {
-    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate })
+  if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate' || key === 'twoStick') {
+    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick, twoStickPoses: outfit.model !== 'snowboard' })
   }
+  if (all || key === 'twoStick') guide.refresh()
   if (all || key === 'keys') {
     controls.setKeyBindings(settings.keys)
     keyLabels.set(settings.keys)
@@ -1071,6 +1076,7 @@ function drawMenuBackdrop(dt: number) {
 }
 
 function readPlayInput() {
+  controls.setWhere(game.skier?.rail ? 'rail' : game.skier && !game.skier.grounded ? 'air' : 'snow')
   const input = controls.read()
   // A tuck (W) held into a jump should not become a flip: flips need a fresh press in the air.
   if (game.skier && !game.skier.grounded) {
@@ -1281,6 +1287,8 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
     minimap?.draw(game.skier, game.ride?.lift.name, focus ? { x: camera.position.x, z: camera.position.z, tx: focus.x, tz: focus.z } : undefined, pin)
   }
   hud.update(frameMs, steps)
+  // Two-stick skis (experimental): the two skis and what they are doing, off the lift.
+  legsHud.update({ show: controls.twoStick && !game.ride, legs: input.legs, state: game.skier, loaded: controls.flickLoaded, weight: controls.bodyWeight, board: outfit.model === 'snowboard' })
   // The flag belongs to the stage it was dropped on (the demo park and test slopes have their own coordinates).
   markerFlag.update(dt, game.skier.x, game.skier.z, camera.position, sessionMarker?.stage === game.stage)
   controls.setRiding(Boolean(game.ride))

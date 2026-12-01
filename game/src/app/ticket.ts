@@ -45,7 +45,7 @@ export type GoalEvent =
   | { type: 'speed'; kmh: number }
   | { type: 'drop'; metres: number }
   | { type: 'crash' }
-  | { type: 'trick'; kind: 'air' | 'rail'; spinDeg: number; flips: number; grade: string }
+  | { type: 'trick'; kind: 'air' | 'rail' | 'snow'; spinDeg: number; flips: number; grade: string }
   | { type: 'bank'; points: number }
   | { type: 'medal'; id: string; medal: Medal | null }
   | { type: 'finish'; id: string }

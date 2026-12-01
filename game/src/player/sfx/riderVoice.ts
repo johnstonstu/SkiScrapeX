@@ -301,7 +301,7 @@ export interface RiderFrame {
   /** Into a tree (a worse fall). */
   tree?: boolean
   /** A trick or jump landed this frame. */
-  landed: { kind: 'air' | 'rail'; grade: string; points: number; airTime: number; efh: number } | null
+  landed: { kind: 'air' | 'rail' | 'snow'; grade: string; points: number; airTime: number; efh: number } | null
   /** People on a chair are cheering right now. */
   crowd?: boolean
 }

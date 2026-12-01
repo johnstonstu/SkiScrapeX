@@ -5,6 +5,7 @@ import { rampKeySteer, type KeyChange } from './keySteer'
 import { createKeyMap, type KeyBindings } from './keyBindings'
 import { touchModeAfter } from './touchMode'
 import { dragStick, holdsAt, type HoldTarget } from './touchStick'
+import { createTwoStick } from './twoStick'
 
 export interface ControlOptions {
   /** 0.5 to 1.5: how quickly keys and sticks reach full edge. */
@@ -16,6 +17,10 @@ export interface ControlOptions {
   touchSize: number
   /** Touch: short buzzes on landings, rails and crashes where the phone can (Android). */
   vibrate: boolean
+  /** Two-stick skis (experimental): on a controller, each stick is one ski. Only set on skis, never the board. */
+  twoStick: boolean
+  /** Leg poses in the air on the right stick (skis only). */
+  twoStickPoses: boolean
 }
 
 type Hold = 'jump' | 'grabL' | 'grabR'
@@ -27,6 +32,8 @@ export interface Controls {
   read(): SkiInput
   pollGamepad(inMenu: boolean): MenuCommand[]
   setOptions(options: Partial<ControlOptions>): void
+  /** Where the rider is: steer + body reads the right stick as leg poses in the air and as presses and balance on a rail. */
+  setWhere(where: 'snow' | 'air' | 'rail'): void
   /** Remapped keys (Settings > Controls > Keys). */
   setKeyBindings(bindings: KeyBindings): void
   /** A gamepad is the most recently used input. */
@@ -46,6 +53,12 @@ export interface Controls {
   onTouchChange(listener: (touch: boolean) => void): void
   /** On a lift the touch Jump button is Skip (tap once for the top, again for the snow). */
   setRiding(riding: boolean): void
+  /** Two-stick skis are on and the controller is the input in use. */
+  readonly twoStick: boolean
+  /** Two-stick skis: a flick pop loaded on the tails or the tips, for the readout. */
+  readonly flickLoaded: 'tails' | 'tips' | null
+  /** Steer + body: where the right stick has the weight, [sideways, tail to tip], for the readout. */
+  readonly bodyWeight: readonly [number, number]
   clear(): void
   dispose(): void
 }
@@ -113,7 +126,11 @@ export function createControls(root: HTMLElement): Controls {
   let keySteer = 0
   let lastRead = performance.now()
   let lastStickRead = 0
-  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true }
+  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStick: false, twoStickPoses: true }
+  const twoStick = createTwoStick()
+  let where: 'snow' | 'air' | 'rail' = 'snow'
+  let padJumpWas = false
+  let padJumpLetGo = -Infinity
   const gamepad = createGamepadInput()
   const pad = gamepad.state
   let usingPad = false
@@ -157,6 +174,7 @@ export function createControls(root: HTMLElement): Controls {
     setTouch(touchModeAfter(touch, { kind: 'pointer', pointerType: event.pointerType }))
   }
   const onBlur = () => {
+    twoStick.reset()
     keys.clear()
     tapped.clear()
     steerChanges = []
@@ -326,6 +344,15 @@ export function createControls(root: HTMLElement): Controls {
     onTouchChange(listener) {
       touchListeners.push(listener)
     },
+    get twoStick() {
+      return options.twoStick && usingPad
+    },
+    get flickLoaded() {
+      return twoStick.loaded
+    },
+    get bodyWeight() {
+      return twoStick.weight
+    },
     setRiding(next) {
       if (next === riding) return
       riding = next
@@ -356,6 +383,10 @@ export function createControls(root: HTMLElement): Controls {
       const keyMean = ramp.mean
       readWant = keyWant()
       steerChanges = []
+      // Two-stick skis: the controller's two sticks are the two skis (twoStick.ts), unless keys are steering.
+      const legsOn = options.twoStick && usingPad && stick.pointer === null && keyMean === 0
+      const legs = legsOn ? twoStick.read({ lx: pad.x, ly: pad.y, rx: pad.rx, ry: pad.ry }, now / 1000, options.steering, 'body', where, options.twoStickPoses) : null
+      if (!legsOn) twoStick.reset()
       // Analog sticks (touch or gamepad): sensitivity scales the deflection needed for full edge.
       const analog = (v: number) => Math.max(-1, Math.min(1, v * options.steering))
       const stickX = stick.pointer !== null ? analog(stick.x) : analog(pad.x)
@@ -365,10 +396,10 @@ export function createControls(root: HTMLElement): Controls {
       // only a push within about 55° of vertical tucks or brakes, so a phone or pad
       // turn no longer catches the brake and skids out (keys already worked this way).
       const rawX = stick.pointer !== null ? stick.x : pad.x
-      const vertical = Math.abs(stickY) * STICK_RANGE_PX > STICK_VERTICAL_PX && Math.abs(stickY) >= STICK_VERTICAL_SHARE * Math.abs(rawX)
-      const up = has('ArrowUp') || has('KeyW') || (vertical && stickY < 0)
+      const vertical = !legs && Math.abs(stickY) * STICK_RANGE_PX > STICK_VERTICAL_PX && Math.abs(stickY) >= STICK_VERTICAL_SHARE * Math.abs(rawX)
+      const up = has('ArrowUp') || has('KeyW') || (vertical && stickY < 0) || (legs !== null && legs.pitch > 0)
       const padBrake = pad.brake
-      const down = has('ArrowDown') || has('KeyS') || (vertical && stickY > 0) || padBrake > 0.3
+      const down = has('ArrowDown') || has('KeyS') || (vertical && stickY > 0) || padBrake > 0.3 || (legs !== null && legs.pitch < 0)
       const stickPitch = Math.abs(stickY) > 0.45 ? -stickY : 0
       const keyPitch = (has('ArrowUp') || has('KeyW') ? 1 : 0) - (has('ArrowDown') || has('KeyS') ? 1 : 0)
       // One hand each (Stu, 2026-11-29): LT or J (or Shift) grabs with the left hand, RT or K with the right.
@@ -409,6 +440,24 @@ export function createControls(root: HTMLElement): Controls {
       }
       lastStickRead = stick.pointer !== null ? now : 0
       tapped.clear()
+      if (padJumpWas && !pad.jump) padJumpLetGo = now
+      padJumpWas = pad.jump
+      if (legs) {
+        // A let go of within the last moment pops even if the sticks just stood up.
+        const pitch = legs.pitch * (options.invertPitch ? -1 : 1)
+        return {
+          steer: legs.steer,
+          directionalSteering: false,
+          brake: padBrake > 0.3 ? padBrake : 0,
+          tuck: legs.tuck || pad.tuck,
+          jump: jump || legs.jump,
+          noPop: legs.noPop && !pad.jump && now - padJumpLetGo > 150,
+          grab,
+          grabKind,
+          pitch,
+          legs: legs.legs,
+        }
+      }
       return {
         steer: keyMean !== 0 ? keyMean : stickX,
         directionalSteering: keyMean !== 0,
@@ -419,6 +468,9 @@ export function createControls(root: HTMLElement): Controls {
         grabKind,
         pitch: (keyPitch !== 0 ? keyPitch : stickPitch) * (options.invertPitch ? -1 : 1),
       }
+    },
+    setWhere(next) {
+      where = next
     },
     setOptions(next) {
       Object.assign(options, next)

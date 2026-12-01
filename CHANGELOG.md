@@ -2,6 +2,23 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.79 (unreleased): Steer + body controls (experimental)
+
+An opt-in controller mode for skis and the snowboard, off by default: Settings > Steer + body controls. With it off nothing changes. The mapping, the knobs and what is still to do are in `game/research/two-stick-skiing.md`.
+
+### Added
+
+- **The right stick is your weight.** The left stick steers as always. Lean the right stick into the turn and it tightens and grips; lean it out and you skid and scrub speed. Up and down put the weight on the tips or tails: on the tips as a turn starts it bites harder, on the tails as it ends you get a little speed out.
+- **Presses and butters.** Right stick up or down going straight is a nose or tail press. Hold it, then steer, and you swivel round the pressed end, through switch. Presses score by time and butters by how far round (Nose Butter 180 to 540). Let go and it finishes into line.
+- **Flicked pops.** Right stick down then flick up is an ollie, up then down a nollie. Hold the left stick over while crouched and the pop goes that way: a hop 180 off the flat, a wound-up spin off a jump. A flick out of a butter carries it into the air and keeps the name. A / Cross still pops.
+- **In the air** the left stick spins and flips, now with momentum. On skis the right stick poses the legs: Iron Cross, Spread Eagle or Daffy, scored like grabs.
+- **On a rail** the right stick presses the nose or tail and helps the balance.
+- **Tuck on X / Square** (and left stick up).
+- **The rider shows the weight:** the body rolls further into a turn with a lean in and stands up over the outside ski with a lean out, and the hips move with the weight on the tips or tails.
+- **A readout** bottom left: one pad with a dot for your weight, the inside of the turn lit, a tick for the best place for the weight in this part of the turn, and one word for what you are doing, and a page on the pause guide's Controller tab.
+
+An earlier version of this build gave each stick one ski. It was dropped after play: it was hard to jump and choose a direction.
+
 ## 0.9.78 (unreleased): Combined 1.0 test build
 
 One test build of the passes since 0.9.73, for a review before anything goes live: phone touch controls, a tidier screen and first person that shows your skis (0.9.75), remappable keys, text size and credits (0.9.76), the Quickdraw summit (0.9.77) and challenges by area (0.9.74). Their notes follow; this heading lists what was added on top.

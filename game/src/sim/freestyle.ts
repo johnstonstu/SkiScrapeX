@@ -2,6 +2,7 @@ import { PHYSICS } from './constants'
 import { nearestRail, railAt, railLength, type Rail, type RailHit } from './rails'
 import type { SampleTerrain } from './slopes'
 import { clamp, dot, moveTowardZero, projectOnPlane, wrapAngle, type Vec3 } from './vec'
+import { LEGS, POSE_NAMES, POSE_STYLE, type LegPose } from './legs'
 
 /**
  * Freestyle: pop, air rotation, grabs, landing grades and rails.
@@ -144,7 +145,8 @@ export type LandingGrade = 'perfect' | 'clean' | 'sketchy' | 'crash'
 export interface TrickEvent {
   /** Increments on every event so the game can tell new ones apart. */
   seq: number
-  kind: 'air' | 'rail'
+  /** `snow`: a press or butter on the snow (two-stick skis), a small flat score like a hop 180. */
+  kind: 'air' | 'rail' | 'snow'
   name: string
   points: number
   grade: LandingGrade
@@ -187,6 +189,16 @@ export interface AirState {
   rail?: RailAir
   /** Left the snow crouched without popping (a take-on's lip): the charge, so a release a beat later still pops onto the rail. */
   coyote?: number
+  /** Two-stick skis: seconds each leg pose was held this air. */
+  poses?: Partial<Record<LegPose, number>>
+  /** Two-stick skis: a pose is held right now (landing in one is like landing in a grab). */
+  posing?: boolean
+  /** Two-stick skis: said before the trick's name, such as "Nollie" or "Nose Butter". */
+  prefix?: string
+  /** Two-stick skis: points brought from the snow (a butter popped into the air), kept unless it ends in a crash. */
+  bonus?: number
+  /** Two-stick skis: the butter's swing on the snow before the pop, signed radians, named with the spin. */
+  snowSpin?: number
 }
 
 /** An air that starts on a rail or is aimed at one. */
@@ -508,13 +520,15 @@ export function newAir(windup: number): AirState {
 /** Rotate in the air toward the stick, with a landing snap assist near touchdown. */
 export function stepRotation(
   air: AirState,
-  input: { steer: number; pitch: number; grab: boolean; grabKind?: GrabKind },
+  input: { steer: number; pitch: number; grab: boolean; grabKind?: GrabKind; momentum?: boolean },
   dt: number,
   assist: boolean,
 ): number {
   air.time += dt
   const authority = Math.abs(air.spinRate) > 0.5 ? 1 : FREESTYLE.airAuthority
-  const spinTarget = input.steer * FREESTYLE.spinRateMax * authority
+  // Two-stick skis: a spin keeps its momentum with the sticks centred; the sticks only speed it up or slow it.
+  const coasting = input.momentum && Math.abs(input.steer) < 0.05
+  const spinTarget = coasting ? air.spinRate : input.steer * FREESTYLE.spinRateMax * authority
   // Pitch during an established spin tilts the spin axis (a cork) instead of
   // starting a flip. Letting go brings the axis back level for the landing.
   const spinning = Math.abs(air.spinRate) > FREESTYLE.corkSpinRate
@@ -643,12 +657,13 @@ export function gradeLanding(
   return { grade, efh, spinErrDeg, flipErrDeg, switchLanding, keep }
 }
 
-/** Trick name such as "Switch 540 Mute" or "Backflip Japan". */
-export function trickName(spin: number, flip: number, grab: GrabKind | null, switchTakeoff: boolean, corkTime = 0): string {
+/** Trick name such as "Switch 540 Mute" or "Backflip Japan"; two-stick skis add a leg pose ("360 Daffy") and a takeoff ("Nollie 360"). */
+export function trickName(spin: number, flip: number, grab: GrabKind | null, switchTakeoff: boolean, corkTime = 0, pose: LegPose | null = null, prefix = ''): string {
   const spinDeg = Math.round(Math.abs(spin) / Math.PI) * 180
   const flips = Math.round(Math.abs(flip) / (Math.PI * 2))
   const parts: string[] = []
   if (switchTakeoff) parts.push('Switch')
+  if (prefix) parts.push(prefix)
   const cork = corkLevel(spinDeg, corkTime)
   if (cork) parts.push(cork === 2 ? 'Double Cork' : 'Cork')
   if (flips > 0) {
@@ -656,9 +671,19 @@ export function trickName(spin: number, flip: number, grab: GrabKind | null, swi
     parts.push(`${count}${flip > 0 ? 'Front' : 'Back'}flip`)
   }
   if (spinDeg > 0) parts.push(String(spinDeg))
+  if (pose) parts.push(POSE_NAMES[pose])
   if (grab) parts.push(GRAB_NAMES[grab])
-  if (!parts.length || (parts.length === 1 && switchTakeoff)) parts.push('Air')
+  if (!parts.length || (parts.length === 1 && (switchTakeoff || prefix)) || (parts.length === 2 && switchTakeoff && prefix)) parts.push('Air')
   return parts.join(' ')
+}
+
+/** Two-stick skis: the leg pose held longest this air, if held long enough to count. */
+export function heldPose(air: AirState): { pose: LegPose; time: number } | null {
+  let best: { pose: LegPose; time: number } | null = null
+  for (const [pose, time] of Object.entries(air.poses ?? {}) as [LegPose, number][]) {
+    if (time >= LEGS.poseMinTime && (!best || time > best.time)) best = { pose, time }
+  }
+  return best
 }
 
 export const GRAB_NAMES: Record<GrabKind, string> = {
@@ -686,7 +711,9 @@ export function corkLevel(spinDeg: number, corkTime: number): 0 | 1 | 2 {
 export function trickPoints(air: AirState, grade: LandingGrade): number {
   const spinHalf = Math.round(Math.abs(air.spin) / Math.PI)
   const flips = Math.round(Math.abs(air.flip) / (Math.PI * 2))
-  const base = 120 * air.time + 280 * spinHalf + 900 * flips + 320 * Math.min(air.grabTime, 2) * (air.grab ? GRAB_STYLE[air.grab] : 1)
+  const pose = heldPose(air)
+  const posePoints = pose ? LEGS.posePoints * Math.min(pose.time, 2) * POSE_STYLE[pose.pose] : 0
+  const base = 120 * air.time + 280 * spinHalf + 900 * flips + 320 * Math.min(air.grabTime, 2) * (air.grab ? GRAB_STYLE[air.grab] : 1) + posePoints
   const cork = corkLevel(Math.round(Math.abs(air.spin) / Math.PI) * 180, air.corkTime)
   return Math.round(base * GRADE_FACTOR[grade] * (cork === 2 ? 1.7 : cork === 1 ? 1.35 : 1))
 }

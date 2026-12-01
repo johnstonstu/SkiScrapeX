@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { PHYSICS, fallLineHeading, skiFrame, type SkiInput, type SkiState, type SurfaceSample } from '../../sim'
+import { LEGS, PHYSICS, fallLineHeading, skiFrame, type SkiInput, type SkiState, type SurfaceSample } from '../../sim'
 import { ANKLE_IN_SKI, BOARD_BINDINGS, BOARD_BOOT_HEIGHT, FORE_ARM, HIP_SOCKET_DROP, SHIN_LENGTH, THIGH_LENGTH, UPPER_ARM, buildRider, type RiderLook } from './skierModel'
 import { Spring } from './spring'
 import { RiderSnow } from './riderSnow'
@@ -29,6 +29,30 @@ const PLANT_REACH = 0.12
 export const BOOT_CUFF = new THREE.Vector3(0, Math.cos(0.26), Math.sin(0.26))
 /** How far the wrist bends toward the pole shaft (0 rigid, 1 fully in line). */
 const WRIST_FOLLOW = 0.35
+/**
+ * Steer + body controls (all guesses): a full lean into the turn rolls the whole body this much
+ * further in (radians) and drops the shoulders in by `BODY_LEAN_SPINE`; a lean out does the
+ * reverse. Full weight on the tips or tails moves the hips `BODY_FORE_SHIFT` metres.
+ */
+const BODY_LEAN_ROLL = 0.14
+const BODY_LEAN_SPINE = 0.16
+const BODY_FORE_SHIFT = 0.07
+/** Steer + body hands: a full lean in drops the inside hand this far toward the snow, metres. */
+const BODY_LEAN_HAND_DROP = 0.1
+/** Steer + body hands: a full lean out lifts both hands this far and spreads them, for balance. */
+const BODY_LEAN_HAND_LIFT = 0.06
+/**
+ * Steer + body on the board. A full lean in sinks the knees by `BOARD_LEAN_FLEX` (0 to 1 of the
+ * knee bend) and drives the legs `BOARD_LEAN_LEGS` radians further over the edge; a full lean out
+ * stands the legs back up by the same and opens the shoulders `BOARD_SKID_OPEN` radians toward the
+ * nose (the back foot pushing the tail out). Full weight on the nose or tail slides the hips
+ * `BOARD_FORE_SHIFT` metres along the board.
+ */
+const BOARD_LEAN_FLEX = 0.16
+const BOARD_LEAN_LEGS = 0.12
+const BOARD_SKID_OPEN = 0.22
+const BOARD_FORE_SHIFT = 0.11
+
 /** In a turn the legs lean this much less than the edged skis (knee angulation), radians. */
 const KNEE_ANGULATION = 0.12
 /** Skating: how far the hips move from the middle of the stance over the gliding ski (0 to 1). */
@@ -292,6 +316,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const airBlend = new Spring()
   const railBlend = new Spring()
   const press = new Spring()
+  /** Two-stick skis (experimental): tips in (+) or out (-), and the left ski ahead (+) or behind. */
+  const legsIn = new Spring()
+  const legsTwist = new Spring()
+  const bodyLean = new Spring()
+  const bodyFore = new Spring()
   const look = new Spring()
   const boardLead = new Spring()
   const fore = new Spring()
@@ -1298,7 +1327,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       tuck.step(Math.max(tuckDepth, glideLow), dt, 1.4, 0.95)
       poling.step(poleStroke ? 1 : 0, dt, 3.2, 0.9)
       brake.step(braking && !plowing ? 1 : 0, dt, 2.6, 0.85)
-      plow.step(plowing ? 1 : 0, dt, 2.4, 0.95)
+      // Two-stick skis: the sticks pointed in on the snow (a wedge or a stem) show as a snowplough.
+      const legsWedge = state.legs && pose === 'ski' && !crashed && !boarding && !rail && !air
+        ? Math.max(0, state.legs.tech.inward - LEGS.parallelWindow) / (1 - LEGS.parallelWindow)
+        : 0
+      plow.step(plowing ? 1 : Math.min(1, legsWedge * 1.4), dt, 2.4, 0.95)
       skate.step(skating ? skateWant : 0, dt, 2, 1)
       herring.step(herringbone, dt, 2, 1)
       // Pushing style for this push (picked when the push starts): double poles or
@@ -1313,7 +1346,23 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // On a slide the skis are across the rail: look down it, the way you are going.
       const wantLook = rail && rail.style === 'slide' ? -Math.sign(rail.vs || 1) * Math.sign(Math.sin(rail.headingOffset) || 1) * 1.1 : 0
       railLook += (wantLook - railLook) * ease(8, dt)
-      press.step(rail && rail.press === 'nose' ? 1 : rail && rail.press === 'tail' ? -1 : 0, dt, 2.6, 0.75)
+      // Two-stick skis (experimental, sim/legs.ts): each stick sets its ski's angle and lead, and a
+      // press on the snow stands on the pressed ends like one on a rail.
+      const legState = pose === 'ski' && !crashed && !boarding ? state.legs : null
+      // Presses and the body's lean show on the board too.
+      const bodyState = pose === 'ski' && !crashed ? state.legs : null
+      const snowPress = bodyState && !rail && !air && bodyState.press !== 0 && bodyState.pressTime > 0 ? bodyState.press * 0.75 : 0
+      // Steer + body: the weight leaned into the turn drops the whole body further in, leaned out
+      // stands it up over the outside ski; the weight on the tips or tails moves the hips.
+      const leanOn = bodyState && !rail && !air ? THREE.MathUtils.clamp(Math.abs(incline.x) / 0.15, 0, 1) * Math.sign(incline.x) : 0
+      bodyLean.step(bodyState && leanOn !== 0 ? bodyState.tech.lean * bodyState.tech.turning * leanOn : 0, dt, 3, 0.85)
+      bodyFore.step(bodyState && !rail && !air && bodyState.press === 0 ? bodyState.tech.fore : 0, dt, 3, 0.9)
+      press.step(rail && rail.press === 'nose' ? 1 : rail && rail.press === 'tail' ? -1 : snowPress, dt, 2.6, 0.75)
+      // Tips in on the snow is the snowplough above; here tips out on the snow, either way in the air.
+      const legsApart = legState && !rail ? legState.tech.inward : 0
+      const legsShown = Math.abs(legsApart) > LEGS.parallelWindow ? (air ? legsApart : Math.min(0, legsApart)) : 0
+      legsIn.step(legsShown, dt, 3, 0.85)
+      legsTwist.step(legState && !rail ? legState.tech.twist : 0, dt, 3, 0.85)
       // Eyes lead the turn: the head turns toward where the skier is steering.
       look.step(skiing && speed > 2 ? -input.steer * 0.32 : 0, dt, 1.8, 0.9)
       // Board: the shoulders lead the turn (they turn toward it before the board does).
@@ -1424,7 +1473,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       crouch.step(Math.min(1.05, wantCrouch), dt, 3, 0.6)
       const flex = Math.max(0, Math.min(1.1, crouch.x))
       // Hips back in a tuck and a hockey stop, forward over the skis in a press.
-      fore.step(tuck.x * 0.16 + brake.x * 0.05 - press.x * 0.05 + skate.x * 0.03 + powderStyle.x * 0.04 - steepStyle.x * 0.02, dt, 2.5, 0.9)
+      fore.step(tuck.x * 0.16 + brake.x * 0.05 - press.x * 0.05 - bodyFore.x * BODY_FORE_SHIFT + skate.x * 0.03 + powderStyle.x * 0.04 - steepStyle.x * 0.02, dt, 2.5, 0.9)
 
       // ---- Skis ----
       // The stance opens a little as the lean builds: with the hips leaning over the
@@ -1481,7 +1530,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // lifted so the pressed half stays on the rail.
         for (const ski of skis) {
           ski.rotation.x = press.x * 0.32
-          ski.position.y += Math.abs(press.x) * 0.09
+          // On a rail the pressed half sits on the rail; on the snow the pressed end stays on the snow.
+          ski.position.y += Math.abs(press.x) * (0.23 - 0.14 * Math.min(1, railBlend.x))
           ski.position.z -= press.x * 0.14
         }
       }
@@ -1523,6 +1573,24 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         }
       }
 
+      if (Math.abs(legsIn.x) > 0.005 || Math.abs(legsTwist.x) > 0.005) {
+        // Two-stick skis: tips in is a stem or wedge on the snow and an Iron Cross in the air,
+        // tips out a splay or Spread Eagle; one ski ahead of the other a lead change, or a Daffy.
+        const flying = Math.min(1, Math.max(0, airBlend.x))
+        const turnIn = legsIn.x * (0.28 + 0.3 * flying)
+        skis[0].rotation.y -= turnIn
+        skis[1].rotation.y += turnIn
+        const apart = Math.max(0, -legsIn.x) * (0.05 + 0.09 * flying)
+        skis[0].position.x += apart
+        skis[1].position.x -= apart
+        // Crossed in the air, one ski passes over the other.
+        skis[0].position.y += Math.max(0, legsIn.x) * 0.07 * flying
+        const lead = legsTwist.x * (0.12 + 0.24 * flying)
+        skis[0].position.z += lead
+        skis[1].position.z -= lead
+        skis[0].rotation.x -= legsTwist.x * 0.45 * flying
+        skis[1].rotation.x += legsTwist.x * 0.45 * flying
+      }
       if (bobbleEnv > 0.01 && !air) {
         // One ski (the one the throw unloads) skips off the snow and comes back down.
         const skip = bobbleEnv * Math.max(0, Math.sin(bobbleAge * 9)) * 0.09
@@ -1551,7 +1619,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // The whole body leans with the physics (about the snow under the skis or board).
       // Close call: the body rocks side to side as the rider catches the landing.
       const wobble = bobbleEnv * Math.sin(bobbleAge * 13) * 0.12 + bobbleEnv * bobbleSide * 0.06
-      body.rotation.z = incline.x + (rail ? rail.balance * 0.32 : 0) + stride * 0.12 + sway + wobble + ip.sway + Math.sin(sinceSeat * 5.2) * 0.035 * rampBalance
+      body.rotation.z = incline.x + bodyLean.x * BODY_LEAN_ROLL + (rail ? rail.balance * 0.32 : 0) + stride * 0.12 + sway + wobble + ip.sway + Math.sin(sinceSeat * 5.2) * 0.035 * rampBalance
       root.position.y += ip.hop
       // A landing folds the chest down; a close call rocks it back first.
       const landBend = Math.max(0, landFold.x) * 0.35 - bobbleEnv * Math.cos(bobbleAge * 9) * 0.18
@@ -1563,20 +1631,25 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       legFollow += ((skiing ? 1 : 0) - legFollow) * ease(10, dt)
       /** Board tuck: how far the hips and chest open toward the nose (reversed riding switch). */
       const tuckTurn = THREE.MathUtils.clamp(tuck.x, 0, 1) * (1 - 2 * switchLook)
+      // Steer + body: how far the weight is leant into the turn (0 to 1) or out of it.
+      const leanSigned = bodyLean.x * Math.sign(incline.x)
+      const leanIn = Math.max(0, leanSigned)
+      const leanOut = Math.max(0, -leanSigned)
       if (boarding) {
         // Facing the toes, open a little toward the nose. In the hips' frame +Z is
         // now the toe edge and +X the nose, so leaning across the board is about X.
         // (A tuck opens the hips further toward the nose.)
         hips.rotation.y = -Math.PI / 2 + 0.25 + tuckTurn * 0.4 + bSkate * 0.7
         // Skating, the weight rides the front foot.
-        const foreAft = (1 - 2 * switchLook) * (0.04 + tuck.x * 0.09) + bSkate * 0.15
+        const foreAft = (1 - 2 * switchLook) * (0.04 + tuck.x * 0.09 + bodyFore.x * BOARD_FORE_SHIFT) + bSkate * 0.15
         // The legs' line leans off the board normal by the lean the board's roll does
         // not take, plus a little toward the toes (shins into the tongues) or back over
         // the heels (sitting into the highbacks).
         const roll = boardGroup.rotation.z
         const legLean = THREE.MathUtils.clamp(incline.x - roll, -0.45, 0.45) * legFollow +
-          (toeSide(boardEdge) * BOARD_TOE_LEAN - heelSide(boardEdge) * BOARD_HEEL_SIT) * legFollow
-        placeBoardHips(flex, legLean, foreAft, boardLift)
+          (toeSide(boardEdge) * BOARD_TOE_LEAN - heelSide(boardEdge) * BOARD_HEEL_SIT) * legFollow +
+          bodyLean.x * BOARD_LEAN_LEGS * legFollow
+        placeBoardHips(THREE.MathUtils.clamp(flex + (leanIn - leanOut * 0.6) * BOARD_LEAN_FLEX, 0, 1.1), legLean, foreAft, boardLift)
         // Torso: a forward hinge plus a share of the lean, so on the toe edge it stays
         // fairly upright over the toes and on the heel edge the chest comes over the knees.
         const keep = incline.x > 0 ? BOARD_TORSO_TOE : BOARD_TORSO_HEEL
@@ -1602,11 +1675,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // The back bends in two parts, so a deep crouch or a tuck rounds it.
         spine.rotation.x = bend * 0.55
         chest.rotation.x = bend * 0.45 - tuck.x * 0.08
-        spine.rotation.z = counterTilt * 0.45
-        chest.rotation.z = counterTilt * 0.3
+        spine.rotation.z = counterTilt * 0.45 + bodyLean.x * BODY_LEAN_SPINE
+        chest.rotation.z = counterTilt * 0.3 + bodyLean.x * BODY_LEAN_SPINE * 0.7
       }
       const upperTwist = boarding
-        ? 0.45 - switchLook * 0.78 + look.x * 0.28 + spinLead * 0.5 - boardLead.x - wiggle * 1.4 + tuckTurn * 0.45 + bSkate * (0.2 + 0.12 * Math.sin(boardSkatePhase * Math.PI * 2))
+        ? 0.45 - switchLook * 0.78 + look.x * 0.28 + spinLead * 0.5 - boardLead.x - wiggle * 1.4 + tuckTurn * 0.45 + leanOut * BOARD_SKID_OPEN * (1 - 2 * switchLook) + bSkate * (0.2 + 0.12 * Math.sin(boardSkatePhase * Math.PI * 2))
         : counter.x * 0.7 + spinLead * 0.5 + switchLook * 0.25 + railLook * 0.55 - stride * 0.12
       spine.rotation.y = upperTwist * 0.55
       chest.rotation.y = upperTwist * 0.45
@@ -1718,6 +1791,14 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           const insideDrop = Math.min(1, (Math.abs(edge) - 0.45) / 0.35)
           if (Math.sign(edge) === side) hand.y -= insideDrop * 0.08
         }
+        // Steer + body: leant in, the inside hand reaches for the snow; leant out, both hands
+        // come up and wide to hold the skid (on a board both arms, since the chest faces across).
+        if (!boarding) {
+          hand.y -= inside * leanIn * BODY_LEAN_HAND_DROP
+          hand.x += side * inside * leanIn * 0.05
+        }
+        hand.y += leanOut * BODY_LEAN_HAND_LIFT
+        hand.x += side * leanOut * BODY_LEAN_HAND_LIFT
         // Skating: the arm opposite the pushing leg swings forward.
         hand.z -= side * stride * 0.2
         hand.y += Math.abs(stride) * 0.04
