@@ -24,9 +24,16 @@ const BOUNCE = 0.9
  * With `lite` (Low, for phones) they are left out of the shader altogether,
  * along with stone joints, log ends and the side windows on gables: the walls
  * keep their colours, windows, doors and shop fronts at less cost per pixel.
+ *
+ * With `hide` (the plain mesh of every shell), each vertex carries its cluster
+ * in `aCluster` and the shader drops the clusters flagged in `hide` (four flags
+ * per vec4), so the clusters drawn dressed nearby are not drawn twice and the
+ * rest stay one draw call.
  */
-export function patchBuildingMaterial(material: THREE.MeshLambertMaterial, lite = false) {
+export function patchBuildingMaterial(material: THREE.MeshLambertMaterial, lite = false, hide: Float32Array | null = null) {
+  const slots = hide ? hide.length / 4 : 0
   material.onBeforeCompile = (shader) => {
+    if (hide) shader.uniforms.uHide = { value: hide }
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -37,10 +44,16 @@ attribute vec4 aBuild;
 varying vec4 vWall;
 flat varying vec4 vFace;
 flat varying vec4 vBuild;
-varying float vCamDist;`,
+varying float vCamDist;
+${hide ? `attribute float aCluster;\nuniform vec4 uHide[${slots}];` : ''}`,
       )
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall;\nvFace = aFace;\nvBuild = aBuild;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvCamDist = -mvPosition.z;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+vCamDist = -mvPosition.z;
+${hide ? '{ int c = int(aCluster + 0.5); if (uHide[c / 4][c % 4] > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0); }' : ''}`,
+      )
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -298,5 +311,5 @@ vec4 bWindow(vec2 p, vec2 h, vec2 w, vec3 trim, float lit, float mullions) {
       #endif`,
     )
   }
-  material.customProgramCacheKey = () => (lite ? 'building-walls-v5-lite' : 'building-walls-v5')
+  material.customProgramCacheKey = () => `building-walls-v5${lite ? '-lite' : ''}${hide ? `-hide${slots}` : ''}`
 }

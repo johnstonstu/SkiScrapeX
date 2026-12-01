@@ -55,9 +55,10 @@ export function isHeroBuilding(name: string | null | undefined): boolean {
 const MODELLED: Record<string, string> = { 'Gunbarrel Saloon': 'gunbarrel', 'Apex Mountain Inn': 'apex_inn' }
 
 /**
- * Buildings as clusters of near (dressed) and far (shell) meshes, one draw
- * call each, swapped by camera distance per cluster; with no cluster near,
- * one mesh of all the shells stands in for the far ones. Walls carry their
+ * Buildings in clusters, each with a dressed mesh drawn within NEAR_LOD of
+ * it, over one plain mesh of every shell whose shader leaves out the clusters
+ * drawn dressed: one draw call for the plain village plus one per dressed
+ * cluster in view. Walls carry their
  * cladding, windows and doors in the shader (buildingShader.ts); the dressed
  * mesh adds roof slabs with soffits and fascia, snow lips, icicles, chimneys,
  * dormers, balconies, door canopies and lamps, café lights, snow banked
@@ -104,35 +105,33 @@ export function createBuildingView(buildings: Building[], models: AssetSet | nul
   }
   const geometries: THREE.BufferGeometry[] = []
   let nearTriangles = 0
-  const clusters = [...cells.values()].map(({ shells: list, props }, index) => {
-    const near = buildMesh(list, true, detail, options.heightAt, decks, props)
-    const far = buildMesh(list, false, detail, options.heightAt, decks, [])
-    geometries.push(near, far)
-    nearTriangles += (near.index?.count ?? 0) / 3
-    const meshes = [near, far].map((geometry, i) => {
-      const mesh = new THREE.Mesh(geometry, material)
-      mesh.name = `buildings-${i === 0 ? 'near' : 'far'}-${index}`
-      mesh.castShadow = true
-      mesh.receiveShadow = true
-      // A cell holding only a hero model's props has an empty far mesh: leave it out of the scene.
-      if (geometry.index?.count) group.add(mesh)
-      return mesh
-    })
-    meshes[0].visible = false
-    meshes[1].visible = false
-    const xs = [...list.flatMap((b) => b.ring.map((p) => p[0])), ...props.map(({ prop }) => prop.x)]
-    const zs = [...list.flatMap((b) => b.ring.map((p) => p[1])), ...props.map(({ prop }) => prop.z)]
-    return { near: meshes[0], far: meshes[1], minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
+  const list = [...cells.values()]
+  const clusters = list.map(({ shells: inCell, props }, index) => {
+    const geometry = buildMesh(inCell, true, detail, options.heightAt, decks, props)
+    geometries.push(geometry)
+    nearTriangles += (geometry.index?.count ?? 0) / 3
+    const near = new THREE.Mesh(geometry, material)
+    near.name = `buildings-near-${index}`
+    near.castShadow = true
+    near.receiveShadow = true
+    near.visible = false
+    group.add(near)
+    const xs = [...inCell.flatMap((b) => b.ring.map((p) => p[0])), ...props.map(({ prop }) => prop.x)]
+    const zs = [...inCell.flatMap((b) => b.ring.map((p) => p[1])), ...props.map(({ prop }) => prop.z)]
+    return { near, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
   })
-  // Away from the village (most of the mountain) every cluster is plain: one mesh of all
-  // the shells then, so riding the hill costs the single draw it always did.
-  const whole = buildMesh(shells, false, detail, options.heightAt, decks, [])
-  geometries.push(whole)
-  const wholeMesh = new THREE.Mesh(whole, material)
-  wholeMesh.name = 'buildings-far-all'
-  wholeMesh.castShadow = true
-  wholeMesh.receiveShadow = true
-  if (whole.index?.count) group.add(wholeMesh)
+  // Every shell plain, in one mesh and one draw call: its shader drops the clusters drawn
+  // dressed nearby (flags in `hide`), so the rest of the village never costs more draws.
+  const hide = new Float32Array(Math.max(1, Math.ceil(list.length / 4)) * 4)
+  const farMaterial = new THREE.MeshLambertMaterial({ vertexColors: true })
+  patchBuildingMaterial(farMaterial, detail === 'lite', hide)
+  const farGeometry = buildFar(list.map((cell) => cell.shells), detail, options.heightAt, decks)
+  geometries.push(farGeometry)
+  const far = new THREE.Mesh(farGeometry, farMaterial)
+  far.name = 'buildings-far'
+  far.castShadow = true
+  far.receiveShadow = true
+  if (farGeometry.index?.count) group.add(far)
   if (placed.length) group.add(...placed)
 
   return {
@@ -140,22 +139,40 @@ export function createBuildingView(buildings: Building[], models: AssetSet | nul
     /** Dressed-mesh triangles over every cluster, for budgets and tests. */
     nearTriangles,
     clusters: clusters.length,
+    /** Which clusters are dressed right now (1) and so left out of the plain mesh. */
+    hidden: hide,
     update(camera: { x: number; z: number }) {
-      let anyNear = false
-      for (const cluster of clusters) {
+      clusters.forEach((cluster, i) => {
         const dx = Math.max(cluster.minX - camera.x, 0, camera.x - cluster.maxX)
         const dz = Math.max(cluster.minZ - camera.z, 0, camera.z - cluster.maxZ)
         cluster.near.visible = dx * dx + dz * dz < NEAR_LOD * NEAR_LOD
-        anyNear ||= cluster.near.visible
-      }
-      for (const cluster of clusters) cluster.far.visible = anyNear && !cluster.near.visible
-      wholeMesh.visible = !anyNear
+        hide[i] = cluster.near.visible ? 1 : 0
+      })
     },
     dispose() {
       for (const geometry of geometries) geometry.dispose()
       material.dispose()
+      farMaterial.dispose()
     },
   }
+}
+
+/** The plain shells of every cluster in one geometry, each vertex tagged with its cluster (`aCluster`). */
+function buildFar(
+  cells: Building[][],
+  detail: BuildingDetail,
+  heightAt: ((x: number, z: number) => number) | undefined,
+  decks: Map<string, Set<number>>,
+): THREE.BufferGeometry {
+  const shell = new Shell()
+  const tags: number[] = []
+  cells.forEach((inCell, index) => {
+    for (const building of inCell) addBuilding(shell, building, styleFor(building), false, detail, heightAt, decks.get(building.id) ?? null)
+    while (tags.length < shell.positions.length / 3) tags.push(index)
+  })
+  const geometry = shell.geometry()
+  geometry.setAttribute('aCluster', new THREE.Float32BufferAttribute(tags, 1))
+  return geometry
 }
 
 function centroid(ring: Point2[]): Point2 {

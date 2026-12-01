@@ -4,6 +4,7 @@ import { buildBuildings, signedArea, type Building } from '../src/world/building
 import { buildingType, offsetRing, outwardNormal, placeEntrance, ringArea, styleFor, terraceUnits, WINDOWS } from '../src/world/buildingStyle'
 import { placeVillageProps, propRing, type VillageProp } from '../src/world/villageProps'
 import { nearestOnPolyline, pointInRing, type Point2 } from '../src/world/resort'
+import type { Mesh } from 'three'
 import { createBuildingView } from '../src/render/scenery/buildingView'
 
 /** A box footprint, wound like buildBuildings leaves it (positive signedArea). */
@@ -167,21 +168,29 @@ describe('building view', () => {
   for (const b of all) b.door = placeEntrance(b, [road])
   const props = placeVillageProps(all, [road], [])
 
-  it('builds one near and one far mesh per cluster, and swaps them with the camera', () => {
+  it('draws the village plain in one mesh and dresses the clusters near the camera', () => {
     const view = createBuildingView(all, null, { heightAt: () => 100, props })
     expect(view.clusters).toBe(2)
     const meshes = view.object.children.filter((c) => c.name.startsWith('buildings-'))
-    // Two clusters of near and far, and the whole village plain for when no cluster is near.
-    expect(meshes).toHaveLength(5)
+    // A dressed mesh per cluster, and every shell plain in one more.
+    expect(meshes).toHaveLength(3)
     const visible = () => meshes.filter((m) => m.visible).map((m) => m.name).sort()
-    expect(visible()).toEqual(['buildings-far-all'])
+    const hidden = () => [...view.hidden.slice(0, 2)]
+    expect(visible()).toEqual(['buildings-far'])
     view.update({ x: 10, z: 10 })
-    expect(visible()).toEqual(['buildings-far-1', 'buildings-near-0'])
+    expect(visible()).toEqual(['buildings-far', 'buildings-near-0'])
+    // The plain mesh leaves out the cluster drawn dressed.
+    expect(hidden()).toEqual([1, 0])
     view.update({ x: 900, z: 0 })
-    expect(visible()).toEqual(['buildings-far-0', 'buildings-near-1'])
+    expect(visible()).toEqual(['buildings-far', 'buildings-near-1'])
+    expect(hidden()).toEqual([0, 1])
     // Up the mountain: one draw for every building.
     view.update({ x: 5000, z: -3000 })
-    expect(visible()).toEqual(['buildings-far-all'])
+    expect(visible()).toEqual(['buildings-far'])
+    expect(hidden()).toEqual([0, 0])
+    // Every plain vertex knows its cluster.
+    const far = meshes.find((m) => m.name === 'buildings-far') as Mesh
+    expect([...new Set(far.geometry.getAttribute('aCluster').array)].sort()).toEqual([0, 1])
     view.dispose()
   })
 
