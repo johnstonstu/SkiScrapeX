@@ -214,6 +214,24 @@ export function indexBuildings(buildings: Building[], cell = 32) {
       }
       return null
     },
+    /**
+     * The first footprint met going from (x0, z0) to (x1, z1), and where along the way it
+     * starts. A frame can carry a rider further than a fence is thick (0.8 m: 0.27 m a frame
+     * at 30 fps and 30 km/h, metres in a hitch), so the end point alone can be past it or
+     * through its middle, which pushes the rider out the far side. `skip` passes over a solid
+     * (a low prop under a rider in the air).
+     */
+    hitAlong(x0: number, z0: number, x1: number, z1: number, skip?: (building: Building) => boolean, step = 0.15): { building: Building; x: number; z: number } | null {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / step))
+      for (let i = 1; i <= n; i++) {
+        const x = x0 + ((x1 - x0) * i) / n
+        const z = z0 + ((z1 - z0) * i) / n
+        for (const building of buckets.get(key(Math.floor(x / cell), Math.floor(z / cell))) ?? []) {
+          if (!skip?.(building) && pointInRing(x, z, building.ring)) return { building, x, z }
+        }
+      }
+      return null
+    },
   }
 }
 

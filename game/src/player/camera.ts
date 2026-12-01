@@ -46,7 +46,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   /** On a chair: the board hangs under the rider, so the eyes frame the ride as they do on skis. */
   let seated = false
   /**
-   * First person stood down for a crash: the camera pulls out of the head and watches the
+   * First person stood down for a crash: the camera cuts out of the head to watch the
    * wipeout from behind, then cuts back in once the rider is up (a view from the head
    * tumbles with it, and on a board most of the body is hidden from there).
    */
@@ -226,13 +226,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
       const down = mode === 'first' && state.crashed > 0 && state.mode === 'crashed'
       if (down !== wipeout) {
         wipeout = down
-        if (down) {
-          // Ease out of the head to the follow spot.
-          ease = true
-          easeTime = 0
-        } else {
-          snap = true
-        }
+        // Cut both ways. An ease out of the head (2.4 s) outlasts most crashes (1.2 to 2.8 s):
+        // the camera was still at head height in the snow cloud, rider out of shot, when they got up.
+        snap = true
+        ease = false
         applyFov()
       }
       if (mode === 'first' && eye && !wipeout) {

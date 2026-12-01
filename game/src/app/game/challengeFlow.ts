@@ -237,6 +237,8 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     }
   }
 
+  /** Where the rider was at the last event check (see the solids sweep). */
+  const lastAt = { x: NaN, z: NaN }
   function checkEvents() {
     if (game.skier.offMap) {
       transition('Off the map', 1.2, spawn)
@@ -251,16 +253,25 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       game.skier.vz *= -0.15
       tricks.show(what, `${kmh} km/h`, 'crash')
     }
+    const fromX = lastAt.x, fromZ = lastAt.z
+    lastAt.x = game.skier.x
+    lastAt.z = game.skier.z
     if (game.skier.crashed > 0) return
-    let building = game.stage.buildings?.hit(game.skier.x, game.skier.z) ?? null
     // Racks, tables and woodpiles are low: a rider in the air above one clears it.
-    if (building?.kind === 'prop' && game.skier.y > building.eaves + 0.15) building = null
-    if (building) {
+    const clears = (solid: { kind: string; eaves: number }) => solid.kind === 'prop' && game.skier.y > solid.eaves + 0.15
+    // Swept from where the rider was last frame, so a fence cannot be passed through between two
+    // frames; a jump in position (a respawn, a lift, a marker) only tests where the rider is now.
+    const moved = Math.hypot(game.skier.x - fromX, game.skier.z - fromZ)
+    const met = !(moved < 12)
+      ? (() => { const at = game.stage.buildings?.hit(game.skier.x, game.skier.z); return at && !clears(at) ? { building: at, x: game.skier.x, z: game.skier.z } : null })()
+      : (game.stage.buildings?.hitAlong(fromX, fromZ, game.skier.x, game.skier.z, clears) ?? null)
+    if (met) {
+      const building = met.building
       // Step back outside the wall so getting up (or a slow nudge) is not another hit.
-      const out = pushOutOfRing(game.skier.x, game.skier.z, building.ring)
+      const out = pushOutOfRing(met.x, met.z, building.ring)
       const into = game.skier.vx * -out.nx + game.skier.vz * -out.nz
-      game.skier.x = out.x
-      game.skier.z = out.z
+      game.skier.x = lastAt.x = out.x
+      game.skier.z = lastAt.z = out.z
       const ground = game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
       if (ground && game.skier.grounded) game.skier.y = ground.height
       const crash = solidWipeout(building, into * 3.6)
