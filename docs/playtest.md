@@ -54,7 +54,7 @@ Flags against the baseline: any error is BROKEN; more crashes or stuck windows, 
 ## Known limits
 
 - Software GPU: no frame-rate numbers. Check performance on real hardware.
-- WebGL validation warnings (`GL_INVALID_VALUE ... Offset overflows texture dimensions`) show up at random on both 0.9.62 and 0.9.71 under SwiftShader; they are reported but not flagged.
+- WebGL validation warnings are reported but not flagged, except a failed texture upload (`Texture is immutable`, `Offset overflows texture dimensions`), which counts as an error. Up to 0.9.78 that pair came and went from run to run and was put down to SwiftShader; it was outfit maps failing to load, leaving the rider's clothes one flat colour.
 - Snow particles, NPCs, the chair crowd and idles use unseeded randomness, so stills differ slightly run to run.
 - Bots find breakage and regressions. They do not play well, so a bot crash is a lead, not a verdict.
 - Two builds rarely start on exactly the same frame, so a rough bot drifts onto a different line after a few seconds: the sloppy mogul run's distance moves by about 10% between identical builds. Find where two runs part in `frames.json` before calling it a regression.

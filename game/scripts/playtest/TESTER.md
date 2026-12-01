@@ -11,7 +11,7 @@ Read `report.md` first. Then look at every `compare-sheet.jpg` (or `sheet.jpg` w
 How to read it:
 
 - The GPU is software (SwiftShader). Ignore frame rate. Draw calls are real.
-- WebGL warnings such as `GL_INVALID_VALUE ... Offset overflows texture dimensions` appear at random on every build. Only call them out if they become far more frequent or come with visible damage.
+- WebGL warnings are listed but not flagged. Only call them out if they become far more frequent or come with visible damage. A failed texture upload (`Texture is immutable`, `Offset overflows texture dimensions`) is counted as an error: something on screen, often the rider's outfit, stays one flat colour.
 - Snow particles, background skiers and idle animations are not seeded. Small differences there are noise. A consistent difference across scenarios is not.
 - Bots steer a line with arrow keys. A bot getting stuck in the same place on both builds is a bot problem; a new stuck window, crash or lost distance is a finding.
 - Two builds rarely start on exactly the same frame, so a rough bot drifts onto a different line after a few seconds: the sloppy mogul run's distance moves by about 10% between identical builds, from a bump taken or missed. Compare where the two runs part in `frames.json` before calling it a regression.

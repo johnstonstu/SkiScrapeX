@@ -17,8 +17,16 @@ export const NOISE = [
   /AudioContext was not allowed to start/,
 ]
 
-/** WebGL validation warnings. Real, but known to show up at random on both 0.9.62 and 0.9.71 under SwiftShader. */
+/** Other WebGL validation warnings: reported, not flagged. */
 export const GL_WARNING = /GL_INVALID_|WebGL: INVALID_|CONTEXT_LOST/
+
+/**
+ * A picture that never reached the GPU, so whatever wears it stays flat. Up to
+ * 0.9.78 this pair came and went from run to run and was put down to SwiftShader;
+ * it was outfit maps arriving after the rider's first draw and failing to upload
+ * (`attachLazyMaps` in render/rider/riderSkin.ts). Counted as an error.
+ */
+export const TEXTURE_FAIL = /Texture is immutable|Offset overflows texture dimensions/
 
 /**
  * Metrics for one scenario. `samples` are frame rows (see FRAME_FIELDS),
@@ -109,7 +117,7 @@ export function classifyConsole(lines) {
   for (const { type, text } of lines) {
     const message = text.replace(/0x[0-9a-f]+/gi, '0x…').slice(0, 300)
     const kind = NOISE.some((r) => r.test(message)) ? 'noise'
-      : type === 'pageerror' || type === 'error' || type === 'requestfailed' ? 'error'
+      : type === 'pageerror' || type === 'error' || type === 'requestfailed' || TEXTURE_FAIL.test(message) ? 'error'
       : GL_WARNING.test(message) ? 'gl-warning' : 'warning'
     const key = kind + '|' + message
     const g = groups.get(key) ?? { kind, message, count: 0 }
@@ -155,7 +163,7 @@ export function compareScenario(base, cur) {
   }
   const known = new Set(base.console.messages.map((m) => m.message))
   for (const m of cur.console.messages) if (m.kind !== 'gl-warning' && !known.has(m.message)) flags.push({ level: m.kind === 'error' ? 'broken' : 'changed', text: `new ${m.kind}: ${m.message.slice(0, 140)}` })
-  if (cur.console.glWarnings && !base.console.glWarnings) flags.push({ level: 'info', text: `${cur.console.glWarnings} WebGL warnings (known to appear at random on both builds)` })
+  if (cur.console.glWarnings && !base.console.glWarnings) flags.push({ level: 'info', text: `${cur.console.glWarnings} WebGL warnings (listed under the scenario; not new errors)` })
   const order = { broken: 0, regressed: 1, changed: 2, improved: 3, info: 4 }
   return flags.sort((p, q) => order[p.level] - order[q.level])
 }
@@ -234,7 +242,7 @@ export function markdown(report) {
     L.push(smoke.ok ? 'Title, free ski, pause, lift ride, event, park, test slopes and tutorial all ran with no page errors.' : `Page errors: ${smoke.errors}`)
     if (smoke.diff?.length) { L.push('', 'Differences from the baseline smoke pass:', ''); for (const d of smoke.diff) L.push(`- ${d}`) }
   }
-  L.push('', '## Known limits', '', '- Software GPU: no frame rate, and some WebGL warnings appear at random on every build.', '- Snow particles, NPCs and idle animations are not seeded, so small differences in puffs and background skiers are noise.', '- Bots steer a run centre line with arrow keys. They find breakage and regressions, not whether something feels good.')
+  L.push('', '## Known limits', '', '- Software GPU: no frame rate. WebGL warnings are listed but not flagged, except a failed texture upload, which is an error.', '- Snow particles, NPCs and idle animations are not seeded, so small differences in puffs and background skiers are noise.', '- Bots steer a run centre line with arrow keys. They find breakage and regressions, not whether something feels good.')
   return L.join('\n') + '\n'
 }
 

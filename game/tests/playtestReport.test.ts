@@ -49,18 +49,21 @@ describe('playtest summarize', () => {
 })
 
 describe('playtest console', () => {
-  it('keeps capture noise out of the counts and groups repeats', () => {
+  it('keeps capture noise out of the counts, groups repeats and counts a failed texture upload as an error', () => {
     const c = classifyConsole([
       { type: 'warning', text: '[.WebGL-0x1a2b]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels' },
       { type: 'warning', text: 'Screen wake lock request failed NotAllowedError' },
-      { type: 'warning', text: '[.WebGL-0x1a2b] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.' },
-      { type: 'warning', text: '[.WebGL-0x9f9f] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.' },
+      { type: 'warning', text: '[.WebGL-0x1a2b] GL_INVALID_ENUM: glTexParameteri: Invalid enum.' },
+      { type: 'warning', text: '[.WebGL-0x9f9f] GL_INVALID_ENUM: glTexParameteri: Invalid enum.' },
       { type: 'pageerror', text: 'TypeError: x is undefined' },
+      // A texture upload that failed: an outfit map that never reached the GPU.
+      { type: 'warning', text: '[.WebGL-0x1a2b] GL_INVALID_OPERATION: glTexStorage2D: Texture is immutable.' },
+      { type: 'warning', text: '[.WebGL-0x1a2b] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.' },
     ])
     expect(c.noise).toBe(2)
     expect(c.glWarnings).toBe(2)
-    expect(c.errors).toBe(1)
-    expect(c.messages).toHaveLength(2)
+    expect(c.errors).toBe(3)
+    expect(c.messages).toHaveLength(4)
   })
 })
 
