@@ -5,7 +5,7 @@ import { Spring } from './spring'
 import { RiderSnow } from './riderSnow'
 import { DOUBLE_POLE_CYCLE, doublePolePose } from './doublePole'
 import { applyCrashPose, crashSpin } from './skierCrashPose'
-import { applySitPose, applySledPose } from './skierLiftPose'
+import { applySitPose, applySledPose, type SledRiderPose } from './skierLiftPose'
 import type { RiderAsset } from './riderSkin'
 import { createIdlePlayer, type IdlePose } from './idles'
 
@@ -213,7 +213,8 @@ const FADE_IN: Record<Mode, number> = { ski: 0.3, rail: 0.12, crash: 0.16, sit: 
  */
 export function createSkierView(options: { asset?: RiderAsset } = {}): {
   object: THREE.Group
-  update: (state: SkiState, input: SkiInput, ground: SurfaceSample | null, pose?: SkierPose, dt?: number) => void
+  /** `sledRide`: how the rider sits or stands on the snowmobile (pose 'sled'). */
+  update: (state: SkiState, input: SkiInput, ground: SurfaceSample | null, pose?: SkierPose, dt?: number, sledRide?: SledRiderPose) => void
   /** Point between the eyes, for the first-person camera. */
   eye: THREE.Object3D
   /** Hide the head and torso so a first-person camera sees only hands, poles and skis. */
@@ -241,7 +242,6 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const { root, skis, boardGroup, body, hips, spine, chest, head, legs, arms } = rig
   const idles = createIdlePlayer()
   let cruiseTime = 0
-  let sledBump = 0
   const props = createIdleProps(arms[1].hand)
 
   // ---- Working state --------------------------------------------------------
@@ -947,7 +947,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
     get skinned() {
       return rig.skinned
     },
-    update(state, input, ground, pose = 'ski', dt = 1 / 60) {
+    update(state, input, ground, pose = 'ski', dt = 1 / 60, sledRide?: SledRiderPose) {
       const boarding = rig.boarding
       // World pickups hide attached gear until the piece is collected.
       const showSkis = !state.missingSkis
@@ -1052,9 +1052,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         elbowDrop = 0
       }
       if (sled) {
-        sledBump = Math.max(0, sledBump - dt * 4)
-        if (!state.grounded) sledBump = 1
-        applySledPose({ steer: THREE.MathUtils.clamp(input.steer, -1, 1), squat: input.tuck ? 1 : 0, bump: sledBump, hips, spine, chest, head, skis, placeArm, fitLegs })
+        const ride = sledRide ?? { bars: THREE.MathUtils.clamp(input.steer, -1, 1), lean: 0, stand: 0, absorb: 0, fore: 0, sidehill: 0 }
+        applySledPose({ ...ride, hips, spine, chest, head, skis, placeArm, fitLegs })
         applyFade(dt)
         syncBackBoot()
         rig.applyCloth()

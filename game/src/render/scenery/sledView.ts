@@ -6,6 +6,11 @@ import { sledAxes, type SledState } from '../../sim/sled'
  * seat, two skis on their spindles, a track with moving lugs, and a rack at the back that
  * carries the rider's skis or board while they drive.
  *
+ * It moves on its suspension (2026-12-01): each ski rides its own shock over the snow under it,
+ * hangs down in the air and folds up on a landing; the body leans onto the inside edge of the
+ * track in a powder turn (and rolls out a little on packed snow), squats and lifts its skis on
+ * the gas, and settles down into loose snow when slow.
+ *
  * Local frame as the rider's root: +Z forward, +Y up, +X to the rider's left. The origin is
  * the middle of the footprint on the snow.
  */
@@ -29,7 +34,8 @@ const TRACK_FRONT = 0.42
 const TRACK_BACK = -2.02
 const LUG_STEP = 0.16
 
-export function createSledView(look: SledLook) {
+/** `heightAt` (snow height at a point, NaN off the map) lets each ski follow the snow under it. */
+export function createSledView(look: SledLook, heightAt?: (x: number, z: number) => number) {
   const object = new THREE.Group()
   object.name = 'snowmobile'
   const body = new THREE.MeshStandardMaterial({ color: look.body, roughness: 0.35, metalness: 0.05 })
@@ -137,8 +143,10 @@ export function createSledView(look: SledLook) {
   }
   placeLugs(0)
 
-  // ---- Front skis on spindles; they steer with the bars ----
+  // ---- Front skis on spindles; they steer with the bars and ride their own shocks ----
   const skiGroups: THREE.Group[] = []
+  const spindles: THREE.Mesh[] = []
+  const shocks: THREE.Mesh[] = []
   for (const side of [1, -1]) {
     const ski = new THREE.Group()
     ski.position.set(side * 0.5, 0, 1.25)
@@ -153,6 +161,7 @@ export function createSledView(look: SledLook) {
     const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.32, 6), metal)
     spindle.position.set(side * 0.48, 0.22, 1.22)
     chassis.add(spindle)
+    spindles.push(spindle)
     for (const [y, z] of [[0.3, 1.32], [0.22, 1.1]] as const) {
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.36, 5), metal)
       arm.rotation.z = Math.PI / 2
@@ -165,6 +174,7 @@ export function createSledView(look: SledLook) {
     shock.position.set(side * 0.36, 0.38, 1.2)
     shock.rotation.z = side * 0.75
     chassis.add(shock)
+    shocks.push(shock)
   }
 
   // ---- Handlebars: a riser and a bar with hand guards, turning with the steering ----
@@ -244,45 +254,100 @@ export function createSledView(look: SledLook) {
   const ax = new THREE.Vector3()
   const ay = new THREE.Vector3()
   const az = new THREE.Vector3()
+  const pivot = new THREE.Vector3()
+  const turned = new THREE.Vector3()
+  const probe = new THREE.Vector3()
   let bob = 0
   let pitchShown = 0
   let squat = 0
   let bobV = 0
+  let rollShown = 0
+  let liftShown = 0
+  let sinkShown = 0
+  let outRoll = 0
+  // Each ski's travel on its shock (metres, + folded up) and the speed of it; pitch to follow the snow.
+  const travel = [0, 0]
+  const travelV = [0, 0]
+  const skiPitch = [0, 0]
+  /** Snow under a point of the sled's frame (no suspension), minus that point's height: + the snow is higher. */
+  const snowGap = (x: number, z: number) => {
+    if (!heightAt) return 0
+    probe.set(x, 0, z).applyMatrix4(object.matrixWorld)
+    const h = heightAt(probe.x, probe.z)
+    return Number.isFinite(h) ? h - probe.y : 0
+  }
   return {
     object,
     setLook,
-    /** The sled's world transform from its state; `dt` drives the suspension bob. */
+    /** The sled's world transform from its state; `dt` drives the suspension. */
     update(state: SledState, dt: number) {
       const { forward, side } = sledAxes(state.heading, state.up)
       basis.makeBasis(ax.set(-side.x, -side.y, -side.z), ay.set(state.up.x, state.up.y, state.up.z), az.set(forward.x, forward.y, forward.z))
       object.quaternion.setFromRotationMatrix(basis)
-      // Suspension: a landing or a knock compresses it, then it settles.
+      object.position.set(state.x, state.y - 0.04, state.z)
+      object.updateMatrixWorld(true)
+      // A landing or a knock: the body drops on its springs and the skis fold up.
       if (state.impact > 0) {
         bobV -= Math.min(2.5, state.impact * 0.25)
+        for (let i = 0; i < 2; i++) travelV[i] += Math.min(3, state.impact * 0.3)
         state.impact = 0
       }
       bobV += (-bob * 140 - bobV * 14) * dt
       bob += bobV * dt
       bob = Math.max(-0.12, Math.min(0.08, bob))
-      // Throttle squats the back a little; in the air the nose follows the gas and the brake.
+      // Each ski follows the snow under it on its shock (a bump folds it up, a dip lets it down),
+      // tips the way the snow does, and hangs at full droop in the air.
+      for (let i = 0; i < 2; i++) {
+        const x = i === 0 ? 0.5 : -0.5
+        const under = state.grounded ? snowGap(x, 1.25) + state.sink * 0.6 : -0.12
+        const want = Math.max(-0.12, Math.min(0.17, under))
+        travelV[i] += ((want - travel[i]) * 320 - travelV[i] * 24) * dt
+        travel[i] = Math.max(-0.12, Math.min(0.19, travel[i] + travelV[i] * dt))
+        const tilt = state.grounded ? Math.atan2(snowGap(x, 1.8) - snowGap(x, 0.7), 1.1) : -0.1
+        skiPitch[i] = THREE.MathUtils.lerp(skiPitch[i], Math.max(-0.35, Math.min(0.35, tilt)), Math.min(1, dt * 16))
+        skiGroups[i].position.y = travel[i]
+        skiGroups[i].rotation.x = -skiPitch[i]
+        spindles[i].position.y = 0.22 + travel[i]
+        shocks[i].position.y = 0.38 + travel[i] * 0.5
+        shocks[i].scale.y = Math.max(0.45, 1 - travel[i] * 1.6)
+      }
+      // Pitch: the gas squats the back; in the air the nose follows the gas and the brake; on the
+      // gas from low speed the skis come up, about the back of the track.
       pitchShown = THREE.MathUtils.lerp(pitchShown, state.airPitch, Math.min(1, dt * 14))
       squat = THREE.MathUtils.lerp(squat, -state.load * 0.035 * (state.grounded ? 1 : 0.2), Math.min(1, dt * 6))
-      chassis.rotation.x = squat - pitchShown
-      // The body rolls out of a hard turn on its suspension (first guess: 0.006 rad per m/s² of turn).
+      liftShown = THREE.MathUtils.lerp(liftShown, state.grounded ? state.lift : 0, Math.min(1, dt * 10))
+      // Lean: in loose snow the body goes over onto the inside edge of the track with the sim's lean;
+      // on packed snow it only leans a little and rolls out of a hard turn on its springs.
       const turnPull = state.grounded ? state.forward * state.yawRate : 0
-      chassis.rotation.z = THREE.MathUtils.lerp(chassis.rotation.z, THREE.MathUtils.clamp(-turnPull * 0.006, -0.08, 0.08), Math.min(1, dt * 5))
-      chassis.position.y = bob
-      object.position.set(state.x, state.y - 0.04, state.z)
+      outRoll = THREE.MathUtils.lerp(outRoll, THREE.MathUtils.clamp(-turnPull * 0.006, -0.08, 0.08), Math.min(1, dt * 5))
+      const lean = state.roll * (0.3 + 0.7 * state.powder) + outRoll * (1 - state.powder)
+      rollShown = THREE.MathUtils.lerp(rollShown, lean, Math.min(1, dt * 12))
+      sinkShown = THREE.MathUtils.lerp(sinkShown, state.grounded ? state.sink : 0, Math.min(1, dt * 8))
+      chassis.rotation.set(squat - pitchShown - liftShown, 0, rollShown)
+      // Turn about the inside edge of the track (lean) and the back of it (skis up), so those stay on the snow.
+      const liftShare = liftShown / (liftShown + Math.abs(pitchShown) + 0.02)
+      pivot.set(-0.22 * Math.tanh(rollShown * 8), 0, TRACK_BACK * liftShare)
+      turned.copy(pivot).applyEuler(chassis.rotation)
+      chassis.position.set(pivot.x - turned.x, pivot.y - turned.y + bob - sinkShown * 0.85, pivot.z - turned.z)
       // Positive steer turns right; in this frame (+X left) that is a negative turn about +Y.
       const turn = -state.steerShown * 0.42
       bars.rotation.y = turn
       for (const ski of skiGroups) ski.rotation.y = turn * 0.6
       placeLugs(state.trackTravel)
     },
-    /** A point in the sled's frame, in the world (call after `update`). */
+    /** A point in the sled's frame (on the moving body), in the world (call after `update`). */
     toWorld(local: THREE.Vector3, out: THREE.Vector3) {
       object.updateMatrixWorld(true)
-      return out.copy(local).add(chassis.position).applyMatrix4(object.matrixWorld)
+      return out.copy(local).applyMatrix4(chassis.matrixWorld)
+    },
+    /** The body's up in the world, leaned and pitched as drawn (call after `update`). */
+    seatUp(out: THREE.Vector3) {
+      chassis.updateMatrixWorld(true)
+      return out.setFromMatrixColumn(chassis.matrixWorld, 1).normalize()
+    },
+    /** 0..1: how far the body is down on its springs (a landing), for the rider's knees. */
+    get compression() {
+      return Math.max(0, Math.min(1, -bob / 0.1))
     },
     dispose() {
       object.traverse((child) => {

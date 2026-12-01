@@ -179,6 +179,8 @@ export function createStamper(field: SnowDeform, delay = 0.25) {
   const queue: { due: number; ski: SkiImprint; boardWidth: number }[] = []
   let time = 0
   let last: { lx: number; lz: number; rx: number; rz: number } | null = null
+  /** The sled's last track centre and ski points (a separate trail from the skier's). */
+  let lastSled: { bx: number; bz: number; lx: number; lz: number; rx: number; rz: number } | null = null
   const lay = (ski: SkiImprint, boardWidth: number) => {
     imprint(field, ski, boardWidth)
     queue.push({ due: time + delay, ski, boardWidth })
@@ -205,6 +207,29 @@ export function createStamper(field: SnowDeform, delay = 0.25) {
         if (s.stance > 0) lay({ x0: last.rx, z0: last.rz, x1: rx, z1: rz, ...base }, s.boardWidth)
       }
       last = s.grounded && !s.crashed ? { lx, lz, rx, rz } : null
+      lastSled = null
+    },
+    /**
+     * Record this frame's snowmobile: the track's band (`sink` deep in `loose` snow) a little behind
+     * the centre, and a narrow groove from each ski 1.25 m ahead of it, half a metre either side.
+     * `forward` and `side` are the sled's axes on the ground (side to the rider's right).
+     */
+    pushSled(s: { x: number; z: number; forwardX: number; forwardZ: number; sideX: number; sideZ: number; sink: number; loose: number; skid: number; grounded: boolean }) {
+      field.recentre(s.x, s.z)
+      packed.recentre(s.x, s.z)
+      last = null
+      const bx = s.x - s.forwardX * 0.5
+      const bz = s.z - s.forwardZ * 0.5
+      const kx = s.x + s.forwardX * 1.25
+      const kz = s.z + s.forwardZ * 1.25
+      const next = { bx, bz, lx: kx - s.sideX * 0.5, lz: kz - s.sideZ * 0.5, rx: kx + s.sideX * 0.5, rz: kz + s.sideZ * 0.5 }
+      if (s.grounded && lastSled && Math.hypot(bx - lastSled.bx, bz - lastSled.bz) < 6) {
+        lay({ x0: lastSled.bx, z0: lastSled.bz, x1: bx, z1: bz, sink: s.sink, loose: s.loose, skid: s.skid }, 0.42)
+        const ski = { sink: s.sink * 0.5, loose: s.loose * 0.6, skid: 0 }
+        lay({ x0: lastSled.lx, z0: lastSled.lz, x1: next.lx, z1: next.lz, ...ski }, 0)
+        lay({ x0: lastSled.rx, z0: lastSled.rz, x1: next.rx, z1: next.rz, ...ski }, 0)
+      }
+      lastSled = s.grounded ? next : null
     },
     /** Pack the snow the sim reads, once the skis have moved on. */
     step(dt: number) {
@@ -219,6 +244,7 @@ export function createStamper(field: SnowDeform, delay = 0.25) {
     reset() {
       queue.length = 0
       last = null
+      lastSled = null
       field.clear()
       packed.clear()
     },

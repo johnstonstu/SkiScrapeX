@@ -43,7 +43,12 @@ export function buildSurface(
   resort: Resort,
   texel = 2.5,
   parks: { name?: string; line: [number, number][]; halfWidth: number }[] = [],
-  options: { exposure?: ExposureField; canopyCover?: Float32Array } = {},
+  options: {
+    exposure?: ExposureField
+    canopyCover?: Float32Array
+    /** Trails packed by traffic (the backcountry sled track): groomed, no corduroy, no trees. */
+    trails?: { name: string; line: readonly (readonly [number, number])[]; halfWidth: number }[]
+  } = {},
 ): SurfaceField {
   const width = Math.ceil(grid.width / texel)
   const height = Math.ceil(grid.depth / texel)
@@ -140,6 +145,25 @@ export function buildSurface(
         clear[index] = 1
         locations[index] = location
         surface[index] = SurfaceId.park
+        heading[index] = Math.atan2(near.dirZ, near.dirX)
+      })
+    }
+  }
+
+  // Trails: packed hard by sleds, so firm snow (groomed without the corduroy) along the line.
+  for (const trail of options.trails ?? []) {
+    const location = names.push(trail.name) - 1
+    packedRuns[location] = 1
+    for (let k = 1; k < trail.line.length; k++) {
+      const segment: [number, number][] = [[trail.line[k - 1][0], trail.line[k - 1][1]], [trail.line[k][0], trail.line[k][1]]]
+      const [minX, minZ, maxX, maxZ] = bounds(segment, trail.halfWidth)
+      eachTexel(minX, minZ, maxX, maxZ, texel, width, height, (index, x, z) => {
+        if (surface[index] === SurfaceId.park) return
+        const near = nearestOnPolyline(x, z, segment)
+        if (near.distanceSq > trail.halfWidth * trail.halfWidth) return
+        clear[index] = 1
+        locations[index] = location
+        surface[index] = SurfaceId.groomed
         heading[index] = Math.atan2(near.dirZ, near.dirX)
       })
     }

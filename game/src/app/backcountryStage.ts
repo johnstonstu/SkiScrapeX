@@ -36,7 +36,10 @@ export const buildBackcountryStage: StageBuilder = (world, scene, lighting, opti
   const features = mountainFeatures(world)
   const parkLine = features.park.line
   const parkSite: ParkSite = { id: 'backcountry/long-park', name: 'Long park', line: parkLine, layout: 'long', featureLine: parkLine }
-  const surface = buildSurface(grid, resort, 2.5, [{ name: parkSite.name, line: parkLine, halfWidth: features.park.halfWidth - 2 }])
+  // The sled track is packed hard by sleds: firm going on it, loose snow (where a sled rides like a ski) off it.
+  const surface = buildSurface(grid, resort, 2.5, [{ name: parkSite.name, line: parkLine, halfWidth: features.park.halfWidth - 2 }], {
+    trails: [{ name: 'Sled track', line: features.sledTrack.line, halfWidth: features.sledTrack.halfWidth }],
+  })
   options.phase?.('backcountry: surface')
   // Snow holds on this mountain's steeps; rock shows only on the cliff faces and the sides of the ribs.
   // Wind crust on the ribs, spines, knolls and roll-overs, so the shape of the hill can be read from above it.

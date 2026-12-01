@@ -343,6 +343,7 @@ const sled = createSledRide(game, {
   input: () => inputMode(),
   setDriving: (on) => rig.setStyle(on ? 'tight' : settings.cameraStyle),
   blocked: (x, z, radius) => Boolean(game.stage.trunks?.hit(x, z, radius) || game.stage.buildings?.hit(x, z)),
+  looseDepth: (x, z) => game.stage.env.sampleSurface?.(x, z).depth ?? 0,
   gear: () => ({ kind: outfit.model === 'snowboard' ? 'snowboard' : 'skis', colour: outfit.skis }),
   press: () => controls.push('sled'),
 })
@@ -1205,11 +1206,11 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   const onSled = sled.riding
   const ground = game.ride || onSled ? null : game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
   const view = skierForView()
-  skierView.update(view, input, game.ride ? null : onSled ? sled.seatGround() : game.stage.slope.sampleTerrain(view.x, view.z), pose, dt)
   sled.present(dt)
+  skierView.update(view, input, game.ride ? null : onSled ? sled.seatGround() : game.stage.slope.sampleTerrain(view.x, view.z), pose, dt, onSled ? sled.riderPose(dt) : undefined)
   const sledNow = sled.state
-  if (!game.pause) effects.sled(dt, sledNow && sledNow.speed > 0.5 ? sledNow : null)
-  sound.sled(sledNow && !game.pause ? { rpm: sledNow.rpm, load: sledNow.load, speed: sledNow.speed, distance: onSled ? 2 : Math.hypot(camera.position.x - sledNow.x, camera.position.y - sledNow.y, camera.position.z - sledNow.z) } : null)
+  if (!game.pause) effects.sled(dt, sledNow, onSled)
+  sound.sled(sledNow && !game.pause ? { rpm: sledNow.rpm, load: sledNow.load, speed: sledNow.speed, powder: sledNow.grounded ? sledNow.powder : 0, carve: sledNow.carve, distance: onSled ? 2 : Math.hypot(camera.position.x - sledNow.x, camera.position.y - sledNow.y, camera.position.z - sledNow.z) } : null)
   if (!game.pause && !onSled) {
     gearDrops.update(
       game.skier,
@@ -1304,10 +1305,10 @@ function stepDeepSnow(dt: number, ground: SurfaceSample | null) {
   const deep = game.stage.snowDeform
   if (!deep) return
   const onSled = sled.riding && sled.state
-  if (onSled && ground) {
-    // The sled's track: one wide, packed band down the middle, like a very wide board.
-    const { side } = skiFrame(onSled.heading, ground.normal)
-    deep.stamper.push({ x: onSled.x, z: onSled.z, sideX: side.x, sideZ: side.z, stance: 0, boardWidth: 0.42, sink: 0.12, loose: game.skier.surface.depth, skid: onSled.spinning ? 0.6 : 0, grounded: true, crashed: false })
+  if (onSled) {
+    // The sled: the track's wide band, and a narrow groove from each ski ahead of it.
+    const { side, forward } = skiFrame(onSled.heading, onSled.up)
+    deep.stamper.pushSled({ x: onSled.x, z: onSled.z, forwardX: forward.x, forwardZ: forward.z, sideX: side.x, sideZ: side.z, sink: onSled.sink, loose: onSled.depth, skid: onSled.spinning ? 0.6 : Math.min(1, Math.abs(onSled.slip) / 4), grounded: Boolean(ground) })
   } else if (ground && !game.skier.offMap) {
     const board = outfit.model === 'snowboard'
     const { side } = skiFrame(game.skier.heading, ground.normal)

@@ -34,17 +34,31 @@ export function applySitPose(args: {
   placeArm(1, scratch.set(-0.2, -0.2, 0.34).clone(), new THREE.Vector3(-0.3, 0.2, 1.2))
 }
 
+/** How the rider sits or stands on the snowmobile (see SledRide.riderPose). */
+export interface SledRiderPose {
+  /** The bars, -1..1 (positive turned right). */
+  bars: number
+  /** The sled's lean onto its edge, radians (+ right side down): the rider hangs off the inside of it. */
+  lean: number
+  /** 0 sat on the seat .. 1 standing on the running boards. */
+  stand: number
+  /** 0..1, knees soaking up a landing. */
+  absorb: number
+  /** -1 weight back .. 1 weight forward over the bars (the gas, a climb, the skis lifting). */
+  fore: number
+  /** -1..1, the uphill side on a sidehill (+ right): that boot goes forward and the hips go over it. */
+  sidehill: number
+}
+
 /**
- * Driving the snowmobile: astride the seat, boots on the running boards, leaning a little
- * over the bars with both hands on the grips. The root sits on the seat (as on a chair);
- * `steer` (-1..1, positive right) turns the bars, so one hand comes back and the other
- * reaches, and the body leans into the turn. `squat` (0..1) is the throttle pulling the
- * rider back against the bars; `bump` lifts the seat off the rider a moment after a landing.
+ * Driving the snowmobile: astride the seat cruising, up on the running boards in loose snow,
+ * over jumps and in hard turns, both hands on the grips (they turn with the bars). Standing, the
+ * hips go over the inside of a lean and the head stays level and looks into the turn; on a
+ * sidehill the uphill boot goes forward and the hips hang over it; the gas and a climb bring the
+ * weight forward over the bars, and a landing folds the knees. The root sits on the seat (as on
+ * a chair), tilted with the sled's body.
  */
-export function applySledPose(args: {
-  steer: number
-  squat: number
-  bump: number
+export function applySledPose(args: SledRiderPose & {
   hips: THREE.Object3D
   spine: THREE.Object3D
   chest: THREE.Object3D
@@ -53,23 +67,28 @@ export function applySledPose(args: {
   placeArm: (hand: number, handPos: THREE.Vector3, tip: THREE.Vector3, inRoot?: boolean, floor?: number) => void
   fitLegs: () => void
 }) {
-  const { steer, squat, bump, hips, spine, chest, head, skis, placeArm, fitLegs } = args
-  hips.position.set(-steer * 0.03, 0.5 + bump * 0.06, -0.02)
-  hips.rotation.z = steer * 0.08
-  spine.rotation.x = 0.34 - squat * 0.08
-  spine.rotation.z = steer * 0.1
-  chest.rotation.x = 0.08
-  // Eyes up the track over the windscreen.
-  head.rotation.x = -0.32
-  head.rotation.y = steer * 0.25
-  // Boots on the running boards, toes out a little; the knees come up and out.
-  skis[0].position.set(0.34, -0.06, 0.3)
-  skis[1].position.set(-0.34, -0.06, 0.3)
+  const { bars, lean, stand, absorb, fore, sidehill, hips, spine, chest, head, skis, placeArm, fitLegs } = args
+  // The body hangs off the inside of the lean (more standing up), and over the uphill board on a sidehill.
+  const hang = THREE.MathUtils.clamp(lean, -0.7, 0.7) * (0.12 + 0.2 * stand) + sidehill * 0.1 * stand
+  const rise = 0.5 + 0.25 * stand - 0.15 * absorb * (0.4 + 0.6 * stand)
+  hips.position.set(-hang, rise, -0.02 + 0.07 * stand + fore * 0.06)
+  hips.rotation.z = lean * 0.35 + bars * 0.05
+  spine.rotation.x = 0.34 + 0.24 * stand + fore * 0.14 + absorb * 0.12
+  spine.rotation.z = lean * 0.3 + bars * 0.08
+  chest.rotation.x = 0.08 + 0.08 * stand
+  // Eyes up the track over the windscreen, level through a lean, into the turn.
+  head.rotation.x = -0.32 - 0.22 * stand - fore * 0.1
+  head.rotation.y = bars * 0.25 + lean * 0.35
+  head.rotation.z = -lean * 0.45
+  // Boots on the running boards, toes out a little; the uphill one forward on a sidehill.
+  const ahead = Math.abs(sidehill) * 0.16 * stand
+  skis[0].position.set(0.34, -0.06, 0.3 + (sidehill < 0 ? ahead : -ahead * 0.5))
+  skis[1].position.set(-0.34, -0.06, 0.3 + (sidehill > 0 ? ahead : -ahead * 0.5))
   skis[0].rotation.set(0, 0.18, 0)
   skis[1].rotation.set(0, -0.18, 0)
   fitLegs()
   // The grips, turning with the bars about the steering post.
-  const turn = steer * 0.42
+  const turn = bars * 0.42
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? 1 : -1
     const x = side * 0.33 * Math.cos(turn)
