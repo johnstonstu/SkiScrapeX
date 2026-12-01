@@ -25,6 +25,30 @@
             "game_file": "game/public/textures/wood/silver-cedar.webp",
             "processing": "resized to 512x512 WebP",
             "prompt": "Generate high-resolution square seamless tileable PBR base color texture, flat orthographic edge-to-edge evenly diffuse lighting, no shadows, no gradients, no borders, no snow. silvered grey cedar, four precisely equal width horizontal siding boards, straight horizontal hairline joints, fine subdued natural grain, sparse tiny knots"
+        },
+        {
+            "source": "forest-and-lift-04/spruce-heavy.webp",
+            "game_file": "game/public/textures/trees/cards.webp",
+            "processing": "cropped to its alpha, one 384x768 cell of a 4-cell RGBA atlas with edge colours bled into the transparent area",
+            "prompt": "Original high resolution asset for a British Columbia ski game. Naturalistic vegetation card, consistent neutral overcast daylight, no ground plane or cast shadow. One mature narrow Engelmann spruce with drooping branches under thick pillows of snow, entire tree with tip and trunk visible. Isolated on genuine transparent background."
+        },
+        {
+            "source": "forest-and-lift-04/ridge-fir.webp",
+            "game_file": "game/public/textures/trees/cards.webp",
+            "processing": "cropped to its alpha, one 384x768 cell of a 4-cell RGBA atlas with edge colours bled into the transparent area",
+            "prompt": "Original high resolution asset for a British Columbia ski game. Naturalistic vegetation card, consistent neutral overcast daylight, no ground plane or cast shadow. One short wind-flagged subalpine fir growing sharply sideways, twisted exposed trunk, sparse snow on leeward needles, entire irregular silhouette. Isolated on genuine transparent background."
+        },
+        {
+            "source": "forest-and-lift-04/aspen-clump.webp",
+            "game_file": "game/public/textures/trees/cards.webp",
+            "processing": "cropped to its alpha, one 384x768 cell of a 4-cell RGBA atlas with edge colours bled into the transparent area",
+            "prompt": "Original high resolution asset for a British Columbia ski game. Naturalistic vegetation card, consistent neutral overcast daylight, no ground plane or cast shadow. One clump of three winter aspens of different heights with tall pale trunks, dark bark scars and fine leafless branching, entire silhouettes. Isolated on genuine transparent background."
+        },
+        {
+            "source": "forest-and-lift-04/pine-snags.webp",
+            "game_file": "game/public/textures/trees/cards.webp",
+            "processing": "cropped to its alpha, one 384x768 cell of a 4-cell RGBA atlas with edge colours bled into the transparent area",
+            "prompt": "Original high resolution asset for a British Columbia ski game. Naturalistic vegetation card, consistent neutral overcast daylight, no ground plane or cast shadow. One weathered dead lodgepole pine snag with a forked broken crown, bare twisting limbs and a few pads of snow. Isolated on genuine transparent background."
         }
     ]
 }

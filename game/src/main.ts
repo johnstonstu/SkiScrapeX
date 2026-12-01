@@ -608,7 +608,7 @@ async function boot() {
 function startApex(world: World, scenery?: SceneryAssets) {
   ui.status.textContent = 'Building the village…'
   scene.add(apexRoot)
-  const apex = buildApexStage(world, apexRoot, lighting, { quality, viewDistance: settings.viewDistance, ski: SKI_MODELS[outfit.model], phase: perf.phase, scenery })
+  const apex = buildApexStage(world, apexRoot, lighting, { quality, viewDistance: settings.viewDistance, ski: SKI_MODELS[outfit.model], phase: perf.phase, scenery, treeCards: !params.has('nocards') })
   game.stage = apex.stage
   game.stage.env.assist = settings.landingAssist
   game.stageReady = true
