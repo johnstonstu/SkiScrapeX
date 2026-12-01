@@ -29,6 +29,7 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
   let muted = false
   let paused = false
   let level = 0.8
+  let riderVoice = true
   let key: ChimeKey | null = null
   const scene: Partial<SfxScene> = {}
   const samples: Partial<Record<SampleKind, AudioBuffer>> = {}
@@ -68,6 +69,7 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
       master.connect(ctx.destination)
       engine = createSfxEngine(ctx, master, { onImpact: hooks.onImpact, samples })
       engine.setPaused(paused)
+      engine.setRiderVoice(riderVoice)
       engine.setScene(scene)
       engine.setKey(key)
       loadSamples()
@@ -100,6 +102,11 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
     },
     /** 0 to 1, from settings. */
     setVolume(value: number) { level = Math.max(0, Math.min(1, value)); volume() },
+    /** The rider's grunts, breaths and shouts, from settings. */
+    setRiderVoice(on: boolean) {
+      riderVoice = on
+      engine?.setRiderVoice(on)
+    },
     reset() { engine?.reset() },
     /** Soft whoosh when another skier passes close without contact. */
     nearMiss(closing: number) { if (audible() && !paused) engine!.nearMiss(closing) },

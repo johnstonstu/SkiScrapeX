@@ -2,6 +2,7 @@ import { createSkiState, SURFACES, type SkiState, type SurfaceKind } from '../si
 import type { PlacedSound, SfxEngine, UiSound } from '../player/sfx/engine'
 import { planCheer, type CheerPlan, type CheerSize, type CheerVoice, type Shout } from '../player/sfx/crowd'
 import type { SfxRide, SfxScene } from '../player/sfx/mix'
+import type { RiderSound } from '../player/sfx/riderVoice'
 
 /**
  * Scripted moments for the sound lab: each gives the sim state (and lift ride,
@@ -19,6 +20,8 @@ export interface SoundScenario {
   title: string
   note: string
   seconds: number
+  /** Runs once before the first frame: for the rider's voice, how winded they start and whether every chance comes up. */
+  setup?(engine: SfxEngine): void
   /** The state at `t` seconds. `fire` runs a one-off the first time its key comes up. */
   frame(t: number, engine: SfxEngine, fire: (key: string, action: () => void) => void): SoundFrame
 }
@@ -41,8 +44,8 @@ function turns(t: number, on: SurfaceKind, speed: number, period: number, edge: 
 
 let trickSeq = 1000
 
-function trick(grade: 'perfect' | 'clean' | 'sketchy', efh: number): NonNullable<SkiState['trick']> {
-  return { seq: ++trickSeq, kind: 'air', name: 'Air', points: 100, grade, efh, airTime: 1, spinDeg: 0, flips: 0, grab: null, grabTime: 0, switchLanding: false, railMetres: 0 }
+function trick(grade: 'perfect' | 'clean' | 'sketchy', efh: number, points = 100, airTime = 1): NonNullable<SkiState['trick']> {
+  return { seq: ++trickSeq, kind: 'air', name: 'Air', points, grade, efh, airTime, spinDeg: 0, flips: 0, grab: null, grabTime: 0, switchLanding: false, railMetres: 0 }
 }
 
 const UI_ORDER: [UiSound, string][] = [
@@ -65,10 +68,18 @@ const solo = (shout: Shout, pitch: number, seconds: number, woman: boolean): Che
   return { voices: [voice], claps: [], seconds }
 }
 
+/** The chair scenarios are about the people on the chair: the rider keeps quiet. */
+const chairOnly = (engine: SfxEngine) => engine.setRiderVoice(false)
+
 /** Each kind of shout and clap on its own, from a chair 14 m ahead and 10 m up, with nothing else going on. */
 const CHEER_PARTS: [string, CheerPlan][] = [
-  ['whoop (woman)', solo('woo', 880, 0.8, true)],
-  ['whoop (man)', solo('woo', 610, 0.7, false)],
+  ['whoop (woman)', solo('woo', 650, 0.75, true)],
+  ['whoop (man)', solo('woo', 480, 0.65, false)],
+  ['woohoo', solo('woohoo', 400, 0.72, false)],
+  ['woohoo again', solo('woohoo', 425, 0.78, false)],
+  ['woohoo, lower', solo('woohoo', 375, 0.7, false)],
+  ['whistle', solo('whistle', 2700, 0.8, false)],
+  ['whistle again', solo('whistle', 2500, 0.9, false)],
   ['yeww (man)', solo('yeww', 420, 1, false)],
   ['yeww (woman)', solo('yeww', 600, 0.9, true)],
   ['yeah (man)', solo('yeah', 265, 0.48, false)],
@@ -91,6 +102,7 @@ function cheerPass(id: string, title: string, note: string, size: CheerSize, rid
   const chair = (t: number): [number, number, number] => [4, 11, -(ahead - (t - LAND) * 19)]
   return {
     id, title, note, seconds: 7,
+    setup: chairOnly,
     frame: (t, engine, fire) => {
       const inAir = t > 0.4 && t < LAND
       const crash = size === 'ooh'
@@ -106,6 +118,19 @@ function cheerPass(id: string, title: string, note: string, size: CheerSize, rid
       return { skier: state, ride: null, scene: { ...QUIET, forest: 0.3 } }
     },
   }
+}
+
+/** Each rider sound on its own, in a row. */
+const RIDER_PARTS: [RiderSound, string][] = [
+  ['oof', 'oof (a fall)'], ['ugh', 'ugh (a fall)'], ['agh', 'agh (a fall)'], ['groan', 'groan (lying there)'], ['ow', 'ow'], ['hup', 'hup (getting up)'],
+  ['whoa', 'whoa (a sketchy landing)'], ['yeah', 'yeah!'], ['woo', 'woo!'], ['woohoo', 'woohoo!'], ['laugh', 'laugh'], ['yes', 'yes!'],
+  ['breathOut', 'breath out'], ['breathIn', 'breath in'], ['sniff', 'sniff'], ['sigh', 'sigh'], ['phew', 'phew'],
+]
+
+/** The rider's voice with every chance coming up, so each reaction is heard where it happens. */
+const sure = (winded = 0) => (engine: SfxEngine) => {
+  engine.rider.always(true)
+  if (winded) engine.rider.exert(winded)
 }
 
 export const SCENARIOS: SoundScenario[] = [
@@ -236,6 +261,7 @@ export const SCENARIOS: SoundScenario[] = [
     title: 'Chair riders: each shout and clap on its own',
     note: CHEER_PARTS.map(([label]) => label).join(' · '),
     seconds: CHEER_PARTS.length * 2 + 1,
+    setup: chairOnly,
     frame: (t, engine, fire) => {
       const index = Math.floor(t / 2)
       if (index < CHEER_PARTS.length && t - index * 2 > 0.3) fire(`part${index}`, () => engine.chairCheer(CHEER_PARTS[index][1], 3, 10, -14))
@@ -246,6 +272,84 @@ export const SCENARIOS: SoundScenario[] = [
   cheerPass('cheer-medium', 'Chair riders: a good trick', 'Two riders and some clapping, passing overhead from ahead to behind.', 'medium', 2, 23),
   cheerPass('cheer-big', 'Chair riders: a big trick', 'A full chair: three voices, clapping and poles.', 'big', 4, 7),
   cheerPass('cheer-crash', 'Chair riders: a crash under the lift', 'The wince from above.', 'ooh', 2, 5, 24),
+  {
+    id: 'rider-parts',
+    title: "Rider's voice: each sound on its own",
+    note: RIDER_PARTS.map(([, label]) => label).join(' · '),
+    seconds: RIDER_PARTS.length * 1.6 + 1,
+    frame: (t, engine, fire) => {
+      const index = Math.floor(t / 1.6)
+      if (index < RIDER_PARTS.length && t - index * 1.6 > 0.3) fire(`rider${index}`, () => engine.riderSay(RIDER_PARTS[index][0]))
+      return { skier: skier({ speed: 0, mode: 'still' }), ride: null, scene: { ...QUIET, wind: 0 } }
+    },
+  },
+  {
+    id: 'rider-crash',
+    title: "Rider's voice: a hard fall, lying there, getting up",
+    note: 'The air knocked out as you hit, a groan or an "ow" while you lie in the snow, and sometimes a grunt getting up.',
+    seconds: 9,
+    setup: sure(),
+    frame: (t) => {
+      if (t < 1.5) return { skier: turns(t, 'groomed', 18, 2.6, 0.5, 0.1), ride: null, scene: QUIET }
+      if (t < 4.6) {
+        const speed = Math.max(0, 18 * (1 - (t - 1.5) / 2.2))
+        return { skier: skier({ speed, crashed: 4.6 - t, crashSpeed: 18, mode: 'crashed' }), ride: null, scene: QUIET }
+      }
+      if (t < 6.2) return { skier: skier({ speed: 0, mode: 'still' }), ride: null, scene: QUIET }
+      return { skier: turns(t, 'groomed', Math.min(12, (t - 6.2) * 6), 2.6, 0.4, 0.1), ride: null, scene: QUIET }
+    },
+  },
+  {
+    id: 'rider-landings',
+    title: "Rider's voice: a small jump, a sketchy landing, then a big trick",
+    note: 'Nothing for an ordinary jump, a "whoa" when a landing nearly goes, and a shout, a laugh or a "yes" after stomping something big.',
+    seconds: 11,
+    setup: sure(),
+    frame: (t) => {
+      const jumps: [number, number, 'clean' | 'sketchy', number, number][] = [
+        // takeoff, landing, grade, drop (m), points
+        [0.6, 1.6, 'clean', 1.4, 160],
+        [3.6, 4.8, 'sketchy', 2.2, 220],
+        [6.8, 8.9, 'clean', 4.5, 1300],
+      ]
+      for (const [i, [up, down, grade, efh, points]] of jumps.entries()) {
+        if (t >= up && t < down) return { skier: skier({ speed: 15, grounded: false, mode: 'air', vy: -(t - (up + down) / 2) * 9.8 }), ride: null, scene: QUIET }
+        if (t >= down && t < down + 0.1) {
+          const state = turns(t, 'park', 14, 2.6, 0.3, 0.1)
+          state.trick = { ...trick(grade, efh, points, down - up), seq: 4000 + i }
+          return { skier: state, ride: null, scene: QUIET }
+        }
+      }
+      return { skier: turns(t, 'park', 14, 2.6, 0.3, 0.1), ride: null, scene: QUIET }
+    },
+  },
+  {
+    id: 'rider-stop',
+    title: "Rider's voice: stopping at the bottom of a long run",
+    note: 'Breathing hard after a long, fast run, the breaths slowing as the rider gets their wind back, then the odd sniff, sigh or "phew" while standing about.',
+    seconds: 32,
+    setup: sure(1.2),
+    frame: (t) => {
+      if (t < 1.5) return { skier: turns(t, 'groomed', 16, 2.4, 0.6, 0.15), ride: null, scene: { ...QUIET, forest: 0.3 } }
+      if (t < 2.6) {
+        const speed = Math.max(0, 16 * (1 - (t - 1.5) / 1.1))
+        return { skier: skier({ speed, edgeAngle: 0.6, skid: 0.9, mode: 'braking' }), ride: null, scene: { ...QUIET, forest: 0.3 } }
+      }
+      return { skier: skier({ speed: 0, mode: 'still' }), ride: null, scene: { ...QUIET, forest: 0.3 } }
+    },
+  },
+  {
+    id: 'rider-lift',
+    title: "Rider's voice: riding a chair after a run",
+    note: 'Getting the breath back and settling in, then now and then a sniff or a breath.',
+    seconds: 40,
+    setup: sure(0.9),
+    frame: (t) => {
+      const s = t * 5
+      const ride: SfxRide = { aerial: true, s: Math.min(s, 400), total: 400, speed: 5, towers: [30, 100, 170, 240, 310, 380], unloading: s >= 400 }
+      return { skier: skier({ speed: 5, grounded: false, mode: 'still' }), ride, scene: { ...QUIET, forest: 0.5, station: clamp01(1 - s / 40) } }
+    },
+  },
   {
     id: 'tbar',
     title: 'T-bar: load, a tower, let go at the top',
@@ -292,6 +396,11 @@ export function runScenario(scenario: SoundScenario, engine: SfxEngine) {
     action()
   }
   engine.reset()
+  // Each scenario starts from the game's defaults (the lab plays them all on one engine).
+  engine.setRiderVoice(true)
+  engine.rider.always(false)
+  engine.rider.exert(-2)
+  scenario.setup?.(engine)
   return (t: number) => {
     const frame = scenario.frame(t, engine, fire)
     engine.setScene(frame.scene)

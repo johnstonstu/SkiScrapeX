@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { canSee, cheerSize } from '../src/app/chairCheer'
-import { planCheer, shoutCurves, type CheerVoice } from '../src/player/sfx/crowd'
+import { planCheer, shoutKeys, shoutSamples, woohooKeys, type CheerVoice, type Shout } from '../src/player/sfx/crowd'
+import { VOICE_RATE, type Key } from '../src/player/sfx/voice'
 import { chairSeats, createLiftView, sampleRide } from '../src/render/scenery/liftView'
 import type { Lift } from '../src/world/resort'
 
@@ -56,40 +57,87 @@ describe('the cheer itself', () => {
     expect(Math.min(...plan.voices.map((v) => v.delay))).toBeGreaterThan(0.15)
   })
 
-  const voice = (shout: CheerVoice['shout'], pitch: number): CheerVoice => ({ shout, delay: 0, seconds: 0.9, pitch, tract: 1, level: 0.6 })
-  const at = (curve: Float32Array, u: number) => curve[Math.round(u * (curve.length - 1))]
+  it('gives the woohoo to the men: a woman\'s came out as a crowing rooster', () => {
+    let woohoos = 0
+    for (let seed = 1; seed < 200; seed++) {
+      for (const size of ['small', 'medium', 'big'] as const) {
+        for (const v of planCheer(size, 4, dice(seed)).voices) {
+          if (v.shout !== 'woohoo') continue
+          woohoos++
+          expect(v.tract).toBeLessThan(1.1)
+          expect(v.pitch).toBeGreaterThanOrEqual(370)
+          expect(v.pitch).toBeLessThanOrEqual(430)
+        }
+      }
+    }
+    expect(woohoos).toBeGreaterThan(100)
+  })
+  it('mixes the shouts up: every kind turns up across a few cheers', () => {
+    const seen = new Set<Shout>()
+    for (let seed = 1; seed < 60; seed++) for (const v of planCheer('big', 4, dice(seed)).voices) seen.add(v.shout)
+    expect([...seen].sort()).toEqual(['whistle', 'woo', 'woohoo', 'yeah', 'yeww'])
+  })
+
+  const voice = (shout: Shout, pitch: number, seconds = 0.8): CheerVoice => ({ shout, delay: 0, seconds, pitch, tract: 1, level: 0.6 })
+  /** The pitch keys of a shout, in order. */
+  const pitches = (keys: readonly Key[]) => keys.filter((k) => k.f0 !== undefined).map((k) => ({ t: k.t, f0: k.f0! }))
   it('a whoop swoops up, holds, and falls away', () => {
-    const c = shoutCurves(voice('woo', 900), dice(3))
-    expect(at(c.pitch, 0)).toBeLessThan(620)
-    expect(at(c.pitch, 0.4)).toBeGreaterThan(860)
-    expect(at(c.pitch, 1)).toBeLessThan(700)
+    for (let seed = 1; seed < 20; seed++) {
+      const f = pitches(shoutKeys(voice('woo', 450), dice(seed)).keys)
+      expect(f[0].f0).toBeLessThan(0.6 * 450)
+      expect(Math.max(...f.map((k) => k.f0))).toBeGreaterThanOrEqual(450)
+      expect(f[f.length - 1].f0).toBeLessThan(0.8 * 450)
+    }
+  })
+  it('a woohoo jumps up after a breath of "h" and never sits on its top note', () => {
+    let triples = 0
+    for (let seed = 1; seed < 40; seed++) {
+      const keys = woohooKeys(400, 0.74, dice(seed))
+      const f = pitches(keys)
+      const top = f.find((k) => k.f0 >= 400)!
+      expect(top.t).toBeGreaterThan(0.24)
+      // The "h": voicing drops away just before the jump.
+      expect(keys.some((k) => k.av !== undefined && k.av <= 0.05 && k.t < top.t && k.t > top.t - 0.12)).toBe(true)
+      // Held flat up there it crows: the top stretch is short and it falls off after.
+      const high = f.filter((k) => k.f0 >= 0.95 * 400)
+      expect(high[high.length - 1].t - high[0].t).toBeLessThan(0.3)
+      expect(f[f.length - 1].f0).toBeLessThan(0.65 * 400)
+      expect(keys[keys.length - 1].t).toBeCloseTo(0.74, 5)
+      // Silent at both ends, plus one "h" per beat after the first.
+      if (keys.filter((k) => k.av !== undefined && k.av <= 0.05).length >= 4) triples++
+    }
+    // Now and then "woo-hoo-hoo".
+    expect(triples).toBeGreaterThan(3)
+    expect(triples).toBeLessThan(25)
   })
   it('a yeww slides from "ee" to "oo" as the pitch drops', () => {
-    const c = shoutCurves(voice('yeww', 420), dice(3))
-    expect(at(c.f2, 0.02)).toBeGreaterThan(2000)
-    expect(at(c.f2, 0.8)).toBeLessThan(1100)
-    expect(at(c.pitch, 1)).toBeLessThan(at(c.pitch, 0.15) * 0.75)
+    const keys = shoutKeys(voice('yeww', 420, 0.9), dice(3)).keys
+    const shapes = keys.filter((k) => k.shape).map((k) => k.shape)
+    expect(shapes.indexOf('ee')).toBeGreaterThan(-1)
+    expect(shapes.indexOf('ou')).toBeGreaterThan(shapes.indexOf('ee'))
+    const f = pitches(keys)
+    expect(f[f.length - 1].f0).toBeLessThan(0.6 * 420)
   })
   it('a wince only sinks', () => {
-    const c = shoutCurves(voice('ooh', 220), dice(3))
-    expect(at(c.pitch, 0.5)).toBeLessThan(at(c.pitch, 0.05))
-    expect(at(c.pitch, 1)).toBeLessThan(at(c.pitch, 0.5))
+    const f = pitches(shoutKeys(voice('ooh', 220, 1), dice(3)).keys)
+    for (let i = 1; i < f.length; i++) expect(f[i].f0).toBeLessThanOrEqual(f[i - 1].f0)
   })
-  it('keeps every curve finite, in order and silent at both ends', () => {
-    for (const shout of ['woo', 'yeww', 'yeah', 'ooh'] as const) {
-      for (const pitch of [200, 500, 1100]) {
-        const c = shoutCurves(voice(shout, pitch), dice(pitch))
-        for (let i = 0; i < c.pitch.length; i++) {
-          expect(Number.isFinite(c.pitch[i]) && c.pitch[i] > 60).toBe(true)
-          expect(c.f1[i]).toBeGreaterThanOrEqual(c.pitch[i])
-          expect(c.f2[i]).toBeGreaterThan(c.f1[i])
-          expect(c.f3[i]).toBeGreaterThan(c.f2[i])
-          expect(c.f3[i]).toBeLessThan(6000)
-          expect(c.amp[i]).toBeGreaterThanOrEqual(0)
-          expect(c.amp[i]).toBeLessThanOrEqual(1)
+  it('makes every shout finite, under full scale, and silent at both ends', () => {
+    for (const shout of ['woo', 'woohoo', 'yeww', 'yeah', 'ooh', 'whistle'] as const) {
+      for (const pitch of shout === 'whistle' ? [2300, 3100] : [200, 420, 700]) {
+        const v = voice(shout, pitch)
+        const samples = shoutSamples(v, dice(pitch))
+        expect(samples.length / VOICE_RATE).toBeGreaterThan(0.3)
+        expect(samples.length / VOICE_RATE).toBeLessThan(1.2)
+        let peak = 0
+        for (const x of samples) {
+          expect(Number.isFinite(x)).toBe(true)
+          peak = Math.max(peak, Math.abs(x))
         }
-        expect(c.amp[0]).toBe(0)
-        expect(c.amp[c.amp.length - 1]).toBe(0)
+        expect(peak).toBeGreaterThan(0.3)
+        expect(peak).toBeLessThanOrEqual(0.91)
+        expect(Math.abs(samples[0])).toBeLessThan(0.05)
+        expect(Math.abs(samples[samples.length - 1])).toBeLessThan(0.05)
       }
     }
   })

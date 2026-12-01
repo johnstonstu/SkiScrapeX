@@ -134,8 +134,8 @@ handPlay.addEventListener('click', () => {
   )
 })
 
-/** Render a scenario offline at the game's default volume. Returns both channels and the sample rate. */
-async function renderScenario(id: string, sampleRate = 44100): Promise<{ sampleRate: number; left: Float32Array; right: Float32Array }> {
+/** Render a scenario offline at the game's default volume. Returns both channels and the sample rate. `riderVoice: false` renders it as it was before the rider had a voice. */
+async function renderScenario(id: string, sampleRate = 44100, options: { riderVoice?: boolean } = {}): Promise<{ sampleRate: number; left: Float32Array; right: Float32Array }> {
   const scenario: SoundScenario | undefined = SCENARIOS.find((s) => s.id === id)
   if (!scenario) throw new Error(`No scenario ${id}`)
   // Deterministic noise, so two renders of one scenario match.
@@ -148,7 +148,9 @@ async function renderScenario(id: string, sampleRate = 44100): Promise<{ sampleR
   const master = offline.createGain()
   master.gain.value = MASTER
   master.connect(offline.destination)
-  const step = runScenario(scenario, createSfxEngine(offline, master, { random }))
+  const engine = createSfxEngine(offline, master, { random })
+  const step = runScenario(scenario, engine)
+  if (options.riderVoice === false) engine.setRiderVoice(false)
   const frames = Math.floor(scenario.seconds * 60)
   for (let i = 1; i < frames; i++) {
     void offline.suspend(i / 60).then(() => {
