@@ -23,6 +23,9 @@ const POLE_REACH = 1.1
 const smooth = (t: number) => t * t * (3 - 2 * t)
 /** How fast the shown edge eases off when the sim rolls the edge back (per second): softer than going onto it. */
 export const EDGE_RELEASE_RATE = 7
+/** Skis: the tuck opens into the turning stance between these edge angles (radians), so a tuck held through a carve does not keep the fists at the chin. */
+const TUCK_OPEN_FROM = 0.14
+const TUCK_OPEN_FULL = 0.4
 /** Turn pole plant: where the tip strikes (metres ahead of the boots) and how long the reach takes. */
 const PLANT_AHEAD = 0.75
 const PLANT_REACH = 0.12
@@ -1248,8 +1251,14 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // and over the first second held (it used to drop straight to 70% the moment
       // the push turned into a tuck). Steeper snow folds sooner.
       const tuckIn = smooth(Math.min(1, Math.max(0, state.tuckTime - PHYSICS.tuckHold) / 0.9))
+      // A tuck is a straight-running shape. On the regular controls the stick's tuck zone reaches the
+      // diagonal, so a thumb that swings up through a turn holds the tuck while the skis carve: the fists
+      // stayed at the chin with the poles jutting out of a leant-over body (Stu, 2026-12-02: hands and
+      // poles "all out of whack" on the regular controls). On skis the tuck now opens up as the edge
+      // comes on, back to the turning arms, and folds down again as the skis run flat.
+      const tuckOpen = boarding ? 0 : smooth(THREE.MathUtils.clamp((Math.abs(state.edgeAngle) - TUCK_OPEN_FROM) / (TUCK_OPEN_FULL - TUCK_OPEN_FROM), 0, 1))
       const tuckDepth = tucked
-        ? (0.42 + 0.58 * Math.min(1, Math.max(0, (speed - 7) / 10 + slopeSin * 0.8))) * (0.55 + 0.45 * tuckIn)
+        ? (0.42 + 0.58 * Math.min(1, Math.max(0, (speed - 7) / 10 + slopeSin * 0.8))) * (0.55 + 0.45 * tuckIn) * (1 - tuckOpen)
         : 0
       // A forward tap at cruising speed: one double-pole stroke.
       const poleStroke = skiing && state.poling && !boarding
