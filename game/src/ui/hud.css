@@ -152,7 +152,7 @@
 .touch #btn-menu kbd { display: none; }
 .touch #btn-menu { min-height: 2.8rem; }
 
-#pause-menu[hidden], body:has(#runs:not([hidden]), #style:not([hidden]), #settings:not([hidden]), #challenges:not([hidden]), #results:not([hidden]), #title-screen:not([hidden])) #pause-menu { display: none; }
+#pause-menu[hidden], body:has(#runs:not([hidden]), #style:not([hidden]), #settings:not([hidden]), #challenges:not([hidden]), #park-mode:not([hidden]), #results:not([hidden]), #title-screen:not([hidden])) #pause-menu { display: none; }
 .paused #touch { visibility: hidden; }
 .paused :is(#hint, #coach, #trick, #speedo, #help, #legs-hud) { display: none; }
 

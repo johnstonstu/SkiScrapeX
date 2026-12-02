@@ -532,6 +532,58 @@ export function parkRideLine(site: ParkSite): Point2[] {
   return site.dropIn ? [...site.dropIn.slice(0, -1), ...axis] : axis
 }
 
+/** A park run finishes this many metres past the end of its last feature's landing (Park mode, Stu 2026-12-02). */
+export const PARK_RUNOUT = 25
+
+/** Distance along a polyline to the point on it nearest (x, z). */
+function distanceAlong(line: Point2[], x: number, z: number): number {
+  let best = Infinity
+  let at = 0
+  let walked = 0
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1]
+    const [bx, bz] = line[i]
+    const dx = bx - ax
+    const dz = bz - az
+    const length = Math.hypot(dx, dz)
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (length * length || 1)))
+    const d = Math.hypot(ax + dx * t - x, az + dz * t - z)
+    if (d < best) ((best = d), (at = walked + t * length))
+    walked += length
+  }
+  return at
+}
+
+/**
+ * The line a park run is scored on: from the drop-in to `PARK_RUNOUT` metres
+ * past the end of the last feature, so the run ends soon after the last
+ * landing instead of at the bottom of the run-out. `features` are the park's
+ * placed features (`placeFeatures`); with none it is the whole ride line.
+ */
+export function parkFinishLine(site: ParkSite, features: readonly PlacedFeature[]): Point2[] {
+  const line = parkRideLine(site)
+  const total = polylineLength(line)
+  if (!features.length) return line
+  let last = 0
+  for (const feature of features) {
+    const start = distanceAlong(line, feature.x, feature.z)
+    last = Math.max(last, start + feature.footprint)
+  }
+  // The session finishes 10 m short of the end of its line (session.ts); keep that slack.
+  const end = last + PARK_RUNOUT + 10
+  if (end >= total - 5) return line
+  const cut: Point2[] = [line[0]]
+  let walked = 0
+  for (let i = 1; i < line.length; i++) {
+    const segment = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])
+    if (walked + segment >= end) break
+    cut.push(line[i])
+    walked += segment
+  }
+  cut.push(pointAlong(line, end))
+  return cut
+}
+
 /** No building stands within this many metres of a park's drop-in axis (a park can ask for more, see `ParkSite.clearance`). */
 export const PARK_BUILDING_CLEARANCE = 22
 /** The clear zone runs from this far above the top of the axis to this far past its end (the run-out), metres. */

@@ -57,6 +57,24 @@ export function addToCombo(combo: ComboState, name: string, basePoints: number):
   return points
 }
 
+/** One landed trick, for Park mode's highlights. */
+export interface TrickHighlight {
+  name: string
+  points: number
+  grade: string
+  /** A park jump landed in the sweet spot. */
+  sweet: boolean
+  /** The combo multiplier it landed into. */
+  multiplier: number
+}
+
+/** The best few tricks of a run, most points first, one of each name. */
+export function trickHighlights(landed: readonly TrickHighlight[], count = 3): TrickHighlight[] {
+  const best = new Map<string, TrickHighlight>()
+  for (const trick of landed) if ((best.get(trick.name)?.points ?? -1) < trick.points) best.set(trick.name, trick)
+  return [...best.values()].sort((a, b) => b.points - a.points).slice(0, count)
+}
+
 /**
  * Trick pop-ups and combos: each new trick shows with its points, tricks
  * chain into a combo, and the combo banks after 3 s on the ground. A bail
@@ -72,6 +90,8 @@ export function createTrickFeed(
   let muted = false
   const combo = { tricks: [] as string[], counted: 0, multiplier: 1, points: 0, groundTime: 0, total: 0 }
   const stats = { landed: 0, perfect: 0, clean: 0, railMetres: 0, bestName: '', bestPoints: 0, repeats: 0, repeatLoss: 0, bestMultiplier: 1 }
+  /** Every trick landed since `resetTotal`, in order: Park mode's results pick the best few. */
+  const landed: TrickHighlight[] = []
   /** Pop a card: title, a small grade line, then points and the combo multiplier. */
   const show = (title: string, detail: string, kind: string, points = '', multiplier = 1) => {
     hooks.onCard?.(title, detail, kind)
@@ -94,6 +114,8 @@ export function createTrickFeed(
   return {
     show,
     stats,
+    /** Tricks landed this run, in order (Park mode's highlights). */
+    landed,
     /** Points banked since the last `resetTotal`, plus any combo still open. */
     get total() {
       return combo.total + combo.points * combo.multiplier
@@ -103,6 +125,7 @@ export function createTrickFeed(
       drop()
       lastSeq = 0
       Object.assign(stats, { landed: 0, perfect: 0, clean: 0, railMetres: 0, bestName: '', bestPoints: 0, repeats: 0, repeatLoss: 0, bestMultiplier: 1 })
+      landed.length = 0
       window.clearTimeout(timer)
       element.className = ''
     },
@@ -162,6 +185,7 @@ export function createTrickFeed(
         ? (trick.slipped ? 'Slipped off' : trick.grade === 'sketchy' ? 'Sketchy landing' : 'Clean exit')
         : trick.grade === 'perfect' ? 'Perfect landing' : trick.grade === 'sketchy' ? 'Sketchy landing' : 'Clean landing'
       const note = trick.kind === 'air' && spot ? ` · ${SPOT_NOTE[spot]}${sweet ? ` +${Math.round(SWEET_SPOT_BONUS * 100)}%` : ''}` : ''
+      landed.push({ name: trick.name, points, grade: trick.grade, sweet, multiplier: combo.multiplier })
       show(trick.name, grade + note + (repeat ? ' · repeat, half points' : ''), trick.grade, `+${points.toLocaleString()}`, combo.multiplier)
       return true
     },

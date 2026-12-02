@@ -21,7 +21,7 @@ export type Challenge =
   | { kind: 'free' }
   | { kind: 'time'; id: string; run: Run; line: Point2[]; targets: MedalTargets | null }
   | { kind: 'slalom'; id: string; run: Run; line: Point2[]; gates: Gate[]; targets: MedalTargets | null }
-  | { kind: 'park'; id: string; site: ParkSite; layout: string; line: Point2[]; targets: MedalTargets }
+  | { kind: 'park'; id: string; site: ParkSite; layout: string; line: Point2[]; targets: MedalTargets; parkMode?: boolean }
   /**
    * An Apex race event. `run` stands in for the course in the HUD. For Match
    * Your Time, `firstRun` holds run one's time while run two is skied.

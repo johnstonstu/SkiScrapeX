@@ -2,9 +2,9 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.83 (unreleased): Claim Jumper park expansion, first pass
+## 0.9.83 (unreleased): Claim Jumper park expansion and Park mode
 
-Claim Jumper is the featured park. First pass on layout and start points, for feedback before the jump, grab and landing flow pass.
+Claim Jumper is the featured park. First pass on layout and start points, for feedback before the jump, grab and landing flow pass, plus a Park mode on the main menu to play it.
 
 ### Changed
 - **Claim Jumper drops in off Rookie's Trail.** The start is on the green traverse above the park and the line runs straight from there to the bottom, about 400 m and 130 m of drop. The first roll below the traverse is left empty.
@@ -15,6 +15,8 @@ Claim Jumper is the featured park. First pass on layout and start points, for fe
 ### Added
 - **The long rail.** A 46 m rail down Claim Jumper's left lane, with a small side hit beside it partway down: miss the start and you can pop back on. With landing assist on, the air off the side hit is lined up onto the rail.
 - **The school bus.** A bus on the right lane three quarters of the way down, ridden on the roof like a giant box.
+- **Park mode.** A main menu entry between Free ski and Challenges. Pick a park (Claim Jumper first, then Prospector and the rest), drop in at the top, and the run ends about 25 m past the last landing. The card shows the score and medal, your place on the leaderboard, the three best tricks of the run, and the board's top five. Drop in again with one press: R, A on the card, or View on a pad at any time during the run. The leaderboard keeps the ten best runs per park and layout on this device.
+- Park score attacks in Challenges also finish just past the last feature now, instead of at the bottom of the run-out.
 
 ## 0.9.82 (unreleased): Second combined playtest build
 
