@@ -70,6 +70,8 @@ const PRESS_FREE_HAND = [0.16, 0.3] as const
 const PRESS_HELD_HAND = [0.16, 0.14] as const
 const BOARD_PRESS_COUNTER = 0.1
 const MANUAL_ARMS_OUT = 0.12
+/** A manual on skis: the hips sit this much further over the pressed end, metres. */
+const SKI_MANUAL_SIT = 0.1
 /** A butter: how far the shoulders and head wind ahead of the swivel (share of a full air spin's lead), and the arms' lift and sweep, metres. */
 const BUTTER_WIND = 0.8
 const BUTTER_ARMS_UP = 0.1
@@ -1536,7 +1538,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       crouch.step(Math.min(1.05, wantCrouch), dt, 3, 0.6)
       const flex = Math.max(0, Math.min(1.1, crouch.x))
       // Hips back in a tuck and a hockey stop, forward over the skis in a press.
-      fore.step(tuck.x * 0.16 + brake.x * 0.05 - press.x * 0.05 - bodyFore.x * BODY_FORE_SHIFT + skate.x * 0.03 + powderStyle.x * 0.04 - steepStyle.x * 0.02, dt, 2.5, 0.9)
+      fore.step(tuck.x * 0.16 + brake.x * 0.05 - press.x * (0.05 + SKI_MANUAL_SIT * manualOn.x) - bodyFore.x * BODY_FORE_SHIFT + skate.x * 0.03 + powderStyle.x * 0.04 - steepStyle.x * 0.02, dt, 2.5, 0.9)
 
       // ---- Skis ----
       // The stance opens a little as the lean builds: with the hips leaning over the
