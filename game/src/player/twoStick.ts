@@ -48,8 +48,8 @@ export const BODY = {
   stem: 0.5,
   /** A crouch held this long with the left stick over throws the pop that way (a hop 180, or a wound-up spin off a jump), seconds. */
   throwHold: 0.2,
-  /** In the air the right stick poses the legs past this. */
-  pose: 0.6,
+  /** In the air the right stick, back or forward past this, flips (once it has been let back toward the middle, or pulled through to the other side, since takeoff). */
+  flip: 0.45,
   /**
    * Manuals (snowboard): the right stick held up or down between these two, going near straight,
    * holds the weight on the nose or tail at any speed, with a balance to keep. Past the second it
@@ -61,7 +61,7 @@ export const BODY = {
   manualRest: 0.3,
 }
 
-/** Up or down on the sticks past this flips in the air and picks the grab (as on the one stick). */
+/** Up or down on the sticks past this flips in the air, presses on a rail and picks the grab (as on the one stick). */
 const PITCH_LEVEL = 0.45
 
 export interface Sticks {
@@ -78,8 +78,10 @@ export interface TwoStickRead {
   steer: number
   /** Mean up/down, + forward. */
   fore: number
-  /** Up/down for flips and rail presses (0 inside the dead band). */
+  /** Up/down for flips and rail presses (0 inside the dead band). Steer + body: the right stick, in the air and on a rail only. */
   pitch: number
+  /** Up/down that picks the grab when a trigger goes down: +1 up, -1 down, 0 neither. Steer + body: the left stick. */
+  choose: number
   /** Steer + body: left stick forward pushes along, or tucks at speed. (One stick per ski tucks on a button.) */
   tuck: boolean
   /** An ollie is loaded on the tails (crouched and charging). */
@@ -98,7 +100,9 @@ export function createTwoStick() {
   let weight: [number, number] = [0, 0]
   let manualOn = false
   let poseArmedX = false
-  let poseArmedY = false
+  let flipArmed = false
+  let wasAir = false
+  let takeoffBy = 0
   let popUntil = -Infinity
   let popKind: 'ollie' | 'nollie' = 'ollie'
   let popThrow = 0
@@ -116,8 +120,10 @@ export function createTwoStick() {
       let sideways: number
       let bodyLean = 0
       let manual: number | undefined
-      const loadAt = body && manuals ? BODY.manualLoad : FLICK.load
+      // On a rail the line is the manual's too, so a tail press has its own band under the crouch.
+      const loadAt = body && (manuals || where === 'rail') ? BODY.manualLoad : FLICK.load
       let railLean = 0
+      let bodyPitch = 0
       if (body) {
         const steer = clamp1(sticks.lx * sensitivity)
         const by = clamp1(-sticks.ry)
@@ -127,18 +133,28 @@ export function createTwoStick() {
         railLean = where === 'rail' ? bx : 0
         weight = [bx, by]
         if (airborne) {
-          // Right stick left crosses the tips (Iron Cross), right spreads them (Spread Eagle), down is a Daffy.
-          // The stick is still where the flick (or a lean) left it at takeoff: each way poses only once
-          // the stick has been back to the middle that way. Up to sideways along the rim counts.
+          // The right stick is still the body. Back or forward flips; sideways poses the skis (left crosses
+          // the tips, an Iron Cross; right spreads them, a Spread Eagle). Whichever way the stick is further
+          // over wins, so a flip never poses and a pose never flips. The left stick only spins.
+          // The stick is still where the flick (or a manual, or a lean) left it at takeoff: it flips once it
+          // has been back toward the middle or pulled through to the other side, and poses once it has been
+          // back to the middle sideways.
+          // Where it was on the last frame on the snow, so a pull that lands in the very frame of takeoff still counts as through.
+          if (!wasAir) flipArmed = Math.abs(takeoffBy) < FLICK.rearm
+          if (Math.abs(by) < FLICK.rearm || (by * takeoffBy < 0 && Math.abs(by) >= BODY.flip)) flipArmed = true
           if (Math.abs(sticks.rx) < FLICK.rearm) poseArmedX = true
-          if (Math.abs(by) < FLICK.rearm) poseArmedY = true
-          const daffy = poseArmedY && poses && by <= -BODY.pose ? -by : 0
-          if (!poseArmedX || !poses) bx = 0
+          const flipping = flipArmed && Math.abs(by) >= BODY.flip && Math.abs(by) >= Math.abs(sticks.rx)
+          if (flipping) bodyPitch = by
+          if (!poseArmedX || !poses || flipping) bx = 0
           tip = [clamp1(steer - bx), clamp1(steer + bx)]
-          fore = [daffy, -daffy]
+          fore = [0, 0]
         } else {
           poseArmedX = false
-          poseArmedY = false
+          flipArmed = false
+          takeoffBy = by
+          // On a rail up and down press the nose or the tail. Right back is the crouch that loads the pop
+          // off, as on the snow, and is not also a tail press.
+          if (where === 'rail' && Math.abs(by) > PITCH_LEVEL && by > -loadAt) bodyPitch = by
           const way = clamp1(steer / BODY.turnFrom)
           const lean = bx * way
           bodyLean = lean
@@ -159,6 +175,7 @@ export function createTwoStick() {
           tip = [clamp1(steer + out), clamp1(steer - out)]
           fore = [clamp1(weightFore + way * into), clamp1(weightFore - way * into)]
         }
+        wasAir = airborne
       } else {
         tip = [clamp1(sticks.lx * sensitivity), clamp1(sticks.rx * sensitivity)]
         fore = [clamp1(-sticks.ly), clamp1(-sticks.ry)]
@@ -204,16 +221,17 @@ export function createTwoStick() {
       }
       const lean = { ...(bodyLean !== 0 ? { lean: bodyLean } : {}), ...(manual !== undefined ? { manual } : {}) }
       const legs: LegInput = now < popUntil ? { tip, fore, ...lean, pop: popKind, ...(popThrow ? { throw: popThrow } : {}) } : { tip, fore, ...lean }
-      // Steer + body: the left stick keeps its own up and down (tuck or push along, flips, grab choice).
+      // Steer + body: the left stick's up and down is the tuck (or push along) and, with a trigger, the grab
+      // choice. It does not flip and does not press: those are the body, the right stick.
       const leftFore = clamp1(-sticks.ly)
-      // On a rail the right stick is the weight too: up and down press the nose or tail (the left stick still can),
-      // and sideways balances along with the steer.
-      const pitchFrom = body ? (where === 'rail' && Math.abs(mean) > PITCH_LEVEL ? mean : leftFore) : mean
+      const pitchFrom = body ? bodyPitch : mean
+      const chooseFrom = body ? leftFore : mean
       return {
         legs,
         steer: body ? clamp1(sideways + railLean) : (tip[0] + tip[1]) / 2,
         fore: mean,
         pitch: Math.abs(pitchFrom) > PITCH_LEVEL ? pitchFrom : 0,
+        choose: Math.abs(chooseFrom) > PITCH_LEVEL ? Math.sign(chooseFrom) : 0,
         // One stick per ski has no stick left for a tuck: it is on a button (X / Square), which works in both styles.
         tuck: body && leftFore >= LEGS.pressLevel && Math.abs(leftFore) >= Math.abs(sticks.lx),
         // Only the tails load crouches (the ollie). Weight on the tips is a press or a lean forward: it
@@ -230,6 +248,9 @@ export function createTwoStick() {
       standUntil = -Infinity
       weight = [0, 0]
       manualOn = false
+      wasAir = false
+      flipArmed = false
+      takeoffBy = 0
     },
     /** Steer + body: where the right stick has the weight, [sideways, tail to tip], each -1 to 1, for the readout. */
     get weight(): readonly [number, number] {

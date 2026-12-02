@@ -252,9 +252,57 @@ describe('two-stick skis: steer + body', () => {
     expect(pose(0, 0)).toBeNull()
     expect(pose(-1, 0)).toBe('cross')
     expect(pose(1, 0)).toBe('spread')
-    expect(pose(0, 1)).toBe('daffy')
+    // Back and forward are the flip now, not a pose.
+    expect(pose(0, 1)).toBeNull()
     expect(pose(0, -1)).toBeNull()
     expect(pose(0, 0)).toBeNull()
+  })
+
+  it('in the air the right stick flips and the left stick only spins', () => {
+    const reader = createTwoStick()
+    const air = (lx: number, ly: number, rx: number, ry: number, t: number) => reader.read({ lx, ly, rx, ry }, t, 1, 'body', 'air')
+    // Up from the ollie flick at takeoff: no front flip until the stick has come back or gone through.
+    reader.read({ lx: 0, ly: 0, rx: 0, ry: -1 }, -0.02, 1, 'body', 'snow')
+    expect(air(0, 0, 0, -1, 0).pitch).toBe(0)
+    expect(air(0, 0, 0, -1, 0.1).pitch).toBe(0)
+    // Pulled straight through to the back: a backflip, with no stop in the middle needed.
+    expect(air(0, 0, 0, 0.9, 0.12).pitch).toBeCloseTo(-0.9)
+    expect(air(0, 0, 0, 0, 0.2).pitch).toBe(0)
+    expect(air(0, 0, 0, -0.9, 0.3).pitch).toBeCloseTo(0.9)
+    // The left stick's up and down does not flip: it is the tuck and the grab choice.
+    const left = air(0, -1, 0, 0, 0.4)
+    expect(left.pitch).toBe(0)
+    expect(left.choose).toBe(1)
+    expect(air(0, 1, 0, 0, 0.5).choose).toBe(-1)
+    // The left stick spins, and with the right stick back as well it is both at once (the cork).
+    const both = air(0.8, 0, 0, 0.9, 0.6)
+    expect(both.steer).toBeCloseTo(0.8)
+    expect(both.pitch).toBeCloseTo(-0.9)
+    // Further sideways than back is a pose, not a flip; further back than sideways is a flip, not a pose.
+    const posed = air(0, 0, -1, 0.5, 0.7)
+    expect(posed.pitch).toBe(0)
+    expect(legPose(readLegs(posed.legs)).pose).toBe('cross')
+    const flipped = air(0, 0, -0.5, 1, 0.8)
+    expect(flipped.pitch).toBeCloseTo(-1)
+    expect(legPose(readLegs(flipped.legs)).pose).toBeNull()
+  })
+
+  it('a pull back in the very frame of takeoff still flips after a flick', () => {
+    const reader = createTwoStick()
+    reader.read({ lx: 0, ly: 0, rx: 0, ry: -0.8 }, 0, 1, 'body', 'snow', true, true)
+    expect(reader.read({ lx: 0, ly: 0, rx: 0, ry: 1 }, 0.02, 1, 'body', 'air', true, true).pitch).toBeCloseTo(-1)
+  })
+
+  it('a manual or a tuck held off a lip does not flip', () => {
+    const manual = createTwoStick()
+    manual.read({ lx: 0, ly: 0, rx: 0, ry: 0.6 }, 0, 1, 'body', 'snow', true, true)
+    expect(manual.read({ lx: 0, ly: 0, rx: 0, ry: 0.6 }, 0.1, 1, 'body', 'air', true, true).pitch).toBe(0)
+    expect(manual.read({ lx: 0, ly: 0, rx: 0, ry: 0.9 }, 0.2, 1, 'body', 'air', true, true).pitch).toBe(0)
+    const tucked = createTwoStick()
+    tucked.read({ lx: 0, ly: -1, rx: 0, ry: 0 }, 0, 1, 'body', 'snow')
+    const off = tucked.read({ lx: 0, ly: -1, rx: 0, ry: 0 }, 0.1, 1, 'body', 'air')
+    expect(off.pitch).toBe(0)
+    expect(off.tuck).toBe(true)
   })
 
   it('the thumb can go from the flick straight round to a pose; a lean held off a lip is not one', () => {
@@ -276,9 +324,13 @@ describe('two-stick skis: steer + body', () => {
   it('on a rail the right stick presses the nose or tail and helps the balance', () => {
     const reader = createTwoStick()
     expect(reader.read({ lx: 0, ly: 0, rx: 0, ry: -0.8 }, 0, 1, 'body', 'rail').pitch).toBeCloseTo(0.8)
-    expect(reader.read({ lx: 0, ly: 0, rx: 0, ry: 0.8 }, 0.1, 1, 'body', 'rail').pitch).toBeCloseTo(-0.8)
-    // The left stick still presses when the right is centred.
-    expect(reader.read({ lx: 0, ly: -0.8, rx: 0, ry: 0 }, 0.2, 1, 'body', 'rail').pitch).toBeCloseTo(0.8)
+    expect(reader.read({ lx: 0, ly: 0, rx: 0, ry: 0.6 }, 0.1, 1, 'body', 'rail').pitch).toBeCloseTo(-0.6)
+    // Right back is the crouch for the pop off, not also a tail press.
+    const crouched = createTwoStick().read({ lx: 0, ly: 0, rx: 0, ry: 0.9 }, 0.15, 1, 'body', 'rail')
+    expect(crouched.pitch).toBe(0)
+    expect(crouched.jump).toBe(true)
+    // The left stick does not press: the weight is the right stick's.
+    expect(reader.read({ lx: 0, ly: -0.8, rx: 0, ry: 0 }, 0.2, 1, 'body', 'rail').pitch).toBe(0)
     expect(reader.read({ lx: 0.2, ly: 0, rx: 0.6, ry: 0 }, 0.3, 1, 'body', 'rail').steer).toBeCloseTo(0.7)
     // On the snow the right stick's sideways is lean, not steer.
     expect(reader.read({ lx: 0.2, ly: 0, rx: 0.6, ry: 0 }, 0.4, 1, 'body', 'snow').steer).toBeCloseTo(0.2)
