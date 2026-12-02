@@ -31,3 +31,7 @@ pt-*/
 *.slopes
 *.gpx
 /runs-local/
+
+# Stray screenshots and captures from local checks (keep them outside the repo)
+/game/*.png
+/game/*.jpg
