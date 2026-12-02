@@ -9,7 +9,8 @@ Claim Jumper is the featured park. First pass on layout and start points, for fe
 ### Changed
 - **Claim Jumper drops in off Rookie's Trail.** The start is on the green traverse above the park and the line runs straight from there to the bottom, about 400 m and 130 m of drop. The first roll below the traverse is left empty.
 - **The big line down the middle.** A Mega table (40 m deck, 6.5 m lip) and a Big air table (34 m deck), two to two and a half times the Pro gap, hit at about 70 to 80 km/h, then two Pro gaps. Rows sit further apart than in the other parks.
-- **Prospector doglegs in on Claim Jumper's left.** It drops in off Rookie's Trail further along, crosses the slope and comes round onto a leg parallel to Claim Jumper, about 46 m over. The trail map follows the new line.
+- **Prospector doglegs in on Claim Jumper's left.** It drops in off Rookie's Trail further along, crosses the slope and comes round onto a leg parallel to Claim Jumper, about 54 m over. The trail map follows the new line.
+- **The bigger jumps are nearly twice as wide.** Large tables 11 m (were 7), XL 14 (8), Pro 16 (9), Big 20, Mega 22. Rails, boxes and the small jumps keep their size. The lanes spread out to keep flat snow between the jumps' side walls.
 
 ### Added
 - **The long rail.** A 46 m rail down Claim Jumper's left lane, with a small side hit beside it partway down: miss the start and you can pop back on. With landing assist on, the air off the side hit is lined up onto the rail.
