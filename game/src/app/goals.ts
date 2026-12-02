@@ -6,7 +6,7 @@
 import type * as THREE from 'three'
 import type { SkiState, Spawn } from '../sim'
 import type { World } from '../world/loadWorld'
-import { LAYOUTS, dropInSpawn, type ParkSite } from '../world/park'
+import { LAYOUTS, dropInSpawn, parkRideLine, type ParkSite } from '../world/park'
 import { headingFor, pickableRuns, pointAlong, polylineLength, runHalfWidth, type Course, type Lift, type Point2, type Run } from '../world/resort'
 import {
   MIN_TIMED_LENGTH,
@@ -322,7 +322,7 @@ export function createGoals(options: {
     },
     park(site: ParkSite): Challenge {
       // The run is the straight drop-in axis: start at its top, finish at its bottom.
-      return { kind: 'park', id: `park:${site.name}:${site.layout}`, site, layout: site.layout, line: site.featureLine ?? site.line, targets: parkTargets(site.layout) }
+      return { kind: 'park', id: `park:${site.name}:${site.layout}`, site, layout: site.layout, line: parkRideLine(site), targets: parkTargets(site.layout) }
     },
 
     /**
@@ -340,7 +340,7 @@ export function createGoals(options: {
       }
       // Park drop-ins only. A "TIMED RUN · START" banner stood over the top of every featured run
       // (48 of them) and read as clutter in the 2026-12-01 playtest; timed runs start from the menu.
-      const all = parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, site.featureLine ?? site.line), challenge: () => this.park(site) }))
+      const all = parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, parkRideLine(site)), challenge: () => this.park(site) }))
       // Banners closer than this would overlap: keep the first.
       const kept: typeof all = []
       for (const one of all) if (kept.every((other) => Math.hypot(other.start.x - one.start.x, other.start.z - one.start.z) > 16)) kept.push(one)

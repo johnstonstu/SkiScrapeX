@@ -89,7 +89,7 @@ export function buildParkMenu(
     rollers: 'Rollers and a step-down',
     progression: 'Small jumps and a wide box before a rail',
     lanes: 'Each station offers a left, centre or right feature',
-    claimJumper: 'The XL line: a straight shot through bigger and bigger tables, up to the Pro gap',
+    claimJumper: "Drop in off Rookie's Trail: Mega and Big tables for doubles, Pro gaps, a long rail with a side hit, and the school bus",
     prospector: 'Rails, boxes, a quarter-pipe step-over and jump lines, two or three choices at every station',
     aerial: 'Rollers into a row of tables for big, clean air',
     okanagan: 'Rollers, rails and a row of jump choices beside the T-Bar',

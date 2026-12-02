@@ -10,7 +10,7 @@ import { pointAlong, polylineLength, type Point2 } from './resort'
  * game/research/ski-physics-and-freestyle.md: circular transition to the
  * lip, straight last stretch, flat deck, landing under about 30 degrees.
  */
-export type FeatureKind = 'kicker' | 'roller' | 'box' | 'rail' | 'downRail' | 'flatDownRail' | 'stepDown'
+export type FeatureKind = 'kicker' | 'roller' | 'box' | 'rail' | 'downRail' | 'flatDownRail' | 'stepDown' | 'halfpipe'
 
 export interface FeatureSpec {
   kind: FeatureKind
@@ -24,6 +24,15 @@ export interface FeatureSpec {
   /** Width of a jump or roller, or length of a rail or box. */
   width?: number
   length?: number
+  /**
+   * A rail with a mini kicker beside it (Stu, 2026-12-02: miss the start of the
+   * long rail and you can still get on it): `at` metres down the rail, `offset`
+   * metres out from it on the side away from the main line, yawed `yawDeg` in
+   * toward it so a straight pop carries you over onto the rail.
+   */
+  sideHit?: { at: number; offset: number; yawDeg: number }
+  /** Drawn as something other than a plain box (the school bus, Stu 2026-12-02). */
+  look?: 'bus'
 }
 
 export interface PlacedFeature {
@@ -43,6 +52,8 @@ export interface PlacedFeature {
   lane?: number
   /** The row this feature stands in, shared by the side-by-side choices (see `ParkRow`). */
   row?: ParkRow
+  /** Set on a feature that rides with another (the mini kicker beside a long rail): no sign column, no pacing. */
+  companion?: boolean
   /** Jumps, set when the overlay is built: the lip in world space, where the deck ends (knuckle) and the landing ends (toe), metres along the axis. */
   lip?: { x: number; y: number; z: number }
   knuckle?: number
@@ -63,6 +74,26 @@ export const KICKERS: Record<'S' | 'M' | 'L' | 'XL', FeatureSpec> = {
 export const PRO_KICKER: FeatureSpec = { kind: 'kicker', label: 'Pro gap jump', height: 3.8, lipDeg: 25, deck: 16, landingDeg: 33, width: 9 }
 
 /**
+ * The big line (Stu, 2026-12-02): tables two to two and a half times the Pro
+ * gap, hit at 70 to 80 km/h for doubles. Lip speeds sit in the 60s km/h; the
+ * ramp takes the rest. Decks of 34 and 40 m, long steep landings.
+ */
+export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table', height: 6, lipDeg: 25, deck: 34, landingDeg: 34, width: 12 }
+export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 35, width: 13 }
+
+/** A small, steep kicker for getting back onto a long rail from beside it. */
+export const SIDE_HIT: FeatureSpec = { kind: 'kicker', label: 'Rail side hit', height: 1.1, lipDeg: 22, deck: 0, landingDeg: 26, width: 2.4 }
+
+/** The halfpipe (Okanagan, Stu 2026-12-02): flat bottom, two walls with a near-vertical top, decks on both sides. */
+export const HALFPIPE: FeatureSpec = { kind: 'halfpipe', label: 'Halfpipe', height: 5, width: 15, length: 150 }
+/** Transition radius of the pipe walls, metres: a little more than the wall height leaves the top just short of vertical. */
+const PIPE_RADIUS = 5.6
+/** Flat deck along the top of each wall, metres. */
+const PIPE_DECK = 3
+/** The walls grow from nothing over this many metres at the pipe's mouth and fall away over the same at its end. */
+const PIPE_MOUTH = 14
+
+/**
  * Quarter-pipe step-over: a short, steep, curved kick that throws you up more
  * than out, over a deck onto a landing (Prospector).
  */
@@ -79,7 +110,14 @@ export const FEATURES: Record<string, FeatureSpec> = {
   flatDownRail: { kind: 'flatDownRail', label: 'Flat-down rail', height: 1.1, length: 10, width: 0.08 },
   stepDown: { kind: 'stepDown', label: 'Step-down', height: 1.2, lipDeg: 20, deck: 3, landingDeg: 26, width: 7 },
   kickerPro: PRO_KICKER,
+  kickerBig: BIG_KICKER,
+  kickerMega: MEGA_KICKER,
   stepOver: STEP_OVER,
+  // The long rail down Claim Jumper's left lane, with a side hit halfway down to get back on.
+  longRail: { kind: 'rail', label: 'Long rail', height: 0.9, length: 46, width: 0.08, sideHit: { at: 18, offset: 2.4, yawDeg: 14 } },
+  halfpipe: HALFPIPE,
+  // Stu (2026-12-02): a school bus on the right side of the bottom third, ridden like a giant box.
+  bus: { kind: 'box', label: 'School bus', height: 2.9, length: 12, width: 2.5, look: 'bus' },
 }
 
 /**
@@ -96,6 +134,10 @@ export interface ParkLayout {
   id: string
   label: string
   features: LayoutSlot[]
+  /** Least metres of open run-in from the drop-in to the first row (Claim Jumper: the first roller stays empty). */
+  runIn?: number
+  /** Least metres of flat snow between rows; `MIN_GAP` when unset. */
+  gap?: number
 }
 
 /** Swappable lineups. Each park picks one; the menu can switch them live. */
@@ -125,13 +167,17 @@ export const LAYOUTS: ParkLayout[] = [
   {
     id: 'claimJumper',
     label: 'Claim Jumper',
-    // The XL line: straight down the middle through ever bigger tables, rails on the left, pro jumps on the right.
+    // Stu (2026-12-02): drop in off Rookie's Trail, leave the first roller empty, then the big line straight
+    // down the middle (a Mega and a Big table at 70-80 km/h, then Pro tables at 55-65), the long rail with its
+    // side hit on the left, smaller tables and the school bus on the right. Rows spread out a little more than the other parks.
+    runIn: 70,
+    gap: 16,
     features: [
-      ['kickerM', 'rail', 'kickerL'],
-      ['kickerL', 'downRail', 'kickerXL'],
-      ['kickerXL', 'flatDownRail', 'kickerPro'],
-      ['kickerXL', 'downRail', 'kickerPro'],
-      ['kickerPro', 'rail', 'kickerPro'],
+      ['kickerMega', 'longRail', 'kickerL'],
+      ['kickerBig', 'downRail', 'kickerXL'],
+      ['kickerPro', 'flatDownRail', 'kickerL'],
+      // The school bus on the right, three quarters of the way down.
+      ['kickerPro', 'rail', 'bus'],
     ],
   },
   {
@@ -165,6 +211,9 @@ export const LAYOUTS: ParkLayout[] = [
       ['kickerM', 'flatDownRail', 'kickerL'],
     ],
   },
+  // Stu (2026-12-02) wants Okanagan Park switchable to a halfpipe. The pipe's shape and its air assist are in
+  // (FEATURES.halfpipe, parkPace keepAirInPipe), but wall landings still bail: the landing grade wants the
+  // body matched to the wall, so the layout stays off the menu until that sim pass.
   {
     id: 'nuggets',
     label: 'Little Nuggets',
@@ -189,6 +238,14 @@ export interface ParkSite {
    * rider starts at its top, facing straight down it, already rolling.
    */
   featureLine?: Point2[]
+  /**
+   * A run-in from the drop-in to the top of `featureLine` when the two are not
+   * on one straight line (Prospector's dogleg off Rookie's Trail): the rider
+   * starts at its first point and rides it down to the features.
+   */
+  dropIn?: Point2[]
+  /** Speed the pacing assumes at the top of `featureLine`, m/s; `DROP_IN_SPEED` when unset. */
+  entrySpeed?: number
 }
 
 export const DEFAULT_LAYOUT: Record<string, string> = {
@@ -338,6 +395,139 @@ export function parkBeside(
   return site
 }
 
+/** The green traverse above Claim Jumper and Prospector that both now drop in from (Stu, 2026-12-02). */
+export const ROOKIES_TRAIL = "Rookie's Trail"
+/** Rough spots on Rookie's Trail for each drop-in; the start is the nearest point on the trail. */
+const CLAIM_JUMPER_DROP_IN: Point2 = [1833, 752]
+const PROSPECTOR_DROP_IN: Point2 = [1761, 698]
+/** Prospector's lower leg runs parallel to Claim Jumper this far to its skier's left, metres. */
+const PROSPECTOR_OFFSET = 46
+/** Where Prospector's dogleg comes round, metres down Claim Jumper's axis, and how long its lower leg runs. */
+const PROSPECTOR_BEND = 110
+const PROSPECTOR_LEG = 250
+
+/** The point on a polyline nearest (x, z). */
+export function closestOnLine(line: Point2[], x: number, z: number): Point2 {
+  let best: Point2 = line[0]
+  let bestD = Infinity
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1]
+    const [bx, bz] = line[i]
+    const dx = bx - ax
+    const dz = bz - az
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+    const px = ax + dx * t
+    const pz = az + dz * t
+    const d = Math.hypot(px - x, pz - z)
+    if (d < bestD) ((bestD = d), (best = [px, pz]))
+  }
+  return best
+}
+
+/** True when a straight line falls at least `minDrop` metres from end to end and never climbs more than 0.2 m over 10 m. */
+function fallsAllTheWay(a: Point2, b: Point2, heightAt: (x: number, z: number) => number, minDrop = 10): boolean {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const dx = (b[0] - a[0]) / length
+  const dz = (b[1] - a[1]) / length
+  for (let u = 0; u + 10 <= length; u += 5) {
+    if (heightAt(a[0] + dx * (u + 10), a[1] + dz * (u + 10)) - heightAt(a[0] + dx * u, a[1] + dz * u) > 0.2) return false
+  }
+  return heightAt(...a) - heightAt(...b) >= minDrop
+}
+
+/**
+ * Claim Jumper from Rookie's Trail (Stu, 2026-12-02): the drop-in moves up
+ * onto the traverse and the axis runs straight from there to the bottom of
+ * the old line, so the central jump line reaches almost to Rookie's.
+ */
+export function claimJumperFromRidge(site: ParkSite, ridge: Point2[], heightAt: (x: number, z: number) => number): ParkSite {
+  const axis = site.featureLine ?? [site.line[0], site.line[site.line.length - 1]]
+  const top = closestOnLine(ridge, ...CLAIM_JUMPER_DROP_IN)
+  const end = axis[axis.length - 1]
+  if (!fallsAllTheWay(top, end, heightAt)) return site
+  return { ...site, featureLine: [top, end] }
+}
+
+/**
+ * Prospector on Claim Jumper's skier's left with a dogleg (Stu, 2026-12-02):
+ * it drops in off Rookie's Trail further along, runs down across the slope,
+ * comes round onto a lower leg parallel to Claim Jumper `PROSPECTOR_OFFSET`
+ * metres over, and its features sit on that lower leg. `line` becomes the
+ * whole run (drop-in, bend, bottom) for the snow and the trail map.
+ */
+export function prospectorDogleg(
+  name: string,
+  ridge: Point2[],
+  claimJumper: ParkSite,
+  heightAt: (x: number, z: number) => number,
+): ParkSite | null {
+  const axis = claimJumper.featureLine
+  if (!axis) return null
+  const [ax, az] = axis[0]
+  const [bx, bz] = axis[axis.length - 1]
+  const length = Math.hypot(bx - ax, bz - az)
+  const dx = (bx - ax) / length
+  const dz = (bz - az) / length
+  // Left of travel is (dz, -dx).
+  const bend: Point2 = [ax + dx * PROSPECTOR_BEND + dz * PROSPECTOR_OFFSET, az + dz * PROSPECTOR_BEND - dx * PROSPECTOR_OFFSET]
+  const span = Math.min(PROSPECTOR_LEG, length - PROSPECTOR_BEND - 20)
+  const leg = dropInLine([bend, [bend[0] + dx * span, bend[1] + dz * span]], heightAt, { maxDev: 1, minLength: 60 })
+  if (!leg) return null
+  const top = closestOnLine(ridge, ...PROSPECTOR_DROP_IN)
+  if (!fallsAllTheWay(top, leg[0], heightAt)) return null
+  const dropIn: Point2[] = [top, leg[0]]
+  // The pacing starts where the dogleg comes round: coasting down the upper leg, less what the turn scrubs.
+  let v2 = DROP_IN_SPEED ** 2
+  const upper = polylineLength(dropIn)
+  for (let s = 0; s < upper; s += 1) {
+    const [x0, z0] = pointAlong(dropIn, s)
+    const [x1, z1] = pointAlong(dropIn, s + 1)
+    v2 = coast(v2, heightAt(x0, z0) - heightAt(x1, z1), 1)
+  }
+  return {
+    id: `run/${name}`,
+    name,
+    line: [top, leg[0], leg[1]],
+    layout: DEFAULT_LAYOUT[name] ?? 'mixed',
+    featureLine: leg,
+    dropIn,
+    entrySpeed: Math.sqrt(v2) * 0.8,
+  }
+}
+
+/**
+ * Every Apex park: the mapped ones, Claim Jumper from Rookie's Trail, and
+ * Prospector doglegging in on its left (or, without Rookie's Trail, beside it).
+ */
+export function apexParkSites(
+  parks: { name: string | null; line: Point2[]; osmId: string }[],
+  runs: { name: string; kind: string; parts: Point2[][] }[],
+  heightAt: (x: number, z: number) => number,
+): ParkSite[] {
+  const sites = parkSitesFromLines(parks, heightAt)
+  const ridge = runs.find((run) => run.name === ROOKIES_TRAIL && run.kind === 'line')?.parts[0]
+  const index = sites.findIndex((site) => site.name === 'Claim Jumper')
+  if (ridge && index >= 0) sites[index] = claimJumperFromRidge(sites[index], ridge, heightAt)
+  const claimJumper = sites[index]
+  const prospectorRun = runs.find((run) => run.name === 'Prospector' && run.kind === 'line')
+  if (prospectorRun) {
+    const dogleg = ridge && claimJumper ? prospectorDogleg('Prospector', ridge, claimJumper, heightAt) : null
+    sites.push(
+      dogleg ??
+        (claimJumper
+          ? parkBeside('Prospector', prospectorRun.parts[0], claimJumper, heightAt)
+          : parkOnRun('Prospector', prospectorRun.parts[0], heightAt)),
+    )
+  }
+  return sites
+}
+
+/** The whole ride of a park from its drop-in to the bottom of its features. */
+export function parkRideLine(site: ParkSite): Point2[] {
+  const axis = site.featureLine ?? site.line
+  return site.dropIn ? [...site.dropIn.slice(0, -1), ...axis] : axis
+}
+
 /** No building stands within this many metres of a park's drop-in axis: the widest park (Claim Jumper) reaches 17.5 m out, plus room for the run-out beside it. */
 export const PARK_BUILDING_CLEARANCE = 22
 /** The clear zone runs from this far above the top of the axis to this far past its end (the run-out), metres. */
@@ -402,7 +592,7 @@ export const DROP_IN_SPEED = 6
 
 /** Where a park run starts: the top of its drop-in axis, facing straight down it, with the drop-in speed. */
 export function dropInSpawn(site: ParkSite): { x: number; z: number; heading: number; speed: number } {
-  const axis = site.featureLine ?? site.line
+  const axis = site.dropIn ?? site.featureLine ?? site.line
   const [x, z] = axis[0]
   const [ax, az] = pointAlong(axis, 10)
   return { x, z, heading: Math.atan2(-(ax - x), az - z), speed: DROP_IN_SPEED }
@@ -416,7 +606,7 @@ export function dropInSpawn(site: ParkSite): { x: number; z: number; heading: nu
 export function placeFeatures(site: ParkSite, layoutId: string, heightAt?: (x: number, z: number) => number): PlacedFeature[] {
   const layout = LAYOUTS.find((l) => l.id === layoutId) ?? LAYOUTS[0]
   const line = site.featureLine ?? site.line
-  return placeLineup(line, layout.features, undefined, heightAt ? { heightAt, entrySpeed: DROP_IN_SPEED } : undefined)
+  return placeLineup(line, layout.features, undefined, heightAt ? { heightAt, entrySpeed: site.entrySpeed ?? DROP_IN_SPEED, runIn: layout.runIn, gap: layout.gap } : undefined)
 }
 
 /** The demo park's lineup: a long progression from rollers to XL jumps, with a jib between most kickers. */
@@ -439,7 +629,12 @@ export const LANE_GAP = 4
 
 /** Width of a feature's snow across its axis, metres: a jump or roller's width, a rail or box's take-on ramp. */
 export function featureWidth(spec: FeatureSpec): number {
-  return isSlide(spec) ? 2.8 : spec.width ?? 6
+  if (isSlide(spec)) {
+    const ramp = Math.max(2.8, (spec.width ?? 0) + 0.6)
+    // A rail with a side hit is as wide as the hit reaches, on both sides so the lane stays centred on the rail.
+    return spec.sideHit ? ramp + 2 * (spec.sideHit.offset + (SIDE_HIT.width ?? 2.4) / 2) : ramp
+  }
+  return spec.width ?? 6
 }
 
 /** One row of side-by-side choices along a park's axis. */
@@ -486,6 +681,9 @@ export function laneOffset(lane: number, offsets: { left: number; right: number 
 export interface Pacing {
   heightAt: (x: number, z: number) => number
   entrySpeed: number
+  /** Least run-in before the first row and least gap between rows, metres (see `ParkLayout`). */
+  runIn?: number
+  gap?: number
 }
 
 /** Metres of run-in from the drop-in to the first feature, and the least room between features. */
@@ -534,20 +732,56 @@ export function placeLineup(line: Point2[], featureIds: LayoutSlot[], gap?: numb
     const shared: ParkRow = { index: i, x, z, dirX, dirZ, ...offsets, leftEdge, rightEdge }
     row.forEach((spec, lane) => {
       const lateral = laneOffset(lane, offsets)
+      const fx = x + sideX * lateral
+      const fz = z + sideZ * lateral
       placed.push({
         spec,
-        x: x + sideX * lateral,
-        z: z + sideZ * lateral,
+        x: fx,
+        z: fz,
         dirX,
         dirZ,
         lane,
         row: shared,
         footprint: footprints[i],
-        halfWidth: (spec.kind === 'box' || spec.kind.toLowerCase().includes('rail') ? 2.5 : (spec.width ?? 6)) / 2 + 2,
+        halfWidth: (isSlide(spec) ? Math.max(2.5, (spec.width ?? 0) + 0.6) : spec.kind === 'halfpipe' ? pipeHalfWidth(spec) * 2 : (spec.width ?? 6)) / 2 + 2,
       })
+      if (spec.sideHit) placed.push(sideHitFor(spec, fx, fz, dirX, dirZ, lane, shared))
     })
   })
   return placed
+}
+
+/**
+ * The mini kicker beside a long rail: `at` metres down the slide, out on the
+ * side away from the main line, its axis turned in toward the rail.
+ */
+function sideHitFor(rail: FeatureSpec, x: number, z: number, dirX: number, dirZ: number, lane: number, row: ParkRow): PlacedFeature {
+  const hit = rail.sideHit!
+  // Away from the main line: left of travel for the left lane, right for the right lane.
+  const out = lane === 2 ? 1 : -1
+  const yaw = (hit.yawDeg * Math.PI) / 180 * -out
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
+  // Turn the axis toward the rail: rotate (dirX, dirZ) in the ground plane.
+  const hx = dirX * c - dirZ * s
+  const hz = dirX * s + dirZ * c
+  const { ramp } = kickerRamp(SIDE_HIT, 0)
+  // The lip comes level with `at` down the slide, `offset` out from the rail.
+  const along = railRampLength(rail) + hit.at - ramp
+  const lipX = x + dirX * (along + ramp) - dirZ * hit.offset * out
+  const lipZ = z + dirZ * (along + ramp) + dirX * hit.offset * out
+  return {
+    spec: SIDE_HIT,
+    x: lipX - hx * ramp,
+    z: lipZ - hz * ramp,
+    dirX: hx,
+    dirZ: hz,
+    lane,
+    row,
+    companion: true,
+    footprint: footprintOf(SIDE_HIT),
+    halfWidth: (SIDE_HIT.width ?? 2.4) / 2 + 1,
+  }
 }
 
 /** Upright drag over mass (1/m), as in the sim: ½ ρ CdA / m. */
@@ -593,7 +827,7 @@ function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): numbe
   const starts: number[] = []
   let s = 0
   let v2 = pacing.entrySpeed ** 2
-  let earliest = RUN_IN
+  let earliest = pacing.runIn ?? RUN_IN
   for (const row of rows) {
     const main = row[0]
     const footprint = Math.max(...row.map((spec) => footprintOf(spec)))
@@ -635,7 +869,7 @@ function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): numbe
     // Through the feature: like the slope, less what the landing or the slide takes.
     advance(chosen + footprint)
     v2 *= isJump(main) ? 0.9 : isSlide(main) ? 0.92 : 0.97
-    earliest = chosen + footprint + MIN_GAP
+    earliest = chosen + footprint + (pacing.gap ?? MIN_GAP)
   }
   return starts
 }
@@ -734,7 +968,7 @@ export const ROW_SIGN = { above: 10, outside: 3 } as const
 export function rowSignSpots(features: readonly PlacedFeature[]): ParkSignSpot[] {
   const rows = new Map<ParkRow, PlacedFeature[]>()
   for (const f of features) {
-    if (!f.row) continue
+    if (!f.row || f.companion) continue
     const list = rows.get(f.row)
     if (list) list.push(f)
     else rows.set(f.row, [f])
@@ -812,6 +1046,8 @@ export function footprintOf(spec: FeatureSpec, baseDeg = 0): number {
     }
     case 'roller':
       return spec.length ?? 12
+    case 'halfpipe':
+      return spec.length ?? 150
     default:
       // Take-on ramp plus the slide.
       return railRampLength(spec) + (spec.length ?? 7) + 1
@@ -874,6 +1110,8 @@ export function overlayHeight(f: PlacedFeature, u: number, v: number): number {
       h = (spec.height ?? 1.5) * c * c
       break
     }
+    case 'halfpipe':
+      return pipeHeight(spec, u, v)
     default: {
       // Snow take-on ramp up to the start of the box or rail.
       const ramp = railRampLength(spec)
@@ -889,6 +1127,36 @@ export function overlayHeight(f: PlacedFeature, u: number, v: number): number {
   // Steep side walls.
   const edge = halfWidth - Math.abs(v)
   return Math.max(0, h + Math.min(0, edge) * 1.6)
+}
+
+/** Half the pipe's width across, metres: flat bottom, two transitions and the decks. */
+export function pipeHalfWidth(spec: FeatureSpec): number {
+  return (spec.width ?? 15) / 2 + PIPE_RADIUS + PIPE_DECK
+}
+
+/**
+ * Halfpipe walls: flat bottom, a circular transition up to `height` (just
+ * short of vertical at the top), a flat deck, then the outside falls away.
+ * The walls rise over `PIPE_MOUTH` metres at the top so the rider drops in
+ * along the flat bottom, and fall away at the bottom end.
+ */
+export function pipeHeight(spec: FeatureSpec, u: number, v: number): number {
+  const L = spec.length ?? 150
+  if (u < 0 || u > L) return 0
+  const H = spec.height ?? 5
+  const flat = (spec.width ?? 15) / 2
+  const grow = Math.min(1, u / PIPE_MOUTH, (L - u) / PIPE_MOUTH)
+  const wall = H * grow * grow * (3 - 2 * grow)
+  const a = Math.abs(v) - flat
+  if (a <= 0) return 0
+  // Circle of radius R tangent to the flat: height R - sqrt(R^2 - a^2), capped at the wall height.
+  const R = PIPE_RADIUS * Math.max(0.35, grow)
+  const top = Math.min(wall, R * 0.999)
+  const reachTop = Math.sqrt(Math.max(0, R * R - (R - top) * (R - top)))
+  if (a <= reachTop) return R - Math.sqrt(Math.max(0, R * R - a * a))
+  if (a <= reachTop + PIPE_DECK) return top
+  // Outside the deck: a steep snow bank back down to the ground.
+  return Math.max(0, top - (a - reachTop - PIPE_DECK) * 1.2)
 }
 
 /** Rails and boxes as slide polylines in world space. */

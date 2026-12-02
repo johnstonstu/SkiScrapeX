@@ -1,5 +1,6 @@
 import { FIXED_DT, SURFACES, createSkiState, stepSkier, type SkiInput, type SkiState, type SkiEnv, type SampleTerrain } from '../src/sim'
-import { buildParkOverlay, dropInSpawn, jumpOutcome, placeFeatures, type ParkSite, type PlacedFeature } from '../src/world/park'
+import { buildParkOverlay, dropInSpawn, jumpOutcome, parkRideLine, placeFeatures, type ParkSite, type PlacedFeature } from '../src/world/park'
+import { pointAlong, polylineLength, type Point2 } from '../src/world/resort'
 import type { ApexWorld } from './apexWorld'
 import { createParkPace } from '../src/app/parkPace'
 
@@ -34,9 +35,23 @@ export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.lay
   s.vx = (fwd.x / len) * spawn.speed; s.vy = (slopeY / len) * spawn.speed; s.vz = (fwd.z / len) * spawn.speed; s.speed = spawn.speed
   const axis = site.featureLine!
   const dx = axis[1][0] - axis[0][0], dz = axis[1][1] - axis[0][1]
-  const [ax, az] = laneSide ? [spawn.x, spawn.z] : axis[0]
   const L = Math.hypot(dx, dz)
-  const main = features.filter((f) => (f.lane ?? 0) === lane)
+  const [ax, az] = site.dropIn ? (laneSide ? lanePoint(...axis[0]) : axis[0]) : laneSide ? [spawn.x, spawn.z] : axis[0]
+  const main = features.filter((f) => (f.lane ?? 0) === lane && !f.companion)
+  // A dogleg (Prospector): the rider follows the run-in round the bend as a player would, then lets it run.
+  // A side lane: the rider steers to hold the lane down the run-in (a cross-slope drop-in drifts), then lets it run.
+  const ride: Point2[] | null = site.dropIn
+    ? parkRideLine(site).map(([x, z]) => (laneSide ? lanePoint(x, z) : [x, z]) as Point2)
+    : laneSide ? [lanePoint(...axis[0]), lanePoint(...axis[axis.length - 1])] : null
+  const firstAt = laneSide ? Math.hypot(laneSide.x - lanePoint(...axis[0])[0], laneSide.z - lanePoint(...axis[0])[1]) : 0
+  const bendAt = site.dropIn ? polylineLength(site.dropIn) : 0
+  const holdUntil = site.dropIn ? Infinity : firstAt - 12
+  function lanePoint(x: number, z: number): Point2 {
+    // Shift a point of the ride line over to the lane, square to the feature axis.
+    const ux = dx / L, uz = dz / L
+    const off = laneSide ? (-(laneSide.x - axis[0][0]) * uz + (laneSide.z - axis[0][1]) * ux) : 0
+    return [x - uz * off, z + ux * off]
+  }
   const hits: Hit[] = []
   let crashes = 0, maxDrift = 0, minKmh = Infinity, rails = 0
   const pace = createParkPace()
@@ -47,7 +62,23 @@ export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.lay
   for (; t < (opts.seconds ?? 120); t += FIXED_DT) {
     const along = ((s.x - ax) * dx + (s.z - az) * dz) / L
     if (along > L - 3) break
-    maxDrift = Math.max(maxDrift, Math.abs((-(s.x - ax) * dz + (s.z - az) * dx) / L))
+    if (ride) {
+      // Steer toward a point 14 m on along the ride line; measure drift from the line itself.
+      let best = Infinity, at = 0
+      const total = polylineLength(ride)
+      for (let u = 0; u <= total; u += 1) {
+        const [px, pz] = pointAlong(ride, u)
+        const d = Math.hypot(px - s.x, pz - s.z)
+        if (d < best) ((best = d), (at = u))
+      }
+      if (at > bendAt + 20 && at > holdUntil) maxDrift = Math.max(maxDrift, best)
+      const [tx, tz] = pointAlong(ride, at + 14)
+      const n = Math.hypot(tx - s.x, tz - s.z) || 1
+      const travel = Math.hypot(s.vx, s.vz) || 1
+      // Right of travel is (-vz, vx).
+      const right = ((tx - s.x) * -s.vz + (tz - s.z) * s.vx) / (n * travel)
+      input.steer = s.grounded && at < holdUntil ? Math.max(-1, Math.min(1, right * (at < bendAt + 25 ? 3 : 1))) : 0
+    } else maxDrift = Math.max(maxDrift, Math.abs((-(s.x - ax) * dz + (s.z - az) * dx) / L))
     if (t > 1) minKmh = Math.min(minKmh, s.speed * 3.6)
     // Pop: hold jump on the ramp, let go at the lip.
     if (opts.pop) {

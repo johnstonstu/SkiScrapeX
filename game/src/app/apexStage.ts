@@ -24,7 +24,7 @@ import { buildVillage, hutRing, hutSled } from '../world/village'
 import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
 import { chooseExit, runsLeaving } from './liftExit'
-import { buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkSignSides, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
+import { apexParkSites, buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkSignSides, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
 import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
@@ -80,18 +80,12 @@ export function buildApexStage(
 ): ApexStage {
   const { grid, resort, canopy } = world
   const { quality } = options
-  const parkSites = parkSitesFromLines(resort.parks, grid.heightAt)
-  // Prospector is the blue run beside Claim Jumper (trace L2), with its own park.
+  // Claim Jumper drops in off Rookie's Trail; Prospector doglegs in on its skier's left (Stu, 2026-12-02).
+  const parkSites = apexParkSites(resort.parks, resort.runs, grid.heightAt)
+  // The trail map and the run's own snow follow Prospector's new line.
+  const prospector = parkSites.find((site) => site.name === 'Prospector' && site.dropIn)
   const prospectorRun = resort.runs.find((run) => run.name === 'Prospector' && run.kind === 'line')
-  // Its features run beside Claim Jumper's, on Claim Jumper's skier's left, so the two parks' lanes never cross.
-  const claimJumper = parkSites.find((site) => site.name === 'Claim Jumper')
-  if (prospectorRun) {
-    parkSites.push(
-      claimJumper
-        ? parkBeside('Prospector', prospectorRun.parts[0], claimJumper, grid.heightAt)
-        : parkOnRun('Prospector', prospectorRun.parts[0], grid.heightAt),
-    )
-  }
+  if (prospector && prospectorRun) prospectorRun.parts = [prospector.line]
   // No cabin on a landing: buildings mapped inside a park's lanes stand beside it instead (before the surface clears their lots).
   resort.buildings = buildingsClearOfParks(resort.buildings, parkSites)
   const defaultLayouts = new Map(parkSites.map((site) => [site.name, site.layout]))
@@ -109,7 +103,7 @@ export function buildApexStage(
         halfWidth: ['Claim Jumper', 'Okanagan Park', 'Prospector', 'Aerial Site'].includes(site.name) ? 28 : 18,
       },
       // The drop-in axis and its three lanes are park snow even where it cuts a corner of the mapped way.
-      ...(site.featureLine ? [{ name: site.name, line: site.featureLine, halfWidth: 20 }] : []),
+      ...(site.featureLine ? [{ name: site.name, line: site.featureLine, halfWidth: 24 }] : []),
     ]),
     { exposure: buildExposure(grid, { originElevation: world.manifest.originElevation, cover: canopy?.cover }), canopyCover: canopy?.cover },
   )
