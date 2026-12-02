@@ -1,6 +1,7 @@
 import { createCrowd, type CheerPlan } from './crowd'
 import { createRiderDirector, riderKeys, RIDER_LEVEL, RIDER_VOICE, type RiderDirector, type RiderSound } from './riderVoice'
 import { speak, VOICE_RATE } from './voice'
+import { CROWD_TAKE, pickTake, RIDER_TAKE, TAKE_LEVEL, type TakeBank, type TakeSlot } from './takes'
 import { chimeHz, crashImpact, DEFAULT_KEY, landingImpact, sceneMix, snowCharacter, snowMix, windMix, type ChimeKey, type Impact, type SfxRide, type SfxScene, type SfxSkier } from './mix'
 
 /**
@@ -8,7 +9,8 @@ import { chimeHz, crashImpact, DEFAULT_KEY, landingImpact, sceneMix, snowCharact
  * Continuous layers (snow, wind, lift, ambience) are filtered noise whose
  * levels and colours follow `mix.ts`; one-shots (landings, crashes, trees,
  * lift towers, birds, interface chimes) are built from short noise bursts
- * and tones when they happen. Voices (`voice.ts`) are made sample by sample:
+ * and tones when they happen. Voices (`voice.ts`) are made sample by sample,
+ * unless a recorded take of that shout has loaded (`takes.ts`):
  * the rider's own (`riderVoice.ts`: grunts, breaths, a shout after a big
  * landing) and riders cheering from a chair (`crowd.ts`), the one sound placed
  * in space: it passes overhead as you ski under it.
@@ -29,6 +31,8 @@ export interface SfxOptions {
   onImpact?(level: number): void
   /** Optional recorded one-shots layered on the synthesized ones. May fill in later. */
   samples?: Partial<Record<SampleKind, AudioBuffer>>
+  /** Optional recorded voices that stand in for synthesized ones (`takes.ts`). May fill in later. */
+  takes?: TakeBank
   random?: () => number
 }
 
@@ -479,6 +483,23 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
       if (clockMs() - start > VOICE_BUDGET_MS) break
     }
   }
+  // Recorded takes, where one has loaded, in place of a synthesized voice.
+  const takes = options.takes ?? {}
+  const lastTake: Partial<Record<TakeSlot, number>> = {}
+  /** Play one of a slot's takes at `at`; false when none has loaded (make the voice instead). */
+  const playTake = (slot: TakeSlot | undefined, at: number, level: number, out: AudioNode): boolean => {
+    const bank = slot && takes[slot]
+    if (!slot || !bank?.length) return false
+    const index = pickTake(bank.length, lastTake[slot], random)
+    lastTake[slot] = index
+    const source = ctx.createBufferSource()
+    source.buffer = bank[index]
+    // A little faster or slower each time: the same take never sounds quite the same twice.
+    source.playbackRate.value = 0.97 + random() * 0.06
+    source.connect(gain(level * TAKE_LEVEL)).connect(out)
+    source.start(Math.max(at, ctx.currentTime))
+    return true
+  }
   const riderBus = gain(RIDER_VOICE_LEVEL)
   riderBus.connect(world)
   const director: RiderDirector = createRiderDirector(random)
@@ -487,7 +508,7 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
   let treeFall = -10
 
   // --- Riders on a chair cheering: one group of voices, placed in space around the listener.
-  const crowd = createCrowd({ random, burst, tone, voice: queueVoice })
+  const crowd = createCrowd({ random, burst, tone, voice: queueVoice, take: (shout, at, level, out) => playTake(CROWD_TAKE[shout], at, level, out) })
   const placed: { until: number; nodes: AudioNode[] }[] = []
   // The listener stays at the origin looking down -Z; sounds are placed in camera space.
   const place = (node: PannerNode, x: number, y: number, z: number, time: number, tc: number) => {
@@ -527,7 +548,8 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     echo.delayTime.value = 0.19 + random() * 0.12
     chain(bus, echo, filter('lowpass', 1500), gain(0.14), pan)
     crowd.play(time, plan, bus)
-    const until = time + plan.seconds + 0.7
+    // Long enough for a recorded shout, which can outlast the planned one.
+    const until = time + plan.seconds + 1.5
     placed.push({ until, nodes: [bus, air, echo, pan] })
     return {
       until,
@@ -757,7 +779,9 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
         landed: fresh && !isRiding ? fresh : null,
         crowd: placed.length > 0,
       })
-      for (const cue of cues) queueVoice(t + cue.delay, () => speak(cue.utterance, random), cue.level, riderBus)
+      for (const cue of cues) {
+        if (!playTake(RIDER_TAKE[cue.sound], t + cue.delay, cue.level, riderBus)) queueVoice(t + cue.delay, () => speak(cue.utterance, random), cue.level, riderBus)
+      }
     }
     makeVoices()
   }
@@ -785,6 +809,7 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     rider: director,
     /** One rider sound now, whatever the director thinks: for the sound lab. */
     riderSay(sound: RiderSound) {
+      if (playTake(RIDER_TAKE[sound], ctx.currentTime + 0.02, RIDER_LEVEL[sound], riderBus)) return
       const utterance = riderKeys(sound, RIDER_VOICE, random)
       queueVoice(ctx.currentTime + 0.02, () => speak(utterance, random), RIDER_LEVEL[sound], riderBus)
       makeVoices()
