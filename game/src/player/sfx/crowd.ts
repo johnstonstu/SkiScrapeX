@@ -304,6 +304,8 @@ export interface CrowdTools {
   tone(time: number, spec: { freq: number; to?: number; level: number; attack?: number; decay: number; out?: AudioNode; bell?: boolean }): void
   /** Make a voice (a little later, a frame or two, so a cheer does not cost one frame) and play it at `time`. */
   voice(time: number, make: () => Float32Array, level: number, out: AudioNode): void
+  /** Play a recorded take of this shout instead, if one has loaded; false when there is none. */
+  take?(shout: Shout, time: number, level: number, out: AudioNode): boolean
 }
 
 export function createCrowd(tools: CrowdTools) {
@@ -333,7 +335,10 @@ export function createCrowd(tools: CrowdTools) {
   return {
     /** Play a whole cheer into `out`, starting at `time`. */
     play(time: number, plan: CheerPlan, out: AudioNode) {
-      for (const voice of plan.voices) tools.voice(time + voice.delay, () => shoutSamples(voice, random), voice.level * MAKEUP[voice.shout], out)
+      for (const voice of plan.voices) {
+        const level = voice.level * MAKEUP[voice.shout]
+        if (!tools.take?.(voice.shout, time + voice.delay, level, out)) tools.voice(time + voice.delay, () => shoutSamples(voice, random), level, out)
+      }
       for (const run of plan.claps) clapRun(time + run.delay, run, out)
     },
   }
