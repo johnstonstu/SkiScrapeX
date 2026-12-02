@@ -139,10 +139,8 @@ export function createTwoStick() {
           // The stick is still where the flick (or a manual, or a lean) left it at takeoff: it flips once it
           // has been back toward the middle or pulled through to the other side, and poses once it has been
           // back to the middle sideways.
-          if (!wasAir) {
-            takeoffBy = by
-            flipArmed = Math.abs(by) < FLICK.rearm
-          }
+          // Where it was on the last frame on the snow, so a pull that lands in the very frame of takeoff still counts as through.
+          if (!wasAir) flipArmed = Math.abs(takeoffBy) < FLICK.rearm
           if (Math.abs(by) < FLICK.rearm || (by * takeoffBy < 0 && Math.abs(by) >= BODY.flip)) flipArmed = true
           if (Math.abs(sticks.rx) < FLICK.rearm) poseArmedX = true
           const flipping = flipArmed && Math.abs(by) >= BODY.flip && Math.abs(by) >= Math.abs(sticks.rx)
@@ -153,6 +151,7 @@ export function createTwoStick() {
         } else {
           poseArmedX = false
           flipArmed = false
+          takeoffBy = by
           // On a rail up and down press the nose or the tail. Right back is the crouch that loads the pop
           // off, as on the snow, and is not also a tail press.
           if (where === 'rail' && Math.abs(by) > PITCH_LEVEL && by > -loadAt) bodyPitch = by
@@ -251,6 +250,7 @@ export function createTwoStick() {
       manualOn = false
       wasAir = false
       flipArmed = false
+      takeoffBy = 0
     },
     /** Steer + body: where the right stick has the weight, [sideways, tail to tip], each -1 to 1, for the readout. */
     get weight(): readonly [number, number] {

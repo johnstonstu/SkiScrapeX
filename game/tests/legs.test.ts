@@ -262,6 +262,7 @@ describe('two-stick skis: steer + body', () => {
     const reader = createTwoStick()
     const air = (lx: number, ly: number, rx: number, ry: number, t: number) => reader.read({ lx, ly, rx, ry }, t, 1, 'body', 'air')
     // Up from the ollie flick at takeoff: no front flip until the stick has come back or gone through.
+    reader.read({ lx: 0, ly: 0, rx: 0, ry: -1 }, -0.02, 1, 'body', 'snow')
     expect(air(0, 0, 0, -1, 0).pitch).toBe(0)
     expect(air(0, 0, 0, -1, 0.1).pitch).toBe(0)
     // Pulled straight through to the back: a backflip, with no stop in the middle needed.
@@ -284,6 +285,12 @@ describe('two-stick skis: steer + body', () => {
     const flipped = air(0, 0, -0.5, 1, 0.8)
     expect(flipped.pitch).toBeCloseTo(-1)
     expect(legPose(readLegs(flipped.legs)).pose).toBeNull()
+  })
+
+  it('a pull back in the very frame of takeoff still flips after a flick', () => {
+    const reader = createTwoStick()
+    reader.read({ lx: 0, ly: 0, rx: 0, ry: -0.8 }, 0, 1, 'body', 'snow', true, true)
+    expect(reader.read({ lx: 0, ly: 0, rx: 0, ry: 1 }, 0.02, 1, 'body', 'air', true, true).pitch).toBeCloseTo(-1)
   })
 
   it('a manual or a tuck held off a lip does not flip', () => {
