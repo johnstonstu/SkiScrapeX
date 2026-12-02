@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PERSON, createFirstPersonView, firstPersonFov, levelShare, wantedLookDown } from '../src/player/firstPersonView'
+import { FIRST_PERSON, createFirstPersonView, createGlance, firstPersonFov, levelShare, wantedLookDown } from '../src/player/firstPersonView'
 
 const riding = { speed: 8, airTime: null, grab: false }
 
@@ -96,5 +96,67 @@ describe('first-person view', () => {
     // In a flip the view turns with the skis, and picks up again after landing without a jump.
     for (let i = 0; i < 30; i++) expect(view.steadyPitch(-0.6 + i * 0.05, { ...riding, airTime: 0.5, flip: 1 + i * 0.1 }, 1 / 60)).toBe(0)
     expect(Math.abs(view.steadyPitch(0.85, riding, 1 / 60))).toBeLessThan(0.01)
+  })
+
+  describe('looking over a shoulder riding switch', () => {
+    const back = { switch: true, travel: Math.PI - 0.1, speed: 8 }
+    const settle = (glance: ReturnType<typeof createGlance>, input: Parameters<ReturnType<typeof createGlance>['step']>[0], frames = 120) => {
+      let yaw = 0
+      for (let i = 0; i < frames; i++) yaw = glance.step(input, 1 / 60)
+      return yaw
+    }
+
+    it('turns the head toward where you are going, short of all the way round on skis', () => {
+      const glance = createGlance()
+      const yaw = settle(glance, back)
+      expect(yaw).toBeCloseTo(FIRST_PERSON.glance, 2)
+      expect(yaw).toBeGreaterThan(2.3)
+      expect(yaw).toBeLessThan(Math.PI - 0.3)
+      // Travel on the other side: the other shoulder.
+      expect(settle(createGlance(), { ...back, travel: -(Math.PI - 0.4) })).toBeCloseTo(-FIRST_PERSON.glance, 2)
+      // A switch skid with the travel well off the tails: the view follows the travel exactly.
+      expect(settle(createGlance(), { ...back, travel: 2 })).toBeCloseTo(2, 2)
+    })
+
+    it('swaps the whole way round on a snowboard', () => {
+      expect(Math.abs(settle(createGlance(), { ...back, board: true, travel: Math.PI }))).toBeCloseTo(Math.PI, 2)
+    })
+
+    it('leaves the view alone riding forward, sliding sideways forward, stopped or on a chair', () => {
+      expect(createGlance().want({ switch: false, travel: Math.PI / 2, speed: 8 })).toBe(0)
+      expect(createGlance().want({ ...back, speed: 0.2 })).toBe(0)
+      expect(createGlance().want({ ...back, off: true })).toBe(0)
+    })
+
+    it('holds a shoulder while the travel wobbles about straight back, and swaps down the hill, never up it', () => {
+      const glance = createGlance()
+      settle(glance, { ...back, travel: Math.PI - 0.3 })
+      // Wobbling either side of straight back by less than the hold: still on the right shoulder.
+      for (let i = 0; i < 60; i++) glance.step({ ...back, travel: Math.PI + (i % 2 ? 0.1 : -0.1) }, 1 / 60)
+      expect(glance.yaw).toBeGreaterThan(2)
+      // Clearly on the left now: the head swings to the left shoulder through straight back,
+      // so on the way |yaw| only grows past the glance, it never passes through looking up the hill.
+      let least = Infinity
+      for (let i = 0; i < 120; i++) least = Math.min(least, Math.abs(glance.step({ ...back, travel: -(Math.PI - 0.4) }, 1 / 60)))
+      expect(least).toBeGreaterThan(2.3)
+      expect(glance.yaw).toBeCloseTo(-FIRST_PERSON.glance, 2)
+    })
+
+    it('lets a spin in a real air show, but stays on the travel through a hop round', () => {
+      const glance = createGlance()
+      settle(glance, back)
+      const spun = settle(glance, { ...back, air: { spin: 2, flip: 0, quick: false } })
+      expect(Math.abs(spun)).toBeLessThan(0.05)
+      // A hop 180 to forward: the skis come round under a still view (travel in their frame shrinks).
+      const hop = createGlance()
+      settle(hop, back)
+      const view: number[] = []
+      for (let i = 0; i <= 24; i++) {
+        const body = (i / 24) * (Math.PI - 0.1)
+        view.push(body + hop.step({ ...back, travel: Math.PI - 0.1 - body, air: { spin: body, flip: 0, quick: true } }, 1 / 60))
+      }
+      // The view (body + head) stays within 0.5 rad of where it started: the head comes off its 150 degree stop onto the travel, then holds it.
+      for (const v of view) expect(Math.abs(v - view[0])).toBeLessThan(0.5)
+    })
   })
 })

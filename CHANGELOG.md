@@ -2,21 +2,24 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.83 (unreleased): Claim Jumper park expansion and Park mode
+## 0.9.83 (unreleased): Third combined playtest build: Claim Jumper park expansion, Park mode, first person switch
 
-Claim Jumper is the featured park. First pass on layout and start points, for feedback before the jump, grab and landing flow pass, plus a Park mode on the main menu to play it.
-
-### Changed
-- **Claim Jumper drops in off Rookie's Trail.** The start is on the green traverse above the park and the line runs straight from there to the bottom, about 400 m and 130 m of drop. The first roll below the traverse is left empty.
-- **The big line down the middle.** A Mega table (40 m deck, 6.5 m lip) and a Big air table (34 m deck), two to two and a half times the Pro gap, hit at about 70 to 80 km/h, then two Pro gaps. Rows sit further apart than in the other parks.
-- **Prospector doglegs in on Claim Jumper's left.** It drops in off Rookie's Trail further along, crosses the slope and comes round onto a leg parallel to Claim Jumper, about 54 m over. The trail map follows the new line.
-- **The bigger jumps are nearly twice as wide.** Large tables 11 m (were 7), XL 14 (8), Pro 16 (9), Big 20, Mega 22. Rails, boxes and the small jumps keep their size. The lanes spread out to keep flat snow between the jumps' side walls.
+Claim Jumper is the featured park. First pass on its layout and start points, for feedback before the jump, grab and landing flow pass, plus a Park mode on the main menu to play it. Also carries the flips that finish themselves and ski manuals (steer + body, listed under 0.9.81 and 0.9.82), the first person switch view and snow over the skis.
 
 ### Added
 - **The long rail.** A 46 m rail down Claim Jumper's left lane, with a small side hit beside it partway down: miss the start and you can pop back on. With landing assist on, the air off the side hit is lined up onto the rail.
 - **The school bus.** A bus on the right lane three quarters of the way down, ridden on the roof like a giant box.
 - **Park mode.** A main menu entry between Free ski and Challenges. Pick a park (Claim Jumper first, then Prospector and the rest), drop in at the top, and the run ends about 25 m past the last landing. The card shows the score and medal, your place on the leaderboard, the three best tricks of the run, and the board's top five. Drop in again with one press: R, A on the card, or View on a pad at any time during the run. The leaderboard keeps the ten best runs per park and layout on this device.
 - Park score attacks in Challenges also finish just past the last feature now, instead of at the bottom of the run-out.
+- **First person looks over your shoulder riding switch.** Riding backwards the view used to stare up the hill at your own tracks. Now the head turns round toward where you are going, about 150 degrees on skis (the ski tails stay across the bottom corner, so it still reads as looking back) and the whole way round on a snowboard. It follows the direction you are sliding, swaps shoulders through straight down the hill, keeps still through a hop round, and comes back to the skis in a spinning or flipping air so the trick shows. Automatic, so it works the same on keys, a controller and touch.
+
+### Changed
+- **Claim Jumper drops in off Rookie's Trail.** The start is on the green traverse above the park and the line runs straight from there to the bottom, about 400 m and 130 m of drop. The first roll below the traverse is left empty.
+- **The big line down the middle.** A Mega table (40 m deck, 6.5 m lip) and a Big air table (34 m deck), two to two and a half times the Pro gap, hit at about 70 to 80 km/h, then two Pro gaps. Rows sit further apart than in the other parks.
+- **Prospector doglegs in on Claim Jumper's left.** It drops in off Rookie's Trail further along, crosses the slope and comes round onto a leg parallel to Claim Jumper, about 54 m over. The trail map follows the new line.
+- **The bigger jumps are nearly twice as wide.** Large tables 11 m (were 7), XL 14 (8), Pro 16 (9), Big 20, Mega 22. Rails, boxes and the small jumps keep their size. The lanes spread out to keep flat snow between the jumps' side walls.
+- **Snow over the skis in deep powder.** The snow surface used to slice straight through the skis, a hard line that flickered with every bump (worst in first person). Now skis, bindings and boots whiten where they meet the snow over a soft, broken band that flows along them as you ride, and in deep snow the tips plane up toward the surface instead of running buried. Third person too.
+- **First-person hands sit lower and wider**, toward the bottom corners, and less far out in front, so the gloves no longer float mid-picture.
 
 ## 0.9.82 (unreleased): Second combined playtest build
 

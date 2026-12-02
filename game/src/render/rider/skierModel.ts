@@ -16,6 +16,7 @@ import { makeBoardBoot, makeSkiBoot } from './riderBoot'
 import { jacketGeometry, fabricWeave } from './riderCloth'
 import { ClothPhysics } from './clothPhysics'
 import type { RiderSnow } from './riderSnow'
+import { createPowderCoat } from './powderCoat'
 import type { GarmentPrint } from './garmentPrints'
 import { createRiderSkin, garmentsFor, loadGarmentMaps, loadRiderAsset, type GarmentColours, type GloveStyle, type HandPose, type Headwear, type JacketStyle, type PantsStyle, type RiderAsset, type RiderSkin } from './riderSkin'
 
@@ -286,6 +287,9 @@ export function buildRider() {
     buckle: m(0x9aa3ad, 0.3, 0.8),
     pole: m(0xb9c2cb, 0.3, 0.8),
   }
+  // Snow over the skis, bindings and boots in deep powder.
+  const powder = createPowderCoat()
+  for (const hard of [mat.skiBase, mat.skiTop, mat.boardTop, mat.skiEdge, mat.trim, mat.boot, mat.bootAccent, mat.boardBoot, mat.strap, mat.buckle]) powder.apply(hard)
   for (const fabric of [mat.jacket, mat.jacketPanel, mat.pants, mat.pantsPatch, mat.gaiter]) {
     fabric.bumpMap = fabricWeave
     fabric.bumpScale = 0.0023
@@ -734,6 +738,8 @@ export function buildRider() {
   const rigApi = {
     root, mat, skis, blades, boardGroup, body, hips, spine, chest, head, eye, legs, arms, bones,
     withRestPose,
+    /** Snow over the skis and boots in deep powder (render/rider/powderCoat.ts). */
+    powder,
     poseCloth(side: number, back: number) {
       jacket.morphTargetInfluences![0] = side / 0.1
       jacket.morphTargetInfluences![1] = back / 0.1
