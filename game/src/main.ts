@@ -194,7 +194,7 @@ skierView.setColours(outfit)
 /** Put a changed outfit on the rider, the snow effects and the ski model, and save it. */
 function applyOutfit(next: typeof outfit) {
   // Steer + body works on skis and the board; leg poses in the air are for skis.
-  controls.setOptions({ twoStick: settings.twoStick, twoStickPoses: next.model !== 'snowboard', twoStickManuals: next.model === 'snowboard' })
+  controls.setOptions({ twoStick: settings.twoStick, twoStickPoses: next.model !== 'snowboard', twoStickManuals: true })
   skierView.setColours(next)
   effects.setBoard(next.model === 'snowboard')
   rig.setBoard(next.model === 'snowboard')
@@ -365,7 +365,7 @@ void loadTelemetry({
 function applySetting(key?: keyof Settings) {
   const all = key === undefined
   if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate' || key === 'twoStick') {
-    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick, twoStickPoses: outfit.model !== 'snowboard', twoStickManuals: outfit.model === 'snowboard' })
+    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick, twoStickPoses: outfit.model !== 'snowboard', twoStickManuals: true })
   }
   if (all || key === 'twoStick') guide.refresh()
   if (all || key === 'keys') {

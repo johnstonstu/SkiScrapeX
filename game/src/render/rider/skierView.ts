@@ -70,6 +70,17 @@ const PRESS_FREE_HAND = [0.16, 0.3] as const
 const PRESS_HELD_HAND = [0.16, 0.14] as const
 const BOARD_PRESS_COUNTER = 0.1
 const MANUAL_ARMS_OUT = 0.12
+/** A manual on skis: the hips sit this much further over the pressed end, metres. */
+const SKI_MANUAL_SIT = 0.1
+/** A flip at this rate or faster (rad/s) is fully tucked: extra crouch, the feet lifted (metres), the chest folded (radians). */
+const FLIP_TUCK_RATE = 4.5
+const FLIP_TUCK_CROUCH = 0.4
+const FLIP_TUCK_LIFT = 0.08
+const FLIP_TUCK_FOLD = 0.3
+/** Riding switch a skier sits this much lower (share of a full crouch): eyes over a shoulder, knees soft. */
+const SWITCH_CROUCH = 0.3
+/** ...and folds this much further over the tips, radians. */
+const SWITCH_FOLD = 0.14
 /** A butter: how far the shoulders and head wind ahead of the swivel (share of a full air spin's lead), and the arms' lift and sweep, metres. */
 const BUTTER_WIND = 0.8
 const BUTTER_ARMS_UP = 0.1
@@ -355,6 +366,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const manualOn = new Spring()
   const manualRock = new Spring()
   const butterWind = new Spring()
+  const flipTuck = new Spring()
   const look = new Spring()
   const boardLead = new Spring()
   const fore = new Spring()
@@ -1402,6 +1414,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const butterSpin = !air && !crashed && state.legs?.buttering ? Math.max(-1, Math.min(1, state.legs.pivotRate / LEGS.butterRate)) : 0
       spinLead += ((air ? Math.max(-1, Math.min(1, air.spinRate / 8)) : butterSpin * BUTTER_WIND) - spinLead) * ease(6, dt)
       butterWind.step(butterSpin, dt, 4, 0.8)
+      // A flip pulls the knees up and the chest down over them while it turns, and opens out as it slows for the landing.
+      flipTuck.step(air ? Math.min(1, Math.abs(air.flipRate) / FLIP_TUCK_RATE) : 0, dt, 5, 0.9)
       switchLook += ((state.ridingSwitch && skiing ? 1 : 0) - switchLook) * ease(4, dt)
       // On a slide the skis are across the rail: look down it, the way you are going.
       const wantLook = rail && rail.style === 'slide' ? -Math.sign(rail.vs || 1) * Math.sign(Math.sin(rail.headingOffset) || 1) * 1.1 : 0
@@ -1524,11 +1538,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // Double-poling is done from the waist on fairly straight legs (a dip on each push, below).
         skating ? 0.4 * (1 - doublePole) : 0,
         charging ? 0.45 + state.popCharge * 0.45 : 0,
-        air ? 0.42 + grabBlend * 0.45 : 0,
+        air ? 0.42 + grabBlend * 0.45 + flipTuck.x * FLIP_TUCK_CROUCH : 0,
         rail ? 0.42 : 0,
       )
       wantCrouch += doublePole * dp.crunch * 0.3
-      wantCrouch += ip.crouch + hopDip * 0.35
+      wantCrouch += ip.crouch + hopDip * 0.35 + (boarding || !skiing ? 0 : switchLook * SWITCH_CROUCH)
       // Rolls and dips: the legs give as the snow pushes up and reach as it falls away.
       if (skiing && speed > 2) wantCrouch += THREE.MathUtils.clamp(accel.dot(bodyUp) * 0.012, -0.1, 0.18)
       wantCrouch += steepStyle.x * 0.1 + iceStyle.x * 0.06 + fastStyle.x * 0.08 +
@@ -1536,7 +1550,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       crouch.step(Math.min(1.05, wantCrouch), dt, 3, 0.6)
       const flex = Math.max(0, Math.min(1.1, crouch.x))
       // Hips back in a tuck and a hockey stop, forward over the skis in a press.
-      fore.step(tuck.x * 0.16 + brake.x * 0.05 - press.x * 0.05 - bodyFore.x * BODY_FORE_SHIFT + skate.x * 0.03 + powderStyle.x * 0.04 - steepStyle.x * 0.02, dt, 2.5, 0.9)
+      fore.step(tuck.x * 0.16 + brake.x * 0.05 - press.x * (0.05 + SKI_MANUAL_SIT * manualOn.x) - bodyFore.x * BODY_FORE_SHIFT + skate.x * 0.03 + powderStyle.x * 0.04 - steepStyle.x * 0.02, dt, 2.5, 0.9)
 
       // ---- Skis ----
       // The stance opens a little as the lean builds: with the hips leaning over the
@@ -1600,7 +1614,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       }
       if (airBlend.x > 0.01) {
         // Legs come up under the body; grabs pull them further.
-        const lift = (0.18 + grabBlend * 0.22) * Math.max(0, Math.min(1, airBlend.x))
+        const lift = (0.18 + grabBlend * 0.22 + flipTuck.x * FLIP_TUCK_LIFT) * Math.max(0, Math.min(1, airBlend.x))
         for (const ski of skis) {
           ski.position.y += lift
           ski.position.z += 0.05 * airBlend.x
@@ -1685,7 +1699,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       body.rotation.z = incline.x + bodyLean.x * BODY_LEAN_ROLL + (rail ? rail.balance * 0.32 : 0) + stride * 0.12 + sway + wobble + ip.sway + Math.sin(sinceSeat * 5.2) * 0.035 * rampBalance
       root.position.y += ip.hop
       // A landing folds the chest down; a close call rocks it back first.
-      const landBend = Math.max(0, landFold.x) * 0.35 - bobbleEnv * Math.cos(bobbleAge * 9) * 0.18
+      const landBend = Math.max(0, landFold.x) * 0.35 - bobbleEnv * Math.cos(bobbleAge * 9) * 0.18 + flipTuck.x * FLIP_TUCK_FOLD + (boarding || !skiing ? 0 : switchLook * SWITCH_FOLD)
       // Moving on snow the back hinges further forward from the hips (about 30° to 40°);
       // standing, in the air and folding into a tuck it keeps the older, more upright fit.
       hingeBlend += ((skiing ? 1 : 0) - hingeBlend) * ease(9, dt)

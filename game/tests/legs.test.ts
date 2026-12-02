@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FIXED_DT, SURFACES, createSkiState, createSteadySlope, stepSkier, type SkiEnv, type SkiInput, type SkiState } from '../src/sim'
 import { LEGS, legEffects, legPose, readLegs, type LegInput } from '../src/sim/legs'
-import { heldPose, newAir, trickName, trickPoints } from '../src/sim/freestyle'
+import { FREESTYLE, heldPose, newAir, stepRotation, trickName, trickPoints } from '../src/sim/freestyle'
 import { hopToLine } from '../src/sim/skier'
 import { createTwoStick, type Sticks } from '../src/player/twoStick'
 import { describe as describeLegs, phaseTarget } from '../src/ui/legsHud'
@@ -181,7 +181,7 @@ const body = (steer: number, leanX = 0, weight = 0): Sticks => ({ lx: steer, ly:
 function playBody(s: SkiState, terrain: ReturnType<typeof rider>['slope']['sampleTerrain'], thumbs: (t: number) => Sticks, seconds: number, each?: (read: ReturnType<ReturnType<typeof createTwoStick>['read']>) => void, board = false) {
   const reader = createTwoStick()
   for (let t = 0; t < seconds; t += 1 / 60) {
-    const read = reader.read(thumbs(t), t, 1, 'body', !s.grounded, !board, board)
+    const read = reader.read(thumbs(t), t, 1, 'body', !s.grounded, !board, true)
     const input: SkiInput = { steer: read.steer, brake: 0, tuck: read.tuck, jump: read.jump, noPop: read.noPop, pitch: read.pitch, legs: read.legs }
     for (let k = 0; k < 2; k++) {
       stepSkier(s, input, terrain, FIXED_DT, {})
@@ -433,7 +433,45 @@ describe('two-stick skis: the readout', () => {
   })
 })
 
-describe('steer + body: manuals on the snowboard', () => {
+describe('steer + body: flips', () => {
+  const fly = (windup: number, steer: number, pitch: number, seconds = 0.9) => {
+    const air = newAir(windup)
+    air.timeToLand = 5
+    for (let t = 0; t < seconds; t += FIXED_DT) stepRotation(air, { steer, pitch, grab: false, momentum: true }, FIXED_DT, false)
+    return air
+  }
+
+  it('the stick straight back flips even out of a thrown spin, and the spin eases off', () => {
+    const air = fly(1, 0, -1)
+    expect(Math.abs(air.flip)).toBeGreaterThan(3.5)
+    expect(Math.abs(air.spinRate)).toBeLessThan(0.1)
+    expect(air.corkTime).toBe(0)
+    // As much flip as with no spin thrown at all.
+    expect(Math.abs(air.flip)).toBeCloseTo(Math.abs(fly(0, 0, -1).flip), 5)
+  })
+
+  it('let go mid-flip, it carries round to upright and stops there without coasting past', () => {
+    const air = newAir(0)
+    air.timeToLand = 5
+    let past = 0
+    for (let t = 0; t < 2.5; t += FIXED_DT) {
+      stepRotation(air, { steer: 0, pitch: Math.abs(air.flip) < 5.4 && t < 2 ? -1 : 0, grab: false, momentum: true }, FIXED_DT, false)
+      past = Math.max(past, Math.abs(air.flip) - Math.PI * 2)
+    }
+    expect(Math.abs(air.flip)).toBeCloseTo(Math.PI * 2, 1)
+    expect(past).toBeLessThan(0.12)
+    expect(Math.abs(air.flipRate)).toBeLessThan(0.2)
+  })
+
+  it('let go, a spin still keeps going; on the diagonal it corks', () => {
+    expect(fly(1, 0, 0).spinRate).toBeCloseTo(FREESTYLE.spinRateMax, 5)
+    const cork = fly(1, 1, -1)
+    expect(cork.corkTime).toBeGreaterThan(0.3)
+    expect(Math.abs(cork.flip)).toBeLessThan(0.3)
+  })
+})
+
+describe('steer + body: manuals', () => {
   it('the right stick held partway back is a tail manual at speed, standing, and it scores when let go', () => {
     const { s, slope } = rider(10, 60)
     const names: string[] = []
@@ -485,11 +523,20 @@ describe('steer + body: manuals on the snowboard', () => {
     expect(air).toBe(true)
   })
 
-  it('on skis the same stick is weight on the tails, not a manual', () => {
+  it('skis manual and butter the same way: tails held partway back at speed, then the left stick right over', () => {
     const { s, slope } = rider(10, 60)
-    playBody(s, slope.sampleTerrain, () => body(0, 0, -0.5), 1)
-    expect(s.legs!.press).toBe(0)
-    expect(s.legs!.manual).toBe(false)
+    const names: string[] = []
+    let held = 0
+    let buttered = false
+    playBody(s, slope.sampleTerrain, (t) => body(t >= 1.2 && t < 2.65 ? 1 : 0, 0, t < 3 ? -(0.55 - 0.2 * (s.legs?.balance ?? 0)) : 0), 4.5, () => {
+      if (s.legs?.manual && s.legs.press === -1) held++
+      buttered ||= Boolean(s.legs?.buttering)
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    })
+    expect(held / 120).toBeGreaterThan(1)
+    expect(buttered).toBe(true)
+    expect(names).toEqual(['Tail Butter 360'])
+    expect(s.crashed).toBe(0)
   })
 })
 
