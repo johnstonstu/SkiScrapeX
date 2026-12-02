@@ -2,6 +2,19 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.83 (unreleased): Claim Jumper park expansion, first pass
+
+Claim Jumper is the featured park. First pass on layout and start points, for feedback before the jump, grab and landing flow pass.
+
+### Changed
+- **Claim Jumper drops in off Rookie's Trail.** The start is on the green traverse above the park and the line runs straight from there to the bottom, about 400 m and 130 m of drop. The first roll below the traverse is left empty.
+- **The big line down the middle.** A Mega table (40 m deck, 6.5 m lip) and a Big air table (34 m deck), two to two and a half times the Pro gap, hit at about 70 to 80 km/h, then two Pro gaps. Rows sit further apart than in the other parks.
+- **Prospector doglegs in on Claim Jumper's left.** It drops in off Rookie's Trail further along, crosses the slope and comes round onto a leg parallel to Claim Jumper, about 46 m over. The trail map follows the new line.
+
+### Added
+- **The long rail.** A 46 m rail down Claim Jumper's left lane, with a small side hit beside it partway down: miss the start and you can pop back on. With landing assist on, the air off the side hit is lined up onto the rail.
+- **The school bus.** A bus on the right lane three quarters of the way down, ridden on the roof like a giant box.
+
 ## 0.9.82 (unreleased): Second combined playtest build
 
 One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), snowboard manuals (steer + body), the Rider & gear page (0.9.80), broken cliff sides, and:
