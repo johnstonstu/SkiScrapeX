@@ -99,7 +99,7 @@ Ordered by what unblocks the most. Each is one or more patch releases.
 
 ### 0.8.8: Graphics that fit the machine (in progress, PR #71)
 
-Goal: the game runs on Stu's older MacBook and makes good use of his desktop.
+Goal: the game runs on an older Intel MacBook and makes good use of a strong desktop.
 
 - [x] Auto picks a level from the graphics chip; per-machine limit after a GPU reset or slow frames; messages instead of a blank screen; close-up snow detail off on Low.
 - [ ] Cost report: draw calls, triangles and programs at the five spots, at each level, 0.8.6 against 0.8.7, recorded in `docs/status.md`.
