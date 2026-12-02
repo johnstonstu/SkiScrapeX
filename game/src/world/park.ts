@@ -21,6 +21,11 @@ export interface FeatureSpec {
   lipDeg?: number
   deck?: number
   landingDeg?: number
+  /**
+   * How much the table climbs from the lip to the knuckle, metres above the slope it stands on: a big jump's
+   * table runs flatter than the hill, so its knuckle stands high and the landing under it is long and steep.
+   */
+  rise?: number
   /** Width of a jump or roller, or length of a rail or box. */
   width?: number
   length?: number
@@ -54,12 +59,31 @@ export interface PlacedFeature {
   row?: ParkRow
   /** Set on a feature that rides with another (the mini kicker beside a long rail): no sign column, no pacing. */
   companion?: boolean
+  /** A later feature in its lane's list for the row (see `LayoutSlot`): 1 for the second, and so on. */
+  listed?: number
   /** Jumps, set when the overlay is built: the lip in world space, where the deck ends (knuckle) and the landing ends (toe), metres along the axis. */
   lip?: { x: number; y: number; z: number }
   knuckle?: number
   toe?: number
   /** Jumps: lip speeds (m/s) that land between the knuckle and the toe, from the shape on this slope. */
   window?: [number, number]
+  /**
+   * Jumps, set when the overlay is built: the pad the jump is built on. The snow is filled up to one straight
+   * line down the axis, level across (see `gradeOf`), so the jump has the shape its window was worked out for
+   * and a cross slope under it does not tip riders off to one side.
+   */
+  grade?: JumpGrade
+  /** Metres of shaped snow before the feature's start and after its end (a jump's graded run-in and run-out). */
+  padBefore?: number
+  padAfter?: number
+}
+
+/** The straight, level pad under a jump: the reference line's height at the feature's start and its fall per metre. */
+export interface JumpGrade {
+  y0: number
+  tan: number
+  /** How far the line sits above the ground at the feature's start, metres. */
+  lift: number
 }
 
 /** Size presets for kickers, from small (about 4 m gap) to the Claim Jumper's big line. */
@@ -72,15 +96,17 @@ export const KICKERS: Record<'S' | 'M' | 'L' | 'XL', FeatureSpec> = {
 }
 
 /** Claim Jumper's biggest table: more lip, a longer gap and a long, steep landing for real air. */
-export const PRO_KICKER: FeatureSpec = { kind: 'kicker', label: 'Pro gap jump', height: 3.8, lipDeg: 25, deck: 16, landingDeg: 33, width: 16 }
+export const PRO_KICKER: FeatureSpec = { kind: 'kicker', label: 'Pro gap jump', height: 3.8, lipDeg: 25, deck: 16, landingDeg: 42, rise: 1, width: 16 }
 
 /**
  * The big line (Stu, 2026-12-02): tables two to two and a half times the Pro
  * gap, hit at 70 to 80 km/h for doubles. Lip speeds sit in the 60s km/h; the
- * ramp takes the rest. Decks of 34 and 40 m, long steep landings.
+ * ramp takes the rest. Decks of 34 and 40 m that climb a little off the hill to a high knuckle, and landings
+ * steeper than a real big air's (42 to 44 degrees; our airs hang longer): after three seconds of air a rider is coming down at 55, and
+ * anything flatter is a slap that takes a third of the speed.
  */
-export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table', height: 6, lipDeg: 25, deck: 34, landingDeg: 34, width: 20 }
-export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 35, width: 22 }
+export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table', height: 6, lipDeg: 25, deck: 34, landingDeg: 42, rise: 2.5, width: 20 }
+export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 44, rise: 3, width: 22 }
 
 /** A small, steep kicker for getting back onto a long rail from beside it. */
 export const SIDE_HIT: FeatureSpec = { kind: 'kicker', label: 'Rail side hit', height: 1.1, lipDeg: 22, deck: 0, landingDeg: 26, width: 2.4 }
@@ -127,9 +153,10 @@ export const FEATURES: Record<string, FeatureSpec> = {
  * to the rider's left and the third in the lane to the right. Every park
  * keeps the same plan (Stu, 2026-11-27): ride straight and the main line
  * flows from feature to feature with no turning; the left lane is the jib
- * line and the right lane the bigger jumps, a turn away.
+ * line and the right lane the bigger jumps, a turn away. A side lane's entry
+ * may be a list: features one after another down that lane, beside a long main jump.
  */
-export type LayoutSlot = string | string[]
+export type LayoutSlot = string | (string | string[])[]
 
 export interface ParkLayout {
   id: string
@@ -139,6 +166,18 @@ export interface ParkLayout {
   runIn?: number
   /** Least metres of flat snow between rows; `MIN_GAP` when unset. */
   gap?: number
+  /**
+   * Size each jump's table to the speed a coasting rider brings to it, instead of slowing the rider to suit the
+   * jump (Stu, 2026-12-02: speeds toward the end of Claim Jumper felt high and low). The lip and landing keep
+   * their angles; the table, the lip's height and the landing grow or shrink together (`fitJump`).
+   */
+  fit?: boolean
+  /**
+   * How far down their row the shorter side-lane features start, as a share of the room the row's longest
+   * feature leaves them (0 level with its start, 1 level with its end). Part way down gives a rider landing the
+   * main line room to cut across to a side feature, and back again after it.
+   */
+  stagger?: number
 }
 
 /** Swappable lineups. Each park picks one; the menu can switch them live. */
@@ -170,15 +209,20 @@ export const LAYOUTS: ParkLayout[] = [
     label: 'Claim Jumper',
     // Stu (2026-12-02): drop in off Rookie's Trail, leave the first roller empty, then the big line straight
     // down the middle (a Mega and a Big table at 70-80 km/h, then Pro tables at 55-65), the long rail with its
-    // side hit on the left, smaller tables and the school bus on the right. Rows spread out a little more than the other parks.
-    runIn: 70,
-    gap: 16,
+    // side hit on the left, smaller tables and the school bus on the right. Rows spread out more than the other
+    // parks: tables this long take three rows to fill the line, and the room between them is for changing lanes.
+    runIn: 80,
+    gap: 28,
+    // Tables sized to the speed you bring, and the side features part way down each row so there is room to
+    // cut across to them after a landing (Stu, 2026-12-02).
+    fit: true,
+    stagger: 0.6,
     features: [
-      ['kickerMega', 'longRail', 'kickerL'],
-      ['kickerBig', 'downRail', 'kickerXL'],
-      ['kickerPro', 'flatDownRail', 'kickerL'],
+      ['kickerMega', 'longRail', 'kickerPro'],
+      // Two rails fit down the left beside the Big table.
+      ['kickerBig', ['downRail', 'rail'], 'kickerPro'],
       // The school bus on the right, three quarters of the way down.
-      ['kickerPro', 'rail', 'bus'],
+      ['kickerPro', 'flatDownRail', 'bus'],
     ],
   },
   {
@@ -663,7 +707,12 @@ export function dropInSpawn(site: ParkSite): { x: number; z: number; heading: nu
 export function placeFeatures(site: ParkSite, layoutId: string, heightAt?: (x: number, z: number) => number): PlacedFeature[] {
   const layout = LAYOUTS.find((l) => l.id === layoutId) ?? LAYOUTS[0]
   const line = site.featureLine ?? site.line
-  return placeLineup(line, layout.features, undefined, heightAt ? { heightAt, entrySpeed: site.entrySpeed ?? DROP_IN_SPEED, runIn: layout.runIn, gap: layout.gap } : undefined)
+  return placeLineup(
+    line,
+    layout.features,
+    undefined,
+    heightAt ? { heightAt, entrySpeed: site.entrySpeed ?? DROP_IN_SPEED, runIn: layout.runIn, gap: layout.gap, fit: layout.fit, stagger: layout.stagger } : undefined,
+  )
 }
 
 /** The demo park's lineup: a long progression from rollers to XL jumps, with a jib between most kickers. */
@@ -693,8 +742,25 @@ export function featureWidth(spec: FeatureSpec): number {
   }
   // A jump's snow runs on down its side walls (see `overlayHeight`): count them, so the flat between lanes is real
   // flat and a rider beside a wide, tall table is not thrown off its wall (2026-12-02).
-  const wall = spec.kind === 'kicker' || spec.kind === 'stepDown' ? (spec.height ?? 1) / 1.6 : 0
-  return (spec.width ?? 6) + 2 * wall
+  return spec.kind === 'kicker' || spec.kind === 'stepDown' ? 2 * jumpHalfReach(spec) : spec.width ?? 6
+}
+
+/**
+ * How far a jump's snow reaches from its axis on flat ground: the wall beside the deck, or the wider landing
+ * and its gentler shoulder half way down, whichever is further.
+ */
+function jumpHalfReach(spec: FeatureSpec): number {
+  const half = (spec.width ?? 6) / 2
+  const height = (spec.height ?? 1) + (spec.rise ?? 0)
+  return Math.max(half + height / WALL_SLOPE, half * (1 + (LANDING_FAN - 1) / 2) + height / 2 / SHOULDER_SLOPE)
+}
+
+/**
+ * How far a side-lane feature's snow reaches toward the main line, metres. A rail's side hit stands on its
+ * outer side, so on the inner side the rail needs only its own take-on ramp.
+ */
+function innerHalf(spec: FeatureSpec): number {
+  return isSlide(spec) && spec.sideHit ? Math.max(2.8, (spec.width ?? 0) + 0.6) / 2 : featureWidth(spec) / 2
 }
 
 /** One row of side-by-side choices along a park's axis. */
@@ -726,8 +792,8 @@ export function laneOffsets(rows: FeatureSpec[][]): { left: number; right: numbe
   let right = LANE_SPACING
   for (const [main, l, r] of rows) {
     const half = featureWidth(main) / 2
-    if (l) left = Math.max(left, half + featureWidth(l) / 2 + LANE_GAP)
-    if (r) right = Math.max(right, half + featureWidth(r) / 2 + LANE_GAP)
+    if (l) left = Math.max(left, half + innerHalf(l) + LANE_GAP)
+    if (r) right = Math.max(right, half + innerHalf(r) + LANE_GAP)
   }
   return { left, right }
 }
@@ -745,7 +811,8 @@ export function laneOffset(lane: number, offsets: { left: number; right: number 
 export function featureReach(spec: FeatureSpec): number {
   if (isSlide(spec)) return Math.max(2.5, (spec.width ?? 0) + 0.6) / 2 + 2
   if (spec.kind === 'halfpipe') return pipeHalfWidth(spec) + 2
-  return (spec.width ?? 6) / 2 + Math.max(2, (spec.height ?? 1) / 1.6 + 0.5)
+  if (spec.kind === 'kicker' || spec.kind === 'stepDown') return Math.max((spec.width ?? 6) / 2 + 2, jumpHalfReach(spec) + 0.5)
+  return (spec.width ?? 6) / 2 + 2
 }
 
 /** Pacing input for `placeLineup`: the ground under the line and the speed the rider starts with. */
@@ -755,7 +822,12 @@ export interface Pacing {
   /** Least run-in before the first row and least gap between rows, metres (see `ParkLayout`). */
   runIn?: number
   gap?: number
+  fit?: boolean
+  stagger?: number
 }
+
+/** Least metres of snow between two features listed one after another in a lane. */
+const LANE_LIST_GAP = 12
 
 /** Metres of run-in from the drop-in to the first feature, and the least room between features. */
 const RUN_IN = 24
@@ -768,13 +840,24 @@ const MIN_GAP = 10
  */
 export function placeLineup(line: Point2[], featureIds: LayoutSlot[], gap?: number, pacing?: Pacing): PlacedFeature[] {
   const total = polylineLength(line)
-  const rows = featureIds
-    .map((slot) => (Array.isArray(slot) ? slot : [slot]).map((id) => FEATURES[id]).filter(Boolean))
+  // A lane's entry may itself be a list: features one after another down that lane, beside the row's main jump.
+  const lanes = featureIds
+    .map((slot) =>
+      (Array.isArray(slot) ? slot : [slot])
+        .map((entry) => (Array.isArray(entry) ? entry : [entry]).map((id) => FEATURES[id]).filter(Boolean))
+        .filter((list) => list.length > 0),
+    )
     .filter((row) => row.length > 0)
-  const footprints = rows.map((row) => Math.max(...row.map((spec) => footprintOf(spec))))
+  const rows = lanes.map((row) => row.map((list) => list[0]))
+  let footprints = rows.map((row) => Math.max(...row.map((spec) => footprintOf(spec))))
   let starts: number[]
-  if (pacing) starts = pacedRows(line, rows, pacing)
-  else {
+  /** Coasting speed at each row's start, m/s (paced lineups). */
+  let speeds: number[] = []
+  if (pacing) {
+    // Pacing may swap a row's main jump for one fitted to the speed there (`Pacing.fit`).
+    ;({ starts, speeds } = pacedRows(line, rows, pacing))
+    footprints = rows.map((row) => Math.max(...row.map((spec) => footprintOf(spec))))
+  } else {
     const used = footprints.reduce((a, b) => a + b, 0)
     gap ??= Math.max(14, (total - 40 - used) / Math.max(1, rows.length))
     starts = []
@@ -785,40 +868,97 @@ export function placeLineup(line: Point2[], featureIds: LayoutSlot[], gap?: numb
       at += footprints[i] + gap
     }
   }
-  const offsets = laneOffsets(rows)
-  const edge = (lane: number) =>
-    Math.max(...rows.map((row) => (row[lane] ? Math.abs(laneOffset(lane, offsets)) + featureWidth(row[lane]) / 2 : featureWidth(row[0]) / 2)))
-  const leftEdge = edge(1)
-  const rightEdge = edge(2)
-  const placed: PlacedFeature[] = []
-  starts.forEach((at, i) => {
-    const row = rows[i]
-    const [x, z] = pointAlong(line, at)
-    const [x2, z2] = pointAlong(line, at + Math.min(footprints[i], 10))
-    const length = Math.hypot(x2 - x, z2 - z) || 1
-    const dirX = (x2 - x) / length
-    const dirZ = (z2 - z) / length
-    const sideX = -dirZ
-    const sideZ = dirX
-    const shared: ParkRow = { index: i, x, z, dirX, dirZ, ...offsets, leftEdge, rightEdge }
-    row.forEach((spec, lane) => {
-      const lateral = laneOffset(lane, offsets)
-      const fx = x + sideX * lateral
-      const fz = z + sideZ * lateral
-      placed.push({
-        spec,
-        x: fx,
-        z: fz,
-        dirX,
-        dirZ,
-        lane,
-        row: shared,
-        footprint: footprints[i],
-        halfWidth: featureReach(spec),
+  /** Place every row with the lanes this far out; `fitted` gets each row as placed (side jumps sized to their speed). */
+  const place = (offsets: { left: number; right: number }, fitted: FeatureSpec[][]) => {
+    const placed: PlacedFeature[] = []
+    const shared: ParkRow[] = []
+    starts.forEach((at, i) => {
+      const row = rows[i]
+      const [x, z] = pointAlong(line, at)
+      const [x2, z2] = pointAlong(line, at + Math.min(footprints[i], 10))
+      const length = Math.hypot(x2 - x, z2 - z) || 1
+      const dirX = (x2 - x) / length
+      const dirZ = (z2 - z) / length
+      const sideX = -dirZ
+      const sideZ = dirX
+      const here: ParkRow = { index: i, x, z, dirX, dirZ, ...offsets, leftEdge: 0, rightEdge: 0 }
+      shared.push(here)
+      fitted[i] = row.slice()
+      row.forEach((first, lane) => {
+        const lateral = laneOffset(lane, offsets)
+        const list = [first, ...(lane > 0 ? (lanes[i][lane] ?? []).slice(1) : [])]
+        // Later features in a lane are dropped while the lane's list is longer than the row's main jump leaves room for.
+        let room = footprints[i] - list.reduce((sum, spec) => sum + footprintOf(spec), 0)
+        while (list.length > 1 && room < (list.length - 1) * LANE_LIST_GAP) room += footprintOf(list.pop()!)
+        // A side feature shorter than the row's longest starts part way down the row (see `ParkLayout.stagger`);
+        // a list of them is spread down it, with the longer waits before each and a shorter one after the last.
+        const stagger = lane > 0 ? pacing?.stagger ?? 0 : 0
+        const step = list.length > 1 ? (room * 2) / (2 * list.length + 1) : Math.max(0, room) * stagger
+        let down = 0
+        list.forEach((listed, n) => {
+          let spec = listed
+          down += n === 0 || list.length > 1 ? step : 0
+          const fitting = n === 0 && lane > 0 && pacing?.fit && isJump(spec) && speeds[i] !== undefined
+          if (fitting && list.length === 1) {
+            // As on the main line: the first spot down the lane where the pad sits well.
+            let best = Infinity
+            let bestDown = down
+            for (let d = down; d <= down + PAD_SEARCH && at + d + footprintOf(spec) <= total - 5; d += 3) {
+              const px = x + sideX * lateral + dirX * d
+              const pz = z + sideZ * lateral + dirZ * d
+              const fault = padFault(gradeOf(spec, px, pz, dirX, dirZ, pacing.heightAt), px, pz, dirX, dirZ, pacing.heightAt)
+              if (fault < best - 0.05) ((best = fault), (bestDown = d))
+              if (fault <= 1) break
+            }
+            down = bestDown
+          }
+          const fx = x + sideX * lateral + dirX * down
+          const fz = z + sideZ * lateral + dirZ * down
+          if (fitting) {
+            // Coast down the lane from level with the row's start to this jump, then fit it to that speed
+            // (unless that would run it off the bottom of the park).
+            const h = (u: number) => pacing.heightAt(x + sideX * lateral + dirX * u, z + sideZ * lateral + dirZ * u)
+            let v2 = speeds[i] ** 2
+            for (let u = 0; u < down; u += 1) v2 = coast(v2, h(u) - h(u + 1), 1)
+            const sized = fitJump(spec, fx, fz, dirX, dirZ, pacing.heightAt, v2)
+            if (at + down + footprintOf(sized) <= total - 5) spec = sized
+            fitted[i][lane] = spec
+          }
+          placed.push({
+            spec,
+            x: fx,
+            z: fz,
+            dirX,
+            dirZ,
+            lane,
+            row: here,
+            // A side feature may start part way down the row: its own length, not the row's.
+            footprint: lane > 0 ? footprintOf(spec) : footprints[i],
+            halfWidth: featureReach(spec),
+            ...(n > 0 ? { listed: n } : {}),
+          })
+          if (spec.sideHit) placed.push(sideHitFor(spec, fx, fz, dirX, dirZ, lane, here))
+          down += footprintOf(listed)
+        })
       })
-      if (spec.sideHit) placed.push(sideHitFor(spec, fx, fz, dirX, dirZ, lane, shared))
     })
-  })
+    // The park's outer edges, from the features as placed.
+    const all = [...fitted.filter(Boolean), ...rows.slice(starts.length)]
+    const edge = (lane: number) =>
+      Math.max(...all.map((row) => (row[lane] ? Math.abs(laneOffset(lane, offsets)) + featureWidth(row[lane]) / 2 : featureWidth(row[0]) / 2)))
+    const leftEdge = edge(1)
+    const rightEdge = edge(2)
+    for (const row of shared) Object.assign(row, { leftEdge, rightEdge })
+    return placed
+  }
+  let fitted: FeatureSpec[][] = []
+  let placed = place(laneOffsets(rows), fitted)
+  if (pacing?.fit) {
+    // Side jumps sized to their speed can be wider than the ones listed: set the lanes out again for those.
+    const sized = [...fitted, ...rows.slice(starts.length)]
+    fitted = []
+    placed = place(laneOffsets(sized), fitted)
+  }
   return placed
 }
 
@@ -889,22 +1029,36 @@ const SLIDE_SPEED: [number, number] = [4, 10]
  * dropped. Landings lose a little speed; the rest of a feature rides like
  * the slope under it.
  */
-function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): number[] {
+function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): { starts: number[]; speeds: number[] } {
   const total = polylineLength(line)
   const h = (s: number) => {
     const [x, z] = pointAlong(line, s)
     return pacing.heightAt(x, z)
   }
   const starts: number[] = []
+  const speeds: number[] = []
+  /** The jump as it would stand at `at` metres down the line: its pad and the lip speed a coasting rider brings. */
+  const jumpAt = (spec: FeatureSpec, at: number, speed2: number) => {
+    const [x, z] = pointAlong(line, at)
+    const [x2, z2] = pointAlong(line, at + 10)
+    const length = Math.hypot(x2 - x, z2 - z) || 1
+    const grade = gradeOf(spec, x, z, (x2 - x) / length, (z2 - z) / length, pacing.heightAt)
+    const ramp = kickerRamp(spec, grade.baseDeg).ramp
+    // Up the transition: the lip stands `height` above the pad at the end of the ramp.
+    const lip = Math.sqrt(coast(speed2, grade.tan * ramp - grade.lift - (spec.height ?? 1), ramp))
+    return { grade, lip, x, z, dirX: (x2 - x) / length, dirZ: (z2 - z) / length }
+  }
   let s = 0
   let v2 = pacing.entrySpeed ** 2
   let earliest = pacing.runIn ?? RUN_IN
   for (const row of rows) {
-    const main = row[0]
-    const footprint = Math.max(...row.map((spec) => footprintOf(spec)))
+    let main = row[0]
+    let footprint = Math.max(...row.map((spec) => footprintOf(spec)))
     let chosen = -1
     let bestLip = -1
     let bestAt = -1
+    /** Fitted layouts: workable places so far, with how well a pad sits at each (`padFault`) and the speed there. */
+    const spots: { at: number; fault: number; v2: number }[] = []
     const advance = (to: number) => {
       for (; s < to; s += 1) v2 = coast(v2, h(s) - h(s + 1), 1)
     }
@@ -912,14 +1066,21 @@ function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): numbe
       advance(at)
       const v = Math.sqrt(v2)
       if (isJump(main)) {
-        const base = (Math.atan(Math.max(0, (h(at) - h(at + 8)) / 8)) * 180) / Math.PI
-        const [lo, hi] = jumpWindow(main, base)
-        const ramp = kickerRamp(main, base).ramp
-        // Up the transition: the lip is `height` above the slope at the end of the ramp.
-        const lip = Math.sqrt(coast(v2, h(at) - h(at + ramp) - (main.height ?? 1), ramp))
-        if (lip >= lo + (hi - lo) * 0.45 || lip > hi) {
-          chosen = at
-          break
+        // A fitted layout sizes the jump to the speed here, so it goes at the first place that works at all.
+        const here = jumpAt(main, at, v2)
+        const sized = pacing.fit ? fitJump(main, here.x, here.z, here.dirX, here.dirZ, pacing.heightAt, v2) : main
+        const { grade, lip } = sized === main ? here : jumpAt(sized, at, v2)
+        const [lo, hi] = jumpWindow(sized, grade.baseDeg)
+        if (lip >= lo + (hi - lo) * (pacing.fit ? 0.3 : 0.45) || lip > hi) {
+          // On a hump or below a bench the pad sits badly: look a little further down for a better spot.
+          const fault = pacing.fit ? padFault(grade, here.x, here.z, here.dirX, here.dirZ, pacing.heightAt) : 0
+          if (pacing.fit) spots.push({ at, fault, v2 })
+          if (fault <= 1 || at >= spots[0].at + PAD_SEARCH) {
+            chosen = at
+            break
+          }
+          at += 2
+          continue
         }
         if (lip > bestLip) ((bestLip = lip), (bestAt = lip >= lo ? at : -1))
       } else if (isSlide(main)) {
@@ -933,49 +1094,142 @@ function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): numbe
         break
       }
     }
+    if (spots.length) {
+      // The first place whose pad sits close to the hill, else the one that sits closest.
+      const spot = spots.find((c) => c.fault <= 1) ?? spots.reduce((a, b) => (b.fault < a.fault - 0.05 ? b : a))
+      chosen = spot.at
+      s = spot.at
+      v2 = spot.v2
+    }
     if (chosen < 0) chosen = bestAt
     if (chosen < 0) break
     advance(chosen)
+    if (pacing.fit && isJump(main)) {
+      const here = jumpAt(main, chosen, v2)
+      const sized = fitJump(main, here.x, here.z, here.dirX, here.dirZ, pacing.heightAt, v2)
+      // Never sized off the bottom of the park.
+      if (chosen + footprintOf(sized) <= total - 5) main = row[0] = sized
+      footprint = Math.max(...row.map((spec) => footprintOf(spec)))
+    }
     starts.push(chosen)
+    speeds.push(Math.sqrt(v2))
     // Through the feature: like the slope, less what the landing or the slide takes.
     advance(chosen + footprint)
     v2 *= isJump(main) ? 0.9 : isSlide(main) ? 0.92 : 0.97
     earliest = chosen + footprint + (pacing.gap ?? MIN_GAP)
   }
-  return starts
+  return { starts, speeds }
+}
+
+/**
+ * How badly a jump's pad sits at a spot, 1 or less being fine: how far it stands over the hill at its start
+ * (`PAD_LIFT_FINE` metres), and how sharply the hill rolls away in the run-in above it (`PAD_ROLL_FINE` degrees
+ * over 8 m). Below a bench the hill drops away, a rider at 70 km/h leaves the snow there and comes down 30 m
+ * on, in the takeoff. A bench under the takeoff itself is fine: the lip stands on its edge. Fitted jumps look
+ * `PAD_SEARCH` metres down for a better spot.
+ */
+const PAD_LIFT_FINE = 1.6
+const PAD_ROLL_FINE = 8
+const PAD_SEARCH = 24
+function padFault(grade: { lift: number }, x: number, z: number, dirX: number, dirZ: number, heightAt: (x: number, z: number) => number): number {
+  const y = (u: number) => heightAt(x + dirX * u, z + dirZ * u)
+  let roll = 0
+  for (let u = -36; u <= -4; u += 2) {
+    const turn = Math.atan((y(u) - y(u + 4)) / 4) - Math.atan((y(u - 4) - y(u)) / 4)
+    if (Number.isFinite(turn)) roll = Math.max(roll, (turn * 180) / Math.PI)
+  }
+  return Math.max(grade.lift / PAD_LIFT_FINE, roll / PAD_ROLL_FINE)
+}
+
+/** A fitted jump is never smaller or bigger than this share of its own table length. */
+const FIT_SCALE: [number, number] = [0.6, 2.4]
+
+/** The jump at `scale` times its size: the table by the scale, the lip's height by its root, so the landing grows too. */
+function scaledJump(spec: FeatureSpec, scale: number): FeatureSpec {
+  const tall = Math.sqrt(scale)
+  return {
+    ...spec,
+    deck: Math.round((spec.deck ?? 0) * scale * 2) / 2,
+    height: Math.round((spec.height ?? 1) * tall * 10) / 10,
+    ...(spec.rise ? { rise: Math.round(spec.rise * tall * 10) / 10 } : {}),
+  }
+}
+
+/**
+ * The jump made bigger or smaller so a rider coasting in at `speed2` (m/s squared, at the jump's start) lands
+ * the middle of its window: a longer table, a taller lip and with it a longer landing, as a park crew builds
+ * for a faster run-in. Left alone when it already suits, or when it cannot be made to.
+ */
+export function fitJump(spec: FeatureSpec, x: number, z: number, dirX: number, dirZ: number, heightAt: (x: number, z: number) => number, speed2: number): FeatureSpec {
+  if ((spec.deck ?? 0) <= 0) return spec
+  /** How far the coasting lip speed sits from the middle of the window at this scale, m/s (positive: too fast for it). */
+  const miss = (scale: number) => {
+    const tried = scale === 1 ? spec : scaledJump(spec, scale)
+    const grade = gradeOf(tried, x, z, dirX, dirZ, heightAt)
+    const ramp = kickerRamp(tried, grade.baseDeg).ramp
+    const lip = Math.sqrt(coast(speed2, grade.tan * ramp - grade.lift - (tried.height ?? 1), ramp))
+    const [lo, hi] = jumpWindow(tried, grade.baseDeg)
+    return lip - (lo + hi) / 2
+  }
+  const now = miss(1)
+  if (Math.abs(now) < 0.5) return spec
+  let lo = now > 0 ? 1 : FIT_SCALE[0]
+  let hi = now > 0 ? FIT_SCALE[1] : 1
+  for (let i = 0; i < 9; i++) {
+    const mid = (lo + hi) / 2
+    if (miss(mid) > 0) lo = mid
+    else hi = mid
+  }
+  return scaledJump(spec, (lo + hi) / 2)
 }
 
 /**
  * Where a straight air off a jump comes down, metres along the feature's
  * axis, for a lip speed (m/s) on a slope of `baseDeg`, plus an optional pop
- * (m/s, up). Drag is left out: over a second of air it is a few per cent.
+ * (m/s, up). With the sim's upright air drag: over the three seconds a Mega
+ * table's air lasts it takes 8 m off the flight, which without it put the
+ * middle of the window on the knuckle (2026-12-02).
  */
 export function landingAt(spec: FeatureSpec, baseDeg: number, speed: number, pop = 0): number {
   const probe: PlacedFeature = { spec, x: 0, z: 0, dirX: 1, dirZ: 0, footprint: footprintOf(spec, baseDeg), halfWidth: 20, baseDeg }
   const tanBase = Math.tan((baseDeg * Math.PI) / 180)
   const { ramp } = kickerRamp(spec, baseDeg)
-  const y0 = (spec.height ?? 1) - ramp * tanBase
   const lip = ((spec.lipDeg ?? 25) * Math.PI) / 180
-  const vu = speed * Math.cos(lip)
-  const vy = speed * Math.sin(lip) + pop
-  for (let t = 0.02; t < 6; t += 0.005) {
-    const u = ramp + vu * t
-    const y = y0 + vy * t - 0.5 * G * t * t
-    if (y <= overlayHeight(probe, u, 0) - u * tanBase) return u
+  let u = ramp
+  let y = (spec.height ?? 1) - ramp * tanBase
+  let vu = speed * Math.cos(lip)
+  let vy = speed * Math.sin(lip) + pop
+  const dt = 0.005
+  for (let t = dt; t < 8; t += dt) {
+    const drag = DRAG_K * Math.hypot(vu, vy) * dt
+    vu -= vu * drag
+    vy -= vy * drag + G * dt
+    u += vu * dt
+    y += vy * dt
+    if (t > 0.02 && y <= overlayHeight(probe, u, 0) - u * tanBase) return u
   }
   return Infinity
 }
 
 /** Knuckle (end of the deck) and toe (bottom of the landing), metres along a jump's axis. */
 export function jumpShape(spec: FeatureSpec, baseDeg: number): { ramp: number; knuckle: number; toe: number } {
-  const { ramp } = kickerRamp(spec, baseDeg)
-  const knuckle = ramp + (spec.deck ?? 0)
-  const deckHeight = spec.kind === 'stepDown' ? (spec.height ?? 1) * 0.4 : spec.height ?? 1
-  return { ramp, knuckle, toe: knuckle + deckHeight / Math.tan(relativeLanding(spec, baseDeg)) }
+  const { ramp, toe } = kickerShape(spec, baseDeg)
+  return { ramp, knuckle: ramp + (spec.deck ?? 0), toe }
 }
 
-/** The sweet spot starts this share of the deck before the knuckle: landing on the end of the deck rides away fine. */
+/**
+ * The sweet spot starts this share of the deck before the knuckle, and never more than `SWEET_DECK_MOST` metres
+ * before it: landing on the very end of the deck rolls over the knuckle and rides away fine. On a 40 m table a
+ * share alone reached 12 m up the deck, so the assist flew riders onto flat snow and they lost half their speed
+ * (Stu, 2026-12-02: speeds high and low).
+ */
 const SWEET_DECK = 0.3
+const SWEET_DECK_MOST = 1.5
+
+/** Where a jump's sweet spot starts, metres along its axis: just before the knuckle. */
+function sweetFrom(spec: FeatureSpec, knuckle: number): number {
+  return knuckle - Math.min((spec.deck ?? 0) * SWEET_DECK, SWEET_DECK_MOST)
+}
 
 /**
  * Lip speeds (m/s) that come down in the sweet spot: from the end of the
@@ -984,7 +1238,7 @@ const SWEET_DECK = 0.3
  */
 export function jumpWindow(spec: FeatureSpec, baseDeg: number): [number, number] {
   const { knuckle, toe } = jumpShape(spec, baseDeg)
-  const near = knuckle - (spec.deck ?? 0) * SWEET_DECK
+  const near = sweetFrom(spec, knuckle)
   const far = toe
   const solve = (target: number) => {
     let lo = 1
@@ -1005,7 +1259,7 @@ export type JumpOutcome = 'cased' | 'sweet' | 'overshot'
 export function jumpOutcome(f: PlacedFeature, x: number, z: number): JumpOutcome | null {
   if (f.knuckle === undefined || f.toe === undefined) return null
   const u = (x - f.x) * f.dirX + (z - f.z) * f.dirZ
-  if (u < f.knuckle - (f.spec.deck ?? 0) * SWEET_DECK - 0.3) return 'cased'
+  if (u < sweetFrom(f.spec, f.knuckle) - 0.3) return 'cased'
   if (u > f.toe + 0.8) return 'overshot'
   return 'sweet'
 }
@@ -1054,11 +1308,13 @@ export function rowSignSpots(features: readonly PlacedFeature[]): ParkSignSpot[]
       z: row.z + row.dirZ * u + row.dirX * v,
       yaw: Math.atan2(-row.dirX, -row.dirZ),
       columns: members
-        .slice()
+        .filter((f) => !f.listed)
         .sort((a, b) => order.indexOf(a.lane ?? 0) - order.indexOf(b.lane ?? 0))
         .map((f) => {
           const [name, detail] = featureSign(f)
-          return { lane: f.lane ?? 0, name, detail, slide: isSlide(f.spec) }
+          // One column per lane: features further down the same lane join the first one's name.
+          const later = members.filter((m) => m.listed && m.lane === f.lane).sort((a, b) => a.listed! - b.listed!)
+          return { lane: f.lane ?? 0, name: [name, ...later.map((m) => m.spec.label)].join(' + '), detail, slide: isSlide(f.spec) }
         }),
     })
   }
@@ -1108,13 +1364,10 @@ export function parkSignSides(sites: readonly Pick<ParkSite, 'line' | 'featureLi
 }
 
 export function footprintOf(spec: FeatureSpec, baseDeg = 0): number {
-  const h = spec.height ?? 1
   switch (spec.kind) {
     case 'kicker':
-    case 'stepDown': {
-      const { ramp } = kickerRamp(spec, baseDeg)
-      return ramp + (spec.deck ?? 0) + h / Math.tan(relativeLanding(spec, baseDeg)) + 3
-    }
+    case 'stepDown':
+      return kickerShape(spec, baseDeg).end + 1
     case 'roller':
       return spec.length ?? 12
     case 'halfpipe':
@@ -1136,11 +1389,99 @@ function relativeLanding(spec: FeatureSpec, baseDeg: number): number {
   return (Math.max(8, (spec.landingDeg ?? 27) - baseDeg) * Math.PI) / 180
 }
 
-function kickerRamp(spec: FeatureSpec, baseDeg = 0): { radius: number; ramp: number } {
-  const h = spec.height ?? 1
+/** A jump's landing is this much wider at its toe than its takeoff (Stu, 2026-12-02: land a little more on all sides). */
+export const LANDING_FAN = 1.35
+/** Side slopes, rise over run: steep walls beside the takeoff and deck, a shoulder you can ride off beside the landing. */
+const WALL_SLOPE = 1.6
+const SHOULDER_SLOPE = 0.9
+
+/**
+ * A jump's profile along its axis, as a park builder shapes one (Stu, 2026-12-02: "look at what real ski jumps
+ * look like"): a circular transition, a straight last stretch to the lip, the table, a knuckle rolled over a
+ * few metres, a landing at one pitch, and a long transition out. Heights are above the reference slope.
+ */
+interface KickerShape {
+  radius: number
+  /** Where the arc ends and the straight stretch to the lip starts, and the lip itself, metres along the axis. */
+  arc: number
+  ramp: number
+  lipTan: number
+  height: number
+  deckHeight: number
+  /** The table's climb per metre from the lip to the knuckle (see `FeatureSpec.rise`). */
+  climb: number
+  /** The knuckle's rounding, from and to, the table's height where it starts and the landing's where it ends. */
+  roundFrom: number
+  roundTo: number
+  roundTop: number
+  landTop: number
+  land: number
+  /** The landing's run-out: where it starts easing, the toe (where the landing line meets the slope) and where it ends. */
+  outFrom: number
+  toe: number
+  end: number
+}
+
+const shapes = new WeakMap<FeatureSpec, { baseDeg: number; shape: KickerShape }>()
+
+function kickerShape(spec: FeatureSpec, baseDeg = 0): KickerShape {
+  const cached = shapes.get(spec)
+  if (cached && cached.baseDeg === baseDeg) return cached.shape
+  const height = spec.height ?? 1
   const lip = relativeLip(spec, baseDeg)
-  const radius = h / (1 - Math.cos(lip))
-  return { radius, ramp: radius * Math.sin(lip) }
+  const lipTan = Math.tan(lip)
+  // The last stretch to the lip is straight, about a ski length on a big jump, so the takeoff is not still curving.
+  const straight = Math.min(Math.max(0.6, 0.45 * height), 2.5, (0.6 * height) / lipTan)
+  const radius = (height - straight * lipTan) / (1 - Math.cos(lip))
+  const arc = radius * Math.sin(lip)
+  const ramp = arc + straight
+  const deck = spec.deck ?? 0
+  // A step-down drops to a deck lower than the lip.
+  const deckHeight = spec.kind === 'stepDown' ? height * 0.4 : height
+  const land = Math.tan(relativeLanding(spec, baseDeg))
+  const climb = spec.kind === 'stepDown' || deck <= 0 ? 0 : (spec.rise ?? 0) / deck
+  // The knuckle rolls over: longer on a big table, never more than half the deck or a third of the landing.
+  const after = Math.min(Math.max(1, 0.1 * deck + 0.8), 4, (0.3 * (deckHeight + (spec.rise ?? 0))) / land)
+  const before = Math.min(after, deck * 0.5)
+  const roundFrom = ramp + deck - before
+  const roundTo = ramp + deck + after
+  // Over the roll the slope turns from the table's climb to the landing's pitch.
+  const roundTop = deckHeight + climb * (roundFrom - ramp)
+  const landTop = roundTop + climb * (roundTo - roundFrom) - ((land + climb) * (roundTo - roundFrom)) / 2
+  const toe = roundTo + landTop / land
+  const out = Math.max(0.3, Math.min(Math.max(1.5, 0.3 * (toe - ramp - deck)), 7, toe - roundTo - 0.2))
+  const shape = { radius, arc, ramp, lipTan, height, deckHeight, climb, roundFrom, roundTo, roundTop, landTop, land, outFrom: toe - out, toe, end: toe + out }
+  shapes.set(spec, { baseDeg, shape })
+  return shape
+}
+
+/** Height of the jump's centre line above the reference slope, `u` metres along its axis. */
+function kickerHeight(spec: FeatureSpec, k: KickerShape, u: number): number {
+  if (u <= 0 || u >= k.end) return 0
+  if (u <= k.arc) return k.radius - Math.sqrt(Math.max(0, k.radius * k.radius - u * u))
+  if (u <= k.ramp) return k.height - (k.ramp - u) * k.lipTan
+  if (u < k.roundFrom) return spec.kind === 'stepDown' ? (u > k.ramp + 0.6 ? k.deckHeight : k.height) : k.height + k.climb * (u - k.ramp)
+  if (u <= k.roundTo) return k.roundTop + k.climb * (u - k.roundFrom) - ((k.land + k.climb) * (u - k.roundFrom) ** 2) / (2 * (k.roundTo - k.roundFrom))
+  if (u <= k.outFrom) return k.landTop - k.land * (u - k.roundTo)
+  return (k.land * (k.end - u) ** 2) / (2 * (k.end - k.outFrom))
+}
+
+/** Half the width of the jump's top, `u` metres along: the takeoff's width to the knuckle, then fanning out down the landing. */
+function kickerHalf(spec: FeatureSpec, k: KickerShape, u: number): number {
+  const half = (spec.width ?? 6) / 2
+  const t = Math.max(0, Math.min(1, (u - k.roundFrom) / (k.toe - k.roundFrom)))
+  return half * (1 + (LANDING_FAN - 1) * t)
+}
+
+/** The side slope beside the top at `u`: a wall to the knuckle, easing to the landing's shoulder. */
+function kickerSide(k: KickerShape, u: number): number {
+  const t = Math.max(0, Math.min(1, (u - k.roundFrom) / (k.roundTo - k.roundFrom)))
+  return WALL_SLOPE + (SHOULDER_SLOPE - WALL_SLOPE) * t
+}
+
+function kickerRamp(spec: FeatureSpec, baseDeg = 0): { radius: number; ramp: number } {
+  const { radius, ramp } = kickerShape(spec, baseDeg)
+  return { radius, ramp }
 }
 
 function railRampLength(spec: FeatureSpec): number {
@@ -1157,23 +1498,9 @@ export function overlayHeight(f: PlacedFeature, u: number, v: number): number {
   switch (spec.kind) {
     case 'kicker':
     case 'stepDown': {
-      const H = spec.height ?? 1
-      const base = f.baseDeg ?? 0
-      const { radius, ramp } = kickerRamp(spec, base)
-      const deck = spec.deck ?? 0
-      const land = Math.tan(relativeLanding(spec, base))
-      // A step-down drops to a deck lower than the lip.
-      const deckHeight = spec.kind === 'stepDown' ? H * 0.4 : H
-      if (u <= ramp) h = radius - Math.sqrt(Math.max(0, radius * radius - u * u))
-      else if (u <= ramp + deck) h = spec.kind === 'stepDown' && u > ramp + 0.6 ? deckHeight : H
-      else h = Math.max(0, deckHeight - (u - ramp - deck) * land)
-      // Round the knuckle and the landing's foot over about a metre.
-      const knuckle = ramp + deck
-      if (u > knuckle - 0.8 && u < knuckle + 0.8 && spec.kind === 'kicker') {
-        const t = (u - (knuckle - 0.8)) / 1.6
-        h = Math.min(h, H - 0.25 * t * t)
-      }
-      break
+      const k = kickerShape(spec, f.baseDeg ?? 0)
+      const edge = kickerHalf(spec, k, u) - Math.abs(v)
+      return Math.max(0, kickerHeight(spec, k, u) + Math.min(0, edge) * kickerSide(k, u))
     }
     case 'roller': {
       const L = spec.length ?? 12
@@ -1198,6 +1525,75 @@ export function overlayHeight(f: PlacedFeature, u: number, v: number): number {
   // Steep side walls.
   const edge = halfWidth - Math.abs(v)
   return Math.max(0, h + Math.min(0, edge) * 1.6)
+}
+
+/** Metres of run-in graded up to a jump's pad, and of run-out graded back down to the hill after it. */
+function padLead(spec: FeatureSpec, baseDeg: number, lift = 0): number {
+  // A pad standing proud of the hill is eased up to over a longer run-in: 3 m of lift over 13 m was a kicker of
+  // its own, and threw riders into the takeoff (2026-12-02).
+  return Math.min(30, Math.max(8, kickerShape(spec, baseDeg).ramp * 1.2, lift * 10))
+}
+const PAD_TAIL = 10
+
+/**
+ * The pad a jump is built on. Real jumps are pushed up on a straight, level pad; the hill under ours is neither
+ * (the ground under Claim Jumper's Mega table tilts 7 to 9 degrees to the left and eases from 24 to 13 degrees
+ * along it, which threw riders off to the left and moved the landing away from where its window said). The pad
+ * is the straight line from the ground at the jump's start to the ground at its end, lifted until no ground
+ * pokes through the top of the jump standing on it: fill only, so the park snow always sits on the hill.
+ */
+export function gradeOf(spec: FeatureSpec, x: number, z: number, dirX: number, dirZ: number, heightAt: (x: number, z: number) => number): JumpGrade & { baseDeg: number } {
+  const at = (u: number, v: number) => heightAt(x + dirX * u - dirZ * v, z + dirZ * u + dirX * v)
+  const y = at(0, 0)
+  let baseDeg = (Math.atan(Math.max(0, (y - at(8, 0)) / 8)) * 180) / Math.PI
+  let tan = Math.tan((baseDeg * Math.PI) / 180)
+  // The footprint depends on the slope and the slope on the footprint: twice round settles it.
+  for (let pass = 0; pass < 2; pass++) {
+    const length = footprintOf(spec, baseDeg)
+    const end = at(length, 0)
+    if (!Number.isFinite(y) || !Number.isFinite(end)) break
+    tan = Math.max(0, (y - end) / length)
+    baseDeg = (Math.atan(tan) * 180) / Math.PI
+  }
+  const k = kickerShape(spec, baseDeg)
+  let lift = 0
+  for (let u = 0; u <= k.end; u += 2) {
+    const half = kickerHalf(spec, k, u)
+    for (let v = -half; v <= half + 1e-6; v += Math.max(1, half / 4)) {
+      const ground = at(u, v)
+      // The jump's own snow covers ground that stands over the pad under its takeoff and table.
+      if (Number.isFinite(ground)) lift = Math.max(lift, ground - (y - tan * u) - kickerHeight(spec, k, u))
+    }
+  }
+  return { y0: y + lift, tan, lift, baseDeg }
+}
+
+/**
+ * Height one feature adds at local (u, v) over ground at `ground` metres. A jump on a pad fills from the hill
+ * up to its own shape, with the run-in eased up to the pad and the run-out eased back down to the hill.
+ */
+function featureFill(f: PlacedFeature, u: number, v: number, ground: number): number {
+  const grade = f.grade
+  if (!grade) return overlayHeight(f, u, v)
+  const before = f.padBefore ?? 0
+  const after = f.padAfter ?? 0
+  if (u < -before || u > f.footprint + after) return 0
+  const k = kickerShape(f.spec, f.baseDeg ?? 0)
+  const edge = kickerHalf(f.spec, k, u) - Math.abs(v)
+  const surface = grade.y0 - grade.tan * u + kickerHeight(f.spec, k, u) + Math.min(0, edge) * kickerSide(k, u)
+  const t = u < 0 ? (u + before) / before : u > f.footprint ? (f.footprint + after - u) / after : 1
+  return t * t * (3 - 2 * t) * Math.max(0, surface - ground)
+}
+
+/** The jump whose lip is under (x, z): within a few metres of the lip along its axis, anywhere across its width. */
+export function lipUnder(features: readonly PlacedFeature[], x: number, z: number, reach = 3.5): PlacedFeature | null {
+  for (const f of features) {
+    if (!f.lip || !f.window) continue
+    const dx = x - f.lip.x
+    const dz = z - f.lip.z
+    if (Math.abs(dx * f.dirX + dz * f.dirZ) < reach && Math.abs(-dx * f.dirZ + dz * f.dirX) < (f.spec.width ?? 6) / 2 + 1) return f
+  }
+  return null
 }
 
 /** Half the pipe's width across, metres: flat bottom, two transitions and the decks. */
@@ -1271,7 +1667,8 @@ export function featureAhead(features: PlacedFeature[], x: number, z: number, di
     const dz = f.z + f.dirZ * ramp - z
     const ahead = dx * dirX + dz * dirZ
     const side = Math.abs(-dx * dirZ + dz * dirX)
-    if (ahead > 0 && ahead < (best?.distance ?? range) && side < f.halfWidth + 4) best = { feature: f, distance: ahead }
+    // By the jump's own width: its pad's snow reaches further out than the line you would take to its lip.
+    if (ahead > 0 && ahead < (best?.distance ?? range) && side < (f.spec.width ?? 6) / 2 + 6) best = { feature: f, distance: ahead }
   }
   return best
 }
@@ -1358,6 +1755,24 @@ export interface ParkOverlay {
   inside: (x: number, z: number) => boolean
 }
 
+/** How far a padded jump's snow reaches either side of its axis, metres: out to where its side slopes meet the hill. */
+function padReach(f: PlacedFeature, baseHeight: (x: number, z: number) => number): number {
+  const k = kickerShape(f.spec, f.baseDeg ?? 0)
+  let reach = 0
+  for (let u = -(f.padBefore ?? 0); u <= f.footprint + (f.padAfter ?? 0); u += 2) {
+    const half = kickerHalf(f.spec, k, u)
+    for (const side of [-1, 1]) {
+      let v = half
+      for (; v < half + 40; v += 1) {
+        const ground = baseHeight(f.x + f.dirX * u - f.dirZ * v * side, f.z + f.dirZ * u + f.dirX * v * side)
+        if (!Number.isFinite(ground) || featureFill(f, u, v * side, ground) <= 0) break
+      }
+      reach = Math.max(reach, v)
+    }
+  }
+  return reach + 1.5
+}
+
 export function buildParkOverlay(
   features: PlacedFeature[],
   base: SampleTerrain,
@@ -1365,16 +1780,26 @@ export function buildParkOverlay(
 ): ParkOverlay {
   for (const f of features) {
     f.baseDeg = (Math.atan(Math.max(0, slopeAlong(f, baseHeight, 0))) * 180) / Math.PI
+    // A jump goes on a straight, level pad (not the little kicker beside a rail, which has to stay level with it).
+    const grade = isJump(f.spec) && !f.companion ? gradeOf(f.spec, f.x, f.z, f.dirX, f.dirZ, baseHeight) : null
+    if (grade) {
+      f.baseDeg = grade.baseDeg
+      f.grade = { y0: grade.y0, tan: grade.tan, lift: grade.lift }
+      f.padBefore = padLead(f.spec, f.baseDeg, grade.lift)
+      f.padAfter = PAD_TAIL
+    }
     f.footprint = footprintOf(f.spec, f.baseDeg)
     if (isJump(f.spec)) {
       const shape = jumpShape(f.spec, f.baseDeg)
       const x = f.x + f.dirX * shape.ramp
       const z = f.z + f.dirZ * shape.ramp
-      f.lip = { x, y: baseHeight(x, z) + (f.spec.height ?? 1), z }
+      const height = f.spec.height ?? 1
+      f.lip = { x, y: grade ? grade.y0 - grade.tan * shape.ramp + height : baseHeight(x, z) + height, z }
       f.knuckle = shape.knuckle
       f.toe = shape.toe
       f.window = jumpWindow(f.spec, f.baseDeg)
     }
+    if (grade) f.halfWidth = padReach(f, baseHeight)
   }
   const rails = features
     .map((f, i) => featureRails(f, baseHeight, `rail/${i}`))
@@ -1384,9 +1809,11 @@ export function buildParkOverlay(
   const buckets = new Map<number, PlacedFeature[]>()
   const key = (cx: number, cz: number) => cx * 100003 + cz
   for (const f of features) {
+    const from = -(f.padBefore ?? 0)
+    const to = f.footprint + (f.padAfter ?? 0)
     const ends = [
-      [f.x, f.z],
-      [f.x + f.dirX * f.footprint, f.z + f.dirZ * f.footprint],
+      [f.x + f.dirX * from, f.z + f.dirZ * from],
+      [f.x + f.dirX * to, f.z + f.dirZ * to],
     ]
     const minX = Math.min(ends[0][0], ends[1][0]) - f.halfWidth
     const maxX = Math.max(ends[0][0], ends[1][0]) + f.halfWidth
@@ -1403,13 +1830,18 @@ export function buildParkOverlay(
   }
   const heightAt = (x: number, z: number) => {
     let h = 0
+    let ground = NaN
     for (const f of buckets.get(key(Math.floor(x / cell), Math.floor(z / cell))) ?? []) {
       const dx = x - f.x
       const dz = z - f.z
       const u = dx * f.dirX + dz * f.dirZ
       const v = -dx * f.dirZ + dz * f.dirX
       if (Math.abs(v) > f.halfWidth) continue
-      h = Math.max(h, overlayHeight(f, u, v))
+      if (f.grade && Number.isNaN(ground)) {
+        ground = baseHeight(x, z)
+        if (!Number.isFinite(ground)) return 0
+      }
+      h = Math.max(h, featureFill(f, u, v, ground))
     }
     return h
   }
@@ -1441,7 +1873,7 @@ export function buildParkOverlay(
       const dz = z - f.z
       const u = dx * f.dirX + dz * f.dirZ
       const v = -dx * f.dirZ + dz * f.dirX
-      if (u >= -2 && u <= f.footprint + 2 && Math.abs(v) <= f.halfWidth + 2) return true
+      if (u >= -2 - (f.padBefore ?? 0) && u <= f.footprint + 2 + (f.padAfter ?? 0) && Math.abs(v) <= f.halfWidth + 2) return true
     }
     return false
   }

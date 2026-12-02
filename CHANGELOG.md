@@ -2,6 +2,21 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.84 (unreleased): Claim Jumper landing and flow pass
+
+From the first play of the expanded park: jumps shaped more like real park jumps, landings you can come down on anywhere across them, a line that no longer throws you left, steadier speed from the first jump to the last, and dye lines.
+
+### Changed
+- **Jumps are shaped like park jumps.** The table climbs from the lip to the knuckle (a step-up, by 1 to 3 m on the big ones), the knuckle is rolled over instead of creased, and the landing is steeper and longer: 42 degrees on the Pro and Big tables, 44 on the Mega, where a rider coming down from a big air meets the snow at a shallow angle and keeps their speed. Landings fan out wider than the takeoff and the side walls ease out into shoulders, so a landing off to either side still finds snow.
+- **Every big jump stands on its own level, straight pad.** The pads used to follow the hill, and Claim Jumper falls away to the left, so each takeoff sent you a little further left. Now the takeoff, table and landing are level across and dead straight down the line; a rider who does nothing lands on the centre line of all three.
+- **Claim Jumper is three big jumps down the middle, each built for the speed you bring to it.** Mega table, Big air table, Pro gap, all ridden at about 75 to 80 km/h with no braking between them: the park crew sizes each table, lip and landing to the speed a rider coasting down the line has there. A jump goes where its pad sits well on the hill, so the third takeoff stands on the bench above the last pitch with its landing down the pitch.
+- **More to hit beside each jump.** Left lane: the long rail, then a down rail and a flat rail one after the other beside the Big table, then the flat-down rail. Right lane: a Pro gap beside each of the first two jumps, then the school bus in the bottom quarter. The lanes sit closer to the main line (a rail's lane is measured from the rail, not its side hit), so crossing over between jumps is a short traverse.
+- **The sweet spot starts at the knuckle.** On a long table it used to reach back onto the flat, and a landing there, counted as good, cost half your speed. The window shown on the sign is the speed that clears the knuckle.
+- **The park assist no longer drags you down for a rail.** It eases toward 32 km/h for a slide (was 25) and leaves more of your speed alone between jumps.
+
+### Added
+- **Dye lines.** A blue line across every lip and across the knuckle of every table, as a park crew sprays them, so you can read where the takeoff ends and the landing begins from the run-in and from the air.
+
 ## 0.9.83 (unreleased): Third combined playtest build: Claim Jumper park expansion, Park mode, first person switch
 
 Claim Jumper is the featured park. First pass on its layout and start points, for feedback before the jump, grab and landing flow pass, plus a Park mode on the main menu to play it. Also carries the flips that finish themselves and ski manuals (steer + body, listed under 0.9.81 and 0.9.82), the first person switch view and snow over the skis.

@@ -9,15 +9,18 @@
  * Pure: no DOM, so the park bots in the tests ride with the same assist.
  */
 import { nearestRail, railAt, type Rail, type SkiInput, type SkiState } from '../sim'
-import { coastTo, featureAhead, jumpOutcome, type JumpOutcome, type PlacedFeature } from '../world/park'
+import { coastTo, featureAhead, jumpOutcome, lipUnder, type JumpOutcome, type PlacedFeature } from '../world/park'
 
 /** Share of the gap to the wanted speed closed per second. */
 const EASE = 2.4
 /** The most the assist adds or takes away, m/s². A gentle pump, not a tow rope. */
 const MAX_PUSH = 1.4
 const MAX_SCRUB = 4
-/** Ahead of a slide: the speed that rides a box or rail cleanly, m/s. */
-const SLIDE_TARGET = 7
+/**
+ * Ahead of a slide: the speed that rides a box or rail cleanly, m/s. 7 until 2026-12-02; the park bot slides
+ * the long rail at 13 to 16 m/s without trouble, and 7 left the rail lanes crawling beside the jump lines.
+ */
+const SLIDE_TARGET = 9
 /** Where in a jump's window the assist aims, 0 (slowest) to 1 (fastest). */
 const AIM = 0.5
 /** Lip speeds this share of the window either side of the aim are left alone. */
@@ -151,7 +154,9 @@ export function createParkPace() {
     step(skier: SkiState, input: SkiInput, features: PlacedFeature[], rails: readonly Rail[], dt: number, strength: number): void {
       const onSnow = skier.grounded || Boolean(skier.rail)
       if (wasOnSnow && !onSnow && skier.crashed <= 0) {
-        const feature = features.find((f) => f.lip && f.window && Math.hypot(f.lip.x - skier.x, f.lip.z - skier.z) < 3.5)
+        // Anywhere across the lip: the wide tables used to count only within 3.5 m of the middle, so a takeoff
+        // toward an edge got no speed trim and no landing call (2026-12-02).
+        const feature = lipUnder(features, skier.x, skier.z)
         sideHit = null
         const pipe = strength > 0 ? pipeWallAt(features, skier.x, skier.z) : null
         if (pipe) keepAirInPipe(skier, pipe)
