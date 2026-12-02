@@ -91,7 +91,8 @@ export function stepParkPace(skier: SkiState, input: SkiInput, features: PlacedF
       want = Math.max(MIN_ROLL, cue.target * HOLD_FLOOR, Math.sqrt(Math.max(0, cue.target ** 2 - gain)))
     }
   } else if (cue) return cue
-  else if (slideAhead(skier, rails)) want = SLIDE_TARGET
+  // Far enough ahead to scrub down to slide speed: a fast rider (Prospector's dogleg, 2026-12-02) sees the rail sooner.
+  else if (slideAhead(skier, rails, Math.max(30, (skier.speed ** 2 - SLIDE_TARGET ** 2) / (1.6 * MAX_SCRUB) + 6))) want = SLIDE_TARGET
   if (want === null) return cue
   let change = (want - skier.speed) * EASE * dt
   // The rider's own input wins: a tuck keeps the extra speed, the brake keeps scrubbing.

@@ -46,6 +46,11 @@ export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.lay
   const firstAt = laneSide ? Math.hypot(laneSide.x - lanePoint(...axis[0])[0], laneSide.z - lanePoint(...axis[0])[1]) : 0
   const bendAt = site.dropIn ? polylineLength(site.dropIn) : 0
   const holdUntil = site.dropIn ? Infinity : firstAt - 12
+  // A side lane: between features the rider steers back onto the lane (a rail exit or a cross-slope drifts),
+  // and lets it run over the last 12 m to each feature and through it. Drift counts where it matters: at each feature.
+  const laneStarts = laneSide ? main.map((f) => ((f.x - axis[0][0]) * dx + (f.z - axis[0][1]) * dz) / L) : []
+  const laneEnds = laneSide ? main.map((f, i) => laneStarts[i] + f.footprint) : []
+  const handsOff = (u: number) => laneStarts.some((a, i) => u > a - 12 && u < laneEnds[i] + 4)
   function lanePoint(x: number, z: number): Point2 {
     // Shift a point of the ride line over to the lane, square to the feature axis.
     const ux = dx / L, uz = dz / L
@@ -71,13 +76,14 @@ export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.lay
         const d = Math.hypot(px - s.x, pz - s.z)
         if (d < best) ((best = d), (at = u))
       }
-      if (at > bendAt + 20 && at > holdUntil) maxDrift = Math.max(maxDrift, best)
+      if (at > bendAt + 20 && (laneSide && !site.dropIn ? handsOff(at) : at > holdUntil)) maxDrift = Math.max(maxDrift, best)
       const [tx, tz] = pointAlong(ride, at + 14)
       const n = Math.hypot(tx - s.x, tz - s.z) || 1
       const travel = Math.hypot(s.vx, s.vz) || 1
       // Right of travel is (-vz, vx).
       const right = ((tx - s.x) * -s.vz + (tz - s.z) * s.vx) / (n * travel)
-      input.steer = s.grounded && at < holdUntil ? Math.max(-1, Math.min(1, right * (at < bendAt + 25 ? 3 : 1))) : 0
+      const steering = laneSide && !site.dropIn ? !handsOff(at) : at < holdUntil
+      input.steer = s.grounded && steering ? Math.max(-1, Math.min(1, right * (at < bendAt + 25 ? 3 : 1))) : 0
     } else maxDrift = Math.max(maxDrift, Math.abs((-(s.x - ax) * dz + (s.z - az) * dx) / L))
     if (t > 1) minKmh = Math.min(minKmh, s.speed * 3.6)
     // Pop: hold jump on the ramp, let go at the lip.

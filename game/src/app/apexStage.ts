@@ -103,7 +103,7 @@ export function buildApexStage(
         halfWidth: ['Claim Jumper', 'Okanagan Park', 'Prospector', 'Aerial Site'].includes(site.name) ? 28 : 18,
       },
       // The drop-in axis and its three lanes are park snow even where it cuts a corner of the mapped way.
-      ...(site.featureLine ? [{ name: site.name, line: site.featureLine, halfWidth: 24 }] : []),
+      ...(site.featureLine ? [{ name: site.name, line: site.featureLine, halfWidth: site.name === 'Claim Jumper' ? 34 : 26 }] : []),
     ]),
     { exposure: buildExposure(grid, { originElevation: world.manifest.originElevation, cover: canopy?.cover }), canopyCover: canopy?.cover },
   )

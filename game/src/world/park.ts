@@ -66,20 +66,21 @@ export interface PlacedFeature {
 export const KICKERS: Record<'S' | 'M' | 'L' | 'XL', FeatureSpec> = {
   S: { kind: 'kicker', label: 'Small tabletop', height: 1.1, lipDeg: 10, deck: 3, landingDeg: 26, width: 5 },
   M: { kind: 'kicker', label: 'Medium tabletop', height: 1.7, lipDeg: 16, deck: 6, landingDeg: 29, width: 6 },
-  L: { kind: 'kicker', label: 'Large tabletop', height: 2.4, lipDeg: 20, deck: 9, landingDeg: 31, width: 7 },
-  XL: { kind: 'kicker', label: 'XL gap jump', height: 3.2, lipDeg: 23, deck: 13, landingDeg: 32, width: 8 },
+  // Stu (2026-12-02): the bigger jumps nearly twice as wide (L was 7 m, XL 8, Pro 9, Big 12, Mega 13).
+  L: { kind: 'kicker', label: 'Large tabletop', height: 2.4, lipDeg: 20, deck: 9, landingDeg: 31, width: 11 },
+  XL: { kind: 'kicker', label: 'XL gap jump', height: 3.2, lipDeg: 23, deck: 13, landingDeg: 32, width: 14 },
 }
 
 /** Claim Jumper's biggest table: more lip, a longer gap and a long, steep landing for real air. */
-export const PRO_KICKER: FeatureSpec = { kind: 'kicker', label: 'Pro gap jump', height: 3.8, lipDeg: 25, deck: 16, landingDeg: 33, width: 9 }
+export const PRO_KICKER: FeatureSpec = { kind: 'kicker', label: 'Pro gap jump', height: 3.8, lipDeg: 25, deck: 16, landingDeg: 33, width: 16 }
 
 /**
  * The big line (Stu, 2026-12-02): tables two to two and a half times the Pro
  * gap, hit at 70 to 80 km/h for doubles. Lip speeds sit in the 60s km/h; the
  * ramp takes the rest. Decks of 34 and 40 m, long steep landings.
  */
-export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table', height: 6, lipDeg: 25, deck: 34, landingDeg: 34, width: 12 }
-export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 35, width: 13 }
+export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table', height: 6, lipDeg: 25, deck: 34, landingDeg: 34, width: 20 }
+export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 35, width: 22 }
 
 /** A small, steep kicker for getting back onto a long rail from beside it. */
 export const SIDE_HIT: FeatureSpec = { kind: 'kicker', label: 'Rail side hit', height: 1.1, lipDeg: 22, deck: 0, landingDeg: 26, width: 2.4 }
@@ -246,6 +247,8 @@ export interface ParkSite {
   dropIn?: Point2[]
   /** Speed the pacing assumes at the top of `featureLine`, m/s; `DROP_IN_SPEED` when unset. */
   entrySpeed?: number
+  /** Metres either side of the axis kept clear of buildings; `PARK_BUILDING_CLEARANCE` when unset. */
+  clearance?: number
 }
 
 export const DEFAULT_LAYOUT: Record<string, string> = {
@@ -401,7 +404,7 @@ export const ROOKIES_TRAIL = "Rookie's Trail"
 const CLAIM_JUMPER_DROP_IN: Point2 = [1833, 752]
 const PROSPECTOR_DROP_IN: Point2 = [1761, 698]
 /** Prospector's lower leg runs parallel to Claim Jumper this far to its skier's left, metres. */
-const PROSPECTOR_OFFSET = 46
+const PROSPECTOR_OFFSET = 54
 /** Where Prospector's dogleg comes round, metres down Claim Jumper's axis, and how long its lower leg runs. */
 const PROSPECTOR_BEND = 110
 const PROSPECTOR_LEG = 250
@@ -445,7 +448,8 @@ export function claimJumperFromRidge(site: ParkSite, ridge: Point2[], heightAt: 
   const top = closestOnLine(ridge, ...CLAIM_JUMPER_DROP_IN)
   const end = axis[axis.length - 1]
   if (!fallsAllTheWay(top, end, heightAt)) return site
-  return { ...site, featureLine: [top, end] }
+  // The wide big line reaches about 27 m out each side.
+  return { ...site, featureLine: [top, end], clearance: 30 }
 }
 
 /**
@@ -528,7 +532,7 @@ export function parkRideLine(site: ParkSite): Point2[] {
   return site.dropIn ? [...site.dropIn.slice(0, -1), ...axis] : axis
 }
 
-/** No building stands within this many metres of a park's drop-in axis: the widest park (Claim Jumper) reaches 17.5 m out, plus room for the run-out beside it. */
+/** No building stands within this many metres of a park's drop-in axis (a park can ask for more, see `ParkSite.clearance`). */
 export const PARK_BUILDING_CLEARANCE = 22
 /** The clear zone runs from this far above the top of the axis to this far past its end (the run-out), metres. */
 const PARK_ZONE_ABOVE = 10
@@ -564,14 +568,15 @@ function inParkZone(points: { x: number; z: number }[], axis: Point2[], clearanc
  */
 export function buildingsClearOfParks<T extends { points: { x: number; z: number }[] }>(
   buildings: T[],
-  sites: Pick<ParkSite, 'line' | 'featureLine'>[],
-  clearance = PARK_BUILDING_CLEARANCE,
+  sites: Pick<ParkSite, 'line' | 'featureLine' | 'clearance'>[],
+  fallback = PARK_BUILDING_CLEARANCE,
 ): T[] {
-  const axes = sites.map((site) => site.featureLine ?? [site.line[0], site.line[site.line.length - 1]])
-  const blockedBy = (points: { x: number; z: number }[]) => axes.find((axis) => inParkZone(points, axis, clearance))
+  const zones = sites.map((site) => ({ axis: site.featureLine ?? [site.line[0], site.line[site.line.length - 1]], clearance: site.clearance ?? fallback }))
+  const blockedBy = (points: { x: number; z: number }[]) => zones.find((zone) => inParkZone(points, zone.axis, zone.clearance))
   return buildings.map((building) => {
-    const axis = blockedBy(building.points)
-    if (!axis) return building
+    const zone = blockedBy(building.points)
+    if (!zone) return building
+    const { axis, clearance } = zone
     const reach = inParkZone(building.points, axis, clearance)!
     const [ax, az] = axis[0]
     const [bx, bz] = axis[axis.length - 1]
@@ -634,7 +639,10 @@ export function featureWidth(spec: FeatureSpec): number {
     // A rail with a side hit is as wide as the hit reaches, on both sides so the lane stays centred on the rail.
     return spec.sideHit ? ramp + 2 * (spec.sideHit.offset + (SIDE_HIT.width ?? 2.4) / 2) : ramp
   }
-  return spec.width ?? 6
+  // A jump's snow runs on down its side walls (see `overlayHeight`): count them, so the flat between lanes is real
+  // flat and a rider beside a wide, tall table is not thrown off its wall (2026-12-02).
+  const wall = spec.kind === 'kicker' || spec.kind === 'stepDown' ? (spec.height ?? 1) / 1.6 : 0
+  return (spec.width ?? 6) + 2 * wall
 }
 
 /** One row of side-by-side choices along a park's axis. */
@@ -675,6 +683,17 @@ export function laneOffsets(rows: FeatureSpec[][]): { left: number; right: numbe
 /** Offset of a lane from the main line, metres to the rider's right: main 0, left lane negative, right lane positive. */
 export function laneOffset(lane: number, offsets: { left: number; right: number } = { left: LANE_SPACING, right: LANE_SPACING }): number {
   return lane === 0 ? 0 : lane === 1 ? -offsets.left : offsets.right
+}
+
+/**
+ * How far a feature's snow reaches either side of its axis, metres: its width
+ * and the steep side walls down from its top (a 6.5 m deck needs 4 m of wall,
+ * which used to be cut off square at 2 m and drew as a jagged cliff).
+ */
+export function featureReach(spec: FeatureSpec): number {
+  if (isSlide(spec)) return Math.max(2.5, (spec.width ?? 0) + 0.6) / 2 + 2
+  if (spec.kind === 'halfpipe') return pipeHalfWidth(spec) + 2
+  return (spec.width ?? 6) / 2 + Math.max(2, (spec.height ?? 1) / 1.6 + 0.5)
 }
 
 /** Pacing input for `placeLineup`: the ground under the line and the speed the rider starts with. */
@@ -743,7 +762,7 @@ export function placeLineup(line: Point2[], featureIds: LayoutSlot[], gap?: numb
         lane,
         row: shared,
         footprint: footprints[i],
-        halfWidth: (isSlide(spec) ? Math.max(2.5, (spec.width ?? 0) + 0.6) : spec.kind === 'halfpipe' ? pipeHalfWidth(spec) * 2 : (spec.width ?? 6)) / 2 + 2,
+        halfWidth: featureReach(spec),
       })
       if (spec.sideHit) placed.push(sideHitFor(spec, fx, fz, dirX, dirZ, lane, shared))
     })
