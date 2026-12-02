@@ -34,6 +34,8 @@ export const FREESTYLE = {
   flipAccel: 10,
   /** A flip let go further round than this (radians) finishes itself to the next upright. */
   flipFinishFrom: 0.35,
+  /** ...opening out to stop it this hard, rad/s²: a flip at full rate let go 45° short of upright still stops on it. */
+  flipBrake: 22,
   /** Rotation authority in the air without pre-wind (0..1). */
   airAuthority: 0.6,
   /** In the last this-many seconds before landing, rotation snaps to a landable angle. */
@@ -543,15 +545,17 @@ export function stepRotation(
   const corkTarget = corking ? Math.sign(input.pitch) : 0
   air.cork = approach(air.cork, corkTarget, (corking ? FREESTYLE.corkIn : FREESTYLE.corkOut) * dt)
   if (Math.abs(air.cork) > 0.5) air.corkTime += dt
+  let flipAccel: number = FREESTYLE.flipAccel
   let flipTarget = corking || (Math.abs(air.cork) > 0.05 && !flipOnly) ? 0 : input.pitch * FREESTYLE.flipRateMax
   // Let go mid-flip, it carries on round to the next upright and settles there (or eases back, let go
   // in the first quarter), rather than hanging where it was left or coasting past and rocking back.
   if (Math.abs(input.pitch) < 0.05 && !corking && Math.abs(air.cork) <= 0.05 && Math.abs(air.flip) > FREESTYLE.flipFinishFrom) {
     const left = nearestMultiple(air.flip, Math.PI * 2, air.flipRate) - air.flip
-    flipTarget = Math.abs(left) < 0.02 ? 0 : Math.sign(left) * Math.min(FREESTYLE.flipRateMax, Math.sqrt(2 * FREESTYLE.flipAccel * Math.abs(left)) * 0.85)
+    flipTarget = Math.abs(left) < 0.02 ? 0 : Math.sign(left) * Math.min(FREESTYLE.flipRateMax, Math.sqrt(2 * FREESTYLE.flipBrake * Math.abs(left)) * 0.85)
+    flipAccel = FREESTYLE.flipBrake
   }
   air.spinRate = approach(air.spinRate, spinTarget, FREESTYLE.spinAccel * dt)
-  air.flipRate = approach(air.flipRate, flipTarget, FREESTYLE.flipAccel * dt)
+  air.flipRate = approach(air.flipRate, flipTarget, flipAccel * dt)
 
   // A hop that turns out to be a real jump is spun by hand, as any other air.
   if (air.quick && !air.quickRail && air.time <= dt && air.timeToLand > FREESTYLE.hop180MaxAir) air.quick = 0

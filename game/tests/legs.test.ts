@@ -455,7 +455,7 @@ describe('steer + body: flips', () => {
     air.timeToLand = 5
     let past = 0
     for (let t = 0; t < 2.5; t += FIXED_DT) {
-      stepRotation(air, { steer: 0, pitch: Math.abs(air.flip) < 3.2 && t < 1 ? -1 : 0, grab: false, momentum: true }, FIXED_DT, false)
+      stepRotation(air, { steer: 0, pitch: Math.abs(air.flip) < 5.4 && t < 2 ? -1 : 0, grab: false, momentum: true }, FIXED_DT, false)
       past = Math.max(past, Math.abs(air.flip) - Math.PI * 2)
     }
     expect(Math.abs(air.flip)).toBeCloseTo(Math.PI * 2, 1)

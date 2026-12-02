@@ -78,7 +78,9 @@ const FLIP_TUCK_CROUCH = 0.4
 const FLIP_TUCK_LIFT = 0.08
 const FLIP_TUCK_FOLD = 0.3
 /** Riding switch a skier sits this much lower (share of a full crouch): eyes over a shoulder, knees soft. */
-const SWITCH_CROUCH = 0.16
+const SWITCH_CROUCH = 0.3
+/** ...and folds this much further over the tips, radians. */
+const SWITCH_FOLD = 0.14
 /** A butter: how far the shoulders and head wind ahead of the swivel (share of a full air spin's lead), and the arms' lift and sweep, metres. */
 const BUTTER_WIND = 0.8
 const BUTTER_ARMS_UP = 0.1
@@ -1697,7 +1699,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       body.rotation.z = incline.x + bodyLean.x * BODY_LEAN_ROLL + (rail ? rail.balance * 0.32 : 0) + stride * 0.12 + sway + wobble + ip.sway + Math.sin(sinceSeat * 5.2) * 0.035 * rampBalance
       root.position.y += ip.hop
       // A landing folds the chest down; a close call rocks it back first.
-      const landBend = Math.max(0, landFold.x) * 0.35 - bobbleEnv * Math.cos(bobbleAge * 9) * 0.18 + flipTuck.x * FLIP_TUCK_FOLD
+      const landBend = Math.max(0, landFold.x) * 0.35 - bobbleEnv * Math.cos(bobbleAge * 9) * 0.18 + flipTuck.x * FLIP_TUCK_FOLD + (boarding || !skiing ? 0 : switchLook * SWITCH_FOLD)
       // Moving on snow the back hinges further forward from the hips (about 30° to 40°);
       // standing, in the air and folding into a tuck it keeps the older, more upright fit.
       hingeBlend += ((skiing ? 1 : 0) - hingeBlend) * ease(9, dt)
