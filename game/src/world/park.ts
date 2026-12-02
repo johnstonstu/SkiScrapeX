@@ -111,8 +111,11 @@ export const PRO_KICKER: FeatureSpec = { kind: 'kicker', label: 'Pro gap jump', 
 export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table', height: 6, lipDeg: 25, deck: 34, landingDeg: 39, rise: 2.5, width: 20 }
 export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 40, rise: 3, width: 22 }
 
-/** A small, steep kicker for getting back onto a long rail from beside it. */
-export const SIDE_HIT: FeatureSpec = { kind: 'kicker', label: 'Rail side hit', height: 1.1, lipDeg: 26, deck: 0, landingDeg: 25, width: 2.4 }
+/**
+ * A small, steep kicker for getting back onto a long rail from beside it. Its lip stands half a metre over the
+ * rail: at 1.1 m a slow rider came across under the rail's top (2026-12-02).
+ */
+export const SIDE_HIT: FeatureSpec = { kind: 'kicker', label: 'Rail side hit', height: 1.4, lipDeg: 26, deck: 0, landingDeg: 25, width: 2.4 }
 
 /** The halfpipe (Okanagan, Stu 2026-12-02): flat bottom, two walls with a near-vertical top, decks on both sides. */
 export const HALFPIPE: FeatureSpec = { kind: 'halfpipe', label: 'Halfpipe', height: 5, width: 15, length: 150 }
@@ -211,9 +214,10 @@ export const LAYOUTS: ParkLayout[] = [
     id: 'claimJumper',
     label: 'Claim Jumper',
     // Stu (2026-12-02): drop in off Rookie's Trail, leave the first roller empty, then the big line straight
-    // down the middle (a Mega and a Big table at 70-80 km/h, then Pro tables at 55-65), the long rail with its
-    // side hit on the left, smaller tables and the school bus on the right. Rows spread out more than the other
-    // parks: tables this long take three rows to fill the line, and the room between them is for changing lanes.
+    // down the middle (a Mega and two Big tables, coasted at 75 to 87 km/h with no braking between them), the
+    // long rail with its side hit and three more rails on the left, Pro gaps and the school bus on the right.
+    // Rows spread out more than the other parks: tables this long take three rows to fill the line, and the room
+    // between them is for changing lanes.
     runIn: 80,
     gap: 28,
     // Tables sized to the speed you bring, and the side features part way down each row so there is room to
@@ -224,8 +228,9 @@ export const LAYOUTS: ParkLayout[] = [
       ['kickerMega', 'longRail', 'kickerPro'],
       // Two rails fit down the left beside the Big table.
       ['kickerBig', ['downRail', 'rail'], 'kickerPro'],
-      // The school bus on the right, three quarters of the way down.
-      ['kickerPro', 'flatDownRail', 'bus'],
+      // The school bus on the right, in the bottom quarter. A second Big table rather than a Pro gap: a rider
+      // coasting out of two clean landings is doing 85 km/h, more than a Pro gap can be stretched to take.
+      ['kickerBig', 'flatDownRail', 'bus'],
     ],
   },
   {
@@ -1118,18 +1123,20 @@ function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): { sta
     speeds.push(Math.sqrt(v2))
     // Through the feature: like the slope, less what the landing or the slide takes.
     advance(chosen + footprint)
-    v2 *= isJump(main) ? (pacing.fit ? FIT_LANDING_KEEP : 0.9) : isSlide(main) ? 0.92 : 0.97
+    v2 *= isJump(main) ? (pacing.fit ? FIT_JUMP_CARRY : 0.9) : isSlide(main) ? 0.92 : 0.97
     earliest = chosen + footprint + (pacing.gap ?? MIN_GAP)
   }
   return { starts, speeds }
 }
 
 /**
- * What a clean landing on a fitted table leaves of the speed squared. Riders came out of the Mega 4 km/h faster
- * than the 0.9 the other parks are paced with allowed, so with the assist off they overshot the Big table that
- * was sized for the slower rider, slapped down past its toe and cased the next jump (2026-12-02).
+ * Speed squared at the bottom of a fitted table, against coasting the bare hill under it. A rider flies 45 m of
+ * it, slower than on the snow and off its friction, and a clean landing takes 4 to 7 percent of the speed: on
+ * balance they come out faster than the hill alone gives (measured on the Mega, 2026-12-02). Paced with the 0.9
+ * the other parks use, the Big table was sized for a slower rider than really arrived, and with the assist off
+ * riders overshot it, slapped down past its toe and cased the next jump.
  */
-const FIT_LANDING_KEEP = 0.98
+const FIT_JUMP_CARRY = 1.07
 
 /**
  * How badly a jump's pad sits at a spot, 1 or less being fine: how far it stands over the hill at its start

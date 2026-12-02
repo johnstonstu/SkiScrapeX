@@ -18,7 +18,7 @@ describe('Apex park layouts', () => {
   it('makes Claim Jumper the big line, and Prospector the jib park with a step-over', () => {
     const claim = LAYOUTS.find((l) => l.id === 'claimJumper')!
     // Stu (2026-12-02): the Mega and Big tables first down the middle, then a Pro table; the long rail and the bus at the sides.
-    expect(claim.features.map((row) => (Array.isArray(row) ? row[0] : row))).toEqual(['kickerMega', 'kickerBig', 'kickerPro'])
+    expect(claim.features.map((row) => (Array.isArray(row) ? row[0] : row))).toEqual(['kickerMega', 'kickerBig', 'kickerBig'])
     const big = claim.features.flat(2)
     expect(big).toContain('longRail')
     expect(big).toContain('bus')
