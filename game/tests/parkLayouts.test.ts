@@ -10,20 +10,20 @@ describe('Apex park layouts', () => {
         expect(Array.isArray(slot), `${id}: ${JSON.stringify(slot)}`).toBe(true)
         expect((slot as string[]).length).toBeGreaterThanOrEqual(2)
         expect((slot as string[]).length).toBeLessThanOrEqual(3)
-        for (const feature of slot as string[]) expect(FEATURES[feature], feature).toBeDefined()
+        for (const feature of (slot as string[]).flat()) expect(FEATURES[feature], feature).toBeDefined()
       }
     }
   })
 
   it('makes Claim Jumper the big line, and Prospector the jib park with a step-over', () => {
     const claim = LAYOUTS.find((l) => l.id === 'claimJumper')!
-    // Stu (2026-12-02): the Mega and Big tables first down the middle, then Pro tables; the long rail and the bus at the sides.
-    expect(claim.features.map((row) => (Array.isArray(row) ? row[0] : row))).toEqual(['kickerMega', 'kickerBig', 'kickerPro', 'kickerPro'])
-    const big = claim.features.flat()
+    // Stu (2026-12-02): the Mega and Big tables first down the middle, then a Pro table; the long rail and the bus at the sides.
+    expect(claim.features.map((row) => (Array.isArray(row) ? row[0] : row))).toEqual(['kickerMega', 'kickerBig', 'kickerBig'])
+    const big = claim.features.flat(2)
     expect(big).toContain('longRail')
     expect(big).toContain('bus')
     expect(claim.runIn).toBeGreaterThan(40)
-    const jib = LAYOUTS.find((l) => l.id === 'prospector')!.features.flat()
+    const jib = LAYOUTS.find((l) => l.id === 'prospector')!.features.flat(2)
     expect(jib).toContain('stepOver')
     expect(jib.filter((f) => FEATURES[f].kind.toLowerCase().includes('rail') || FEATURES[f].kind === 'box').length).toBeGreaterThanOrEqual(8)
   })
