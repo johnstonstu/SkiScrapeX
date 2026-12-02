@@ -526,17 +526,22 @@ export function stepRotation(
 ): number {
   air.time += dt
   const authority = Math.abs(air.spinRate) > 0.5 ? 1 : FREESTYLE.airAuthority
-  // Two-stick skis: a spin keeps its momentum with the sticks centred; the sticks only speed it up or slow it.
-  const coasting = input.momentum && Math.abs(input.steer) < 0.05
+  // Two-stick skis: a spin keeps its momentum with the stick let go; the stick only speeds it up or slows it.
+  // Pulled straight back or pushed straight forward is asking for a flip, so the spin eases off as it
+  // does on one stick: a little spin carried off the lip must not turn every flip into a cork.
+  const coasting = input.momentum && Math.abs(input.steer) < 0.05 && Math.abs(input.pitch) < 0.05
   const spinTarget = coasting ? air.spinRate : input.steer * FREESTYLE.spinRateMax * authority
   // Pitch during an established spin tilts the spin axis (a cork) instead of
   // starting a flip. Letting go brings the axis back level for the landing.
   const spinning = Math.abs(air.spinRate) > FREESTYLE.corkSpinRate
-  const corking = spinning && Math.abs(input.pitch) > 0.4 && Math.abs(air.flip) < 0.3
+  // Two-stick skis: a cork is the stick held on the diagonal. Straight back or forward is a flip even
+  // out of a thrown spin, which then eases off.
+  const flipOnly = Boolean(input.momentum) && Math.abs(input.steer) < 0.05
+  const corking = spinning && !flipOnly && Math.abs(input.pitch) > 0.4 && Math.abs(air.flip) < 0.3
   const corkTarget = corking ? Math.sign(input.pitch) : 0
   air.cork = approach(air.cork, corkTarget, (corking ? FREESTYLE.corkIn : FREESTYLE.corkOut) * dt)
   if (Math.abs(air.cork) > 0.5) air.corkTime += dt
-  const flipTarget = corking || Math.abs(air.cork) > 0.05 ? 0 : input.pitch * FREESTYLE.flipRateMax
+  const flipTarget = corking || (Math.abs(air.cork) > 0.05 && !flipOnly) ? 0 : input.pitch * FREESTYLE.flipRateMax
   air.spinRate = approach(air.spinRate, spinTarget, FREESTYLE.spinAccel * dt)
   air.flipRate = approach(air.flipRate, flipTarget, FREESTYLE.flipAccel * dt)
 

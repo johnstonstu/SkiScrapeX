@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FIXED_DT, SURFACES, createSkiState, createSteadySlope, stepSkier, type SkiEnv, type SkiInput, type SkiState } from '../src/sim'
 import { LEGS, legEffects, legPose, readLegs, type LegInput } from '../src/sim/legs'
-import { heldPose, newAir, trickName, trickPoints } from '../src/sim/freestyle'
+import { FREESTYLE, heldPose, newAir, stepRotation, trickName, trickPoints } from '../src/sim/freestyle'
 import { hopToLine } from '../src/sim/skier'
 import { createTwoStick, type Sticks } from '../src/player/twoStick'
 import { describe as describeLegs, phaseTarget } from '../src/ui/legsHud'
@@ -430,6 +430,31 @@ describe('two-stick skis: the readout', () => {
     expect(describeLegs(s, legs, 'tails', true)[0]).toBe('Ollie ready')
     legs.tech = readLegs({ tip: [1, -1], fore: [0, 0] })
     expect(describeLegs(s, legs, null, true)[0]).toBe('Wedge')
+  })
+})
+
+describe('steer + body: flips', () => {
+  const fly = (windup: number, steer: number, pitch: number, seconds = 0.9) => {
+    const air = newAir(windup)
+    air.timeToLand = 5
+    for (let t = 0; t < seconds; t += FIXED_DT) stepRotation(air, { steer, pitch, grab: false, momentum: true }, FIXED_DT, false)
+    return air
+  }
+
+  it('the stick straight back flips even out of a thrown spin, and the spin eases off', () => {
+    const air = fly(1, 0, -1)
+    expect(Math.abs(air.flip)).toBeGreaterThan(3.5)
+    expect(Math.abs(air.spinRate)).toBeLessThan(0.1)
+    expect(air.corkTime).toBe(0)
+    // As much flip as with no spin thrown at all.
+    expect(Math.abs(air.flip)).toBeCloseTo(Math.abs(fly(0, 0, -1).flip), 5)
+  })
+
+  it('let go, a spin still keeps going; on the diagonal it corks', () => {
+    expect(fly(1, 0, 0).spinRate).toBeCloseTo(FREESTYLE.spinRateMax, 5)
+    const cork = fly(1, 1, -1)
+    expect(cork.corkTime).toBeGreaterThan(0.3)
+    expect(Math.abs(cork.flip)).toBeLessThan(0.3)
   })
 })
 
