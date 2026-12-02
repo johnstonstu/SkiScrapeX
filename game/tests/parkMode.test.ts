@@ -60,8 +60,7 @@ describe('Park mode finish', () => {
       expect(line[0]).toEqual(ride[0])
       const length = polylineLength(line)
       expect(length).toBeLessThanOrEqual(polylineLength(ride))
-      // Claim Jumper's run-out is long: its run now stops well before the bottom.
-      if (name === 'Claim Jumper') expect(length).toBeLessThan(polylineLength(ride) - 15)
+      // (Claim Jumper's three fitted tables now use nearly the whole line: its run ends at the bottom, about 30 m past the last landing.)
       // The session finishes 10 m short of the line's end: that is 10 to 40 m past the last landing.
       let lastEnd = 0
       for (const f of features) lastEnd = Math.max(lastEnd, progressAlong(f.x, f.z, ride).s + f.footprint)

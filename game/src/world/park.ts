@@ -112,7 +112,7 @@ export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table',
 export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 40, rise: 3, width: 22 }
 
 /** A small, steep kicker for getting back onto a long rail from beside it. */
-export const SIDE_HIT: FeatureSpec = { kind: 'kicker', label: 'Rail side hit', height: 1.1, lipDeg: 22, deck: 0, landingDeg: 26, width: 2.4 }
+export const SIDE_HIT: FeatureSpec = { kind: 'kicker', label: 'Rail side hit', height: 1.1, lipDeg: 26, deck: 0, landingDeg: 25, width: 2.4 }
 
 /** The halfpipe (Okanagan, Stu 2026-12-02): flat bottom, two walls with a near-vertical top, decks on both sides. */
 export const HALFPIPE: FeatureSpec = { kind: 'halfpipe', label: 'Halfpipe', height: 5, width: 15, length: 150 }
@@ -127,7 +127,7 @@ const PIPE_MOUTH = 14
  * Quarter-pipe step-over: a short, steep, curved kick that throws you up more
  * than out, over a deck onto a landing (Prospector).
  */
-export const STEP_OVER: FeatureSpec = { kind: 'kicker', label: 'Quarter-pipe step-over', height: 2.2, lipDeg: 36, deck: 5, landingDeg: 30, width: 7 }
+export const STEP_OVER: FeatureSpec = { kind: 'kicker', label: 'Quarter-pipe step-over', height: 2.2, lipDeg: 43, deck: 5, landingDeg: 30, width: 7 }
 
 export const FEATURES: Record<string, FeatureSpec> = {
   ...Object.fromEntries(Object.entries(KICKERS).map(([k, v]) => [`kicker${k}`, v])),
@@ -1118,11 +1118,18 @@ function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): { sta
     speeds.push(Math.sqrt(v2))
     // Through the feature: like the slope, less what the landing or the slide takes.
     advance(chosen + footprint)
-    v2 *= isJump(main) ? 0.9 : isSlide(main) ? 0.92 : 0.97
+    v2 *= isJump(main) ? (pacing.fit ? FIT_LANDING_KEEP : 0.9) : isSlide(main) ? 0.92 : 0.97
     earliest = chosen + footprint + (pacing.gap ?? MIN_GAP)
   }
   return { starts, speeds }
 }
+
+/**
+ * What a clean landing on a fitted table leaves of the speed squared. Riders came out of the Mega 4 km/h faster
+ * than the 0.9 the other parks are paced with allowed, so with the assist off they overshot the Big table that
+ * was sized for the slower rider, slapped down past its toe and cased the next jump (2026-12-02).
+ */
+const FIT_LANDING_KEEP = 0.98
 
 /**
  * How badly a jump's pad sits at a spot, 1 or less being fine: how far it stands over the hill at its start

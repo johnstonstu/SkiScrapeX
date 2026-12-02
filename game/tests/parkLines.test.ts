@@ -70,7 +70,8 @@ describe('Claim Jumper from Rookie\'s Trail (Stu, 2026-12-02)', () => {
       const [lo, hi] = jumpWindow(spec, 16)
       const approach = Math.sqrt(((lo + hi) / 2) ** 2 + 2 * 9.81 * spec.height!) * 3.6
       expect(approach, id).toBeGreaterThan(64)
-      expect(approach, id).toBeLessThan(82)
+      // As listed; on the hill each is then sized to the speed a rider brings (`fitJump`).
+      expect(approach, id).toBeLessThan(86)
     }
   })
 })
