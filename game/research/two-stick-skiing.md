@@ -154,3 +154,11 @@ poses, `finishAir` naming, `trickName` and `trickPoints`, `AirState` fields, `Tr
 - `LEGS.manualSpray`: the plume off the pressed end in a manual (a floor on the shown skid).
 - `LEGS.manualAir`: a manual that leaves the snow is kept (`LegState.held`) for 1.5 s. Held again on landing it carries on with its time and half its balance; otherwise it scores as it stood.
 - Body: `BUTTER_WIND`, `BUTTER_ARMS_UP`, `BUTTER_ARMS_SWEEP` in `skierView.ts`; lab pose `tail-butter`.
+
+## Flips (2026-12-01)
+
+Stu found flips hard on steer + body. Cause: spin momentum (`LEGS.spinMomentum`) kept any spin going with the stick centred sideways, including one thrown off the lip by steering through the crouch (`BODY.throwHold`), and a spin above `FREESTYLE.corkSpinRate` turns pitch into a cork. Now, in `stepRotation`, momentum coasts only with the stick let go on both axes; pitch with no sideways is a flip (never a cork) and the spin eases off. A cork is the diagonal.
+
+Manuals and butters are on for skis too since 2026-12-01 (`twoStickManuals` is always on in `main.ts`). On skis a manual only starts near straight, so weight fore or aft through a turn is still technique.
+
+Flip in-betweens (2026-12-01, all controls): a flip let go past `FREESTYLE.flipFinishFrom` heads for the next upright on a braking curve (`stepRotation`), so it neither hangs nor overshoots. View: `FLIP_TUCK_*` tuck with the flip rate; `SWITCH_CROUCH` lowers a switch skier. `tuning/landing-frames.mjs dist <out> [skis|board]` makes side-on contact sheets of a hard landing forward and switch and of a backflip, on a steady game clock.

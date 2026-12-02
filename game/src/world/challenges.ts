@@ -137,6 +137,11 @@ const FEATURE_PAR: Record<string, number> = {
   kickerM: 750,
   kickerL: 1000,
   kickerXL: 1400,
+  // Claim Jumper's big line (2026-12-02): long airs for doubles.
+  kickerBig: 2200,
+  kickerMega: 2600,
+  longRail: 900,
+  bus: 700,
   rollerS: 150,
   rollerL: 300,
   box: 400,

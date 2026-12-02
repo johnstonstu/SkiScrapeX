@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { loadApexWorld } from './apexWorld'
 import { rideMainLine } from './parkBot'
-import { DROP_IN_SPEED, FEATURES, LANE_GAP, dropInSpawn, entranceSignSpot, featureWidth, laneOffsets, parkSignSides, rowSignSpots, jumpOutcome, jumpWindow, landingAt, jumpShape, parkOnRun, parkBeside, parkSitesFromLines, placeFeatures, placeLineup, buildParkOverlay, type PlacedFeature } from '../src/world/park'
+import { apexParkSites, LAYOUTS, DROP_IN_SPEED, FEATURES, LANE_GAP, dropInSpawn, entranceSignSpot, featureWidth, laneOffsets, parkSignSides, rowSignSpots, jumpOutcome, jumpWindow, landingAt, jumpShape, parkOnRun, parkBeside, parkSitesFromLines, placeFeatures, placeLineup, buildParkOverlay, type PlacedFeature } from '../src/world/park'
 import { snapLipSpeed } from '../src/app/parkPace'
-import { createSkiState, createSteadySlope } from '../src/sim'
+import { FIXED_DT, SURFACES, createSkiState, createSteadySlope, stepSkier, type SkiEnv, type SkiInput } from '../src/sim'
+import { createParkPace } from '../src/app/parkPace'
 import { polylineLength } from '../src/world/resort'
 
 /**
@@ -59,6 +60,21 @@ describe('jump windows from the jump shapes', () => {
   })
 })
 
+describe('Claim Jumper from Rookie\'s Trail (Stu, 2026-12-02)', () => {
+  it('sizes the big line two to two and a half times the Pro gap, for about 80 km/h', () => {
+    const pro = FEATURES.kickerPro
+    for (const [id, times] of [['kickerBig', 1.8], ['kickerMega', 2.3]] as const) {
+      const spec = FEATURES[id]
+      expect(spec.deck! / pro.deck!, id).toBeGreaterThan(times)
+      // Approach speed for the middle of the window: lip speed plus what the ramp takes.
+      const [lo, hi] = jumpWindow(spec, 16)
+      const approach = Math.sqrt(((lo + hi) / 2) ** 2 + 2 * 9.81 * spec.height!) * 3.6
+      expect(approach, id).toBeGreaterThan(64)
+      expect(approach, id).toBeLessThan(82)
+    }
+  })
+})
+
 describe('lanes', () => {
   it('spaces side-by-side features with flat snow between them, lanes no closer than 9 m', () => {
     const rows = [['kickerPro', 'rail', 'kickerPro'], ['kickerM', 'box', 'kickerS']].map((row) => row.map((id) => FEATURES[id]))
@@ -74,11 +90,7 @@ const hasData = existsSync(`${DATA}features.json`) && existsSync(`${DATA}heights
 
 describe.skipIf(!hasData)('Apex park lines', () => {
   const world = hasData ? loadApexWorld() : null!
-  const sites = hasData ? parkSitesFromLines(world.resort.parks, world.grid.heightAt) : []
-  if (hasData) {
-    const run = world.resort.runs.find((r) => r.name === 'Prospector' && r.kind === 'line')
-    if (run) sites.push(parkBeside('Prospector', run.parts[0], sites.find((s) => s.name === 'Claim Jumper')!, world.grid.heightAt))
-  }
+  const sites = hasData ? apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt) : []
 
   it('drops every park in at the top of a straight axis, facing straight down it and rolling', () => {
     expect(sites.map((s) => s.name).sort()).toEqual(['Aerial Site', 'Boarder Cross', 'Claim Jumper', 'Little Nuggets', 'Okanagan Park', 'Prospector'])
@@ -88,7 +100,9 @@ describe.skipIf(!hasData)('Apex park lines', () => {
       expect(polylineLength(axis), site.name).toBeGreaterThan(80)
       const spawn = dropInSpawn(site)
       expect(spawn.speed).toBe(DROP_IN_SPEED)
-      const [dx, dz] = [axis[1][0] - axis[0][0], axis[1][1] - axis[0][1]]
+      // A dogleg (Prospector) drops in facing down its run-in instead.
+      const first = site.dropIn ?? axis
+      const [dx, dz] = [first[1][0] - first[0][0], first[1][1] - first[0][1]]
       expect(Math.cos(spawn.heading - Math.atan2(-dx, dz)), site.name).toBeCloseTo(1, 6)
       // Downhill all the way.
       expect(world.grid.heightAt(...axis[0]) - world.grid.heightAt(...axis[1]), site.name).toBeGreaterThan(10)
@@ -107,8 +121,10 @@ describe.skipIf(!hasData)('Apex park lines', () => {
       expect(ride.hits.length, site.name).toBe(jumps.length)
       for (const hit of ride.hits) expect(hit.outcome, `${site.name} ${hit.feature.spec.label} at ${hit.lip.toFixed(0)} km/h`).toBe('sweet')
       // The main line's first feature comes up soon after the drop-in.
+      // (Claim Jumper leaves its first roller empty: `runIn` metres of open run-in before the big line.)
       const first = ride.features.find((f) => f.lane === 0)!
-      expect(Math.hypot(first.x - site.featureLine![0][0], first.z - site.featureLine![0][1]), site.name).toBeLessThan(45)
+      const runIn = LAYOUTS.find((l) => l.id === site.layout)?.runIn ?? 0
+      expect(Math.hypot(first.x - site.featureLine![0][0], first.z - site.featureLine![0][1]), site.name).toBeLessThan(runIn + 45)
     }
   }, 120000)
 
@@ -179,6 +195,93 @@ describe.skipIf(!hasData)('Apex park lines', () => {
     expect(sides[claim]).toBe(-sides[prospector])
   })
 
+  it("drops Claim Jumper in off Rookie's Trail, Prospector further along it with a dogleg on Claim Jumper's left (Stu, 2026-12-02)", () => {
+    const rookies = world.resort.runs.find((r) => r.name === "Rookie's Trail")!.parts[0]
+    const onRookies = (p: readonly number[]) => Math.min(...rookies.map((q, i) => (i ? segDist(rookies[i - 1], q, p) : Infinity)))
+    const claim = sites.find((s) => s.name === 'Claim Jumper')!
+    const prospector = sites.find((s) => s.name === 'Prospector')!
+    expect(onRookies(claim.featureLine![0])).toBeLessThan(0.5)
+    expect(onRookies(prospector.dropIn![0])).toBeLessThan(0.5)
+    // Claim Jumper's line reaches almost to the traverse: 400 m of it, over 120 m of drop.
+    expect(polylineLength(claim.featureLine!)).toBeGreaterThan(380)
+    expect(world.grid.heightAt(...claim.featureLine![0]) - world.grid.heightAt(...claim.featureLine![1])).toBeGreaterThan(120)
+    // Prospector's dogleg comes round onto a leg on Claim Jumper's skier's left, parallel to it.
+    const [a, b] = claim.featureLine!
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const right = (p: readonly number[]) => (-(p[0] - a[0]) * (b[1] - a[1]) + (p[1] - a[1]) * (b[0] - a[0])) / L
+    for (const p of prospector.featureLine!) expect(right(p)).toBeLessThan(-35)
+    const bend = (Math.atan2(prospector.featureLine![1][1] - prospector.featureLine![0][1], prospector.featureLine![1][0] - prospector.featureLine![0][0]) -
+      Math.atan2(prospector.dropIn![1][1] - prospector.dropIn![0][1], prospector.dropIn![1][0] - prospector.dropIn![0][0])) * 180 / Math.PI
+    expect(Math.abs(bend)).toBeGreaterThan(8)
+  })
+
+  it("hits Claim Jumper's Mega and Big tables at 65 to 85 km/h, leaves the first roller empty, and has the school bus right in the bottom third", () => {
+    const claim = sites.find((s) => s.name === 'Claim Jumper')!
+    let approach: number[] = []
+    let last = -1
+    const features = placeFeatures(claim, claim.layout, world.grid.heightAt)
+    const big = features.filter((f) => f.lane === 0 && /Mega|Big air/.test(f.spec.label))
+    expect(big.map((f) => f.spec.label)).toEqual(['Mega table', 'Big air table'])
+    approach = big.map(() => 0)
+    rideMainLine(world, claim, claim.layout, {
+      onStep: (s) => {
+        big.forEach((f, i) => {
+          const u = (s.x - f.x) * f.dirX + (s.z - f.z) * f.dirZ
+          // Speed on the run-in, just before the transition starts.
+          if (u > -3 && u < 0 && s.grounded) approach[i] = s.speed * 3.6
+        })
+        last = s.speed
+      },
+    })
+    void last
+    // The bot rides the assist's middle-of-the-window speed; a tucked player carries more.
+    for (const kmh of approach) {
+      expect(kmh).toBeGreaterThan(62)
+      expect(kmh).toBeLessThan(85)
+    }
+    expect(approach[0]).toBeGreaterThan(approach[1])
+    const axisLength = polylineLength(claim.featureLine!)
+    const along = (f: PlacedFeature) => Math.hypot(f.x - claim.featureLine![0][0], f.z - claim.featureLine![0][1])
+    expect(Math.min(...features.map(along))).toBeGreaterThan(60)
+    const bus = features.find((f) => f.spec.look === 'bus')!
+    expect(bus.lane).toBe(2)
+    expect(along(bus) / axisLength).toBeGreaterThan(0.6)
+    expect(along(bus) / axisLength).toBeLessThan(0.8)
+  }, 60000)
+
+  it('puts riders who take the side hit back on the long rail', () => {
+    const claim = sites.find((s) => s.name === 'Claim Jumper')!
+    const overlay = buildParkOverlay(placeFeatures(claim, claim.layout, world.grid.heightAt), world.grid.sampleTerrain, world.grid.heightAt)
+    const hit = overlay.features.find((f) => f.companion)!
+    const rail = overlay.features.find((f) => f.spec.label === 'Long rail')!
+    expect(rail.spec.length).toBeGreaterThanOrEqual(40)
+    const env: SkiEnv = { rails: overlay.rails, sampleSurface: () => SURFACES.park }
+    for (const speed of [7, 10, 13]) {
+      for (const [dirX, dirZ] of [[hit.dirX, hit.dirZ], [rail.dirX, rail.dirZ]]) {
+        const x = hit.x - dirX * 14
+        const z = hit.z - dirZ * 14
+        const s = createSkiState({ x, z, heading: Math.atan2(-dirX, dirZ) })
+        const g = overlay.sampleTerrain(x, z)!
+        s.y = g.height
+        const slopeY = -(g.normal.x * dirX + g.normal.z * dirZ) / g.normal.y
+        const n = Math.hypot(dirX, slopeY, dirZ)
+        ;[s.vx, s.vy, s.vz, s.speed] = [(dirX / n) * speed, (slopeY / n) * speed, (dirZ / n) * speed, speed]
+        const pace = createParkPace()
+        const input: SkiInput = { steer: 0, brake: 0, tuck: false }
+        let caught = false
+        let crashed = false
+        for (let t = 0; t < 5; t += FIXED_DT) {
+          stepSkier(s, input, overlay.sampleTerrain, FIXED_DT, env)
+          pace.step(s, input, overlay.features, overlay.rails, FIXED_DT, 1)
+          caught ||= Boolean(s.rail)
+          crashed ||= s.crashed > 0
+        }
+        expect(caught, `${speed} m/s`).toBe(true)
+        expect(crashed, `${speed} m/s`).toBe(false)
+      }
+    }
+  })
+
   it('lines every park up the same way: three lanes, main line in the middle', () => {
     for (const site of sites) {
       const ride = rideMainLine(world, site, site.layout, { seconds: 0.01 })
@@ -187,3 +290,10 @@ describe.skipIf(!hasData)('Apex park lines', () => {
     }
   })
 })
+
+function segDist(a: readonly number[], b: readonly number[], p: readonly number[]): number {
+  const dx = b[0] - a[0]
+  const dz = b[1] - a[1]
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)))
+  return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1])
+}

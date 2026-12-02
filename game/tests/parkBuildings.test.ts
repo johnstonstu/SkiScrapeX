@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { PARK_BUILDING_CLEARANCE, buildingsClearOfParks, parkBeside, parkSitesFromLines } from '../src/world/park'
+import { apexParkSites, PARK_BUILDING_CLEARANCE, buildingsClearOfParks } from '../src/world/park'
 import type { Point2 } from '../src/world/resort'
 import { loadApexWorld } from './apexWorld'
 
@@ -48,10 +48,7 @@ describe('buildings keep out of the park lanes', () => {
 describe.skipIf(!hasData)('Apex parks', () => {
   it('no mapped building stands in any park lane, and the two that did only moved aside', () => {
     const { grid, resort } = loadApexWorld()
-    const sites = parkSitesFromLines(resort.parks, grid.heightAt)
-    const prospector = resort.runs.find((run) => run.name === 'Prospector' && run.kind === 'line')
-    const claim = sites.find((site) => site.name === 'Claim Jumper')
-    if (prospector && claim) sites.push(parkBeside('Prospector', prospector.parts[0], claim, grid.heightAt))
+    const sites = apexParkSites(resort.parks, resort.runs, grid.heightAt)
     const cleared = buildingsClearOfParks(resort.buildings, sites)
     const moved = cleared.filter((building, i) => building !== resort.buildings[i])
     // The cabin in Claim Jumper's right lane and the freestyle shack in the Aerial Site's left lane.
@@ -59,7 +56,8 @@ describe.skipIf(!hasData)('Apex parks', () => {
     for (const building of moved) {
       const before = resort.buildings.find((b) => b.id === building.id)!
       const shift = Math.hypot(building.points[0].x - before.points[0].x, building.points[0].z - before.points[0].z)
-      expect(shift).toBeLessThan(PARK_BUILDING_CLEARANCE)
+      // (The cabin in Claim Jumper's lanes slides about 32 m: the park is wider since 2026-12-02.)
+      expect(shift).toBeLessThan(40)
     }
     for (const site of sites) {
       const axis = site.featureLine ?? site.line
@@ -67,7 +65,7 @@ describe.skipIf(!hasData)('Apex parks', () => {
       for (const building of cleared) {
         for (const p of building.points) {
           const { u, v } = across(axis, p.x, p.z)
-          if (u > -10 && u < length + 40) expect(Math.abs(v), `${building.id} in ${site.name}`).toBeGreaterThanOrEqual(PARK_BUILDING_CLEARANCE)
+          if (u > -10 && u < length + 40) expect(Math.abs(v), `${building.id} in ${site.name}`).toBeGreaterThanOrEqual(site.clearance ?? PARK_BUILDING_CLEARANCE)
         }
       }
     }

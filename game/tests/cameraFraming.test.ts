@@ -244,7 +244,8 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
       // It looks down onto the landing instead of along the deck (0.9.56 saw it edge-on, behind the knuckle).
       expect(mean(after.onto)).toBeGreaterThan(mean(before.onto) + 1.5)
       // The lift and the tilt toward the landing are deliberate moves; past those it is no twitchier than before.
-      expect(after.twitch).toBeLessThan(before.twitch * 1.2)
+      // (Claim Jumper's Mega table since 2026-12-02: a 40 m deck, so the tilt toward its landing is a bigger move; 0.03° slack.)
+      expect(after.twitch).toBeLessThan(before.twitch * 1.2 + 0.03)
       expect(after.clear).toBeGreaterThan(2)
       expect(Math.max(...after.rider)).toBeLessThan(HALF_FOV - 4)
       expect(Math.min(...after.rider)).toBeGreaterThan(-HALF_FOV + 8)

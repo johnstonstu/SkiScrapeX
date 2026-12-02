@@ -39,14 +39,16 @@ import { createMinimap } from './ui/minimap'
 import { SKI_MODELS, createStylePanel, readOutfit, writeOutfit } from './ui/riderPanel'
 import { loadWorld, type World } from './world/loadWorld'
 import { courseForRun, headingFor, pickableRuns, pointAlong, type Course as RunCourse, type Run } from './world/resort'
-import { approachAim, dropInSpawn, type ParkSite } from './world/park'
+import { LAYOUTS, approachAim, dropInSpawn, type ParkSite } from './world/park'
 import { resolveTreeContact } from './world/treeSkiing'
 import { createPerfProbe } from './app/perf'
 import { $, getUi } from './app/dom'
 import { formatTime } from './app/format'
 import { KEYS, readJson } from './app/storage'
 import { createTrickFeed } from './app/tricks'
-import { buildParkMenu, buildRunMenu, markRunStart, renderTrailDetail, syncTrailListSelection } from './app/menus'
+import { LAYOUT_INFO, buildParkMenu, buildRunMenu, markRunStart, renderTrailDetail, syncTrailListSelection } from './app/menus'
+import { createParkBoards } from './app/parkBoard'
+import { renderParkPicker, type ParkPick } from './ui/parkMode'
 import { createTrailMap, type TrailSelection } from './ui/trailMap'
 import { courseForGlade } from './world/glades'
 import { buildApexStage } from './app/apexStage'
@@ -192,7 +194,7 @@ skierView.setColours(outfit)
 /** Put a changed outfit on the rider, the snow effects and the ski model, and save it. */
 function applyOutfit(next: typeof outfit) {
   // Steer + body works on skis and the board; leg poses in the air are for skis.
-  controls.setOptions({ twoStick: settings.twoStick, twoStickPoses: next.model !== 'snowboard', twoStickManuals: next.model === 'snowboard' })
+  controls.setOptions({ twoStick: settings.twoStick, twoStickPoses: next.model !== 'snowboard', twoStickManuals: true })
   skierView.setColours(next)
   effects.setBoard(next.model === 'snowboard')
   rig.setBoard(next.model === 'snowboard')
@@ -222,7 +224,12 @@ const dropIn = createDropIn(ui.titleScreen, outfit, {
 /** The pick has been shown this visit; after that Free ski goes straight to the chair. */
 let riderPicked = false
 /** Side panels open over the game (and the title screen). */
-const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges]
+/** Park mode's list of parks (ui/parkMode.ts). */
+const parkPanel = $('#park-mode')
+const parkBoards = createParkBoards()
+/** Every park on the mountain, once the stage is built. */
+let parkSites: ParkSite[] = []
+const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges, parkPanel]
 const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
 const overlaysOpen = () => Boolean(activeOverlay())
 const guide = createPauseGuide(ui.menu, () => settings.keys, () => (settings.twoStick ? (outfit.model === 'snowboard' ? 'board' : 'skis') : null))
@@ -328,7 +335,15 @@ const lifts = createLiftRides(game, {
   },
 })
 const chairCrowd = createChairCrowd(game, sound, camera)
-const flow = createChallengeFlow(game, { ui, controls, tricks, race, comp, runout, coach, stylePanel, bests, hideOverlays, leaveDemoPark, openChallenges, spawn, startRide: (lift) => lifts.startRide(lift), onResult: (improved, failed) => sound.ui(failed ? 'fail' : improved ? 'best' : 'finish') })
+const flow = createChallengeFlow(game, {
+  ui, controls, tricks, race, comp, runout, coach, stylePanel, bests, hideOverlays, leaveDemoPark, openChallenges, spawn,
+  startRide: (lift) => lifts.startRide(lift),
+  onResult: (improved, failed) => sound.ui(failed ? 'fail' : improved ? 'best' : 'finish'),
+  parkBoards,
+  gear: () => (outfit.model === 'snowboard' ? 'board' : 'skis'),
+  openParkMode: () => openParkMode(),
+  showTitle: () => showTitle(),
+})
 const hud = createHud(game, { ui, renderer, parkHud, hudPeek, quality, qualityReason, hardware })
 let setViewDistance: ((scale: number) => void) | null = null
 /**
@@ -350,7 +365,7 @@ void loadTelemetry({
 function applySetting(key?: keyof Settings) {
   const all = key === undefined
   if (all || key === 'steering' || key === 'invertPitch' || key === 'touchHand' || key === 'touchSize' || key === 'vibrate' || key === 'twoStick') {
-    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick, twoStickPoses: outfit.model !== 'snowboard', twoStickManuals: outfit.model === 'snowboard' })
+    controls.setOptions({ steering: settings.steering, invertPitch: settings.invertPitch, touchHand: settings.touchHand, touchSize: TOUCH_SCALE[settings.touchSize], vibrate: settings.vibrate, twoStick: settings.twoStick, twoStickPoses: outfit.model !== 'snowboard', twoStickManuals: true })
   }
   if (all || key === 'twoStick') guide.refresh()
   if (all || key === 'keys') {
@@ -536,6 +551,7 @@ function titleActions() {
     play: () => (riderPicked ? startFreeSki() : dropIn.show()),
     learn: () => startTutorial(),
     challenges: () => openChallenges(),
+    park: () => openParkMode(),
     rider: () => openPanel(ui.style),
     settings: () => openPanel(ui.settings),
   }
@@ -616,6 +632,7 @@ function startApex(world: World, scenery?: SceneryAssets) {
   setViewDistance = apex.setViewDistance
   perf.phase('stage')
   game.goals = createGoals({ world, stage: game.stage, scene: apexRoot, parkSites: apex.parkSites, runNameAt: apex.surface.runNameAt, version: VERSION })
+  parkSites = apex.parkSites
   const wands = game.goals.hillStarts()
   hillStarts = createHillStarts(wands.map((wand) => wand.start))
   hillChallenge = new Map(wands.map((wand) => [wand.start.id, wand.challenge]))
@@ -820,7 +837,7 @@ function spawn(keepCamera = false, at?: Spawn, inPlace = false) {
     const score = game.challenge.kind === 'park' || (game.challenge.kind === 'event' && ['moguls', 'aerials'].includes(game.challenge.course.def.format))
     ui.title.textContent =
       game.challenge.kind === 'park'
-        ? `${game.challenge.site.name} · score attack`
+        ? `${game.challenge.site.name} · ${game.challenge.parkMode ? 'park run' : 'score attack'}`
         : game.challenge.kind === 'slalom'
           ? `${game.challenge.run.name} · slalom · gate 1/${game.challenge.gates.length}`
           : game.challenge.kind === 'event'
@@ -867,6 +884,40 @@ function closeSidePanels() {
   for (const panel of sidePanels) panel.hidden = true
   stylePanel.setVisible(false)
 }
+
+/** Park mode first: Claim Jumper is the featured park (Stu, 2026-12-02), then Prospector, then the rest. */
+const PARK_ORDER = ['Claim Jumper', 'Prospector']
+
+function openParkMode() {
+  const goals = game.goals
+  if (!goals) return
+  const rank = (site: ParkSite) => {
+    const at = PARK_ORDER.indexOf(site.name)
+    return at < 0 ? PARK_ORDER.length : at
+  }
+  const picks: ParkPick[] = [...parkSites]
+    .sort((a, b) => rank(a) - rank(b))
+    .map((site) => {
+      const challenge = goals.park(site, true)
+      return {
+        id: challenge.id,
+        name: site.name,
+        // A park in its own layout (Claim Jumper, Prospector) is named once.
+        layout: ((label) => (site.name.startsWith(label) ? '' : label))(LAYOUTS.find((layout) => layout.id === site.layout)?.label ?? site.layout),
+        info: LAYOUT_INFO[site.layout] ?? '',
+        featured: site.name === PARK_ORDER[0],
+        best: goals.progress.bests[challenge.id],
+        medal: goals.progress.medals[challenge.id],
+        board: parkBoards.get(challenge.id),
+        start: () => flow.startChallenge(goals.park(site, true)),
+      }
+    })
+  renderParkPicker(parkPanel, picks, () => (parkPanel.hidden = true))
+  openPanel(parkPanel)
+}
+
+/** A Park mode run is on: View on a pad goes straight back to the top. */
+const inParkMode = () => game.challenge.kind === 'park' && Boolean(game.challenge.parkMode)
 
 function openChallenges() {
   if (!game.goals) return
@@ -962,6 +1013,11 @@ function handleActions() {
       mapWanted = ui.mapPanel.hidden
       ui.mapPanel.hidden = !mapWanted
       $('#btn-map').setAttribute('aria-pressed', String(!ui.mapPanel.hidden))
+    } else if (action === 'runs' && inParkMode() && !overlaysOpen()) {
+      // Park mode: View restarts from the top in one press (R on keys does the same).
+      game.pause = null
+      ui.fade.classList.remove('on')
+      spawn()
     } else if (action === 'runs' || action === 'style' || action === 'settings' || action === 'challenges') {
       if ((action === 'runs' || action === 'challenges') && !apexStage) continue
       const panel = { runs: ui.runs, style: ui.style, settings: ui.settings, challenges: ui.challenges }[action]

@@ -2,11 +2,31 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.83 (unreleased): Third combined playtest build: Claim Jumper park expansion, Park mode, first person switch
+
+Claim Jumper is the featured park. First pass on its layout and start points, for feedback before the jump, grab and landing flow pass, plus a Park mode on the main menu to play it. Also carries the flips that finish themselves and ski manuals (steer + body, listed under 0.9.81 and 0.9.82), the first person switch view and snow over the skis.
+
+### Added
+- **The long rail.** A 46 m rail down Claim Jumper's left lane, with a small side hit beside it partway down: miss the start and you can pop back on. With landing assist on, the air off the side hit is lined up onto the rail.
+- **The school bus.** A bus on the right lane three quarters of the way down, ridden on the roof like a giant box.
+- **Park mode.** A main menu entry between Free ski and Challenges. Pick a park (Claim Jumper first, then Prospector and the rest), drop in at the top, and the run ends about 25 m past the last landing. The card shows the score and medal, your place on the leaderboard, the three best tricks of the run, and the board's top five. Drop in again with one press: R, A on the card, or View on a pad at any time during the run. The leaderboard keeps the ten best runs per park and layout on this device.
+- Park score attacks in Challenges also finish just past the last feature now, instead of at the bottom of the run-out.
+- **First person looks over your shoulder riding switch.** Riding backwards the view used to stare up the hill at your own tracks. Now the head turns round toward where you are going, about 150 degrees on skis (the ski tails stay across the bottom corner, so it still reads as looking back) and the whole way round on a snowboard. It follows the direction you are sliding, swaps shoulders through straight down the hill, keeps still through a hop round, and comes back to the skis in a spinning or flipping air so the trick shows. Automatic, so it works the same on keys, a controller and touch.
+
+### Changed
+- **Claim Jumper drops in off Rookie's Trail.** The start is on the green traverse above the park and the line runs straight from there to the bottom, about 400 m and 130 m of drop. The first roll below the traverse is left empty.
+- **The big line down the middle.** A Mega table (40 m deck, 6.5 m lip) and a Big air table (34 m deck), two to two and a half times the Pro gap, hit at about 70 to 80 km/h, then two Pro gaps. Rows sit further apart than in the other parks.
+- **Prospector doglegs in on Claim Jumper's left.** It drops in off Rookie's Trail further along, crosses the slope and comes round onto a leg parallel to Claim Jumper, about 54 m over. The trail map follows the new line.
+- **The bigger jumps are nearly twice as wide.** Large tables 11 m (were 7), XL 14 (8), Pro 16 (9), Big 20, Mega 22. Rails, boxes and the small jumps keep their size. The lanes spread out to keep flat snow between the jumps' side walls.
+- **Snow over the skis in deep powder.** The snow surface used to slice straight through the skis, a hard line that flickered with every bump (worst in first person). Now skis, bindings and boots whiten where they meet the snow over a soft, broken band that flows along them as you ride, and in deep snow the tips plane up toward the surface instead of running buried. Third person too.
+- **First-person hands sit lower and wider**, toward the bottom corners, and less far out in front, so the gloves no longer float mid-picture.
+
 ## 0.9.82 (unreleased): Second combined playtest build
 
 One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), snowboard manuals (steer + body), the Rider & gear page (0.9.80), broken cliff sides, and:
 
 ### Added
+- **Manuals and butters on skis (steer + body controls).** Everything the snowboard got: the right stick held partway back or forward is a tail or nose manual at any speed with the balance curve under the rider, slipping out is a slash, the left stick right over butters out of it, and a manual carries through the air off a roll.
 - **Rider gear, batch 1 and 2.** Anorak, bib pants, one-piece suit, visor helmet, pom beanie, bucket hat, hair in six colours, curved goggles (strap round the helmet shell, snug under caps), and jointed hands: fists on the pole grips, half open on a board, closed on a grab. Riders on the hill wear them sometimes.
 - **Sunset on skis** with its own cut, so the stripes keep their angle.
 - **Silver cedar siding** on the Quickdraw operator hut.
@@ -15,6 +35,9 @@ One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), sno
 ## 0.9.81 (unreleased): Snowboard push-off
 
 ### Fixed
+- **Flips finish themselves.** Let go of the stick mid-flip and the flip carries round to upright and stops there (let go in the first quarter and it eases back), where it used to coast past and rock back, or hang where it was left. The body now tucks while the flip turns and opens out as it slows for the landing.
+- **Skier riding switch** sits lower with soft knees, so a hard landing on the knuckle no longer stands bolt upright.
+- **Flips with steer + body controls.** A spin thrown off the lip (the left stick held over through the crouch) kept going for the whole air, and any spin turned the left stick's up and down into a cork, so a flip rarely came. Now the left stick straight back or straight forward is always a flip and the spin eases off as it does on one stick; let go, a spin still keeps going; held on the diagonal it corks.
 
 - **The snowboarder's pushing foot stays on the leg.** Skating along the flat, the end of each push reached about 8 cm further than the leg is long, so the boot came away from the bottom of the pant leg. The foot now slides in under the hip just enough for the leg to reach it.
 

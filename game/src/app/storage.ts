@@ -23,6 +23,8 @@ export function writeJson(key: string, value: unknown): void {
 export const KEYS = {
   bests: 'skiscrapex.bests',
   parkLayouts: 'skiscrapex.parkLayouts',
+  /** Park mode's leaderboard: the best runs per park on this device (app/parkBoard.ts). */
+  parkBoards: 'skiscrapex.parkBoards',
   outfit: 'skiscrapex.outfit',
   settings: 'skiscrapex.settings',
   progress: 'skiscrapex.progress',

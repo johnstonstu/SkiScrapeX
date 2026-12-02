@@ -92,8 +92,14 @@ export function createParkView(
   // Rails, posts and boxes are static: bake them into one mesh per material
   // (a box segment used to cost six draw calls, one per face).
   const hardware = createStaticBatch()
+  // The school bus (Stu, 2026-12-02): a box you ride on the roof, drawn as a bus.
+  const buses = new Set(overlay.features.flatMap((f, i) => (f.spec.look === 'bus' ? [`rail/${i}`] : [])))
   for (const rail of overlay.rails) {
-    if (rail.kind === 'box') addBox(hardware, rail, baseHeight, boxTop, boxSide)
+    if (buses.has(rail.id)) {
+      const bus = createBus(rail, baseHeight)
+      group.add(bus.object)
+      disposables.push(...bus.disposables)
+    } else if (rail.kind === 'box') addBox(hardware, rail, baseHeight, boxTop, boxSide)
     else addRail(hardware, rail, baseHeight, metal, post)
   }
   for (const mesh of hardware.build(true)) {
@@ -281,6 +287,71 @@ function addBox(batch: Batch, rail: Rail, baseHeight: (x: number, z: number) => 
     }
     slab.dispose()
   }
+}
+
+/** Side of a school bus: yellow, a band of dark windows, black rub rails and the lettering. */
+function busSideTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 256
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#f2b705'
+  ctx.fillRect(0, 0, 1024, 256)
+  // Windows: a row of panes with yellow pillars between.
+  ctx.fillStyle = '#1b2530'
+  for (let x = 40; x < 980; x += 78) ctx.fillRect(x, 26, 66, 82)
+  ctx.fillStyle = '#20262c'
+  for (const y of [132, 176, 214]) ctx.fillRect(0, y, 1024, 7)
+  ctx.fillStyle = '#20262c'
+  ctx.font = '700 40px system-ui'
+  ctx.fillText('SCHOOL BUS', 380, 166)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
+  return texture
+}
+
+/**
+ * A school bus under a box's slide line: the roof is the slide (at the box
+ * top), the body hangs below it along the slope, on four half-buried wheels.
+ */
+function createBus(rail: Rail, baseHeight: (x: number, z: number) => number) {
+  const object = new THREE.Group()
+  object.name = 'park-bus'
+  const a = rail.points[0]
+  const b = rail.points[rail.points.length - 1]
+  const length = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
+  const width = rail.width
+  const height = 2.5
+  const sideTexture = busSideTexture()
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.55 })
+  const side = new THREE.MeshStandardMaterial({ map: sideTexture, roughness: 0.55 })
+  const roof = new THREE.MeshStandardMaterial({ color: 0xe9e4d2, roughness: 0.5 })
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 })
+  // Box faces: +x, -x (the sides), +y (roof), -y, +z, -z (the ends).
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, length), [side, side, roof, yellow, yellow, yellow])
+  body.position.y = -height / 2
+  const wheel = new THREE.CylinderGeometry(0.5, 0.5, 0.35, 14).rotateZ(Math.PI / 2)
+  const wheels = new THREE.Group()
+  for (const along of [-length / 2 + 2, length / 2 - 2.4]) {
+    for (const across of [-width / 2 + 0.12, width / 2 - 0.12]) {
+      const w = new THREE.Mesh(wheel, rubber)
+      w.position.set(across, -height - 0.1, along)
+      wheels.add(w)
+    }
+  }
+  const frame = new THREE.Group()
+  frame.add(body, wheels)
+  // Centre of the roof, facing down the slide.
+  frame.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 - 0.02, (a.z + b.z) / 2)
+  frame.lookAt(b.x, b.y - 0.02, b.z)
+  object.add(frame)
+  for (const mesh of [body]) {
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+  }
+  void baseHeight
+  return { object, disposables: [body.geometry, wheel, sideTexture, yellow, side, roof, rubber] as { dispose(): void }[] }
 }
 
 /** One group of an indexed geometry as its own indexed geometry (shares nothing). */

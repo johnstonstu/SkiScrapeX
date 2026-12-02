@@ -8,7 +8,7 @@
  *
  * Pure: no DOM, so the park bots in the tests ride with the same assist.
  */
-import type { Rail, SkiInput, SkiState } from '../sim'
+import { nearestRail, railAt, type Rail, type SkiInput, type SkiState } from '../sim'
 import { coastTo, featureAhead, jumpOutcome, type JumpOutcome, type PlacedFeature } from '../world/park'
 
 /** Share of the gap to the wanted speed closed per second. */
@@ -91,7 +91,8 @@ export function stepParkPace(skier: SkiState, input: SkiInput, features: PlacedF
       want = Math.max(MIN_ROLL, cue.target * HOLD_FLOOR, Math.sqrt(Math.max(0, cue.target ** 2 - gain)))
     }
   } else if (cue) return cue
-  else if (slideAhead(skier, rails)) want = SLIDE_TARGET
+  // Far enough ahead to scrub down to slide speed: a fast rider (Prospector's dogleg, 2026-12-02) sees the rail sooner.
+  else if (slideAhead(skier, rails, Math.max(30, (skier.speed ** 2 - SLIDE_TARGET ** 2) / (1.6 * MAX_SCRUB) + 6))) want = SLIDE_TARGET
   if (want === null) return cue
   let change = (want - skier.speed) * EASE * dt
   // The rider's own input wins: a tuck keeps the extra speed, the brake keeps scrubbing.
@@ -125,6 +126,8 @@ export interface JumpLanding {
  */
 export function createParkPace() {
   let flight: { feature: PlacedFeature; lipSpeed: number; at: number } | null = null
+  /** Off a rail side hit: the rail the air is steered onto. */
+  let sideHit: { rail: Rail; at: number } | null = null
   let wasOnSnow = true
   let landing: JumpLanding | null = null
   let cue: PaceCue | null = null
@@ -149,7 +152,15 @@ export function createParkPace() {
       const onSnow = skier.grounded || Boolean(skier.rail)
       if (wasOnSnow && !onSnow && skier.crashed <= 0) {
         const feature = features.find((f) => f.lip && f.window && Math.hypot(f.lip.x - skier.x, f.lip.z - skier.z) < 3.5)
-        if (feature) {
+        sideHit = null
+        const pipe = strength > 0 ? pipeWallAt(features, skier.x, skier.z) : null
+        if (pipe) keepAirInPipe(skier, pipe)
+        if (feature?.companion) {
+          // A rail side hit: no landing window, the air is lined up onto the rail beside it instead.
+          const hit = strength > 0 ? nearestRail(rails, skier.x, skier.z, SIDE_HIT_REACH) : null
+          sideHit = hit ? { rail: hit.rail, at: skier.time } : null
+          flight = null
+        } else if (feature) {
           if (strength > 0) snapLipSpeed(skier, feature.window!, strength)
           flight = { feature, lipSpeed: skier.speed, at: skier.time }
         } else flight = null
@@ -163,10 +174,78 @@ export function createParkPace() {
           if (outcome) landing = { feature: done.feature, outcome, lipSpeed: done.lipSpeed }
         }
       }
+      if (sideHit && (onSnow || skier.crashed > 0 || skier.time - sideHit.at > 2.5)) sideHit = null
+      if (sideHit) steerOntoRail(skier, sideHit.rail, strength)
       wasOnSnow = onSnow
       cue = stepParkPace(skier, input, features, rails, dt, strength) ?? (onSnow ? paceCue(skier, features) : null)
     },
   }
+}
+
+/** The halfpipe whose wall (past the flat bottom) is under (x, z), if any. */
+function pipeWallAt(features: PlacedFeature[], x: number, z: number): PlacedFeature | null {
+  for (const f of features) {
+    if (f.spec.kind !== 'halfpipe') continue
+    const u = (x - f.x) * f.dirX + (z - f.z) * f.dirZ
+    const v = -(x - f.x) * f.dirZ + (z - f.z) * f.dirX
+    if (u >= 0 && u <= f.footprint && Math.abs(v) > (f.spec.width ?? 15) / 2 && Math.abs(v) < f.halfWidth) return f
+  }
+  return null
+}
+
+/**
+ * Off a halfpipe wall the air goes straight up, as off a vertical lip: the
+ * speed across the pipe is set to a little back toward the middle, so the
+ * rider comes down on the same wall instead of out onto the deck.
+ */
+function keepAirInPipe(skier: SkiState, pipe: PlacedFeature): void {
+  const rightX = -pipe.dirZ
+  const rightZ = pipe.dirX
+  const v = -(skier.x - pipe.x) * pipe.dirZ + (skier.z - pipe.z) * pipe.dirX
+  const across = skier.vx * rightX + skier.vz * rightZ
+  const want = -Math.sign(v) * 0.8
+  skier.vx += rightX * (want - across)
+  skier.vz += rightZ * (want - across)
+  skier.speed = Math.hypot(skier.vx, skier.vy, skier.vz)
+}
+
+/** A side hit counts for a rail whose line passes within this many metres of its lip. */
+const SIDE_HIT_REACH = 6
+/** The most the side-hit assist moves you sideways, m/s. */
+const SIDE_HIT_MAX = 4
+
+/**
+ * In the air off a rail side hit (Stu, 2026-12-02: miss the start of the long
+ * rail and get back on it): set the speed across the rail so the rider comes
+ * over the rail just as they drop to its height, where the rail catches them.
+ */
+export function steerOntoRail(skier: SkiState, rail: Rail, strength = 1): void {
+  const here = nearestRail([rail], skier.x, skier.z, 50)
+  if (!here) return
+  const { tangent } = here
+  const th = Math.hypot(tangent.x, tangent.z) || 1
+  const tx = tangent.x / th
+  const tz = tangent.z / th
+  const grade = tangent.y / th
+  // Fall the ballistic air forward to the first moment it is coming down through the rail's top.
+  const vAlong = skier.vx * tx + skier.vz * tz
+  let t = 0
+  for (; t < 2.5; t += 1 / 60) {
+    const y = skier.y + skier.vy * t - 0.5 * 9.81 * t * t
+    const top = here.top + grade * vAlong * t + 0.15
+    if (skier.vy - 9.81 * t < 0 && y <= top) break
+  }
+  if (t >= 2.5 || t < 1 / 30) return
+  // Signed distance across the rail (to the right of its direction), and the speed across that closes it in time.
+  const point = railAt(rail, here.s).point
+  const rightX = -tz
+  const rightZ = tx
+  const offsetRight = (skier.x - point.x) * rightX + (skier.z - point.z) * rightZ
+  const want = Math.max(-SIDE_HIT_MAX, Math.min(SIDE_HIT_MAX, -offsetRight / t))
+  const now = skier.vx * rightX + skier.vz * rightZ
+  const change = (want - now) * strength
+  skier.vx += rightX * change
+  skier.vz += rightZ * change
 }
 
 /** Scale the velocity (keeping the launch angle) so the speed sits inside the window. */

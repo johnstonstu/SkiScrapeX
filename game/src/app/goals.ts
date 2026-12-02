@@ -6,7 +6,7 @@
 import type * as THREE from 'three'
 import type { SkiState, Spawn } from '../sim'
 import type { World } from '../world/loadWorld'
-import { LAYOUTS, dropInSpawn, type ParkSite } from '../world/park'
+import { LAYOUTS, dropInSpawn, parkFinishLine, parkRideLine, placeFeatures, type ParkSite } from '../world/park'
 import { headingFor, pickableRuns, pointAlong, polylineLength, runHalfWidth, type Course, type Lift, type Point2, type Run } from '../world/resort'
 import {
   MIN_TIMED_LENGTH,
@@ -86,6 +86,8 @@ export function createGoals(options: {
   const lengths = new Map([...runLengths(resort)].filter(([name]) => pickable.has(name)))
   const blocked = (x: number, z: number) => Boolean(stage.trunks?.hit(x, z, 2) || stage.buildings?.hit(x, z))
   const lines = new Map<string, Point2[]>()
+  /** Park run lines by park and layout (`parkFinishLine`). */
+  const finishLines = new Map<string, Point2[]>()
   /** The run's challenge course, cached: its main line from the first clear start. */
   const lineOf = (run: Run) => {
     let line = lines.get(run.name)
@@ -320,9 +322,13 @@ export function createGoals(options: {
       const course = events.find((c) => c.def.id === id)
       return course ? this.event(course) : null
     },
-    park(site: ParkSite): Challenge {
-      // The run is the straight drop-in axis: start at its top, finish at its bottom.
-      return { kind: 'park', id: `park:${site.name}:${site.layout}`, site, layout: site.layout, line: site.featureLine ?? site.line, targets: parkTargets(site.layout) }
+    /** `parkMode`: started from Park mode on the main menu (its own results, leaderboard and quick restart). */
+    park(site: ParkSite, parkMode = false): Extract<Challenge, { kind: 'park' }> {
+      // From the drop-in down the feature line, finishing a little past the last landing.
+      const key = `${site.name}:${site.layout}`
+      let line = finishLines.get(key)
+      if (!line) finishLines.set(key, (line = parkFinishLine(site, placeFeatures(site, site.layout, grid.heightAt))))
+      return { kind: 'park', id: `park:${site.name}:${site.layout}`, site, layout: site.layout, line, targets: parkTargets(site.layout), ...(parkMode ? { parkMode } : {}) }
     },
 
     /**
@@ -340,7 +346,7 @@ export function createGoals(options: {
       }
       // Park drop-ins only. A "TIMED RUN · START" banner stood over the top of every featured run
       // (48 of them) and read as clutter in the 2026-12-01 playtest; timed runs start from the menu.
-      const all = parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, site.featureLine ?? site.line), challenge: () => this.park(site) }))
+      const all = parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, parkRideLine(site)), challenge: () => this.park(site) }))
       // Banners closer than this would overlap: keep the first.
       const kept: typeof all = []
       for (const one of all) if (kept.every((other) => Math.hypot(other.start.x - one.start.x, other.start.z - one.start.z) > 16)) kept.push(one)
@@ -586,7 +592,7 @@ export function createGoals(options: {
       else if (points > 0 && !score) lines.push(['Trick points', points.toLocaleString()])
       const title =
         challenge.kind === 'park'
-          ? `${challenge.site.name} · score attack`
+          ? `${challenge.site.name} · ${challenge.parkMode ? 'park run' : 'score attack'}`
           : challenge.kind === 'slalom'
             ? `${challenge.run.name} slalom`
             : match

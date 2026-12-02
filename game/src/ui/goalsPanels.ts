@@ -73,7 +73,7 @@ export function renderTitle(
   panel: HTMLElement,
   summary: Summary | null,
   ready: boolean,
-  actions: { play: () => void; learn: () => void; challenges: () => void; rider: () => void; settings: () => void },
+  actions: { play: () => void; learn: () => void; challenges: () => void; park?: () => void; rider: () => void; settings: () => void },
   learnFirst = false,
 ): void {
   panel.innerHTML =
@@ -95,12 +95,16 @@ export function renderTitle(
     actions.learn,
     learnFirst ? '' : 'link',
   )
+  // Park mode (Stu, 2026-12-02): drop in at the top of a park, score the line, go again.
+  const park = actions.park ? button(menuItem('Park', 'Drop in at the top of Claim Jumper or any park and chase a score'), actions.park) : null
   const challenges = button(menuItem('Challenges', 'Apex events, slalom, park scores and nuggets'), actions.challenges)
   const rider = button(menuItem('Rider', 'Outfit, skis or snowboard'), actions.rider)
   const settings = button(menuItem('Settings', 'Graphics, camera, sound and assists'), actions.settings)
   play.disabled = challenges.disabled = learn.disabled = !ready
-  if (learnFirst) buttons.append(play, learn, challenges, rider, settings)
-  else buttons.append(play, challenges, rider, settings, learn)
+  if (park) park.disabled = !ready
+  const modes = park ? [park, challenges] : [challenges]
+  if (learnFirst) buttons.append(play, learn, ...modes, rider, settings)
+  else buttons.append(play, ...modes, rider, settings, learn)
   if (ready) play.focus()
 }
 

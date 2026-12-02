@@ -12,7 +12,9 @@ import type { getUi } from '../dom'
 import { escapeHtml, formatTime } from '../format'
 import { nextGoal } from '../ticket'
 import { KEYS, writeJson } from '../storage'
-import { MAX_MULTIPLIER, parkAdvice, type createTrickFeed } from '../tricks'
+import { MAX_MULTIPLIER, parkAdvice, trickHighlights, type createTrickFeed } from '../tricks'
+import type { createParkBoards } from '../parkBoard'
+import { renderParkResults } from '../../ui/parkMode'
 import type { createRaceDirector } from '../raceDirector'
 import type { createCompDirector } from '../compDirector'
 import type { createRunout } from '../runout'
@@ -42,6 +44,11 @@ export interface ChallengeFlowDeps {
   startRide: (lift: Lift) => void
   /** A challenge just ended and its results are up. */
   onResult?: (improved: boolean, failed: boolean) => void
+  /** Park mode: the leaderboards, the rider's gear, and its menus. */
+  parkBoards?: ReturnType<typeof createParkBoards>
+  gear?: () => 'skis' | 'board'
+  openParkMode?: () => void
+  showTitle?: () => void
 }
 
 /**
@@ -180,6 +187,11 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       if (!failed && result.medal !== 'gold') result.advice = parkAdvice(tricks.stats, tricks.stats.landed) ?? undefined
     }
     if (result.unlockedNow.length) stylePanel.refresh()
+    if (finished.kind === 'park' && finished.parkMode && deps.parkBoards) {
+      showParkResults(finished, result, Boolean(failed))
+      deps.onResult?.(result.improved, Boolean(failed))
+      return
+    }
     resultsNext = () => {
       ui.results.hidden = true
       resultsNext = null
@@ -197,6 +209,39 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     })
     ui.results.hidden = false
     deps.onResult?.(result.improved, Boolean(failed))
+  }
+
+  /** Park mode's card: score, place on this device's board, the best tricks, and one press to go again. */
+  function showParkResults(finished: Extract<Challenge, { kind: 'park' }>, result: ReturnType<NonNullable<GameState['goals']>['finish']>, failed: boolean) {
+    const at = Date.now()
+    const boards = deps.parkBoards!
+    const filed = failed
+      ? { board: boards.get(finished.id), rank: null }
+      : boards.record(finished.id, { score: Math.round(result.value), at, gear: deps.gear?.() ?? 'skis', best: tricks.stats.bestName || undefined, medal: result.medal })
+    const close = () => {
+      ui.results.hidden = true
+      resultsNext = null
+    }
+    // Esc or B on the card: back to the park list.
+    resultsNext = () => {
+      close()
+      setFreeSki()
+      deps.openParkMode?.()
+    }
+    renderParkResults(
+      ui.results,
+      { result, rank: filed.rank, board: filed.board, at, highlights: trickHighlights(tricks.landed), targets: finished.targets },
+      {
+        again: () => startChallenge(finished),
+        parks: resultsNext,
+        menu: () => {
+          close()
+          setFreeSki()
+          deps.showTitle?.()
+        },
+      },
+    )
+    ui.results.hidden = false
   }
 
   function showRunCard(name: string, time: number, record: boolean, pointsRecord = false, stoke = 0) {
