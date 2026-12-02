@@ -428,6 +428,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   let spinLead = 0
   let wasRail = false
   let railEntry = 0
+  /** The body's sway with the rail balance, eased so it grows on the catch and unwinds after the rail. */
+  let railRoll = 0
   let entryHop = 1
   let entryTurn = 0
   let lastHeading = 0
@@ -1706,7 +1708,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // The whole body leans with the physics (about the snow under the skis or board).
       // Close call: the body rocks side to side as the rider catches the landing.
       const wobble = bobbleEnv * Math.sin(bobbleAge * 13) * 0.12 + bobbleEnv * bobbleSide * 0.06
-      body.rotation.z = incline.x + bodyLean.x * BODY_LEAN_ROLL + (rail ? rail.balance * 0.32 : 0) + stride * 0.12 + sway + wobble + ip.sway + Math.sin(sinceSeat * 5.2) * 0.035 * rampBalance
+      railRoll += ((rail ? rail.balance * 0.32 : 0) - railRoll) * ease(rail ? 18 : 6, dt)
+      body.rotation.z = incline.x + bodyLean.x * BODY_LEAN_ROLL + railRoll + stride * 0.12 + sway + wobble + ip.sway + Math.sin(sinceSeat * 5.2) * 0.035 * rampBalance
       root.position.y += ip.hop
       // A landing folds the chest down; a close call rocks it back first.
       const landBend = Math.max(0, landFold.x) * 0.35 - bobbleEnv * Math.cos(bobbleAge * 9) * 0.18 + flipTuck.x * FLIP_TUCK_FOLD + (boarding || !skiing ? 0 : switchLook * SWITCH_FOLD)

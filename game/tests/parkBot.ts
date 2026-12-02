@@ -84,6 +84,8 @@ export function rideMainLine(world: ApexWorld, site: ParkSite, layout = site.lay
       const right = ((tx - s.x) * -s.vz + (tz - s.z) * s.vx) / (n * travel)
       const steering = laneSide && !site.dropIn ? !handsOff(at) : at < holdUntil
       input.steer = s.grounded && steering ? Math.max(-1, Math.min(1, right * (at < bendAt + 25 ? 3 : 1))) : 0
+      // On a rail it balances, as every player does: a rail meets you leaning the way you came at it.
+      if (s.rail) input.steer = Math.max(-1, Math.min(1, -(1.5 * s.rail.balance + 0.4 * s.rail.balanceRate)))
     } else maxDrift = Math.max(maxDrift, Math.abs((-(s.x - ax) * dz + (s.z - az) * dx) / L))
     if (t > 1) minKmh = Math.min(minKmh, s.speed * 3.6)
     // Pop: hold jump on the ramp, let go at the lip.
