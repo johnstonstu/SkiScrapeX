@@ -689,6 +689,22 @@ export function parkFinishSpot(site: ParkSite, features: readonly PlacedFeature[
   return { x, z, dirX, dirZ, left: Math.max(-FINISH_REACH, left), right: Math.min(FINISH_REACH, right) }
 }
 
+/** The finish boards stand this far outside each end of the line, and want this much room from a tree, metres. */
+export const FINISH_BOARD = { outside: 1.5, room: 3 } as const
+
+/**
+ * Pull each end of a finish line in out of the trees, so the line stops at the edge of the open
+ * snow and its boards are not hidden in the forest. `blocked(x, z, room)`: something stands
+ * within `room` metres. The middle 20 m is always kept.
+ */
+export function trimFinish(finish: ParkFinish, blocked: (x: number, z: number, room: number) => boolean): ParkFinish {
+  const blockedAt = (across: number) => blocked(finish.x - finish.dirZ * across, finish.z + finish.dirX * across, FINISH_BOARD.room)
+  let { left, right } = finish
+  while (left < -10 && blockedAt(left - FINISH_BOARD.outside)) left += 1
+  while (right > 10 && blockedAt(right + FINISH_BOARD.outside)) right -= 1
+  return { ...finish, left: Math.min(-10, left), right: Math.max(10, right) }
+}
+
 /** No building stands within this many metres of a park's drop-in axis (a park can ask for more, see `ParkSite.clearance`). */
 export const PARK_BUILDING_CLEARANCE = 22
 /** The clear zone runs from this far above the top of the axis to this far past its end (the run-out), metres. */

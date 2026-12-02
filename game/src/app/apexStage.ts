@@ -24,7 +24,7 @@ import { buildVillage, hutRing, hutSled } from '../world/village'
 import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
 import { chooseExit, runsLeaving } from './liftExit'
-import { apexParkSites, buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
+import { apexParkSites, buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
 import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
@@ -273,7 +273,8 @@ export function buildApexStage(
       const spot = entranceSignSpot(site.featureLine ?? site.line, perSite[i])
       return { name: site.name, layout: LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout, ...spot }
     })
-    const finishes = parkSites.flatMap((site, i) => parkFinishSpot(site, perSite[i]) ?? [])
+    // Each park's finish line, stopped short of the trees at either end.
+    const finishes = parkSites.flatMap((site, i) => parkFinishSpot(site, perSite[i]) ?? []).map((finish) => trimFinish(finish, (x, z, room) => Boolean(trunks.hit(x, z, room))))
     parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4, finishes)
     scene.add(parkView.object)
     if (stage) stage.env.rails = overlay.rails

@@ -3,7 +3,7 @@ import { addToBoard, BOARD_SIZE, type BoardEntry } from '../src/app/parkBoard'
 import { trickHighlights, type TrickHighlight } from '../src/app/tricks'
 import { createSession } from '../src/app/session'
 import type { SkiState } from '../src/sim'
-import { apexParkSites, parkFinishLine, parkFinishSpot, parkRideLine, placeFeatures, PARK_FINISH_SLACK, PARK_RUNOUT } from '../src/world/park'
+import { apexParkSites, FINISH_BOARD, parkFinishLine, parkFinishSpot, parkRideLine, placeFeatures, PARK_FINISH_SLACK, PARK_RUNOUT, trimFinish } from '../src/world/park'
 import { pointAlong, polylineLength } from '../src/world/resort'
 import { progressAlong } from '../src/world/challenges'
 import { parkTipsHtml } from '../src/ui/parkMode'
@@ -115,6 +115,21 @@ describe('Park mode finish', () => {
         expect(finishedAt, `${site.name} at ${across.toFixed(0)} m across`).toBeLessThan(1.5)
       }
     }
+  })
+})
+
+describe('Park finish line in the trees', () => {
+  const finish = { x: 100, z: 100, dirX: 0, dirZ: 1, left: -30, right: 40 }
+  it('stops each end short of the forest and keeps the middle', () => {
+    // dir is +z, so across runs toward -x: trees stand left of across -22 and right of across 31.
+    const trimmed = trimFinish(finish, (x, _z, room) => 100 - x < -22 + room || 100 - x > 31 - room)
+    expect(trimmed.left).toBeGreaterThanOrEqual(-22 + FINISH_BOARD.room + FINISH_BOARD.outside)
+    expect(trimmed.left).toBeLessThan(-22 + FINISH_BOARD.room + FINISH_BOARD.outside + 1.01)
+    expect(trimmed.right).toBeLessThanOrEqual(31 - FINISH_BOARD.room - FINISH_BOARD.outside)
+    expect(trimmed.right).toBeGreaterThan(31 - FINISH_BOARD.room - FINISH_BOARD.outside - 1.01)
+    expect(trimFinish(finish, () => false)).toEqual(finish)
+    const walled = trimFinish(finish, () => true)
+    expect([walled.left, walled.right]).toEqual([-10, 10])
   })
 })
 

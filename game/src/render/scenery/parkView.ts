@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Rail } from '../../sim'
-import { jumpShape, rowSignSpots, type ParkFinish, type ParkOverlay, type ParkSignSpot, type PlacedFeature } from '../../world/park'
+import { FINISH_BOARD, jumpShape, rowSignSpots, type ParkFinish, type ParkOverlay, type ParkSignSpot, type PlacedFeature } from '../../world/park'
 import { SnowMaterial } from '../../fx'
 import type { Lighting } from '../lighting'
 import { createStaticBatch } from './mergeStatic'
@@ -99,6 +99,17 @@ export function createParkView(
   const finishLines = finishGeometry(finishes, overlay, baseHeight)
   if (finishLines) {
     const paint = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    // The hill is drawn coarser than it is ridden (5 m or 10 m triangles far off, on phones everywhere), and in a
+    // dip that mesh lies above the true snow and buried the paint. So the paint is depth tested as if it lay a few
+    // percent of its distance nearer the camera: nothing up close, enough at range to clear the coarse mesh.
+    paint.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 finishPulled = projectionMatrix * vec4(mvPosition.xyz * ${(1 - FINISH_PAINT.pull).toFixed(3)}, 1.0);
+        gl_Position.z = finishPulled.z / finishPulled.w * gl_Position.w;`,
+      )
+    }
     const mesh = new THREE.Mesh(finishLines, paint)
     mesh.name = 'park-finish'
     mesh.renderOrder = 1
@@ -108,7 +119,7 @@ export function createParkView(
   for (const finish of finishes) {
     // Facing up the hill, toward the rider coming down.
     const yaw = Math.atan2(-finish.dirX, -finish.dirZ)
-    for (const across of [finish.left - 1.5, finish.right + 1.5]) {
+    for (const across of [finish.left - FINISH_BOARD.outside, finish.right + FINISH_BOARD.outside]) {
       addSign(finishSignTexture(), finish.x - finish.dirZ * across, finish.z + finish.dirX * across, yaw, true)
     }
   }
@@ -327,8 +338,11 @@ function dyeGeometry(overlay: ParkOverlay, baseHeight: (x: number, z: number) =>
   return geometry
 }
 
-/** The finish line: two rows of squares this big, a red edge either side, lying this far over the hill's snow (less over shaped park snow, which is drawn finer). */
-export const FINISH_PAINT = { square: 1.2, edge: 0.35, lift: 0.25, parkLift: 0.07 } as const
+/**
+ * The finish line: two rows of squares this big, a red edge either side, lying this far over the hill's snow (less
+ * over shaped park snow, which is drawn finer), and depth tested this share of its distance nearer the camera.
+ */
+export const FINISH_PAINT = { square: 1.2, edge: 0.35, lift: 0.12, parkLift: 0.07, pull: 0.07 } as const
 const FINISH_DARK = [0.07, 0.08, 0.1] as const
 const FINISH_RED = [0.85, 0.15, 0.17] as const
 
