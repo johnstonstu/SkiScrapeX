@@ -2,6 +2,17 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.83 (unreleased): First person riding switch
+
+### Added
+
+- **First person looks over your shoulder riding switch.** Riding backwards the view used to stare up the hill at your own tracks. Now the head turns round toward where you are going, about 150 degrees on skis (the ski tails stay across the bottom corner, so it still reads as looking back) and the whole way round on a snowboard. It follows the direction you are sliding, swaps shoulders through straight down the hill, keeps still through a hop round, and comes back to the skis in a spinning or flipping air so the trick shows. Automatic, so it works the same on keys, a controller and touch.
+
+### Changed
+
+- **Snow over the skis in deep powder.** The snow surface used to slice straight through the skis, a hard line that flickered with every bump (worst in first person). Now skis, bindings and boots whiten where they meet the snow over a soft, broken band that flows along them as you ride, and in deep snow the tips plane up toward the surface instead of running buried. Third person too.
+- **First-person hands sit lower and wider**, toward the bottom corners, and less far out in front, so the gloves no longer float mid-picture.
+
 ## 0.9.82 (unreleased): Second combined playtest build
 
 One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), snowboard manuals (steer + body), the Rider & gear page (0.9.80), broken cliff sides, and:

@@ -3,6 +3,7 @@ import { LEGS, PHYSICS, fallLineHeading, skiFrame, type SkiInput, type SkiState,
 import { ANKLE_IN_SKI, BOARD_BINDINGS, BOARD_BOOT_HEIGHT, FORE_ARM, HIP_SOCKET_DROP, SHIN_LENGTH, THIGH_LENGTH, UPPER_ARM, buildRider, type RiderLook } from './skierModel'
 import { Spring } from './spring'
 import { RiderSnow } from './riderSnow'
+import { powderCoatAmount, tipPlane } from './powderCoat'
 import { DOUBLE_POLE_CYCLE, doublePolePose } from './doublePole'
 import { applyCrashPose, crashSpin } from './skierCrashPose'
 import { applySitPose } from './skierLiftPose'
@@ -410,6 +411,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   let ridePhase = 0
   let skatePhase = 0
   let switchLook = 0
+  /** Ski tips planing up in deep powder, radians. */
+  let tipsUp = 0
   let spinLead = 0
   let wasRail = false
   let railEntry = 0
@@ -1072,6 +1075,13 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         state.y - (pose === 'ski' ? state.sink * 0.9 : 0) + powderBob,
         state.z,
       )
+      // The skis ride under the powder: snow over them where they meet its surface, and the
+      // tips plane up toward it, as powder skis do, instead of running buried.
+      const inPowder = pose === 'ski' ? powderCoatAmount(state.sink, state.grounded) : 0
+      rig.powder.step(state, shownUp, inPowder, dt)
+      const wantTips = inPowder * tipPlane(state.sink)
+      tipsUp += (wantTips - tipsUp) * ease(6, dt)
+      for (const blade of rig.blades) blade.rotation.x = -tipsUp
       const air = pose === 'ski' ? state.air : null
       const crashed = pose === 'ski' && state.crashed > 0
       const rail = pose === 'ski' && !crashed ? state.rail : null
@@ -1940,9 +1950,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         }
         if (rig.firstPerson) {
           // Raise the hands into the first-person view, elbows still bent (the reach up
-          // and forward locked the arms straight).
+          // and forward locked the arms straight). Low and wide, toward the bottom corners:
+          // with no sleeves drawn, hands held up mid-picture read as floating in front.
           hand.y += FIRST_PERSON.handRaise * (1 - tuck.x)
-          hand.z += 0.16
+          hand.z += FIRST_PERSON.handForward
+          hand.x *= FIRST_PERSON.handWide
           keepElbowBent(i, hand)
         }
         if (boarding) {
