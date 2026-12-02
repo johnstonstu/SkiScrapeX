@@ -40,6 +40,8 @@ export interface ClapRun {
 export interface CheerPlan {
   voices: CheerVoice[]
   claps: ClapRun[]
+  /** The whole chair goes off at once: a recorded group cheer sits under the single voices, if one has loaded. */
+  group?: { delay: number; level: number }
   /** Until the last sound has finished. */
   seconds: number
 }
@@ -116,11 +118,13 @@ export function planCheer(size: CheerSize, riders: number, random: () => number)
     if (people > 1) clap(between(0.4, 0.7), 6, 0.45, random() < 0.5)
     if (people > 2) voice(pick(['woo', 'woohoo', 'yeww', 'whistle'] as const), between(1.3, 1.8), 0.7)
   }
+  // A full chair on a big one. Decided without a draw, so the plan is the same with or without it.
+  const group = size === 'big' && people > 2 ? { delay: REACTION + 0.08, level: 0.6 } : undefined
   const seconds = Math.max(
     ...voices.map((v) => v.delay + v.seconds),
     ...claps.map((c) => c.delay + c.count * c.gap),
   ) + 0.1
-  return { voices, claps, seconds }
+  return { voices, claps, group, seconds }
 }
 
 /** A shape with the upper resonances narrowed: the ring of a voice pushed out to carry. */
@@ -298,14 +302,20 @@ export function shoutSamples(voice: CheerVoice, random: () => number): Float32Ar
 /** How loud each shout sits against the others once made: bright ones carry more. */
 const MAKEUP: Record<Shout, number> = { woo: 1.1, woohoo: 0.95, yeww: 0.93, yeah: 1.05, ooh: 0.75, whistle: 0.6 }
 
+/** What a recorded take can stand in for: one person's shout, the whole chair cheering, or a run of mitten claps. */
+export type CrowdTake = Shout | 'group' | 'claps'
+
+/** Recorded mitten claps against the synthesized run they replace. */
+const CLAP_TAKE_LEVEL = 0.9
+
 export interface CrowdTools {
   random: () => number
   burst(time: number, spec: { type?: BiquadFilterType; freq: number; q?: number; level: number; attack?: number; decay: number; out?: AudioNode }): void
   tone(time: number, spec: { freq: number; to?: number; level: number; attack?: number; decay: number; out?: AudioNode; bell?: boolean }): void
   /** Make a voice (a little later, a frame or two, so a cheer does not cost one frame) and play it at `time`. */
   voice(time: number, make: () => Float32Array, level: number, out: AudioNode): void
-  /** Play a recorded take of this shout instead, if one has loaded; false when there is none. */
-  take?(shout: Shout, time: number, level: number, out: AudioNode): boolean
+  /** Play a recorded take of this instead, if one has loaded; false when there is none. */
+  take?(what: CrowdTake, time: number, level: number, out: AudioNode): boolean
 }
 
 export function createCrowd(tools: CrowdTools) {
@@ -339,7 +349,11 @@ export function createCrowd(tools: CrowdTools) {
         const level = voice.level * MAKEUP[voice.shout]
         if (!tools.take?.(voice.shout, time + voice.delay, level, out)) tools.voice(time + voice.delay, () => shoutSamples(voice, random), level, out)
       }
-      for (const run of plan.claps) clapRun(time + run.delay, run, out)
+      if (plan.group) tools.take?.('group', time + plan.group.delay, plan.group.level, out)
+      // One recorded run of mitten claps covers the hands; poles knocked together are still made here.
+      const hands = plan.claps.filter((run) => !run.poles)
+      const recorded = hands.length > 0 && tools.take?.('claps', time + hands[0].delay, hands[0].level * CLAP_TAKE_LEVEL, out) === true
+      for (const run of plan.claps) if (run.poles || !recorded) clapRun(time + run.delay, run, out)
     },
   }
 }

@@ -1,4 +1,4 @@
-import type { Shout } from './crowd'
+import type { CrowdTake } from './crowd'
 import type { RiderSound } from './riderVoice'
 
 /**
@@ -13,17 +13,19 @@ import type { RiderSound } from './riderVoice'
  * levelled to match the synthesized voices and saved as small mono MP3s.
  */
 export type TakeSlot =
-  | 'crowd.woohoo' | 'crowd.woo' | 'crowd.yeww' | 'crowd.ooh' | 'crowd.whistle'
+  | 'crowd.woohoo' | 'crowd.woo' | 'crowd.yeww' | 'crowd.ooh' | 'crowd.whistle' | 'crowd.group' | 'crowd.claps'
   | 'rider.oof' | 'rider.ugh' | 'rider.whoa' | 'rider.yeah' | 'rider.woohoo' | 'rider.laugh' | 'rider.groan'
 
 /** File names (no extension) of each slot's takes, under `audio/voices/`. */
 export const TAKE_FILES: Record<TakeSlot, readonly string[]> = {
-  'crowd.woohoo': ['crowd-woohoo-1', 'crowd-woohoo-2', 'crowd-woohoo-3'],
+  'crowd.woohoo': ['crowd-woohoo-1', 'crowd-woohoo-3'],
   'crowd.woo': ['crowd-woo-1', 'crowd-woo-2', 'crowd-woo-3'],
-  'crowd.yeww': ['crowd-yeww-1', 'crowd-yeww-2', 'crowd-yeww-3'],
-  'crowd.ooh': ['crowd-ooh-1', 'crowd-ooh-2', 'crowd-ooh-3'],
-  'crowd.whistle': ['crowd-whistle-1', 'crowd-whistle-2', 'crowd-whistle-3'],
-  'rider.oof': ['rider-oof-1', 'rider-oof-2', 'rider-oof-3'],
+  'crowd.yeww': ['crowd-yeww-1', 'crowd-yeww-3', 'crowd-yeww-4'],
+  'crowd.ooh': ['crowd-ooh-1', 'crowd-ooh-2', 'crowd-ooh-3', 'crowd-ooh-4'],
+  'crowd.whistle': ['crowd-whistle-1', 'crowd-whistle-2', 'crowd-whistle-3', 'crowd-whistle-4'],
+  'crowd.group': ['crowd-group-1', 'crowd-group-2', 'crowd-group-3', 'crowd-group-4'],
+  'crowd.claps': ['crowd-claps-1', 'crowd-claps-2'],
+  'rider.oof': ['rider-oof-2', 'rider-oof-3', 'rider-oof-4'],
   'rider.ugh': ['rider-ugh-1', 'rider-ugh-2', 'rider-ugh-3', 'rider-ugh-4'],
   'rider.whoa': ['rider-whoa-1', 'rider-whoa-2', 'rider-whoa-3'],
   'rider.yeah': ['rider-yeah-1', 'rider-yeah-2'],
@@ -37,13 +39,15 @@ export const TAKE_URL = (file: string) => `audio/voices/${file}.mp3`
 /** Decoded takes by slot; slots fill in as their files arrive. */
 export type TakeBank = Partial<Record<TakeSlot, AudioBuffer[]>>
 
-/** The recorded slot for a shout from the chair, if there is one. */
-export const CROWD_TAKE: Partial<Record<Shout, TakeSlot>> = {
+/** The recorded slot for a shout, a group cheer or mitten claps from the chair, if there is one. */
+export const CROWD_TAKE: Partial<Record<CrowdTake, TakeSlot>> = {
   woohoo: 'crowd.woohoo',
   woo: 'crowd.woo',
   yeww: 'crowd.yeww',
   ooh: 'crowd.ooh',
   whistle: 'crowd.whistle',
+  group: 'crowd.group',
+  claps: 'crowd.claps',
 }
 
 /**

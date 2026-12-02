@@ -508,7 +508,7 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
   let treeFall = -10
 
   // --- Riders on a chair cheering: one group of voices, placed in space around the listener.
-  const crowd = createCrowd({ random, burst, tone, voice: queueVoice, take: (shout, at, level, out) => playTake(CROWD_TAKE[shout], at, level, out) })
+  const crowd = createCrowd({ random, burst, tone, voice: queueVoice, take: (what, at, level, out) => playTake(CROWD_TAKE[what], at, level, out) })
   const placed: { until: number; nodes: AudioNode[] }[] = []
   // The listener stays at the origin looking down -Z; sounds are placed in camera space.
   const place = (node: PannerNode, x: number, y: number, z: number, time: number, tc: number) => {
@@ -549,7 +549,7 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     chain(bus, echo, filter('lowpass', 1500), gain(0.14), pan)
     crowd.play(time, plan, bus)
     // Long enough for a recorded shout, which can outlast the planned one.
-    const until = time + plan.seconds + 2.6
+    const until = time + Math.max(plan.seconds + 2.9, 4.4)
     placed.push({ until, nodes: [bus, air, echo, pan] })
     return {
       until,
