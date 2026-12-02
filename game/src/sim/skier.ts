@@ -45,6 +45,7 @@ import {
   type RailState,
   type TrickEvent,
 } from './freestyle'
+import { FEEL, type Feel, type FeelName } from './feel'
 import {
   clamp,
   dot,
@@ -84,6 +85,8 @@ export type SkiMode =
   | 'off-map'
 
 export interface SkiInput {
+  /** Which feel the pop, the air and the landing take (sim/feel.ts). Default 'sim'; the regular controls send 'arcade'. */
+  feel?: FeelName
   /** -1..1. Positive yaws the skis to the skier's right (toward -X when facing south). */
   steer: number
   /** Turn relative to the current heading, as with keyboard steering. */
@@ -427,7 +430,7 @@ export function stepSkier(
   }
   // Crouched on a rail's take-on, the stick winds up a spin onto it rather than steering off the line.
   const takeOn = (jump || released) && Boolean(env.rails?.length) && railStartAhead(env.rails ?? [], state, { x: state.vx, y: state.vy, z: state.vz })
-  stepGround(state, takeOn ? 0 : steer, brake, sampleTerrain, dt, env, released, input.directionalSteering, input.legs?.pop)
+  stepGround(state, takeOn ? 0 : steer, brake, sampleTerrain, dt, env, released, input.directionalSteering, input.legs?.pop, FEEL[input.feel ?? 'sim'])
   if (state.legs) {
     if (state.grounded && !state.offMap && state.crashed <= 0) trackPress(state, dt)
     else {
@@ -464,6 +467,7 @@ function stepGround(
   pop: boolean,
   directionalSteering = false,
   flick?: LegInput['pop'],
+  feel: Feel = FEEL.sim,
 ): void {
   const ground = readSample(sampleTerrain, state.x, state.z)
   if (!ground) {
@@ -849,7 +853,7 @@ function stepGround(
         state.popCharge = 0
       } else {
         const rampScale = clamp(1 - Math.max(0, vy) / FREESTYLE.popRampSpeed, FREESTYLE.popRampMin, 1)
-        const base = FREESTYLE.popMin + (FREESTYLE.popMax - FREESTYLE.popMin) * charge
+        const base = (FREESTYLE.popMin + (FREESTYLE.popMax - FREESTYLE.popMin) * charge) * feel.pop
         const v = (hop180 !== 0 ? Math.max(base, FREESTYLE.hop180Pop) : base) * rampScale
         px += n.x * v
         py += n.y * v
@@ -947,7 +951,7 @@ function stepAir(
     // Let go a beat after the take-on's lip threw you up: still the pop, if it comes down on a rail.
     if (released && env.rails?.length) {
       const rampScale = clamp(1 - Math.max(0, state.vy) / FREESTYLE.popRampSpeed, FREESTYLE.popRampMin, 1)
-      const pop = (FREESTYLE.popMin + (FREESTYLE.popMax - FREESTYLE.popMin) * air.coyote) * rampScale
+      const pop = (FREESTYLE.popMin + (FREESTYLE.popMax - FREESTYLE.popMin) * air.coyote) * rampScale * FEEL[input.feel ?? 'sim'].pop
       state.vy += pop
       beginRailAir(state, 'on', null, sampleTerrain, env.rails, steer, { x: 0, y: pop, z: 0 })
       if (!air.rail) state.vy -= pop
@@ -988,7 +992,7 @@ function stepAir(
   }
   const dSpin = stepRotation(
     air,
-    { steer, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum },
+    { steer, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: FEEL[input.feel ?? 'sim'] },
     dt,
     env.assist ?? true,
   )
@@ -1057,7 +1061,7 @@ function stepAir(
   if (hop180) air.spin = quick
   // Landing with the legs still posed is like landing still holding a grab.
   const legsOut = Boolean(input.grab) || Boolean(air.posing)
-  const landing = gradeLanding(velocity, n, landHeading, air, legsOut)
+  const landing = gradeLanding(velocity, n, landHeading, air, legsOut, FEEL[input.feel ?? 'sim'])
   const tangent = projectOnPlane(velocity, n)
   // Short hops (bumps, small pops, rail approaches) are not graded harshly.
   const hop = (air.time < 0.55 && Math.abs(air.flip) < 0.7 && Math.abs(air.spin) < 1.15) || hop180

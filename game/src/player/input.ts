@@ -469,6 +469,8 @@ export function createControls(root: HTMLElement): Controls {
         grab,
         grabKind,
         pitch: (keyPitch !== 0 ? keyPitch : stickPitch) * (options.invertPitch ? -1 : 1),
+        // The regular controls ride the arcade feel; steer + body (above) the simulated one.
+        feel: 'arcade',
       }
     },
     setWhere(next) {

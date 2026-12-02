@@ -25,7 +25,7 @@ const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
 await page.addInitScript((gear) => {
-  localStorage.setItem('skiscrapex.settings', JSON.stringify({ quality: 'low', npcs: false, shadows: 'off', twoStick: true }))
+  localStorage.setItem('skiscrapex.settings', JSON.stringify({ quality: 'low', npcs: false, shadows: 'off', twoStick: !location.search.includes('regular') }))
   if (gear === 'board') localStorage.setItem('skiscrapex.outfit', JSON.stringify({ ...JSON.parse(localStorage.getItem('skiscrapex.outfit') ?? '{}'), model: 'snowboard' }))
   const pad = { id: 'Test pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }
   window.__setPad = (lx, ly, rx, ry, buttons = {}) => {
@@ -70,7 +70,9 @@ await page.addInitScript(() => {
     cb(fake)
   })
 })
-await page.goto(base + '?dev&test')
+/** `regular` as the fifth argument: the regular controls (the arcade feel) instead of steer + body. */
+const regular = process.argv[5] === 'regular'
+await page.goto(base + '?dev&test' + (regular ? '&regular' : ''))
 await page.waitForFunction(() => window.__game?.skier, null, { timeout: 120000 })
 await page.waitForTimeout(3000)
 await pad(0, 0, 0, 0, { 0: 0.6 }); await frames(3); await pad(0, 0, 0, 0); await frames(5)
@@ -134,6 +136,24 @@ const jump = async (name, { sw = false, up = 8, flip = false, every = 4, keep = 
   log[name] = res
   await page.evaluate(() => window.__frames(40))
 }
+// An ollie on the jump button, held to a full charge: how high it goes (the two feels pop differently).
+log.controls = regular ? 'regular' : 'steer + body'
+log.ollie = await page.evaluate(() => new Promise((done) => {
+  window.__slow = true
+  const g = window.__game, s = g.skier, slope = g.stage.slope
+  const x = slope.spawn?.x ?? 0, z = (slope.spawn?.z ?? 0) + 200
+  s.x = x; s.z = z; s.y = slope.sampleTerrain(x, z)?.height ?? s.y
+  s.heading = 0; s.vx = 0; s.vy = 0; s.vz = 30 / 3.6; s.speed = 30 / 3.6; s.ridingSwitch = false
+  let n = 0, top = 0, flew = 0
+  const tick = () => {
+    n++
+    window.__setPad(0, 0, 0, 0, n > 10 && n < 50 ? { 0: 1 } : {})
+    if (!s.grounded) { flew++; top = Math.max(top, s.y - (slope.sampleTerrain(s.x, s.z)?.height ?? s.y)) }
+    if (n > 200) { window.__slow = false; return done({ heightM: +top.toFixed(2), airFrames: flew }) }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}))
 await jump('fwd-knuckle', { up: 9 })
 await jump('switch-knuckle', { sw: true, up: 9 })
 await jump('backflip', { up: 11, flip: true, every: 5, keep: 0, after: 0.5 })

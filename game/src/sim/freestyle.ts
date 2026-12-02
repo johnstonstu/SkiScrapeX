@@ -10,6 +10,8 @@ import { LEGS, POSE_NAMES, POSE_STYLE, type LegPose } from './legs'
  * (POWDER LINE, SnowGlider and Bord techniques reimplemented; equivalent fall
  * height from McNeil and Hubbard). No code is copied from those projects.
  */
+import { FEEL, type Feel } from './feel'
+
 export const FREESTYLE = {
   /** Pop speed along the surface normal at zero and full charge, m/s. Full charge on the flat is about a 0.3 m ollie. */
   popMin: 1.0,
@@ -524,12 +526,13 @@ export function newAir(windup: number): AirState {
 /** Rotate in the air toward the stick, with a landing snap assist near touchdown. */
 export function stepRotation(
   air: AirState,
-  input: { steer: number; pitch: number; grab: boolean; grabKind?: GrabKind; momentum?: boolean },
+  input: { steer: number; pitch: number; grab: boolean; grabKind?: GrabKind; momentum?: boolean; feel?: Feel },
   dt: number,
   assist: boolean,
 ): number {
   air.time += dt
-  const authority = Math.abs(air.spinRate) > 0.5 ? 1 : FREESTYLE.airAuthority
+  const feel = input.feel ?? FEEL.sim
+  const authority = Math.abs(air.spinRate) > 0.5 ? 1 : feel.airAuthority
   // Two-stick skis: a spin keeps its momentum with the stick let go; the stick only speeds it up or slows it.
   // Pulled straight back or pushed straight forward is asking for a flip, so the spin eases off as it
   // does on one stick: a little spin carried off the lip must not turn every flip into a cork.
@@ -545,7 +548,7 @@ export function stepRotation(
   const corkTarget = corking ? Math.sign(input.pitch) : 0
   air.cork = approach(air.cork, corkTarget, (corking ? FREESTYLE.corkIn : FREESTYLE.corkOut) * dt)
   if (Math.abs(air.cork) > 0.5) air.corkTime += dt
-  let flipAccel: number = FREESTYLE.flipAccel
+  let flipAccel: number = FREESTYLE.flipAccel * feel.rotationAccel
   let flipTarget = corking || (Math.abs(air.cork) > 0.05 && !flipOnly) ? 0 : input.pitch * FREESTYLE.flipRateMax
   // Let go mid-flip, it carries on round to the next upright and settles there (or eases back, let go
   // in the first quarter), rather than hanging where it was left or coasting past and rocking back.
@@ -554,7 +557,7 @@ export function stepRotation(
     flipTarget = Math.abs(left) < 0.02 ? 0 : Math.sign(left) * Math.min(FREESTYLE.flipRateMax, Math.sqrt(2 * FREESTYLE.flipBrake * Math.abs(left)) * 0.85)
     flipAccel = FREESTYLE.flipBrake
   }
-  air.spinRate = approach(air.spinRate, spinTarget, FREESTYLE.spinAccel * dt)
+  air.spinRate = approach(air.spinRate, spinTarget, FREESTYLE.spinAccel * feel.rotationAccel * dt)
   air.flipRate = approach(air.flipRate, flipTarget, flipAccel * dt)
 
   // A hop that turns out to be a real jump is spun by hand, as any other air.
@@ -568,7 +571,7 @@ export function stepRotation(
     const left = Math.max(air.timeToLand - early, 0.03)
     air.spinRate = clamp((quick - air.spin) / left, -rateMax, rateMax)
   }
-  if (assist && air.timeToLand < FREESTYLE.assistWindow) {
+  if (assist && air.timeToLand < feel.assistWindow) {
     const left = Math.max(air.timeToLand, 0.05)
     const spinGoal = nearestMultiple(air.spin, Math.PI, air.spinRate)
     const flipGoal = nearestMultiple(air.flip, Math.PI * 2, air.flipRate)
@@ -636,9 +639,11 @@ export function gradeLanding(
   heading: number,
   air: AirState,
   grabHeld: boolean,
+  feel: Feel = FEEL.sim,
 ): LandingResult {
   const vn = dot(velocity, normal)
   const efh = (vn * vn) / (2 * PHYSICS.gravity)
+  const slack = feel.landingSlack
   const tangent = projectOnPlane(velocity, normal)
   const travel = Math.atan2(-tangent.x, tangent.z)
   const misalign = Math.abs(wrapAngle(heading - travel))
@@ -651,16 +656,16 @@ export function gradeLanding(
   const speed = Math.hypot(tangent.x, tangent.y, tangent.z)
   const slow = speed < 2
   // Nearly upright and lined up with travel: allow a much bigger drop before a bail.
-  const upright = flipErrDeg < 18 && spinErrDeg < 28
-  const efhCleanLimit = FREESTYLE.efhClean * (upright ? 1.2 : 1)
-  const efhSketchyLimit = FREESTYLE.efhSketchy * (upright ? FREESTYLE.efhUprightBonus : 1)
+  const upright = flipErrDeg < 18 * slack && spinErrDeg < 28 * slack
+  const efhCleanLimit = FREESTYLE.efhClean * slack * (upright ? 1.2 : 1)
+  const efhSketchyLimit = FREESTYLE.efhSketchy * slack * (upright ? FREESTYLE.efhUprightBonus : 1)
 
   let grade: LandingGrade
-  if ((spinErrDeg < 10 || slow) && flipErrDeg < 12 && efh < FREESTYLE.efhPerfect && !grabHeld) grade = 'perfect'
-  else if ((spinErrDeg < 20 || slow) && flipErrDeg < 25 && efh < efhCleanLimit) grade = 'clean'
-  else if ((spinErrDeg < 55 || slow) && flipErrDeg < 60 && efh < efhSketchyLimit && !(grabHeld && flipErrDeg > 35)) grade = 'sketchy'
+  if ((spinErrDeg < 10 * slack || slow) && flipErrDeg < 12 * slack && efh < FREESTYLE.efhPerfect * slack && !grabHeld) grade = 'perfect'
+  else if ((spinErrDeg < 20 * slack || slow) && flipErrDeg < 25 * slack && efh < efhCleanLimit) grade = 'clean'
+  else if ((spinErrDeg < 55 * slack || slow) && flipErrDeg < 60 * slack && efh < efhSketchyLimit && !(grabHeld && flipErrDeg > 35 * slack)) grade = 'sketchy'
   // Stomp: skis look landable but the drop is huge — scrub hard, do not wipe out.
-  else if (upright && !grabHeld && efh < FREESTYLE.efhSketchy * FREESTYLE.efhUprightBonus * 1.15) grade = 'sketchy'
+  else if (upright && !grabHeld && efh < FREESTYLE.efhSketchy * slack * FREESTYLE.efhUprightBonus * 1.15) grade = 'sketchy'
   else grade = 'crash'
 
   const keep =
@@ -669,7 +674,7 @@ export function gradeLanding(
       : grade === 'clean'
         ? 1
         : grade === 'sketchy'
-          ? 1 - (0.12 + 0.22 * Math.min(1, efh / 5))
+          ? 1 - (0.12 + 0.22 * Math.min(1, efh / 5)) * feel.sketchyScrub
           : 0
   return { grade, efh, spinErrDeg, flipErrDeg, switchLanding, keep }
 }

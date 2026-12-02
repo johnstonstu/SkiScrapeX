@@ -162,3 +162,7 @@ Stu found flips hard on steer + body. Cause: spin momentum (`LEGS.spinMomentum`)
 Manuals and butters are on for skis too since 2026-12-01 (`twoStickManuals` is always on in `main.ts`). On skis a manual only starts near straight, so weight fore or aft through a turn is still technique.
 
 Flip in-betweens (2026-12-01, all controls): a flip let go past `FREESTYLE.flipFinishFrom` heads for the next upright on a braking curve (`stepRotation`), so it neither hangs nor overshoots. View: `FLIP_TUCK_*` tuck with the flip rate; `SWITCH_CROUCH` lowers a switch skier. `tuning/landing-frames.mjs dist <out> [skis|board]` makes side-on contact sheets of a hard landing forward and switch and of a backflip, on a steady game clock.
+
+## Two feels (2026-12-01)
+
+Stu: the regular controls should be more gamey, steer + body keeps going the way it is. `sim/feel.ts` holds the two profiles (`FEEL.sim` is the baseline, `FEEL.arcade` scales it); `SkiInput.feel` picks one, and `player/input.ts` sends 'arcade' from the regular controls. Only pop, air and landing differ so far; the snow (grip, turn shape, speed) is shared. Tests and bots that name no feel get the baseline. `tuning/landing-frames.mjs dist <out> skis regular` runs the sheets on the regular controls and logs an ollie's height.
