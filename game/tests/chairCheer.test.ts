@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { canSee, cheerSize } from '../src/app/chairCheer'
-import { planCheer, shoutKeys, shoutSamples, woohooKeys, type CheerVoice, type Shout } from '../src/player/sfx/crowd'
+import { createCrowd, planCheer, shoutKeys, shoutSamples, woohooKeys, type CheerVoice, type Shout } from '../src/player/sfx/crowd'
 import { VOICE_RATE, type Key } from '../src/player/sfx/voice'
 import { chairSeats, createLiftView, sampleRide } from '../src/render/scenery/liftView'
 import type { Lift } from '../src/world/resort'
@@ -206,5 +206,38 @@ describe('riders on the chairs', () => {
     for (let i = 0; i < 200; i++) view.update(2)
     expect(view.chairSeat(nearest.id, after)).toBe(false)
     view.dispose()
+  })
+
+  it('adds the whole chair cheering only for a big one on a full chair', () => {
+    const random = () => 0.5
+    expect(planCheer('big', 4, random).group).toBeDefined()
+    expect(planCheer('big', 2, random).group).toBeUndefined()
+    expect(planCheer('medium', 4, random).group).toBeUndefined()
+    expect(planCheer('ooh', 4, random).group).toBeUndefined()
+  })
+
+  it('plays recorded claps in place of the mitten runs, and falls back when none has loaded', () => {
+    const plan = planCheer('big', 4, () => 0.5)
+    const hands = plan.claps.filter((run) => !run.poles).reduce((n, run) => n + run.count, 0)
+    const count = (loaded: boolean) => {
+      let bursts = 0
+      const asked: string[] = []
+      const crowd = createCrowd({
+        random: () => 0.5,
+        burst: () => void bursts++,
+        tone: () => {},
+        voice: () => {},
+        take: (what) => (asked.push(what), loaded),
+      })
+      crowd.play(0, plan, {} as AudioNode)
+      return { bursts, asked }
+    }
+    const without = count(false)
+    const withTakes = count(true)
+    expect(without.asked).toContain('group')
+    expect(without.asked).toContain('claps')
+    expect(without.bursts).toBeGreaterThanOrEqual(hands * 2)
+    expect(withTakes.bursts).toBeLessThan(without.bursts)
+    expect(withTakes.asked.filter((what) => what === 'claps')).toHaveLength(1)
   })
 })
