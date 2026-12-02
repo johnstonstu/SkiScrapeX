@@ -20,6 +20,7 @@ From the first play of the expanded park: jumps shaped more like real park jumps
 
 ### Added
 - **Dye lines.** A blue line across every lip and across the knuckle of every table, as a park crew sprays them, so you can read where the takeoff ends and the landing begins from the run-in and from the air.
+- **Recorded voices.** Cheers from the chairlift (woohoo, woo, yeww, the "ohhh" after a fall, a whistle) and your rider's own oofs, grunts, whoas, laughs and groans are now short recorded takes instead of the synthesized voice, a few of each so they do not repeat. The synthesized voice still plays if a take has not loaded. The takes were generated with ElevenLabs; see `game/public/audio/voices/README.md`.
 
 ## 0.9.83 (unreleased): Third combined playtest build: Claim Jumper park expansion, Park mode, first person switch
 
