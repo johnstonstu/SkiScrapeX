@@ -3,6 +3,7 @@ import { RANKS, STOKE, backfillStoke, medalStoke, rankOf } from '../src/app/stok
 import { TICKET_SIZE, applyEvent, dayIndex, dayOf, dealDaily, emptyTicket, fillTicket, goalShare, makeGoal, nextGoal, ticketEvent, type DealContext, type Goal } from '../src/app/ticket'
 import { UNLOCKS, emptyProgress, unlockedIds } from '../src/app/progress'
 import { KITS, REWARD_COLOURS } from '../src/ui/riderPanel'
+import { ticketHtml } from '../src/ui/goalsPanels'
 
 /** A repeatable random stream. */
 function seeded(seed = 7) {
@@ -186,5 +187,25 @@ describe('nextGoal (what to try on the next lap)', () => {
     const daily = at('daily', 0, { kind: 'finish', id: 'time:Juniper' })
     expect(nextGoal({ goals: [], daily })?.key).toBe('daily')
     expect(nextGoal({ goals: [at('done', 1000)], daily: null })).toBeNull()
+  })
+})
+
+describe('day ticket picks', () => {
+  const goal = (key: string, text: string): Goal => ({ key, spec: { kind: 'speed', kmh: 80 }, text, stoke: 100, amount: 0 })
+  const ticket = { goals: [goal('g1', 'Win bronze or better: Apex Slalom'), goal('g2', 'Hit 80 km/h')], daily: goal('d1', 'Run of the Day: Juniper') }
+
+  it('makes a goal with somewhere to go a button with a confirm, and leaves the rest as plain rows', () => {
+    const html = ticketHtml(ticket, 0, new Map([['g1', { ask: 'Start Apex Slalom?', go: () => {} }], ['d1', { ask: 'Start Juniper timed run?', go: () => {} }]]))
+    expect(html.match(/class="goal-pick"/g)).toHaveLength(2)
+    expect(html).toContain('data-goal="g1" aria-expanded="false"')
+    expect(html).toContain('<div class="goal-confirm" hidden><span>Start Apex Slalom?</span>')
+    expect(html).toContain('<li class="can-go daily"><button type="button" class="goal-pick" data-goal="d1"')
+    // The speed goal is done anywhere: no button, no confirm.
+    expect(html).toContain('<li class=""><span class="goal-text">Hit 80 km/h</span>')
+    expect(html.match(/goal-yes/g)).toHaveLength(2)
+  })
+
+  it('draws no buttons when nothing can be gone to', () => {
+    expect(ticketHtml(ticket, 0)).not.toContain('<button')
   })
 })

@@ -9,7 +9,7 @@ import type { BoardEntry } from '../app/parkBoard'
 import type { TrickHighlight } from '../app/tricks'
 import { MEDALS, type Medal, type MedalTargets } from '../world/challenges'
 import { medalBadge, type ResultData } from './goalsPanels'
-import { padKey } from './prompts'
+import { padKey, type PadButton } from './prompts'
 
 export interface ParkPick {
   id: string
@@ -89,6 +89,41 @@ export function renderParkPicker(panel: HTMLElement, parks: readonly ParkPick[],
   }
   list.append(group)
   panel.append(list)
+}
+
+interface ParkTip {
+  name: string
+  /** Key caps, controller buttons (`data-btn` names) and the touch buttons' names. */
+  keys: string[]
+  pad: PadButton[]
+  touch: string[]
+  tip: string
+}
+
+const PARK_TIPS: ParkTip[] = [
+  { name: 'Pop', keys: ['Space'], pad: ['a'], touch: ['Jump'], tip: 'Hold to crouch on the run-in, let go at the lip.' },
+  { name: 'Spin and flip', keys: ['A', 'D', 'W', 'S'], pad: ['stick'], touch: ['Stick'], tip: 'In the air, left or right spins and up or down flips. Let go before you land.' },
+  { name: 'Grab', keys: ['J', 'K'], pad: ['lt', 'rt'], touch: ['L', 'R'], tip: 'Hold one in the air, one hand each. Up or down with it changes the grab.' },
+  { name: 'Rails and boxes', keys: ['Space'], pad: ['a'], touch: ['Jump'], tip: 'Pop on, steer against the lean, and pop again to come off with a spin.' },
+  { name: 'Back to the top', keys: ['R'], pad: ['view'], touch: ['Pause'], tip: 'Start the run again at any time.' },
+]
+
+/**
+ * Park mode's get-ready screen (Stu, 2026-12-02): the park's tricks in a few lines, with the
+ * keys, buttons or touch controls of whichever input was used last (ui/prompts.css shows one set).
+ * `twoStick`: steer + body controls are on, which change the air and rails on a controller.
+ */
+export function parkTipsHtml(twoStick = false): string {
+  const caps = (tip: ParkTip) =>
+    tip.keys.map((cap) => `<kbd class="for-keys">${cap}</kbd>`).join('') +
+    tip.pad.map((button) => padKey(button)).join('') +
+    tip.touch.map((label) => `<kbd class="for-touch">${label}</kbd>`).join('')
+  return (
+    '<h3>Park tricks</h3><ul>' +
+    PARK_TIPS.map((tip) => `<li><span class="caps">${caps(tip)}</span><span class="what"><strong>${tip.name}</strong> <span class="tip">${tip.tip}</span></span></li>`).join('') +
+    '</ul>' +
+    (twoStick ? '<p class="dropin-note for-pad">Steer + body controls are on: the right stick flips, presses and pops. Settings &gt; Controls turns them off.</p>' : '')
+  )
 }
 
 export interface ParkResult {

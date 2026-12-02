@@ -48,7 +48,7 @@ import { KEYS, readJson } from './app/storage'
 import { createTrickFeed } from './app/tricks'
 import { LAYOUT_INFO, buildParkMenu, buildRunMenu, markRunStart, renderTrailDetail, syncTrailListSelection } from './app/menus'
 import { createParkBoards } from './app/parkBoard'
-import { renderParkPicker, type ParkPick } from './ui/parkMode'
+import { parkTipsHtml, renderParkPicker, type ParkPick } from './ui/parkMode'
 import { createTrailMap, type TrailSelection } from './ui/trailMap'
 import { courseForGlade } from './world/glades'
 import { buildApexStage } from './app/apexStage'
@@ -72,7 +72,8 @@ import { createHudPeek } from './ui/hudPeek'
 import { createHudLayout, hudBoxes } from './ui/hudLayout'
 import { createScreenWake, fullscreenSupported, onFullscreenChange, toggleFullscreen } from './app/screen'
 import { createGoals } from './app/goals'
-import { renderChallenges, renderTitle, setTitleStatus, ticketHtml } from './ui/goalsPanels'
+import { renderChallenges, renderTicket, renderTitle, setTitleStatus, type GoalTrip } from './ui/goalsPanels'
+import type { Goal } from './app/ticket'
 import { holdRiderAsset } from './render/rider/riderSkin'
 import { createCoach } from './app/tutorial'
 import { createNpcs } from './app/npcs'
@@ -661,6 +662,7 @@ function startApex(world: World, scenery?: SceneryAssets) {
     game.course = (run.glade ? courseForGlade(run, grid.heightAt) : null) ?? courseForRun(resort, run)
     restartFromMenu()
   }
+  goToRun = skiRun
   const tripTrail = (selection: TrailSelection) => {
     if (!selection) return
     if (selection.kind === 'run') skiRun(selection.run)
@@ -909,11 +911,58 @@ function openParkMode() {
         best: goals.progress.bests[challenge.id],
         medal: goals.progress.medals[challenge.id],
         board: parkBoards.get(challenge.id),
-        start: () => flow.startChallenge(goals.park(site, true)),
+        start: () => getReadyForPark(site),
       }
     })
   renderParkPicker(parkPanel, picks, () => (parkPanel.hidden = true))
   openPanel(parkPanel)
+}
+
+/**
+ * Park mode's get-ready screen (Stu, 2026-12-02), between picking a park and dropping in: the rider,
+ * skis or board, quick changes, and the park's tricks for the input in use. Drop in has the focus,
+ * so one press goes straight through; "Drop in again" on the results never comes back here.
+ */
+function getReadyForPark(site: ParkSite) {
+  const goals = game.goals
+  if (!goals) return
+  // From the title the menu is behind it; from a results card the mountain is.
+  const overTitle = !ui.titleScreen.hidden
+  closeSidePanels()
+  ui.titleScreen.hidden = false
+  dropIn.show({
+    eyebrow: 'Park mode',
+    title: site.name,
+    tips: parkTipsHtml(settings.twoStick),
+    go: () => {
+      // The rider is picked for this visit: Free ski goes straight to the chair after this.
+      riderPicked = true
+      dropIn.hide()
+      flow.startChallenge(goals.park(site, true))
+    },
+    back: () => {
+      dropIn.hide()
+      if (overTitle) showTitle()
+      else ui.titleScreen.hidden = true
+      openParkMode()
+    },
+  })
+}
+
+/** Free ski from the top of a run, once the mountain is built (the runs list uses it too). */
+let goToRun: ((run: Run) => void) | null = null
+
+/**
+ * Picking a goal on the day ticket (Stu, 2026-12-02): where it goes and what the confirm asks.
+ * Null for goals done anywhere (a speed, a combo, vertical), which stay plain rows.
+ */
+function goalTrip(goal: Goal): GoalTrip | null {
+  const to = game.goals?.goalDestination(goal)
+  if (!to) return null
+  if (to.kind === 'challenge') return { ask: `Start ${to.name}?`, go: () => flow.startChallenge(to.challenge()) }
+  if (to.kind === 'park') return { ask: `Drop in at ${to.site.name} park?`, go: () => startPark(to.site) }
+  const go = goToRun
+  return go ? { ask: `Go to the top of ${to.run.name}?`, go: () => go(to.run) } : null
 }
 
 /** A Park mode run is on: View on a pad goes straight back to the top. */
@@ -921,7 +970,7 @@ const inParkMode = () => game.challenge.kind === 'park' && Boolean(game.challeng
 
 function openChallenges() {
   if (!game.goals) return
-  renderChallenges(ui.challenges, game.goals.challengeData(flow.startChallenge), game.goals.progress, () => (ui.challenges.hidden = true))
+  renderChallenges(ui.challenges, game.goals.challengeData(flow.startChallenge), game.goals.progress, () => (ui.challenges.hidden = true), goalTrip)
   openPanel(ui.challenges)
 }
 
@@ -949,8 +998,8 @@ function handleActions() {
         continue
       }
       if (!ui.titleScreen.hidden) {
-        // Esc on the pick goes back to the title menu.
-        if (dropIn.open) showTitle()
+        // Esc on the pick goes back to the title menu (or, before a park run, to the list of parks).
+        if (dropIn.open) dropIn.back()
         continue
       }
       if (!ui.results.hidden) {
@@ -963,7 +1012,7 @@ function handleActions() {
         $('#pause-location').textContent = ui.title.textContent
         const ticket = game.goals?.ticket()
         $('#pause-ticket').hidden = !ticket
-        if (ticket && game.goals) $('#pause-ticket').innerHTML = ticketHtml(ticket, game.goals.progress.stoke ?? 0)
+        if (ticket && game.goals) renderTicket($('#pause-ticket'), ticket, game.goals.progress.stoke ?? 0, goalTrip)
         ui.menu.classList.remove('show-guide')
         $('#btn-guide').setAttribute('aria-expanded', 'false')
         $('#btn-marker').hidden = sessionMarker?.stage !== game.stage

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { addToBoard, BOARD_SIZE, type BoardEntry } from '../src/app/parkBoard'
 import { trickHighlights, type TrickHighlight } from '../src/app/tricks'
-import { apexParkSites, parkFinishLine, parkRideLine, placeFeatures, PARK_RUNOUT } from '../src/world/park'
-import { polylineLength } from '../src/world/resort'
+import { createSession } from '../src/app/session'
+import type { SkiState } from '../src/sim'
+import { apexParkSites, FINISH_BOARD, parkFinishLine, parkFinishSpot, parkRideLine, placeFeatures, PARK_FINISH_SLACK, PARK_RUNOUT, trimFinish } from '../src/world/park'
+import { pointAlong, polylineLength } from '../src/world/resort'
 import { progressAlong } from '../src/world/challenges'
+import { parkTipsHtml } from '../src/ui/parkMode'
 import { loadApexWorld } from './apexWorld'
 
 const entry = (score: number, at = score): BoardEntry => ({ score, at, gear: 'skis' })
@@ -73,5 +76,78 @@ describe('Park mode finish', () => {
   it('keeps the whole line when the park has nothing placed', () => {
     const site = sites[0]
     expect(parkFinishLine(site, [])).toEqual(parkRideLine(site))
+    expect(parkFinishSpot(site, [])).toBeNull()
+  })
+
+  it('paints the finish line where the run ends, across every lane', () => {
+    for (const site of sites) {
+      const features = placeFeatures(site, site.layout, heightAt)
+      const line = parkFinishLine(site, features)
+      const spot = parkFinishSpot(site, features)!
+      expect(spot, site.name).not.toBeNull()
+      // On the line, `PARK_FINISH_SLACK` short of its end, and below every feature.
+      const at = progressAlong(spot.x, spot.z, line)
+      expect(at.s).toBeCloseTo(polylineLength(line) - PARK_FINISH_SLACK, 1)
+      expect(at.off).toBeLessThan(0.1)
+      for (const f of features) {
+        const end = progressAlong(f.x + f.dirX * f.footprint, f.z + f.dirZ * f.footprint, line)
+        expect(end.s, `${site.name} ${f.spec.kind}`).toBeLessThan(at.s)
+        // Wide enough to cross below each feature's lane.
+        const across = -(f.x - spot.x) * spot.dirZ + (f.z - spot.z) * spot.dirX
+        expect(across).toBeGreaterThan(spot.left)
+        expect(across).toBeLessThan(spot.right)
+      }
+      expect(spot.right - spot.left).toBeGreaterThanOrEqual(16)
+      // The run ends as the rider crosses it, in the middle and out at either end: not before, and within a stride after.
+      for (const across of [0, spot.left + 1, spot.right - 1]) {
+        const session = createSession({ kind: 'park', id: `park:${site.name}`, site, layout: site.layout, line, targets: { gold: 3, silver: 2, bronze: 1 } })
+        const skier = { x: line[0][0], y: 0, z: line[0][1], speed: 15 } as unknown as SkiState
+        let finishedAt = NaN
+        for (let along = -polylineLength(line) + PARK_FINISH_SLACK + 1; along <= 3 && Number.isNaN(finishedAt); along += 0.25) {
+          // Down the line itself until the last stretch, then straight at the finish, `across` metres off its middle.
+          const near = along > -30
+          const [lx, lz] = pointAlong(line, polylineLength(line) - PARK_FINISH_SLACK + Math.min(along, -30))
+          skier.x = near ? spot.x + spot.dirX * along - spot.dirZ * across : lx
+          skier.z = near ? spot.z + spot.dirZ * along + spot.dirX * across : lz
+          if (session.step(skier, 1 / 60).some((event) => event.type === 'finish')) finishedAt = along
+        }
+        expect(finishedAt, `${site.name} at ${across.toFixed(0)} m across`).toBeGreaterThan(0)
+        expect(finishedAt, `${site.name} at ${across.toFixed(0)} m across`).toBeLessThan(1.5)
+      }
+    }
+  })
+})
+
+describe('Park finish line in the trees', () => {
+  const finish = { x: 100, z: 100, dirX: 0, dirZ: 1, left: -30, right: 40 }
+  it('stops each end short of the forest and keeps the middle', () => {
+    // dir is +z, so across runs toward -x: trees stand left of across -22 and right of across 31.
+    const trimmed = trimFinish(finish, (x, _z, room) => 100 - x < -22 + room || 100 - x > 31 - room)
+    expect(trimmed.left).toBeGreaterThanOrEqual(-22 + FINISH_BOARD.room + FINISH_BOARD.outside)
+    expect(trimmed.left).toBeLessThan(-22 + FINISH_BOARD.room + FINISH_BOARD.outside + 1.01)
+    expect(trimmed.right).toBeLessThanOrEqual(31 - FINISH_BOARD.room - FINISH_BOARD.outside)
+    expect(trimmed.right).toBeGreaterThan(31 - FINISH_BOARD.room - FINISH_BOARD.outside - 1.01)
+    expect(trimFinish(finish, () => false)).toEqual(finish)
+    const walled = trimFinish(finish, () => true)
+    expect([walled.left, walled.right]).toEqual([-10, 10])
+  })
+})
+
+describe('Park mode get-ready screen', () => {
+  it('lists the park tricks with a key, a controller button and a touch control for each', () => {
+    const html = parkTipsHtml()
+    const rows = html.split('<li>').slice(1)
+    expect(rows.length).toBeGreaterThanOrEqual(4)
+    for (const row of rows) {
+      expect(row).toContain('class="for-keys"')
+      expect(row).toMatch(/class="for-pad" data-btn="\w+"/)
+      expect(row).toContain('class="for-touch"')
+      expect(row).toMatch(/<strong>[^<]+<\/strong>/)
+    }
+    expect(html).not.toContain('Steer + body')
+  })
+
+  it('says so on a controller when steer + body controls are on', () => {
+    expect(parkTipsHtml(true)).toContain('<p class="dropin-note for-pad">Steer + body controls are on')
   })
 })

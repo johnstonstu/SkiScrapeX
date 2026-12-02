@@ -593,6 +593,9 @@ export function parkRideLine(site: ParkSite): Point2[] {
 /** A park run finishes this many metres past the end of its last feature's landing (Park mode, Stu 2026-12-02). */
 export const PARK_RUNOUT = 25
 
+/** A park run ends this far short of the end of its line (app/session.ts), metres. */
+export const PARK_FINISH_SLACK = 10
+
 /** Distance along a polyline to the point on it nearest (x, z). */
 function distanceAlong(line: Point2[], x: number, z: number): number {
   let best = Infinity
@@ -627,8 +630,8 @@ export function parkFinishLine(site: ParkSite, features: readonly PlacedFeature[
     const start = distanceAlong(line, feature.x, feature.z)
     last = Math.max(last, start + feature.footprint)
   }
-  // The session finishes 10 m short of the end of its line (session.ts); keep that slack.
-  const end = last + PARK_RUNOUT + 10
+  // The session finishes `PARK_FINISH_SLACK` short of the end of its line (session.ts); keep that slack.
+  const end = last + PARK_RUNOUT + PARK_FINISH_SLACK
   if (end >= total - 5) return line
   const cut: Point2[] = [line[0]]
   let walked = 0
@@ -640,6 +643,66 @@ export function parkFinishLine(site: ParkSite, features: readonly PlacedFeature[
   }
   cut.push(pointAlong(line, end))
   return cut
+}
+
+/** Where a park run ends: a line across the park at (x, z), square to `dir`, from `left` to `right` metres across (left is negative). */
+export interface ParkFinish {
+  x: number
+  z: number
+  dirX: number
+  dirZ: number
+  left: number
+  right: number
+}
+
+/** The finish line reaches this far past the outermost feature on each side, and no further than this from the axis, metres. */
+const FINISH_MARGIN = 5
+const FINISH_REACH = 45
+
+/**
+ * The finish of a park run, for the line painted on the snow (Stu, 2026-12-02: "a finish line
+ * kind of thing ... that you know you got to make it to"). It is where the session ends the run:
+ * `PARK_FINISH_SLACK` short of the end of `parkFinishLine`, across every lane of the park.
+ */
+export function parkFinishSpot(site: ParkSite, features: readonly PlacedFeature[]): ParkFinish | null {
+  const line = parkFinishLine(site, features)
+  const length = polylineLength(line)
+  if (!features.length || length < PARK_FINISH_SLACK * 3) return null
+  const at = length - PARK_FINISH_SLACK
+  const [x, z] = pointAlong(line, at)
+  const [bx, bz] = pointAlong(line, at - 8)
+  const n = Math.hypot(x - bx, z - bz) || 1
+  const dirX = (x - bx) / n
+  const dirZ = (z - bz) / n
+  let left = -8
+  let right = 8
+  for (const f of features) {
+    const half = (f.spec.width ?? 6) / 2 + FINISH_MARGIN
+    for (const u of [0, f.footprint]) {
+      const px = f.x + f.dirX * u - x
+      const pz = f.z + f.dirZ * u - z
+      const across = -px * dirZ + pz * dirX
+      left = Math.min(left, across - half)
+      right = Math.max(right, across + half)
+    }
+  }
+  return { x, z, dirX, dirZ, left: Math.max(-FINISH_REACH, left), right: Math.min(FINISH_REACH, right) }
+}
+
+/** The finish boards stand this far outside each end of the line, and want this much room from a tree, metres. */
+export const FINISH_BOARD = { outside: 1.5, room: 3 } as const
+
+/**
+ * Pull each end of a finish line in out of the trees, so the line stops at the edge of the open
+ * snow and its boards are not hidden in the forest. `blocked(x, z, room)`: something stands
+ * within `room` metres. The middle 20 m is always kept.
+ */
+export function trimFinish(finish: ParkFinish, blocked: (x: number, z: number, room: number) => boolean): ParkFinish {
+  const blockedAt = (across: number) => blocked(finish.x - finish.dirZ * across, finish.z + finish.dirX * across, FINISH_BOARD.room)
+  let { left, right } = finish
+  while (left < -10 && blockedAt(left - FINISH_BOARD.outside)) left += 1
+  while (right > 10 && blockedAt(right + FINISH_BOARD.outside)) right -= 1
+  return { ...finish, left: Math.min(-10, left), right: Math.max(10, right) }
 }
 
 /** No building stands within this many metres of a park's drop-in axis (a park can ask for more, see `ParkSite.clearance`). */

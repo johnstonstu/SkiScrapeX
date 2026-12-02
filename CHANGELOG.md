@@ -2,6 +2,18 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.85 (unreleased): Park finish line, a get-ready screen, day ticket shortcuts
+
+Three asks from the 0.9.84 playtest.
+
+### Added
+- **A finish line in every park.** A chequered band between two red lines, painted across the snow where a park run ends, with a FINISH board at each end of it. It crosses every lane, so whichever line you take down the park you can see what you have to reach. It is there in free ski too, as the bottom of the park.
+- **A get-ready screen before a Park mode run.** Pick a park and you stop at the same pick as Free ski: your rider on the right, skis or snowboard, the starter riders, and Rider & gear one press away. Under it are the park's tricks in five lines (pop, spin and flip, grab, rails and boxes, back to the top) with the keys, controller buttons or touch controls of whichever you used last. Drop in has the focus, so one press goes straight through, and "Drop in again" after a run never stops here. Back returns to the list of parks. With steer + body controls on, a controller sees a line saying so and where to turn them off.
+- **Pick a goal on the day ticket to go to it.** In the Challenges menu and the pause menu, a ticket goal with somewhere to go is now a button: a medal goal or the Run of the Day starts that challenge or event, a "Ski this run" or nugget goal takes you to the top of the run, and a trick goal drops you in at Claim Jumper. Picking one asks first ("Start Apex Slalom?"), with Go and Not now. Goals that count anywhere (a speed, a combo, vertical) stay as plain rows. Mouse, keyboard, controller and touch.
+
+### Changed
+- **A park run ends on the painted line.** In the middle of the park it used to end up to 5 m before the line the lanes ended on; now it is the same line right across.
+
 ## 0.9.84 (unreleased): Claim Jumper landing and flow pass
 
 From the first play of the expanded park: jumps shaped more like real park jumps, landings you can come down on anywhere across them, a line that no longer throws you left, steadier speed from the first jump to the last, and dye lines.
