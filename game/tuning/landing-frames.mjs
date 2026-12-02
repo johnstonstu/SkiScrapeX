@@ -79,7 +79,7 @@ await pad(0, 0, 0, 0, { 0: 0.6 }); await frames(3); await pad(0, 0, 0, 0); await
 const log = { gear }
 /**
  * One jump. `sw`: riding switch into it. `up`: m/s added upward (a bigger number lands harder).
- * `flip`: left stick held back in the air. Frames: every `every`th game frame from takeoff, the
+ * `flip`: the flip stick (right on steer + body, left on the regular controls) held back in the air. Frames: every `every`th game frame from takeoff, the
  * last `after` seconds after touchdown; laid out in one sheet.
  */
 const jump = async (name, { sw = false, up = 8, flip = false, every = 4, keep = 4, after = 0.9 }) => {
@@ -106,7 +106,12 @@ const jump = async (name, { sw = false, up = 8, flip = false, every = 4, keep = 
       n++
       if (phase === 'run' && n > 20) { phase = 'air'; s.vy += up; s.y += 0.05; s.grounded = false; n = 0 }
       else if (phase === 'air') {
-        if (flip && s.air) window.__setPad(0, Math.abs(s.air.flip) < 5.4 ? 1 : 0, 0, 0)
+        if (flip && s.air) {
+          // Steer + body flips on the right stick, the regular controls on the left.
+          const back = Math.abs(s.air.flip) < 5.4 ? 1 : 0
+          if (location.search.includes('regular')) window.__setPad(0, back, 0, 0)
+          else window.__setPad(0, 0, 0, back)
+        }
         if (!s.grounded) hit = -s.vy
         if (n % every === 0) { grab(`air ${s.air ? (s.air.flip * 57.3).toFixed(0) : ''}`); if (keep && shots.length > keep) { shots.shift(); notes.shift() } }
         if (s.grounded && n > 3) { phase = 'land'; landedAt = s.time; window.__setPad(0, 0, 0, 0); grab('touch') }

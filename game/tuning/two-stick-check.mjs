@@ -186,7 +186,7 @@ await shot('01-start')
   await gameWait(0.6)
   log.afterHop = await state()
   // Backflip out of a thrown spin: crouch with the left stick held over (throws a spin), flick, then
-  // the left stick straight back. In the page in one go, with height added on takeoff.
+  // the right stick pulled straight back (the flip is the right stick's, the left let go). In the page in one go, with height added on takeoff.
   await place(40)
   await pad(0, 0, 0, 0); await gameWait(0.3)
   await pad(0.7, 0, 0, 0.95); await gameWait(0.4)
@@ -197,13 +197,32 @@ await shot('01-start')
     const tick = () => {
       n++
       if (!up && !s.grounded && s.air) { up = true; s.vy += 12; spinAtTakeoff = +s.air.spinRate.toFixed(2) }
-      if (up && !s.grounded && s.air) { window.__setPad(0, 1, 0, 0); best = Math.max(best, Math.abs(s.air.flip)); corked = Math.max(corked, s.air.corkTime) }
+      if (up && !s.grounded && s.air) { window.__setPad(0, 0, 0, 1); best = Math.max(best, Math.abs(s.air.flip)); corked = Math.max(corked, s.air.corkTime) }
       if (up && s.grounded) { window.__setPad(0, 0, 0, 0); return done({ spinAtTakeoff, flipRad: +best.toFixed(2), corkTime: +corked.toFixed(2), crashed: s.crashed > 0, trick: s.trick?.name ?? null }) }
       if (n > 1500) return done({ timeout: true, up, spinAtTakeoff, flipRad: +best.toFixed(2) })
       requestAnimationFrame(tick)
     }
     tick()
   }))
+  // Tucked into the pop (left stick up), and the left stick then pulled back in the air: neither flips.
+  await place(40)
+  await pad(0, 0, 0, 0); await gameWait(0.3)
+  await pad(0, -1, 0, 0.95); await gameWait(0.4)
+  await flickBody(0, -0.8)
+  log.leftStickNoFlip = await page.evaluate(() => new Promise((done) => {
+    const s = window.__game.skier
+    let n = 0, up = false, air = 0, best = 0
+    const tick = () => {
+      n++
+      if (!up && !s.grounded && s.air) { up = true; s.vy += 12 }
+      if (up && !s.grounded && s.air) { air++; window.__setPad(0, air < 40 ? -1 : 1, 0, 0); best = Math.max(best, Math.abs(s.air.flip)) }
+      if (up && s.grounded) { window.__setPad(0, 0, 0, 0); return done({ flipRad: +best.toFixed(2), crashed: s.crashed > 0, trick: s.trick?.name ?? null }) }
+      if (n > 1500) return done({ timeout: true, up, flipRad: +best.toFixed(2) })
+      requestAnimationFrame(tick)
+    }
+    tick()
+  }))
+
   await pad(0, 0, 0, 0); await gameWait(1)
   // Straight ollie with a long air, then the right stick left: Iron Cross.
   await place(30)

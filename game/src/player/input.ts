@@ -399,9 +399,9 @@ export function createControls(root: HTMLElement): Controls {
       // turn no longer catches the brake and skids out (keys already worked this way).
       const rawX = stick.pointer !== null ? stick.x : pad.x
       const vertical = !legs && Math.abs(stickY) * STICK_RANGE_PX > STICK_VERTICAL_PX && Math.abs(stickY) >= STICK_VERTICAL_SHARE * Math.abs(rawX)
-      const up = has('ArrowUp') || has('KeyW') || (vertical && stickY < 0) || (legs !== null && legs.pitch > 0)
+      const up = has('ArrowUp') || has('KeyW') || (vertical && stickY < 0) || (legs !== null && legs.choose > 0)
       const padBrake = pad.brake
-      const down = has('ArrowDown') || has('KeyS') || (vertical && stickY > 0) || padBrake > 0.3 || (legs !== null && legs.pitch < 0)
+      const down = has('ArrowDown') || has('KeyS') || (vertical && stickY > 0) || padBrake > 0.3 || (legs !== null && legs.choose < 0)
       const stickPitch = Math.abs(stickY) > 0.45 ? -stickY : 0
       const keyPitch = (has('ArrowUp') || has('KeyW') ? 1 : 0) - (has('ArrowDown') || has('KeyS') ? 1 : 0)
       // One hand each (Stu, 2026-11-29): LT or J (or Shift) grabs with the left hand, RT or K with the right.

@@ -27,9 +27,9 @@ snowboard.
 | Stick | On the snow | In the air | On a rail |
 | --- | --- | --- | --- |
 | Left sideways | Steer, exactly as always | Spin (keeps going when centred) | Balance, and the way round for a switch-up |
-| Left up / down | Tuck (up) | Flips | Nose or tail press |
+| Left up / down | Tuck (up) | Tuck (up); with a trigger, which grab | Nothing |
 | Right sideways | Lean: into the turn tightens and grips, out of it skids and scrubs | Skis: left Iron Cross, right Spread Eagle | Balance |
-| Right up / down | Weight on the tips or tails; going straight a nose or tail press, then steer to butter | Skis: down is a Daffy | Nose or tail press |
+| Right up / down | Weight on the tips or tails; partway a manual, right back the crouch | Flips: back a backflip, forward a front flip | Nose or tail press partway; right back the crouch |
 | Right down, flick up | Ollie (up then down: nollie). Left stick held through a 0.2 s crouch picks the way round | | Pop off or switch up |
 
 X / Square tucks. A still crouches and pops, the triggers grab and RB brakes.
@@ -166,3 +166,9 @@ Flip in-betweens (2026-12-01, all controls): a flip let go past `FREESTYLE.flipF
 ## Two feels (2026-12-01)
 
 Stu: the regular controls should be more gamey, steer + body keeps going the way it is. `sim/feel.ts` holds the two profiles (`FEEL.sim` is the baseline, `FEEL.arcade` scales it); `SkiInput.feel` picks one, and `player/input.ts` sends 'arcade' from the regular controls. Only pop, air and landing differ so far; the snow (grip, turn shape, speed) is shared. Tests and bots that name no feel get the baseline. `tuning/landing-frames.mjs dist <out> skis regular` runs the sheets on the regular controls and logs an ollie's height.
+
+## One meaning per stick (2026-12-02)
+
+Stu: flips on steer + body still not right, "overlapping inputs between the left and the right joystick". What overlapped: the left stick's up and down was the tuck on the snow and the flip in the air (tuck into a flicked pop and you front flipped), and it shared the stick with the spin, so a flip needed the thumb dead straight or it corked; on a rail both sticks pressed, and right stick right back was a tail press and the crouch at once; right stick down in the air was a Daffy.
+
+Now (`player/twoStick.ts`): the left stick is the way you point (steer, spin, balance) and its up is the tuck everywhere; with a trigger its up or down picks the grab (`choose`). The right stick is the body everywhere: weight, manuals, crouch and flick on the snow; flips in the air (`BODY.flip`); presses on a rail in the band under the crouch (`BODY.manualLoad`). In the air the right stick flips only once it has been back toward the middle or pulled through to the other side since takeoff (`flipArmed`), so the ollie's up-flick, a held manual or a lean never flips. Whichever way the right stick is further over wins between flip and pose. A cork is both sticks. The Daffy has no stick now (dropped from steer + body until it has a home). Regular controls are untouched.
