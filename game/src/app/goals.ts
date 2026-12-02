@@ -70,6 +70,12 @@ const MINOR_LENGTH = 300
 /** The park the aerials event uses, switched to its aerial layout while it runs. */
 const AERIAL_SITE = 'Aerial Site'
 
+/** Somewhere a day ticket goal can be gone to: a challenge to start, the top of a run, or a park to drop into. */
+export type GoalDestination =
+  | { kind: 'challenge'; name: string; challenge: () => Challenge }
+  | { kind: 'run'; run: Run }
+  | { kind: 'park'; site: ParkSite }
+
 export function createGoals(options: {
   world: World
   stage: Stage
@@ -286,6 +292,42 @@ export function createGoals(options: {
     ticket(): { goals: readonly Goal[]; daily: Goal | null } {
       refreshTicket()
       return { goals: ticket.goals, daily: ticket.daily }
+    },
+    /**
+     * Where a ticket goal is on the mountain, for picking it on the ticket (Stu, 2026-12-02): its
+     * challenge or event, the top of its run, or a park for a trick. Null for goals done anywhere,
+     * and for a challenge that cannot be started.
+     */
+    goalDestination(goal: Goal): GoalDestination | null {
+      const { spec } = goal
+      if (spec.kind === 'medal' || spec.kind === 'finish') {
+        const cut = spec.id.indexOf(':')
+        const kind = spec.id.slice(0, cut)
+        const name = spec.id.slice(cut + 1)
+        if (kind === 'event') {
+          const course = events.find((c) => c.def.id === name)
+          return course ? { kind: 'challenge', name: course.def.name, challenge: () => this.event(course) } : null
+        }
+        if (kind === 'park') {
+          // A park keeps its goal when its layout is changed.
+          const site = parkSites.find((s) => name === `${s.name}:${s.layout}`) ?? parkSites.find((s) => name.startsWith(`${s.name}:`))
+          return site ? { kind: 'challenge', name: `${site.name} park`, challenge: () => this.park(site) } : null
+        }
+        const run = (kind === 'slalom' ? slalomRuns : kind === 'time' ? timedRuns : []).find((r) => r.name === name)
+        // No targets: the pace bot could not set a time, and the challenges list has it greyed out too.
+        if (!run || book.get(spec.id) === null) return null
+        return { kind: 'challenge', name: kind === 'slalom' ? `${run.name} slalom` : `${run.name} timed run`, challenge: () => (kind === 'slalom' ? this.slalom(run) : this.timed(run)) }
+      }
+      if (spec.kind === 'run' || spec.kind === 'nugget') {
+        const name = spec.kind === 'run' ? spec.run : nuggetNear.get(spec.id)
+        const run = runs.find((r) => r.name === name)
+        return run ? { kind: 'run', run } : null
+      }
+      if (spec.kind === 'trick') {
+        const site = parkSites.find((s) => s.name === 'Claim Jumper') ?? parkSites[0]
+        return site ? { kind: 'park', site } : null
+      }
+      return null
     },
     /** Stoke earned since the lap or challenge began. */
     lapStoke(): number {

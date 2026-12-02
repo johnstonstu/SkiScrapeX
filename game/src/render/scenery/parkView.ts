@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Rail } from '../../sim'
-import { jumpShape, rowSignSpots, type ParkOverlay, type ParkSignSpot, type PlacedFeature } from '../../world/park'
+import { jumpShape, rowSignSpots, type ParkFinish, type ParkOverlay, type ParkSignSpot, type PlacedFeature } from '../../world/park'
 import { SnowMaterial } from '../../fx'
 import type { Lighting } from '../lighting'
 import { createStaticBatch } from './mergeStatic'
@@ -17,6 +17,7 @@ export function createParkView(
   lighting: Lighting,
   siteSigns: { name: string; layout: string; x: number; z: number; yaw: number }[],
   meshStep = 0.4,
+  finishes: readonly ParkFinish[] = [],
 ) {
   const group = new THREE.Group()
   group.name = 'park'
@@ -94,6 +95,23 @@ export function createParkView(
     group.add(mesh)
   }
   for (const spot of rowSignSpots(overlay.features)) addSign(rowSignTexture(spot), spot.x, spot.z, spot.yaw)
+  // The finish (Stu, 2026-12-02): a chequered line across the snow where a park run ends, with a board at each end of it.
+  const finishLines = finishGeometry(finishes, overlay, baseHeight)
+  if (finishLines) {
+    const paint = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    const mesh = new THREE.Mesh(finishLines, paint)
+    mesh.name = 'park-finish'
+    mesh.renderOrder = 1
+    disposables.push(finishLines, paint)
+    group.add(mesh)
+  }
+  for (const finish of finishes) {
+    // Facing up the hill, toward the rider coming down.
+    const yaw = Math.atan2(-finish.dirX, -finish.dirZ)
+    for (const across of [finish.left - 1.5, finish.right + 1.5]) {
+      addSign(finishSignTexture(), finish.x - finish.dirZ * across, finish.z + finish.dirX * across, yaw, true)
+    }
+  }
 
   const metal = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, metalness: 0.85, roughness: 0.3 })
   const post = new THREE.MeshStandardMaterial({ color: 0x2b2f35, metalness: 0.4, roughness: 0.6 })
@@ -307,6 +325,75 @@ function dyeGeometry(overlay: ParkOverlay, baseHeight: (x: number, z: number) =>
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
   geometry.setIndex(indices)
   return geometry
+}
+
+/** The finish line: two rows of squares this big, a red edge either side, lying this far over the hill's snow (less over shaped park snow, which is drawn finer). */
+export const FINISH_PAINT = { square: 1.2, edge: 0.35, lift: 0.25, parkLift: 0.07 } as const
+const FINISH_DARK = [0.07, 0.08, 0.1] as const
+const FINISH_RED = [0.85, 0.15, 0.17] as const
+
+/** Every park's finish line as one mesh: a chequered band across the snow between two red edges. */
+function finishGeometry(finishes: readonly ParkFinish[], overlay: ParkOverlay, baseHeight: (x: number, z: number) => number) {
+  const positions: number[] = []
+  const colors: number[] = []
+  const indices: number[] = []
+  const { square, edge } = FINISH_PAINT
+  for (const f of finishes) {
+    const point = (along: number, across: number) => {
+      const x = f.x + f.dirX * along - f.dirZ * across
+      const z = f.z + f.dirZ * along + f.dirX * across
+      const fill = overlay.heightAt(x, z)
+      const lift = FINISH_PAINT.lift + (FINISH_PAINT.parkLift - FINISH_PAINT.lift) * Math.min(1, Math.max(0, fill) / 0.5)
+      return [x, baseHeight(x, z) + fill + lift, z] as const
+    }
+    const quad = (u0: number, u1: number, v0: number, v1: number, color: readonly [number, number, number]) => {
+      const k = positions.length / 3
+      for (const [u, v] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]] as const) {
+        positions.push(...point(u, v))
+        colors.push(...color)
+      }
+      indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
+    }
+    // The band starts on the finish and runs down the hill from it: crossing its top edge ends the run.
+    const count = Math.max(2, Math.round((f.right - f.left) / square))
+    const wide = (f.right - f.left) / count
+    for (let i = 0; i < count; i++) {
+      const v0 = f.left + i * wide
+      quad(0, edge, v0, v0 + wide, FINISH_RED)
+      quad(edge + square * 2, edge * 2 + square * 2, v0, v0 + wide, FINISH_RED)
+      for (let row = 0; row < 2; row++) if ((i + row) % 2 === 0) quad(edge + row * square, edge + (row + 1) * square, v0, v0 + wide, FINISH_DARK)
+    }
+  }
+  if (!indices.length || positions.some((n) => !Number.isFinite(n))) return null
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  geometry.setIndex(indices)
+  return geometry
+}
+
+function finishSignTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#d8262c'
+  ctx.fillRect(0, 0, 512, 128)
+  // A chequered strip along the bottom, as on the race finish banner.
+  for (let i = 0; i < 32; i++) {
+    for (let row = 0; row < 2; row++) {
+      ctx.fillStyle = (i + row) % 2 ? '#1b1f24' : '#ffffff'
+      ctx.fillRect(i * 16, 96 + row * 16, 16, 16)
+    }
+  }
+  ctx.fillStyle = '#ffffff'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = '900 76px system-ui, sans-serif'
+  ctx.fillText('FINISH', 256, 52)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
 }
 
 type Batch = ReturnType<typeof createStaticBatch>

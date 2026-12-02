@@ -735,6 +735,17 @@ button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0
 .goals li.daily { border-color: var(--gold); }
 .goals li.done { border-style: dashed; color: var(--faint); }
 #pause-ticket { margin: 0 0 1rem; }
+/* A goal with somewhere to go (ui/goalsPanels.ts renderTicket): the row is a button, and picking it asks before it takes you there. */
+.goals li.can-go { display: block; padding: 0; }
+.goal-pick { display: grid; grid-template-columns: 1fr auto auto; gap: 0.2rem 0.8rem; align-items: baseline; width: 100%; padding: 0.55rem 0.8rem; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background var(--fast); }
+.goal-pick:is(:hover, :focus-visible), .goal-pick[aria-expanded="true"] { background: var(--glass-hover); }
+.goal-pick .goal-text::after { content: " ›"; color: var(--accent); font-weight: 650; }
+.goal-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.1rem 0.8rem 0.65rem; font-size: 0.86rem; }
+.goal-confirm[hidden] { display: none; }
+.goal-confirm > span { flex: 1 1 12rem; color: var(--muted); }
+.goal-confirm button { min-height: 2.5rem; padding: 0.35rem 1.1rem; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--glass); color: var(--text); font: inherit; font-size: 0.86rem; cursor: pointer; }
+.goal-confirm button:is(:hover, :focus-visible) { background: var(--glass-hover); }
+.goal-confirm .primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink, #06202b); font-weight: 600; }
 
 /* ---------- Controller drawing on the Controls page (ui/padDiagram.ts) ---------- */
 .pad-figure { grid-column: 1 / -1; margin: 0 0 0.6rem; }

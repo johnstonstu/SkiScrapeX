@@ -38,6 +38,27 @@
 .dropin-stage { position: absolute; right: 4vw; bottom: 0; width: min(46vw, 40rem); height: min(86vh, 46rem); pointer-events: none; }
 .dropin-stage canvas { position: relative; width: 100%; height: 100%; display: block; }
 .dropin-stage::before { content: ""; position: absolute; left: 18%; right: 18%; bottom: 9%; height: 9%; border-radius: 50%; background: radial-gradient(ellipse, rgba(5, 13, 21, 0.42), transparent 68%); }
+/* Park mode's get-ready screen: the same pick, with the park's tricks under it (ui/parkMode.ts parkTipsHtml). */
+.dropin.for-park .dropin-line, .dropin.for-park .dropin-ride small { display: none; }
+.dropin.for-park .dropin-rides { margin-top: 1.1rem; }
+.dropin.for-park .dropin-ride { padding-block: 0.55rem; }
+.dropin-tips { margin: 1.1rem 0 0; padding: 0.8rem 0.9rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--glass); }
+.dropin-tips h3 { margin: 0 0 0.5rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.dropin-tips ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
+.dropin-tips li { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); column-gap: 0.7rem; align-items: baseline; font-size: 0.82rem; line-height: 1.35; }
+.dropin-tips .caps { display: flex; flex-wrap: wrap; gap: 0.2rem; justify-content: flex-end; }
+.dropin-tips kbd { font-size: 0.72rem; }
+.dropin-tips strong { font-weight: 600; }
+.dropin-tips .tip { color: var(--muted); }
+.dropin-note { margin: 0.6rem 0 0; font-size: 0.78rem; line-height: 1.35; color: var(--muted); }
+@media (max-width: 760px), (max-height: 520px) {
+  /* Phones: the tricks shrink to their names and buttons, in a row or two. */
+  .dropin-tips { margin-top: 0.6rem; padding: 0.45rem 0.6rem; }
+  .dropin-tips h3, .dropin-tips .tip, .dropin-note { display: none; }
+  .dropin-tips ul { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; }
+  .dropin-tips li { display: flex; flex-direction: row-reverse; gap: 0.35rem; align-items: center; font-size: 0.74rem; }
+  .dropin.for-park .dropin-card h2 { font-size: 1.3rem; }
+}
 @media (max-width: 760px) and (min-height: 521px) {
   /* Portrait phone: the rider stands above the card, which sits at the bottom like the title menu. */
   .dropin-stage { right: 0; left: 0; top: 1vh; bottom: auto; width: auto; height: 44vh; }

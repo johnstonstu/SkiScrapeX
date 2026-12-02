@@ -53,17 +53,77 @@ function goalAmount(goal: Goal): string {
   return `${Math.floor(goal.amount).toLocaleString()}/${target.toLocaleString()}${unit}`
 }
 
-/** The day ticket: the three goals with their progress, then the Run of the Day. */
-export function ticketHtml(ticket: { goals: readonly Goal[]; daily: Goal | null }, stoke: number): string {
-  const row = (goal: Goal, daily = false) =>
-    `<li class="${daily ? 'daily' : ''}"><span class="goal-text">${escapeHtml(goal.text)}</span>` +
-    `<span class="goal-amount">${goalAmount(goal)}</span><span class="goal-stoke">+${goal.stoke}</span>` +
-    `<span class="goal-bar"><span style="width:${Math.round(goalShare(goal) * 100)}%"></span></span></li>`
+/** Somewhere a ticket goal can be gone to from the menu: what the confirm asks, and what Go does. */
+export interface GoalTrip {
+  ask: string
+  go: () => void
+}
+
+/**
+ * The day ticket: the three goals with their progress, then the Run of the Day.
+ * `trips`, by goal key: a goal with somewhere to go is a button that opens a confirm (`renderTicket` wires it).
+ */
+export function ticketHtml(ticket: { goals: readonly Goal[]; daily: Goal | null }, stoke: number, trips: ReadonlyMap<string, GoalTrip> = new Map()): string {
+  const row = (goal: Goal, daily = false) => {
+    const trip = trips.get(goal.key)
+    const body =
+      `<span class="goal-text">${escapeHtml(goal.text)}</span>` +
+      `<span class="goal-amount">${goalAmount(goal)}</span><span class="goal-stoke">+${goal.stoke}</span>` +
+      `<span class="goal-bar"><span style="width:${Math.round(goalShare(goal) * 100)}%"></span></span>`
+    if (!trip) return `<li class="${daily ? 'daily' : ''}">${body}</li>`
+    return (
+      `<li class="can-go${daily ? ' daily' : ''}"><button type="button" class="goal-pick" data-goal="${escapeHtml(goal.key)}" aria-expanded="false">${body}</button>` +
+      `<div class="goal-confirm" hidden><span>${escapeHtml(trip.ask)}</span>` +
+      '<button type="button" class="primary goal-yes">Go</button><button type="button" class="goal-no">Not now</button></div></li>'
+    )
+  }
   const rank = rankOf(stoke)
   return (
     `<h3>Day ticket <small>${escapeHtml(rank.rank.name)} · ${formatStoke(stoke)} Stoke</small></h3>` +
     `<ul class="goals">${ticket.goals.map((goal) => row(goal)).join('')}${ticket.daily ? row(ticket.daily, true) : '<li class="daily done"><span class="goal-text">Run of the Day done. A new one tomorrow.</span></li>'}</ul>`
   )
+}
+
+/**
+ * Draw the day ticket into `host` (Stu, 2026-12-02): pick a goal that has somewhere to go, its
+ * challenge or the top of its run, and it asks before taking you there. `after`: markup under the list.
+ */
+export function renderTicket(
+  host: HTMLElement,
+  ticket: { goals: readonly Goal[]; daily: Goal | null },
+  stoke: number,
+  tripOf: (goal: Goal) => GoalTrip | null = () => null,
+  after = '',
+): void {
+  const trips = new Map<string, GoalTrip>()
+  for (const goal of [...ticket.goals, ...(ticket.daily ? [ticket.daily] : [])]) {
+    const trip = tripOf(goal)
+    if (trip) trips.set(goal.key, trip)
+  }
+  host.innerHTML = ticketHtml(ticket, stoke, trips) + after
+  const picks = [...host.querySelectorAll<HTMLButtonElement>('.goal-pick')]
+  const shut = (pick: HTMLButtonElement) => {
+    pick.setAttribute('aria-expanded', 'false')
+    ;(pick.nextElementSibling as HTMLElement).hidden = true
+  }
+  for (const pick of picks) {
+    const confirm = pick.nextElementSibling as HTMLElement
+    const trip = trips.get(pick.dataset.goal ?? '')
+    if (!trip) continue
+    pick.addEventListener('click', () => {
+      const opening = confirm.hidden
+      for (const other of picks) shut(other)
+      if (!opening) return
+      pick.setAttribute('aria-expanded', 'true')
+      confirm.hidden = false
+      confirm.querySelector<HTMLButtonElement>('.goal-yes')!.focus()
+    })
+    confirm.querySelector('.goal-yes')!.addEventListener('click', trip.go)
+    confirm.querySelector('.goal-no')!.addEventListener('click', () => {
+      shut(pick)
+      pick.focus()
+    })
+  }
 }
 
 /** A title menu entry: a big label with a short line under it. */
@@ -187,7 +247,7 @@ function nextMedalText(row: ChallengeRow, medal: Medal | undefined): string {
 /** Phones in either orientation: the same breakpoints as menus.css. */
 const SMALL_SCREEN = '(max-width: 760px), (max-height: 520px)'
 
-export function renderChallenges(panel: HTMLElement, data: ChallengeData, progress: Progress, close: () => void): void {
+export function renderChallenges(panel: HTMLElement, data: ChallengeData, progress: Progress, close: () => void, tripOf: (goal: Goal) => GoalTrip | null = () => null): void {
   panel.innerHTML =
     '<header><div><h2>Challenges</h2>' +
     '<p class="menu-lead for-keys">Apex events, then every park, slalom and timed run by area.</p>' +
@@ -198,7 +258,7 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
   panel.querySelector('.close')!.addEventListener('click', close)
   const ticket = document.createElement('section')
   ticket.className = 'challenge-group ticket'
-  ticket.innerHTML = ticketHtml(data.ticket, progress.stoke ?? 0) + '<p class="note">Goals count anywhere on the mountain, in free ski and in challenges. Finish one and another is dealt.</p>'
+  renderTicket(ticket, data.ticket, progress.stoke ?? 0, tripOf, '<p class="note">Goals count anywhere on the mountain, in free ski and in challenges. Finish one and another is dealt. Pick one with somewhere to go and it will take you there.</p>')
   panel.append(ticket)
   const rowButton = (row: ChallengeRow) => {
     const best = progress.bests[row.id]
@@ -298,6 +358,8 @@ export function renderChallenges(panel: HTMLElement, data: ChallengeData, progre
     mountain.append(card)
   }
   list.append(mountain)
+  // The menu still opens on the first challenge, not on the ticket above it.
+  list.querySelector('[data-nav-row]')?.setAttribute('data-nav-start', '')
 
   const explorer = document.createElement('section')
   explorer.className = 'challenge-group'
