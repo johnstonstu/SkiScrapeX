@@ -38,6 +38,8 @@ export interface FeatureSpec {
   sideHit?: { at: number; offset: number; yawDeg: number }
   /** Drawn as something other than a plain box (the school bus, Stu 2026-12-02). */
   look?: 'bus'
+  /** A tall box: metres of snow landing banked up behind it, so the drop off the end is onto a slope. */
+  dropLanding?: number
 }
 
 export interface PlacedFeature {
@@ -96,17 +98,18 @@ export const KICKERS: Record<'S' | 'M' | 'L' | 'XL', FeatureSpec> = {
 }
 
 /** Claim Jumper's biggest table: more lip, a longer gap and a long, steep landing for real air. */
-export const PRO_KICKER: FeatureSpec = { kind: 'kicker', label: 'Pro gap jump', height: 3.8, lipDeg: 25, deck: 16, landingDeg: 42, rise: 1, width: 16 }
+export const PRO_KICKER: FeatureSpec = { kind: 'kicker', label: 'Pro gap jump', height: 3.8, lipDeg: 25, deck: 16, landingDeg: 38, rise: 1, width: 16 }
 
 /**
  * The big line (Stu, 2026-12-02): tables two to two and a half times the Pro
  * gap, hit at 70 to 80 km/h for doubles. Lip speeds sit in the 60s km/h; the
- * ramp takes the rest. Decks of 34 and 40 m that climb a little off the hill to a high knuckle, and landings
- * steeper than a real big air's (42 to 44 degrees; our airs hang longer): after three seconds of air a rider is coming down at 55, and
- * anything flatter is a slap that takes a third of the speed.
+ * ramp takes the rest. Decks of 34 and 40 m that climb a little off the hill
+ * to a high knuckle, and landings of 38 to 40 degrees, as steep as a real big
+ * air's: after three seconds of air a rider is coming down at about 48, and
+ * anything much flatter is a slap that takes a third of the speed.
  */
-export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table', height: 6, lipDeg: 25, deck: 34, landingDeg: 42, rise: 2.5, width: 20 }
-export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 44, rise: 3, width: 22 }
+export const BIG_KICKER: FeatureSpec = { kind: 'kicker', label: 'Big air table', height: 6, lipDeg: 25, deck: 34, landingDeg: 39, rise: 2.5, width: 20 }
+export const MEGA_KICKER: FeatureSpec = { kind: 'kicker', label: 'Mega table', height: 6.5, lipDeg: 27, deck: 40, landingDeg: 40, rise: 3, width: 22 }
 
 /** A small, steep kicker for getting back onto a long rail from beside it. */
 export const SIDE_HIT: FeatureSpec = { kind: 'kicker', label: 'Rail side hit', height: 1.1, lipDeg: 22, deck: 0, landingDeg: 26, width: 2.4 }
@@ -144,7 +147,7 @@ export const FEATURES: Record<string, FeatureSpec> = {
   longRail: { kind: 'rail', label: 'Long rail', height: 0.9, length: 46, width: 0.08, sideHit: { at: 18, offset: 2.4, yawDeg: 14 } },
   halfpipe: HALFPIPE,
   // Stu (2026-12-02): a school bus on the right side of the bottom third, ridden like a giant box.
-  bus: { kind: 'box', label: 'School bus', height: 2.9, length: 12, width: 2.5, look: 'bus' },
+  bus: { kind: 'box', label: 'School bus', height: 2.9, length: 12, width: 2.5, look: 'bus', dropLanding: 12 },
 }
 
 /**
@@ -1374,25 +1377,32 @@ export function footprintOf(spec: FeatureSpec, baseDeg = 0): number {
       return spec.length ?? 150
     default:
       // Take-on ramp plus the slide.
-      return railRampLength(spec) + (spec.length ?? 7) + 1
+      return railRampLength(spec) + (spec.length ?? 7) + 1 + (spec.dropLanding ?? 0)
   }
 }
 
 /**
  * Lip and landing angles in the specs are absolute (from horizontal), as a
- * builder would measure them; the overlay sits on sloping ground, so convert.
+ * builder would measure them; the overlay's heights stand on a sloping pad,
+ * so the slopes add, not the angles: on Claim Jumper's 17 degree pads adding
+ * the angles made a 27 degree lip throw riders up at 34 and a 44 degree
+ * landing lie at 39, so every big air came down 15 degrees steeper than its
+ * landing and cost a third of the rider's speed (2026-12-02).
  */
 function relativeLip(spec: FeatureSpec, baseDeg: number): number {
-  return (((spec.lipDeg ?? 25) + baseDeg) * Math.PI) / 180
+  return Math.atan(Math.tan(((spec.lipDeg ?? 25) * Math.PI) / 180) + Math.tan((baseDeg * Math.PI) / 180))
 }
 function relativeLanding(spec: FeatureSpec, baseDeg: number): number {
-  return (Math.max(8, (spec.landingDeg ?? 27) - baseDeg) * Math.PI) / 180
+  const steeper = Math.tan(((spec.landingDeg ?? 27) * Math.PI) / 180) - Math.tan((baseDeg * Math.PI) / 180)
+  return Math.atan(Math.max(Math.tan((8 * Math.PI) / 180), steeper))
 }
 
 /** A jump's landing is this much wider at its toe than its takeoff (Stu, 2026-12-02: land a little more on all sides). */
 export const LANDING_FAN = 1.35
 /** Side slopes, rise over run: steep walls beside the takeoff and deck, a shoulder you can ride off beside the landing. */
 const WALL_SLOPE = 1.6
+/** The snow bank behind a tall box stands this share of the box's height at its end. */
+const DROP_BANK = 0.6
 const SHOULDER_SLOPE = 0.9
 
 /**
@@ -1519,7 +1529,15 @@ export function overlayHeight(f: PlacedFeature, u: number, v: number): number {
       // on a steep pitch you slide onto the rail instead of kicking up off a flat-topped ramp and missing it.
       const t = Math.min(1, u / ramp)
       h = u <= ramp ? top * t * t * (3 - 2 * t) : 0
-      if (u > ramp + 0.3) return 0
+      // Off the end of a tall box (the bus): a bank of snow to come down on. A 2.9 m drop to the hill at slide
+      // speed is a slap that halves it; onto the bank it is a landing.
+      const drop = spec.dropLanding ?? 0
+      const off = ramp + (spec.length ?? 7)
+      if (drop > 0 && u >= off) {
+        const s = Math.min(1, (u - off) / drop)
+        h = DROP_BANK * top * (1 - s * s * (3 - 2 * s))
+        halfWidth = Math.max(halfWidth, (spec.width ?? 1) / 2 + 1.2)
+      } else if (u > ramp + 0.3) return 0
     }
   }
   // Steep side walls.
