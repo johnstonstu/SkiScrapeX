@@ -902,7 +902,8 @@ function openParkMode() {
       return {
         id: challenge.id,
         name: site.name,
-        layout: LAYOUTS.find((layout) => layout.id === site.layout)?.label ?? site.layout,
+        // A park in its own layout (Claim Jumper, Prospector) is named once.
+        layout: ((label) => (site.name.startsWith(label) ? '' : label))(LAYOUTS.find((layout) => layout.id === site.layout)?.label ?? site.layout),
         info: LAYOUT_INFO[site.layout] ?? '',
         featured: site.name === PARK_ORDER[0],
         best: goals.progress.bests[challenge.id],

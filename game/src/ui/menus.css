@@ -91,6 +91,12 @@
 
 /* Progress tiles, shared by the title and challenges. */
 .title-summary { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 2rem 0 0; }
+/* Six entries since Park mode: on a shorter screen the menu tightens so the tiles clear the key hint. */
+@media (max-height: 820px) {
+  .title-buttons { margin-top: 1.1rem; }
+  .title-buttons button { padding-block: 0.28rem; }
+  .title-summary { margin-top: 1.1rem; }
+}
 .title-summary:empty { display: none; }
 .stat {
   display: grid;

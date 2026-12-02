@@ -14,7 +14,7 @@ import { padKey } from './prompts'
 export interface ParkPick {
   id: string
   name: string
-  /** The layout's name and one line on it. */
+  /** The layout's name ('' when the park is in its own layout) and one line on it. */
   layout: string
   info: string
   featured: boolean
@@ -72,7 +72,7 @@ export function renderParkPicker(panel: HTMLElement, parks: readonly ParkPick[],
   for (const park of parks) {
     const item = button(
       `${medalBadge(park.medal)}<span class="dif park"><span class="symbol park-symbol"></span></span>` +
-        `<span class="name">${escapeHtml(park.name)}${park.featured ? '<em class="park-featured">Featured</em>' : ''} <small>${escapeHtml(park.layout)} · ${escapeHtml(park.info)}</small></span>` +
+        `<span class="name">${escapeHtml(park.name)}${park.featured ? '<em class="park-featured">Featured</em>' : ''} <small>${park.layout ? `${escapeHtml(park.layout)} · ` : ''}${escapeHtml(park.info)}</small></span>` +
         `<span class="best">${park.best === undefined ? '' : points(park.best)}</span>` +
         `<span class="target">${park.board.length ? `${park.board.length} run${park.board.length === 1 ? '' : 's'}` : 'New'}</span>`,
       park.start,
