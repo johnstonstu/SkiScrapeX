@@ -18,6 +18,9 @@ From the first play of the expanded park: jumps shaped more like real park jumps
 - **A bank of snow behind the school bus.** The drop off the back of the roof was 2.9 m to the hill and halved your speed; now you come down onto a bank.
 - **The park assist no longer drags you down for a rail.** It eases toward 32 km/h for a slide (was 25) and leaves more of your speed alone between jumps.
 
+### Fixed
+- **Skier's hands and poles in a turn on the regular controls.** A thumb that drifted up while steering held the tuck through the turn, so the fists stayed at the chin with the poles jutting out of a leant-over body. On skis the tuck now opens into the normal turning arms as the edge comes on and folds down again as the skis run flat. Steer + body rarely hit it (its tuck needs the stick more up than sideways), which is why it looked better there. The snowboard is unchanged.
+
 ### Added
 - **Dye lines.** A blue line across every lip and across the knuckle of every table, as a park crew sprays them, so you can read where the takeoff ends and the landing begins from the run-in and from the air.
 - **Recorded voices.** Cheers from the chairlift (woohoo, woo, yeww, the "ohhh" after a fall, a whistle) and your rider's own oofs, grunts, whoas, laughs and groans are now short recorded takes instead of the synthesized voice, a few of each so they do not repeat. A full chair going off on a big trick adds a recorded group cheer, and mitten claps are recorded too. The synthesized voice still plays if a take has not loaded. The takes were generated with ElevenLabs; see `game/public/audio/voices/README.md`.
