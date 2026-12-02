@@ -40,6 +40,12 @@ export interface FeatureSpec {
   look?: 'bus'
   /** A tall box: metres of snow landing banked up behind it, so the drop off the end is onto a slope. */
   dropLanding?: number
+  /**
+   * Set when a jump is seated on the hill (`gradeOf`), never in a listed spec: degrees up from its pad at which
+   * the takeoff's arc starts. Where the run-in is flatter than the pad (a bench above a pitch) the transition
+   * picks up from the run-in instead of first diving to the pad's slope and coming back up.
+   */
+  entryDeg?: number
 }
 
 export interface PlacedFeature {
@@ -1051,7 +1057,7 @@ function pacedRows(line: Point2[], rows: FeatureSpec[][], pacing: Pacing): { sta
     const [x2, z2] = pointAlong(line, at + 10)
     const length = Math.hypot(x2 - x, z2 - z) || 1
     const grade = gradeOf(spec, x, z, (x2 - x) / length, (z2 - z) / length, pacing.heightAt)
-    const ramp = kickerRamp(spec, grade.baseDeg).ramp
+    const ramp = kickerRamp(grade.spec, grade.baseDeg).ramp
     // Up the transition: the lip stands `height` above the pad at the end of the ramp.
     const lip = Math.sqrt(coast(speed2, grade.tan * ramp - grade.lift - (spec.height ?? 1), ramp))
     return { grade, lip, x, z, dirX: (x2 - x) / length, dirZ: (z2 - z) / length }
@@ -1183,7 +1189,7 @@ export function fitJump(spec: FeatureSpec, x: number, z: number, dirX: number, d
   const miss = (scale: number) => {
     const tried = scale === 1 ? spec : scaledJump(spec, scale)
     const grade = gradeOf(tried, x, z, dirX, dirZ, heightAt)
-    const ramp = kickerRamp(tried, grade.baseDeg).ramp
+    const ramp = kickerRamp(grade.spec, grade.baseDeg).ramp
     const lip = Math.sqrt(coast(speed2, grade.tan * ramp - grade.lift - (tried.height ?? 1), ramp))
     const [lo, hi] = jumpWindow(tried, grade.baseDeg)
     return lip - (lo + hi) / 2
@@ -1426,6 +1432,9 @@ const SHOULDER_SLOPE = 0.9
  */
 interface KickerShape {
   radius: number
+  /** The arc's centre stands `lead` metres before the jump's start and `drop` above its pad there (0 and the radius, unless the arc starts part way round). */
+  lead: number
+  drop: number
   /** Where the arc ends and the straight stretch to the lip starts, and the lip itself, metres along the axis. */
   arc: number
   ramp: number
@@ -1456,8 +1465,11 @@ function kickerShape(spec: FeatureSpec, baseDeg = 0): KickerShape {
   const lipTan = Math.tan(lip)
   // The last stretch to the lip is straight, about a ski length on a big jump, so the takeoff is not still curving.
   const straight = Math.min(Math.max(0.6, 0.45 * height), 2.5, (0.6 * height) / lipTan)
-  const radius = (height - straight * lipTan) / (1 - Math.cos(lip))
-  const arc = radius * Math.sin(lip)
+  // The arc starts along the pad, or part way round where the run-in comes in flatter than the pad (`entryDeg`).
+  const entry = Math.min(lip * 0.7, Math.max(0, ((spec.entryDeg ?? 0) * Math.PI) / 180))
+  const radius = (height - straight * lipTan) / (Math.cos(entry) - Math.cos(lip))
+  const lead = radius * Math.sin(entry)
+  const arc = radius * Math.sin(lip) - lead
   const ramp = arc + straight
   const deck = spec.deck ?? 0
   // A step-down drops to a deck lower than the lip.
@@ -1474,7 +1486,7 @@ function kickerShape(spec: FeatureSpec, baseDeg = 0): KickerShape {
   const landTop = roundTop + climb * (roundTo - roundFrom) - ((land + climb) * (roundTo - roundFrom)) / 2
   const toe = roundTo + landTop / land
   const out = Math.max(0.3, Math.min(Math.max(1.5, 0.3 * (toe - ramp - deck)), 7, toe - roundTo - 0.2))
-  const shape = { radius, arc, ramp, lipTan, height, deckHeight, climb, roundFrom, roundTo, roundTop, landTop, land, outFrom: toe - out, toe, end: toe + out }
+  const shape = { radius, lead, drop: radius * Math.cos(entry), arc, ramp, lipTan, height, deckHeight, climb, roundFrom, roundTo, roundTop, landTop, land, outFrom: toe - out, toe, end: toe + out }
   shapes.set(spec, { baseDeg, shape })
   return shape
 }
@@ -1482,7 +1494,7 @@ function kickerShape(spec: FeatureSpec, baseDeg = 0): KickerShape {
 /** Height of the jump's centre line above the reference slope, `u` metres along its axis. */
 function kickerHeight(spec: FeatureSpec, k: KickerShape, u: number): number {
   if (u <= 0 || u >= k.end) return 0
-  if (u <= k.arc) return k.radius - Math.sqrt(Math.max(0, k.radius * k.radius - u * u))
+  if (u <= k.arc) return k.drop - Math.sqrt(Math.max(0, k.radius * k.radius - (u + k.lead) ** 2))
   if (u <= k.ramp) return k.height - (k.ramp - u) * k.lipTan
   if (u < k.roundFrom) return spec.kind === 'stepDown' ? (u > k.ramp + 0.6 ? k.deckHeight : k.height) : k.height + k.climb * (u - k.ramp)
   if (u <= k.roundTo) return k.roundTop + k.climb * (u - k.roundFrom) - ((k.land + k.climb) * (u - k.roundFrom) ** 2) / (2 * (k.roundTo - k.roundFrom))
@@ -1574,11 +1586,15 @@ const PAD_TAIL = 10
  * is the straight line from the ground at the jump's start to the ground at its end, lifted until no ground
  * pokes through the top of the jump standing on it: fill only, so the park snow always sits on the hill.
  */
-export function gradeOf(spec: FeatureSpec, x: number, z: number, dirX: number, dirZ: number, heightAt: (x: number, z: number) => number): JumpGrade & { baseDeg: number } {
+export function gradeOf(listed: FeatureSpec, x: number, z: number, dirX: number, dirZ: number, heightAt: (x: number, z: number) => number): JumpGrade & { baseDeg: number; spec: FeatureSpec } {
   const at = (u: number, v: number) => heightAt(x + dirX * u - dirZ * v, z + dirZ * u + dirX * v)
   const y = at(0, 0)
+  const bare = listed.entryDeg === undefined ? listed : { ...listed, entryDeg: undefined }
+  let spec = bare
   let baseDeg = (Math.atan(Math.max(0, (y - at(8, 0)) / 8)) * 180) / Math.PI
   let tan = Math.tan((baseDeg * Math.PI) / 180)
+  // How the last metres of run-in fall, against the pad: flatter (a bench) and the takeoff starts part way round.
+  const runIn = Math.max(0, (at(-ENTRY_RUN, 0) - y) / ENTRY_RUN)
   // The footprint depends on the slope and the slope on the footprint: twice round settles it.
   for (let pass = 0; pass < 2; pass++) {
     const length = footprintOf(spec, baseDeg)
@@ -1586,6 +1602,8 @@ export function gradeOf(spec: FeatureSpec, x: number, z: number, dirX: number, d
     if (!Number.isFinite(y) || !Number.isFinite(end)) break
     tan = Math.max(0, (y - end) / length)
     baseDeg = (Math.atan(tan) * 180) / Math.PI
+    const entryDeg = Number.isFinite(runIn) ? Math.round((Math.atan(Math.max(0, tan - runIn)) * 180) / Math.PI) : 0
+    spec = entryDeg >= ENTRY_LEAST ? { ...bare, entryDeg } : bare
   }
   const k = kickerShape(spec, baseDeg)
   let lift = 0
@@ -1597,20 +1615,33 @@ export function gradeOf(spec: FeatureSpec, x: number, z: number, dirX: number, d
       if (Number.isFinite(ground)) lift = Math.max(lift, ground - (y - tan * u) - kickerHeight(spec, k, u))
     }
   }
-  return { y0: y + lift, tan, lift, baseDeg }
+  return { y0: y + lift, tan, lift, baseDeg, spec }
 }
+/** The run-in's fall is read over this many metres above a jump's start; a takeoff starts part way round from this many degrees. */
+const ENTRY_RUN = 8
+const ENTRY_LEAST = 3
 
 /**
  * Height one feature adds at local (u, v) over ground at `ground` metres. A jump on a pad fills from the hill
  * up to its own shape, with the run-in eased up to the pad and the run-out eased back down to the hill.
  */
-function featureFill(f: PlacedFeature, u: number, v: number, ground: number): number {
+function featureFill(f: PlacedFeature, u: number, v: number, ground: number, groundAtStart?: (v: number) => number): number {
   const grade = f.grade
   if (!grade) return overlayHeight(f, u, v)
   const before = f.padBefore ?? 0
   const after = f.padAfter ?? 0
   if (u < -before || u > f.footprint + after) return 0
   const k = kickerShape(f.spec, f.baseDeg ?? 0)
+  if (u < 0 && groundAtStart) {
+    // The run-in keeps the hill's own shape and is eased up by what the pad stands over the hill at the jump's
+    // start. (It used to be eased toward the pad's line carried on up the hill: above a bench that line is
+    // metres over the snow, and the run-in grew a 2 m hump of its own, 2026-12-02.)
+    const start = groundAtStart(v)
+    if (!Number.isFinite(start)) return 0
+    const t0 = (u + before) / before
+    const edge0 = kickerHalf(f.spec, k, 0) - Math.abs(v)
+    return t0 * t0 * (3 - 2 * t0) * Math.max(0, grade.y0 + Math.min(0, edge0) * kickerSide(k, 0) - start)
+  }
   const edge = kickerHalf(f.spec, k, u) - Math.abs(v)
   const surface = grade.y0 - grade.tan * u + kickerHeight(f.spec, k, u) + Math.min(0, edge) * kickerSide(k, u)
   const t = u < 0 ? (u + before) / before : u > f.footprint ? (f.footprint + after - u) / after : 1
@@ -1797,7 +1828,7 @@ function padReach(f: PlacedFeature, baseHeight: (x: number, z: number) => number
       let v = half
       for (; v < half + 40; v += 1) {
         const ground = baseHeight(f.x + f.dirX * u - f.dirZ * v * side, f.z + f.dirZ * u + f.dirX * v * side)
-        if (!Number.isFinite(ground) || featureFill(f, u, v * side, ground) <= 0) break
+        if (!Number.isFinite(ground) || featureFill(f, u, v * side, ground, (across) => baseHeight(f.x - f.dirZ * across, f.z + f.dirX * across)) <= 0) break
       }
       reach = Math.max(reach, v)
     }
@@ -1815,6 +1846,8 @@ export function buildParkOverlay(
     // A jump goes on a straight, level pad (not the little kicker beside a rail, which has to stay level with it).
     const grade = isJump(f.spec) && !f.companion ? gradeOf(f.spec, f.x, f.z, f.dirX, f.dirZ, baseHeight) : null
     if (grade) {
+      // Seated on the hill: the takeoff may start part way round its arc (`FeatureSpec.entryDeg`).
+      f.spec = grade.spec
       f.baseDeg = grade.baseDeg
       f.grade = { y0: grade.y0, tan: grade.tan, lift: grade.lift }
       f.padBefore = padLead(f.spec, f.baseDeg, grade.lift)
@@ -1873,7 +1906,7 @@ export function buildParkOverlay(
         ground = baseHeight(x, z)
         if (!Number.isFinite(ground)) return 0
       }
-      h = Math.max(h, featureFill(f, u, v, ground))
+      h = Math.max(h, featureFill(f, u, v, ground, (across) => baseHeight(f.x - f.dirZ * across, f.z + f.dirX * across)))
     }
     return h
   }
@@ -1894,8 +1927,20 @@ export function buildParkOverlay(
     const n = ground.normal
     const bx = -n.x / n.y
     const bz = -n.z / n.y
-    const gx = bx + dodx
-    const gz = bz + dodz
+    let gx = bx + dodx
+    let gz = bz + dodz
+    // Under real fill the snow's own shape is the slope: the overlay's slope carries minus the hill's, measured
+    // over 0.4 m, which is not the hill's smoothed normal. On a takeoff over a bench edge the two differed by 5
+    // degrees from one metre to the next and riders skipped off the ramp (2026-12-02).
+    const filled = Math.min(1, o / 0.5)
+    if (filled > 0) {
+      const hx = (baseHeight(x + eps, z) - baseHeight(x - eps, z)) / (2 * eps)
+      const hz = (baseHeight(x, z + eps) - baseHeight(x, z - eps)) / (2 * eps)
+      if (Number.isFinite(hx) && Number.isFinite(hz)) {
+        gx += (hx - bx) * filled
+        gz += (hz - bz) * filled
+      }
+    }
     const length = Math.hypot(gx, 1, gz)
     return { height: ground.height + o, normal: { x: -gx / length, y: 1 / length, z: -gz / length } }
   }

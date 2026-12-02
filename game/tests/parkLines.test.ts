@@ -216,13 +216,14 @@ describe.skipIf(!hasData)('Apex park lines', () => {
     expect(Math.abs(bend)).toBeGreaterThan(8)
   })
 
-  it("hits Claim Jumper's Mega and Big tables at 65 to 85 km/h, leaves the first roller empty, and has the school bus right in the bottom third", () => {
+  it("hits Claim Jumper's Mega and Big tables at 62 to 90 km/h, leaves the first roller empty, and has the school bus right in the bottom third", () => {
     const claim = sites.find((s) => s.name === 'Claim Jumper')!
     let approach: number[] = []
     let last = -1
     const features = placeFeatures(claim, claim.layout, world.grid.heightAt)
     const big = features.filter((f) => f.lane === 0 && /Mega|Big air/.test(f.spec.label))
-    expect(big.map((f) => f.spec.label)).toEqual(['Mega table', 'Big air table'])
+    // A second Big table as the third jump (2026-12-02): riders coast out of two clean landings at 85 km/h.
+    expect(big.map((f) => f.spec.label)).toEqual(['Mega table', 'Big air table', 'Big air table'])
     approach = big.map(() => 0)
     rideMainLine(world, claim, claim.layout, {
       onStep: (s) => {
