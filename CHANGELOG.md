@@ -7,6 +7,7 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), snowboard manuals (steer + body), the Rider & gear page (0.9.80), broken cliff sides, and:
 
 ### Added
+- **Manuals and butters on skis (steer + body controls).** Everything the snowboard got: the right stick held partway back or forward is a tail or nose manual at any speed with the balance curve under the rider, slipping out is a slash, the left stick right over butters out of it, and a manual carries through the air off a roll.
 - **Rider gear, batch 1 and 2.** Anorak, bib pants, one-piece suit, visor helmet, pom beanie, bucket hat, hair in six colours, curved goggles (strap round the helmet shell, snug under caps), and jointed hands: fists on the pole grips, half open on a board, closed on a grab. Riders on the hill wear them sometimes.
 - **Sunset on skis** with its own cut, so the stripes keep their angle.
 - **Silver cedar siding** on the Quickdraw operator hut.
@@ -15,6 +16,7 @@ One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), sno
 ## 0.9.81 (unreleased): Snowboard push-off
 
 ### Fixed
+- **Flips with steer + body controls.** A spin thrown off the lip (the left stick held over through the crouch) kept going for the whole air, and any spin turned the left stick's up and down into a cork, so a flip rarely came. Now the left stick straight back or straight forward is always a flip and the spin eases off as it does on one stick; let go, a spin still keeps going; held on the diagonal it corks.
 
 - **The snowboarder's pushing foot stays on the leg.** Skating along the flat, the end of each push reached about 8 cm further than the leg is long, so the boot came away from the bottom of the pant leg. The foot now slides in under the hip just enough for the leg to reach it.
 

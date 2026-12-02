@@ -181,7 +181,7 @@ const body = (steer: number, leanX = 0, weight = 0): Sticks => ({ lx: steer, ly:
 function playBody(s: SkiState, terrain: ReturnType<typeof rider>['slope']['sampleTerrain'], thumbs: (t: number) => Sticks, seconds: number, each?: (read: ReturnType<ReturnType<typeof createTwoStick>['read']>) => void, board = false) {
   const reader = createTwoStick()
   for (let t = 0; t < seconds; t += 1 / 60) {
-    const read = reader.read(thumbs(t), t, 1, 'body', !s.grounded, !board, board)
+    const read = reader.read(thumbs(t), t, 1, 'body', !s.grounded, !board, true)
     const input: SkiInput = { steer: read.steer, brake: 0, tuck: read.tuck, jump: read.jump, noPop: read.noPop, pitch: read.pitch, legs: read.legs }
     for (let k = 0; k < 2; k++) {
       stepSkier(s, input, terrain, FIXED_DT, {})
@@ -458,7 +458,7 @@ describe('steer + body: flips', () => {
   })
 })
 
-describe('steer + body: manuals on the snowboard', () => {
+describe('steer + body: manuals', () => {
   it('the right stick held partway back is a tail manual at speed, standing, and it scores when let go', () => {
     const { s, slope } = rider(10, 60)
     const names: string[] = []
@@ -510,11 +510,20 @@ describe('steer + body: manuals on the snowboard', () => {
     expect(air).toBe(true)
   })
 
-  it('on skis the same stick is weight on the tails, not a manual', () => {
+  it('skis manual and butter the same way: tails held partway back at speed, then the left stick right over', () => {
     const { s, slope } = rider(10, 60)
-    playBody(s, slope.sampleTerrain, () => body(0, 0, -0.5), 1)
-    expect(s.legs!.press).toBe(0)
-    expect(s.legs!.manual).toBe(false)
+    const names: string[] = []
+    let held = 0
+    let buttered = false
+    playBody(s, slope.sampleTerrain, (t) => body(t >= 1.2 && t < 2.65 ? 1 : 0, 0, t < 3 ? -(0.55 - 0.2 * (s.legs?.balance ?? 0)) : 0), 4.5, () => {
+      if (s.legs?.manual && s.legs.press === -1) held++
+      buttered ||= Boolean(s.legs?.buttering)
+      if (s.trick && names[names.length - 1] !== s.trick.name) names.push(s.trick.name)
+    })
+    expect(held / 120).toBeGreaterThan(1)
+    expect(buttered).toBe(true)
+    expect(names).toEqual(['Tail Butter 360'])
+    expect(s.crashed).toBe(0)
   })
 })
 

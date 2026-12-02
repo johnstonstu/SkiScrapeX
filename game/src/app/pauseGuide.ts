@@ -41,10 +41,10 @@ const shortcuts: ControlRow[] = [
 const pad = (text: string): Binding => ({ keys: text, pad: text, touch: text })
 
 /** Steer + body (experimental): shown on the Controller tab while Settings > Controls > Steer + body controls is on. */
-const airRow: ControlRow = { name: 'In the air', binding: pad('Left stick · right stick'), detail: 'The left stick spins and flips as before, and a spin keeps going when you centre it. The right stick poses the legs: ← Iron Cross, → Spread Eagle, ↓ Daffy. Let it go before you land. The triggers grab as before.' }
-const boardAirRow: ControlRow = { name: 'In the air', binding: pad('Left stick'), detail: 'Spins and flips as before, and a spin keeps going when you centre it. The triggers grab as before.' }
-const manualRow: ControlRow = { name: 'Manual', binding: pad('Right stick ↑ / ↓, partway'), detail: 'Hold the right stick partway back for a tail manual, partway forward for a nose manual, at any speed. A small curve under the rider shows your balance: ease the stick to keep the dot in the green middle. Too far over and the board slashes out and scrubs speed, too light and it drops flat. Right back is still the crouch for an ollie.' }
-const butterRow: ControlRow = { name: 'Butter', binding: pad('In a manual, left stick right over'), detail: 'A little left stick steers the manual. Push it right over and the board swivels round on the pressed end, at any speed: a half turn or more scores as a butter. Flick the right stick to pop out of it and the spin carries into the air. A manual ridden off a roll carries on if you are still holding it when you land.' }
+const airRow: ControlRow = { name: 'In the air', binding: pad('Left stick · right stick'), detail: 'The left stick spins and flips: straight back or forward is a flip, on the diagonal a cork, and a spin keeps going when you let the stick go. The right stick poses the legs: ← Iron Cross, → Spread Eagle, ↓ Daffy. Let it go before you land. The triggers grab as before.' }
+const boardAirRow: ControlRow = { name: 'In the air', binding: pad('Left stick'), detail: 'Spins and flips: straight back or forward is a flip, on the diagonal a cork, and a spin keeps going when you let the stick go. The triggers grab as before.' }
+const manualRow: ControlRow = { name: 'Manual', binding: pad('Right stick ↑ / ↓, partway'), detail: 'Hold the right stick partway back for a tail manual, partway forward for a nose manual, at any speed. A small curve under the rider shows your balance: ease the stick to keep the dot in the green middle. Too far over and you slash out and scrub speed, too light and you drop flat. Right back is still the crouch for an ollie.' }
+const butterRow: ControlRow = { name: 'Butter', binding: pad('In a manual, left stick right over'), detail: 'A little left stick steers the manual. Push it right over and you swivel round on the pressed end, at any speed: a half turn or more scores as a butter. Flick the right stick to pop out of it and the spin carries into the air. A manual ridden off a roll carries on if you are still holding it when you land.' }
 const bodyRows: ControlRow[] = [
   { name: 'Turn', binding: pad('Left stick ← / →'), detail: 'Steers exactly as it always has.' },
   { name: 'Lean', binding: pad('Right stick ← / →'), detail: 'Your weight across the skis. Lean into the turn (the same way as the left stick) and it tightens and grips. Lean out of it and you skid and scrub speed.' },
@@ -78,7 +78,7 @@ export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings 
     const keys = bindings()
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
     const gear = mode === 'pad' ? twoStick() : null
-    const shownGroups = gear ? [['Steer + body (experimental, on)', gear === 'board' ? bodyRows.filter((row) => row !== airRow).concat(boardAirRow, manualRow, butterRow) : bodyRows] as const, ...groups] : groups
+    const shownGroups = gear ? [['Steer + body (experimental, on)', gear === 'board' ? bodyRows.filter((row) => row !== airRow).concat(boardAirRow, manualRow, butterRow) : bodyRows.concat(manualRow, butterRow)] as const, ...groups] : groups
     guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram(keys) : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + shownGroups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>
