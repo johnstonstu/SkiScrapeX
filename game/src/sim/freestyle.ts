@@ -61,6 +61,12 @@ export const FREESTYLE = {
   balanceLambda: 1.9,
   balanceDamping: 1.0,
   balanceGain: 8,
+  /**
+   * Rail entry and balance feel, by control feel: regular controls are the forgiving 'arcade',
+   * steer + body the touchier 'sim'. Stu, 2026-12-02: "you just clunk right onto the middle of
+   * it, no matter what you go to it from"; you should "find your balance point pretty easily".
+   * See `RAIL_FEEL`.
+   */
   /** Rail presses: pitch past this for `pressDelay` s starts one. */
   pressThreshold: 0.5,
   pressDelay: 0.15,
@@ -142,6 +148,37 @@ export const FREESTYLE = {
   railSwapPoints: 350,
   railPretzelBonus: 1.25,
 } as const
+
+/**
+ * How a rail meets you and holds you, per control feel.
+ * - `lean`: balance at the catch per unit of offset from the centreline (1 = the edge of the reach).
+ *   Caught right of the rail's line, the body is still out to the right and starts tipping that way.
+ * - `drift`: balance rate (1/s) per m/s of speed across the rail at the catch: momentum carries on over it.
+ * - `maxLean`, `maxRate`: caps on that kick, so an entry is a lean to save, never a fall.
+ * - `settle`: seconds (time constant) for the skis to slide from where they met the rail onto its top.
+ * - `well`, `hold`: the balance point. Within `well` of the middle the tipping is weaker, down to
+ *   (1 - hold) of it at dead centre, and better damped (`wellDamping`), so once there it sits.
+ * - `steerIn`: seconds over which the stick grows to full say over the balance after the catch;
+ *   the steer that lined you up does not throw you straight off.
+ * - `exitDrift`: m/s sideways a ride off the end carries per unit of lean (pops get half).
+ */
+export interface RailFeel {
+  lean: number
+  drift: number
+  maxLean: number
+  maxRate: number
+  settle: number
+  well: number
+  hold: number
+  wellDamping: number
+  steerIn: number
+  exitDrift: number
+}
+
+export const RAIL_FEEL: Record<'arcade' | 'sim', RailFeel> = {
+  arcade: { lean: 0.3, drift: 0.18, maxLean: 0.4, maxRate: 0.75, settle: 0.09, well: 0.22, hold: 0.75, wellDamping: 2.2, steerIn: 0.2, exitDrift: 1.1 },
+  sim: { lean: 0.5, drift: 0.38, maxLean: 0.6, maxRate: 1.5, settle: 0.07, well: 0.12, hold: 0.5, wellDamping: 1.2, steerIn: 0, exitDrift: 1.5 },
+}
 
 export type GrabKind = 'mute' | 'safety' | 'japan' | 'tail' | 'nose' | 'critical' | 'truck'
 export type LandingGrade = 'perfect' | 'clean' | 'sketchy' | 'crash'
@@ -253,6 +290,10 @@ export interface RailState {
   pressMetres: number
   /** Caught out of a real air (a pop or a spin on), not rolled onto off the take-on. */
   fromAir?: boolean
+  /** Seconds on this rail since the catch. */
+  age?: number
+  /** Where the skis still are from the rail's top, world metres: eases to zero after the catch. */
+  settle?: Vec3
 }
 
 export type RailPress = 'none' | 'nose' | 'tail'
@@ -784,6 +825,26 @@ export function captureRail(hit: RailHit, velocity: Vec3, heading: number): Rail
   }
 }
 
+/**
+ * Meet the rail the way you came at it: an offset from its line starts a lean that way, speed
+ * across it a tip the way you were going, and the skis slide onto its top instead of snapping
+ * there. `position` is where the catch happened, `velocity` the speed before it.
+ */
+export function enterRail(rail: RailState, position: Vec3, velocity: Vec3, feel: RailFeel): void {
+  const { point, tangent } = railAt(rail.rail, rail.s)
+  const th = Math.hypot(tangent.x, tangent.z) || 1
+  // Right of the rail's direction, as the balance is.
+  const sideX = -tangent.z / th
+  const sideZ = tangent.x / th
+  const reach = FREESTYLE.railReach + rail.rail.width / 2
+  const offset = clamp((position.x - point.x) * sideX + (position.z - point.z) * sideZ, -reach, reach)
+  const across = velocity.x * sideX + velocity.z * sideZ
+  rail.balance = clamp((feel.lean * offset) / reach, -feel.maxLean, feel.maxLean)
+  rail.balanceRate = clamp(feel.drift * across, -feel.maxRate, feel.maxRate)
+  rail.age = 0
+  rail.settle = { x: position.x - point.x, y: clamp(position.y - point.y, -0.4, 0.6), z: position.z - point.z }
+}
+
 export type RailOutcome = 'riding' | 'end' | 'fell'
 
 /** Start, hold or end a nose or tail press from the pitch input (positive is forward, the nose). */
@@ -825,8 +886,17 @@ export function mainPress(rail: RailState): RailPress {
 }
 
 /** Slide along the rail: gravity along the tangent, friction, drag and the balance pendulum. */
-export function stepRail(rail: RailState, steer: number, dt: number, noise: number, pitch = 0): RailOutcome {
+export function stepRail(rail: RailState, steer: number, dt: number, noise: number, pitch = 0, feel: RailFeel = RAIL_FEEL.arcade): RailOutcome {
   stepPress(rail, pitch, dt)
+  const age = (rail.age ?? Infinity) + dt
+  if (rail.age !== undefined) rail.age = age
+  if (rail.settle) {
+    const keep = feel.settle > 0 ? Math.exp(-dt / feel.settle) : 0
+    rail.settle.x *= keep
+    rail.settle.y *= keep
+    rail.settle.z *= keep
+    if (Math.abs(rail.settle.x) + Math.abs(rail.settle.y) + Math.abs(rail.settle.z) < 0.002) rail.settle = undefined
+  }
   const { tangent } = railAt(rail.rail, rail.s)
   const mu = rail.rail.kind === 'box' ? FREESTYLE.boxFriction : FREESTYLE.railFriction
   const normalShare = Math.sqrt(Math.max(0, 1 - tangent.y * tangent.y))
@@ -844,7 +914,12 @@ export function stepRail(rail: RailState, steer: number, dt: number, noise: numb
   const box = rail.rail.kind === 'box'
   const width = box ? 0.55 : 1
   const pressing = rail.press === 'none' ? 1 : box ? FREESTYLE.boxPressInstability : FREESTYLE.pressInstability
-  const accel = (l * l * width * pressing) * rail.balance - c * rail.balanceRate + k * steer + noise
+  // The balance point: near the middle the tip is weaker and better damped, so it is easy to find and sits.
+  const inWell = feel.well > 0 ? Math.max(0, 1 - Math.abs(rail.balance) / feel.well) : 0
+  const tip = pressing - feel.hold * inWell
+  const damping = c + feel.wellDamping * inWell
+  const say = feel.steerIn > 0 ? Math.min(1, 0.35 + (0.65 * age) / feel.steerIn) : 1
+  const accel = l * l * width * tip * rail.balance - damping * rail.balanceRate + k * say * steer + noise
   rail.balanceRate += accel * dt
   rail.balance += rail.balanceRate * dt
   if (Math.abs(rail.balance) > 1) return 'fell'

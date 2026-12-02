@@ -18,6 +18,7 @@ import {
 import {
   FREESTYLE,
   captureRail,
+  enterRail,
   foldRailRide,
   gradeLanding,
   newAir,
@@ -32,6 +33,8 @@ import {
   railsAhead,
   railsWithin,
   railSpinTarget,
+  RAIL_FEEL,
+  type RailFeel,
   stepRail,
   stepRotation,
   trickName,
@@ -113,6 +116,11 @@ export type TurnModel = 'classic' | 'wide'
 /** Optional world and equipment inputs beyond the height sampler. */
 export interface SkiEnv {
   turnModel?: TurnModel
+  /**
+   * Control feel: 'arcade' (regular controls, forgiving) or 'sim' (steer + body, touchier).
+   * Left out, steer + body input (`SkiInput.legs`) is 'sim' and anything else 'arcade'.
+   */
+  feel?: 'arcade' | 'sim'
   sampleSurface?: SampleSurface
   rails?: readonly Rail[]
   /** Snap rotations to landable angles near touchdown. Default on. */
@@ -1020,6 +1028,7 @@ function stepAir(
       if (hit && (Math.abs(left) < 0.05 || air.time >= railAir.last - dt * 1.5)) caught = captureRail(hit, velocity, state.heading + left)
     }
     if (caught) {
+      enterRail(caught, next, velocity, railFeel(state, env))
       caught.pressArmed = Math.abs(input.pitch ?? 0) <= FREESTYLE.pressThreshold
       caught.fromAir = Boolean(railAir) || air.time > 0.15
       if (railAir) noteRailCatch(state, caught, railAir, Math.round((air.quick || air.spin) / (Math.PI / 2)))
@@ -1364,13 +1373,20 @@ function stepCrashed(state: SkiState, sampleTerrain: SampleTerrain, dt: number):
   }
 }
 
+/** The rail feel for these controls: see `RAIL_FEEL`. */
+function railFeel(state: SkiState, env: SkiEnv): RailFeel {
+  return RAIL_FEEL[env.feel ?? (state.legs ? 'sim' : 'arcade')]
+}
+
 function placeOnRail(state: SkiState): void {
   const rail = state.rail
   if (!rail) return
   const { point, tangent } = railAt(rail.rail, rail.s)
-  state.x = point.x
-  state.y = point.y
-  state.z = point.z
+  // Just caught, the skis are still sliding over onto the top from where they met it.
+  const settle = rail.settle
+  state.x = point.x + (settle?.x ?? 0)
+  state.y = point.y + (settle?.y ?? 0)
+  state.z = point.z + (settle?.z ?? 0)
   state.vx = tangent.x * rail.vs
   state.vy = tangent.y * rail.vs
   state.vz = tangent.z * rail.vs
@@ -1396,7 +1412,8 @@ function stepOnRail(
   if (jump) state.popCharge = Math.min(1, state.popCharge + dt / FREESTYLE.chargeTime)
   const noise = Math.sin(state.time * 7.3) * 0.9 + Math.sin(state.time * 13.1 + 1.7) * 0.6
   const pitch = clamp(input.pitch ?? 0, -1, 1)
-  const outcome = pop ? 'end' : stepRail(rail, jump ? crouchedBalance(steer) : steer, dt, noise, pitch)
+  const feel = railFeel(state, env)
+  const outcome = pop ? 'end' : stepRail(rail, jump ? crouchedBalance(steer) : steer, dt, noise, pitch, feel)
   placeOnRail(state)
   state.edgeAngle = 0
   state.skid = rail.style === 'slide' ? 1 : 0
@@ -1405,11 +1422,11 @@ function stepOnRail(
   const { tangent } = railAt(rail.rail, rail.s)
   const lift = pop ? FREESTYLE.popMin + (FREESTYLE.popMax - FREESTYLE.popMin) * Math.max(0.5, state.popCharge) : 0.55
   state.vy += lift
-  if (outcome === 'fell') {
-    const side = { x: -tangent.z, z: tangent.x }
-    state.vx += side.x * Math.sign(rail.balance) * 1.5
-    state.vz += side.z * Math.sign(rail.balance) * 1.5
-  }
+  const side = { x: -tangent.z, z: tangent.x }
+  // Off the side you fell to; off the end or popped, drifting the way you lean, so the exit carries the ride.
+  const drift = outcome === 'fell' ? Math.sign(rail.balance) * 1.5 : clamp(rail.balance, -1, 1) * feel.exitDrift * (pop ? 0.5 : 1)
+  state.vx += side.x * drift
+  state.vz += side.z * drift
   state.y += 0.05
   // The ride so far joins the rail trick, which scores when the skis are back on the snow.
   const line = state.railLine ?? (state.railLine = newRailLine(rail))
