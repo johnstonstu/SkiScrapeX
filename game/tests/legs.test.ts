@@ -450,6 +450,19 @@ describe('steer + body: flips', () => {
     expect(Math.abs(air.flip)).toBeCloseTo(Math.abs(fly(0, 0, -1).flip), 5)
   })
 
+  it('let go mid-flip, it carries round to upright and stops there without coasting past', () => {
+    const air = newAir(0)
+    air.timeToLand = 5
+    let past = 0
+    for (let t = 0; t < 2.5; t += FIXED_DT) {
+      stepRotation(air, { steer: 0, pitch: Math.abs(air.flip) < 3.2 && t < 1 ? -1 : 0, grab: false, momentum: true }, FIXED_DT, false)
+      past = Math.max(past, Math.abs(air.flip) - Math.PI * 2)
+    }
+    expect(Math.abs(air.flip)).toBeCloseTo(Math.PI * 2, 1)
+    expect(past).toBeLessThan(0.12)
+    expect(Math.abs(air.flipRate)).toBeLessThan(0.2)
+  })
+
   it('let go, a spin still keeps going; on the diagonal it corks', () => {
     expect(fly(1, 0, 0).spinRate).toBeCloseTo(FREESTYLE.spinRateMax, 5)
     const cork = fly(1, 1, -1)

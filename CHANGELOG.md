@@ -16,6 +16,8 @@ One build carrying everything since 0.9.79: the push-off ankle fix (0.9.81), sno
 ## 0.9.81 (unreleased): Snowboard push-off
 
 ### Fixed
+- **Flips finish themselves.** Let go of the stick mid-flip and the flip carries round to upright and stops there (let go in the first quarter and it eases back), where it used to coast past and rock back, or hang where it was left. The body now tucks while the flip turns and opens out as it slows for the landing.
+- **Skier riding switch** sits lower with soft knees, so a hard landing on the knuckle no longer stands bolt upright.
 - **Flips with steer + body controls.** A spin thrown off the lip (the left stick held over through the crouch) kept going for the whole air, and any spin turned the left stick's up and down into a cork, so a flip rarely came. Now the left stick straight back or straight forward is always a flip and the spin eases off as it does on one stick; let go, a spin still keeps going; held on the diagonal it corks.
 
 - **The snowboarder's pushing foot stays on the leg.** Skating along the flat, the end of each push reached about 8 cm further than the leg is long, so the boot came away from the bottom of the pant leg. The foot now slides in under the hip just enough for the leg to reach it.
