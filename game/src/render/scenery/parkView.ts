@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Rail } from '../../sim'
-import { rowSignSpots, type ParkOverlay, type ParkSignSpot, type PlacedFeature } from '../../world/park'
+import { jumpShape, rowSignSpots, type ParkOverlay, type ParkSignSpot, type PlacedFeature } from '../../world/park'
 import { SnowMaterial } from '../../fx'
 import type { Lighting } from '../lighting'
 import { createStaticBatch } from './mergeStatic'
@@ -81,6 +81,17 @@ export function createParkView(
       mesh.castShadow = true
       group.add(mesh)
     }
+  }
+  // Dye lines (Stu, 2026-12-02): the blue a park crew sprays across each takeoff's lip and each landing's knuckle,
+  // so the edge of the lip and the start of the landing read from up the run-in and from the air.
+  const dyeLines = dyeGeometry(overlay, baseHeight)
+  if (dyeLines) {
+    const dye = new THREE.MeshLambertMaterial({ color: 0x2a66d9, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    const mesh = new THREE.Mesh(dyeLines, dye)
+    mesh.name = 'park-dye'
+    mesh.renderOrder = 1
+    disposables.push(dyeLines, dye)
+    group.add(mesh)
   }
   for (const spot of rowSignSpots(overlay.features)) addSign(rowSignTexture(spot), spot.x, spot.z, spot.yaw)
 
@@ -202,13 +213,16 @@ function rowSignTexture(spot: ParkSignSpot) {
 }
 
 function featureGeometry(f: PlacedFeature, overlay: ParkOverlay, baseHeight: (x: number, z: number) => number, step: number) {
-  const us = Math.ceil((f.footprint + 2) / step)
+  // A jump on a pad draws its graded run-in and run-out too.
+  const from = -1 - (f.padBefore ?? 0)
+  const span = f.footprint + 1 + (f.padAfter ?? 0) - from
+  const us = Math.ceil(span / step)
   const vs = Math.ceil((f.halfWidth * 2) / step)
   const positions: number[] = []
   const heights: number[] = []
   for (let i = 0; i <= us; i++) {
     for (let j = 0; j <= vs; j++) {
-      const u = -1 + i * (f.footprint + 2) / us
+      const u = from + i * span / us
       const v = -f.halfWidth + j * f.halfWidth * 2 / vs
       const x = f.x + f.dirX * u - f.dirZ * v
       const z = f.z + f.dirZ * u + f.dirX * v
@@ -239,6 +253,59 @@ function featureGeometry(f: PlacedFeature, overlay: ParkOverlay, baseHeight: (x:
   if (n.y < 0) for (let k = 0; k < indices.length; k += 3) [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]]
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
+  return geometry
+}
+
+/** How wide a dye line is sprayed, metres along the jump, and how far it lies over the drawn snow. */
+const DYE = { lip: 0.4, knuckle: 0.3, lift: 0.07, inset: 0.25, step: 0.5 } as const
+
+/** Where a jump's dye lines go: across it at `u` metres down its axis, `half` metres either side, `wide` along. */
+export function dyeLineSpots(f: PlacedFeature): { u: number; half: number; wide: number }[] {
+  if (!f.lip) return []
+  const { ramp, knuckle } = jumpShape(f.spec, f.baseDeg ?? 0)
+  const half = (f.spec.width ?? 6) / 2 - DYE.inset
+  // The lip's line stops short of the edge: the last cell of drawn snow there is cut straight across the lip.
+  const spots: { u: number; half: number; wide: number }[] = [{ u: ramp - 0.45 - DYE.lip, half, wide: DYE.lip }]
+  if ((f.spec.deck ?? 0) > 3) spots.push({ u: knuckle - DYE.knuckle / 2, half, wide: DYE.knuckle })
+  return spots
+}
+
+/** Every jump's dye lines as one mesh of thin strips lying on the shaped snow. */
+function dyeGeometry(overlay: ParkOverlay, baseHeight: (x: number, z: number) => number) {
+  const positions: number[] = []
+  const normals: number[] = []
+  const indices: number[] = []
+  for (const f of overlay.features) {
+    for (const { u, half, wide } of dyeLineSpots(f)) {
+      const across = Math.max(1, Math.ceil((half * 2) / DYE.step))
+      const start = positions.length / 3
+      for (let j = 0; j <= across; j++) {
+        const v = -half + (j * half * 2) / across
+        const point = (along: number) => {
+          const x = f.x + f.dirX * along - f.dirZ * v
+          const z = f.z + f.dirZ * along + f.dirX * v
+          return new THREE.Vector3(x, baseHeight(x, z) + overlay.heightAt(x, z) + DYE.lift, z)
+        }
+        const a = point(u)
+        const b = point(u + wide)
+        // Lit like the snow under it: the normal is the strip's own, up from the slope along the jump.
+        const down = b.clone().sub(a)
+        const normal = new THREE.Vector3(-f.dirZ, 0, f.dirX).cross(down).normalize()
+        if (normal.y < 0) normal.negate()
+        positions.push(a.x, a.y, a.z, b.x, b.y, b.z)
+        normals.push(normal.x, normal.y, normal.z, normal.x, normal.y, normal.z)
+        if (j < across) {
+          const k = start + j * 2
+          indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
+        }
+      }
+    }
+  }
+  if (!indices.length || positions.some((n) => !Number.isFinite(n))) return null
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setIndex(indices)
   return geometry
 }
 
