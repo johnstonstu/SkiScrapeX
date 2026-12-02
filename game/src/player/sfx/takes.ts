@@ -18,18 +18,18 @@ export type TakeSlot =
 
 /** File names (no extension) of each slot's takes, under `audio/voices/`. */
 export const TAKE_FILES: Record<TakeSlot, readonly string[]> = {
-  'crowd.woohoo': [],
-  'crowd.woo': [],
-  'crowd.yeww': [],
-  'crowd.ooh': [],
-  'crowd.whistle': [],
-  'rider.oof': [],
-  'rider.ugh': [],
-  'rider.whoa': [],
-  'rider.yeah': [],
-  'rider.woohoo': [],
-  'rider.laugh': [],
-  'rider.groan': [],
+  'crowd.woohoo': ['crowd-woohoo-1', 'crowd-woohoo-2', 'crowd-woohoo-3'],
+  'crowd.woo': ['crowd-woo-1', 'crowd-woo-2', 'crowd-woo-3'],
+  'crowd.yeww': ['crowd-yeww-1', 'crowd-yeww-2', 'crowd-yeww-3'],
+  'crowd.ooh': ['crowd-ooh-1', 'crowd-ooh-2', 'crowd-ooh-3'],
+  'crowd.whistle': ['crowd-whistle-1', 'crowd-whistle-2', 'crowd-whistle-3'],
+  'rider.oof': ['rider-oof-1', 'rider-oof-2', 'rider-oof-3'],
+  'rider.ugh': ['rider-ugh-1', 'rider-ugh-2', 'rider-ugh-3', 'rider-ugh-4'],
+  'rider.whoa': ['rider-whoa-1', 'rider-whoa-2', 'rider-whoa-3'],
+  'rider.yeah': ['rider-yeah-1', 'rider-yeah-2'],
+  'rider.woohoo': ['rider-woohoo-1'],
+  'rider.laugh': ['rider-laugh-1', 'rider-laugh-2', 'rider-laugh-3'],
+  'rider.groan': ['rider-groan-1', 'rider-groan-2', 'rider-groan-3'],
 }
 
 export const TAKE_URL = (file: string) => `audio/voices/${file}.mp3`

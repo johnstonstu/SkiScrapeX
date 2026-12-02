@@ -549,7 +549,7 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     chain(bus, echo, filter('lowpass', 1500), gain(0.14), pan)
     crowd.play(time, plan, bus)
     // Long enough for a recorded shout, which can outlast the planned one.
-    const until = time + plan.seconds + 1.5
+    const until = time + plan.seconds + 2.6
     placed.push({ until, nodes: [bus, air, echo, pan] })
     return {
       until,

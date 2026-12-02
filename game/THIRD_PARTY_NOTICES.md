@@ -89,6 +89,15 @@ the project's local AI-generated asset library, cropped and compressed by
 `tools/assets/prompts/asset-library-slice1.json`; the generator and date for
 that library are still to be recorded before a public release.
 
+## AI-generated voices
+
+The short voice takes in `public/audio/voices/` (chairlift cheers and the
+rider's grunts, whoops and laughs) were generated with ElevenLabs sound effects
+on 2026-12-02 under a paid plan that includes a commercial licence. They may be
+used as part of the game but may not be redistributed on their own or as a
+sound library, so they are not covered by the project's MIT licence. Prompts,
+model and processing are in `public/audio/voices/README.md`.
+
 ## three.js
 
 The game is built on [three.js](https://threejs.org) (`three` on npm), bundled
