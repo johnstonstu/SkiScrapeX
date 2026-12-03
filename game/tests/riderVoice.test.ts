@@ -53,11 +53,15 @@ describe('rider sounds', () => {
         const seconds = samples.length / VOICE_RATE
         expect(seconds, sound).toBeGreaterThan(0.15)
         expect(seconds, sound).toBeLessThan(1.5)
+        // One expect per sound, not per sample: tens of thousands of expect calls
+        // pushed this test past the 5 s timeout on the deploy runner.
         let peak = 0
+        let finite = true
         for (const x of samples) {
-          expect(Number.isFinite(x)).toBe(true)
+          if (!Number.isFinite(x)) finite = false
           peak = Math.max(peak, Math.abs(x))
         }
+        expect(finite, sound).toBe(true)
         expect(peak, sound).toBeGreaterThan(0.3)
         expect(peak, sound).toBeLessThanOrEqual(0.91)
         expect(Math.abs(samples[0]), sound).toBeLessThan(0.05)
