@@ -2,7 +2,9 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.85 (unreleased): Park finish line, a get-ready screen, day ticket shortcuts
+## 0.9.85 (2026-12-03): The combined 1.0 test build: Claim Jumper park expansion and Park mode, rails, rider voices, rider & gear, phone controls
+
+The first release since 0.9.73. It rolls up every build from 0.9.74 to 0.9.85, each with its own section below: challenges by area (0.9.74), phone touch controls and first person skis (0.9.75), remappable keys, text size, credits and a colour-blind-safe trail map (0.9.76), the Quickdraw summit (0.9.77), the combined 1.0 test build with rails, rider voices and the playtest fixes (0.9.78), optional steer + body controls, off by default (0.9.79), the Rider & gear page (0.9.80), snowboard push-off (0.9.81), new gear, forests and cliff sides (0.9.82), the Claim Jumper park expansion, Park mode and first person switch (0.9.83), the park landing and flow pass (0.9.84), and the park finish line, get-ready screen and day ticket shortcuts (0.9.85).
 
 Three asks from the 0.9.84 playtest.
 
