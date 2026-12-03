@@ -1064,9 +1064,11 @@ export function gradeLanding(
 /**
  * Trick name such as "Switch 540 Mute" or "Backflip Japan"; two-stick skis add a leg pose ("360
  * Daffy") and a takeoff ("Nollie 360"). Two or more grabs in one air (`grabs`, in order) are named
- * as a change: "360 Mute to Japan", "Nose to Tail Grab".
+ * as a change: "360 Mute to Japan", "Nose to Tail Grab". On a snowboard (`board`) the back hand's
+ * grabs take their snowboard names: "360 Indy", "Mute to Stalefish".
  */
-export function trickName(spin: number, flip: number, grab: GrabKind | null, switchTakeoff: boolean, corkTime = 0, pose: LegPose | null = null, prefix = '', grabs: readonly GrabKind[] = []): string {
+export function trickName(spin: number, flip: number, grab: GrabKind | null, switchTakeoff: boolean, corkTime = 0, pose: LegPose | null = null, prefix = '', grabs: readonly GrabKind[] = [], board = false): string {
+  const names = board ? BOARD_GRAB_NAMES : GRAB_NAMES
   const spinDeg = Math.round(Math.abs(spin) / Math.PI) * 180
   const flips = Math.round(Math.abs(flip) / (Math.PI * 2))
   const parts: string[] = []
@@ -1080,8 +1082,8 @@ export function trickName(spin: number, flip: number, grab: GrabKind | null, swi
   }
   if (spinDeg > 0) parts.push(String(spinDeg))
   if (pose) parts.push(POSE_NAMES[pose])
-  if (grabs.length >= 2) parts.push(grabs.map((g, i) => (i < grabs.length - 1 ? GRAB_NAMES[g].replace(/ Grab$/, '') : GRAB_NAMES[g])).join(' to '))
-  else if (grab) parts.push(GRAB_NAMES[grab])
+  if (grabs.length >= 2) parts.push(grabs.map((g, i) => (i < grabs.length - 1 ? names[g].replace(/ Grab$/, '') : names[g])).join(' to '))
+  else if (grab) parts.push(names[grab])
   if (!parts.length || (parts.length === 1 && (switchTakeoff || prefix)) || (parts.length === 2 && switchTakeoff && prefix)) parts.push('Air')
   return parts.join(' ')
 }
@@ -1104,6 +1106,12 @@ export const GRAB_NAMES: Record<GrabKind, string> = {
   critical: 'Critical',
   truck: 'Truck Driver',
 }
+
+/**
+ * The same grabs on a snowboard, where the back hand's have their own names: on the toe edge
+ * between the feet an Indy (a Critical on skis), on the heel edge a Stalefish (a Safety on skis).
+ */
+export const BOARD_GRAB_NAMES: Record<GrabKind, string> = { ...GRAB_NAMES, critical: 'Indy', safety: 'Stalefish' }
 
 /** Harder or more stylish grabs score a little more per second held. */
 export const GRAB_STYLE: Record<GrabKind, number> = { mute: 1, safety: 1, tail: 1, nose: 1.1, japan: 1.15, critical: 1.15, truck: 1.3 }

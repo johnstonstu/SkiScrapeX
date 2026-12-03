@@ -132,8 +132,11 @@ export interface SkiEnv {
   rails?: readonly Rail[]
   /** Snap rotations to landable angles near touchdown. Default on. */
   assist?: boolean
-  /** Ski model: sidecut radius (m) and base area relative to the default skis. */
-  ski?: { sidecutRadius: number; floatScale: number }
+  /**
+   * Ski model: sidecut radius (m) and base area relative to the default skis. `board` for a
+   * snowboard: the same physics, and grabs take their snowboard names (an Indy, a Stalefish).
+   */
+  ski?: { sidecutRadius: number; floatScale: number; board?: boolean }
   /** A judged comp (moguls, aerials): every air off a feature is scored, even a short straight one. */
   judgedAirs?: boolean
   /**
@@ -1121,7 +1124,7 @@ function stepAir(
       caught.fromAir = Boolean(railAir) || air.time > 0.15
       if (railAir) noteRailCatch(state, caught, railAir, Math.round((air.quick || air.spin) / (Math.PI / 2)))
       else {
-        finishAir(state, 'clean', false)
+        finishAir(state, 'clean', false, 0, false, Boolean(env.ski?.board))
         state.railLine = newRailLine(caught)
       }
       state.air = null
@@ -1214,12 +1217,12 @@ function stepAir(
   const judged = Boolean(env.judgedAirs) && air.time > JUDGED_AIR_MIN
   // Two-stick skis: a short hop still scores a held leg pose, or a butter popped into it.
   const legsTrick = Boolean(state.legs) && ((air.bonus ?? 0) > 0 || Boolean(air.snowSpin) || heldPose(air) !== null)
-  if (!hop || hop180 || judged || legsTrick) finishAir(state, grade, landing.switchLanding, landing.efh, judged)
+  if (!hop || hop180 || judged || legsTrick) finishAir(state, grade, landing.switchLanding, landing.efh, judged, Boolean(env.ski?.board))
   else state.air = null
 }
 
-/** Score the air that just ended and publish it as a trick event. */
-function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: boolean, efh = 0, judged = false): void {
+/** Score the air that just ended and publish it as a trick event (`board`: named for a snowboard). */
+function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: boolean, efh = 0, judged = false, board = false): void {
   const air = state.air
   state.air = null
   if (!air) return
@@ -1239,7 +1242,7 @@ function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: b
   state.trick = {
     seq: (state.trick?.seq ?? 0) + 1,
     kind: 'air',
-    name: trickName(spin, air.flip, grab, startedSwitch, air.corkTime, pose?.pose ?? null, air.prefix ?? '', grabChain(air)),
+    name: trickName(spin, air.flip, grab, startedSwitch, air.corkTime, pose?.pose ?? null, air.prefix ?? '', grabChain(air), board),
     points: (hop ? (grade === 'crash' ? 0 : FREESTYLE.hop180Points) : trickPoints(air, grade)) + (grade === 'crash' ? 0 : bonus),
     grade,
     efh,

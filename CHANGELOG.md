@@ -15,6 +15,7 @@ Stu (2026-12-03): on the regular controls the park still felt "a little kind of 
 - **The tuck no longer flips you.** Up held into a jump (the tuck) and popped is a straight air. Pull back or push forward once you are crouched and it flips straight away, as before.
 - **A landing a little off the line slides into line** (up to 30 degrees, forward or switch) instead of skidding speed away. Not off a mogul or a small pop, where the skis are off the line because you are turning.
 - **Grab changes count.** Two or more grabs in one air are named in order ("Mute to Safety", "Nose to Tail Grab") and each change adds 150 points to the grabs' time. A tap of another grab on the way is not a change.
+- **Snowboard grabs go by their snowboard names.** On a board the right hand's grabs were called by their ski names. The right hand alone is now a Stalefish (the back hand on the heel edge) and with up an Indy (the back hand on the toe edge between the feet), where skis keep Safety and Critical. Every grab name was checked against ski and snowboard trick glossaries; the rest hold up on both. The pause guide says so.
 - **Steer + body's landing assist is smooth.** It still brings the rotation round to the nearest landable angle in the last moments, but changes the rate no faster than 60 radians per second squared instead of in one step.
 
 ### Rider

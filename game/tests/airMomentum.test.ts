@@ -4,7 +4,7 @@
  * that slide into line. Steer + body (the sim feel) keeps its own stick model.
  */
 import { describe, expect, it } from 'vitest'
-import { FEEL, FIXED_DT, FREESTYLE, createSkiState, createSteadySlope, stepSkier, trickName, type SkiInput, type SkiState } from '../src/sim'
+import { FEEL, FIXED_DT, FREESTYLE, createSkiState, createSteadySlope, stepSkier, trickName, type SkiEnv, type SkiInput, type SkiState } from '../src/sim'
 import { grabChain, mainGrab, newAir, stepRotation, throwSpin, trickPoints, type AirState } from '../src/sim/freestyle'
 import { buildParkOverlay, FEATURES, footprintOf, type PlacedFeature } from '../src/world/park'
 import { snapLipSpeed } from '../src/app/parkPace'
@@ -114,7 +114,7 @@ describe('rotation with momentum (regular controls)', () => {
 })
 
 /** A rider on a park kicker with the regular controls, scripted by metres to the lip. */
-function kicker(script: (toLip: number, s: SkiState, airTime: number) => Partial<SkiInput>, feel: 'arcade' | 'sim' = 'arcade', kmh = 50) {
+function kicker(script: (toLip: number, s: SkiState, airTime: number) => Partial<SkiInput>, feel: 'arcade' | 'sim' = 'arcade', kmh = 50, env: SkiEnv = {}) {
   const slope = createSteadySlope(12, { width: 400, depth: 3000 })
   const heightAt = (x: number, z: number) => slope.sampleTerrain(x, z)?.height ?? Number.NaN
   const spec = FEATURES.kickerXL
@@ -149,7 +149,7 @@ function kicker(script: (toLip: number, s: SkiState, airTime: number) => Partial
     }
     const airTime = airAt >= 0 ? t - airAt : 0
     const input: SkiInput = { steer: 0, brake: 0, tuck: false, feel, ...(landed ? {} : script(s.z - lipZ, s, airTime)) }
-    stepSkier(s, input, park.sampleTerrain, FIXED_DT)
+    stepSkier(s, input, park.sampleTerrain, FIXED_DT, env)
     if (!s.grounded && airAt < 0 && s.z > lipZ - 30) {
       airAt = t
       if (placed.window) snapLipSpeed(s, placed.window, 1)
@@ -235,5 +235,18 @@ describe('the pop, the wind-up and the landing on a kicker (regular controls)', 
     expect(offLine('sim').pivotRate).toBeUndefined()
     // Off a mogul the skis are off the line because you are turning: left as they are.
     expect(offLine('arcade', -2).pivotRate).toBeUndefined()
+  })
+})
+
+describe('grab names on skis and on a board', () => {
+  it("on a snowboard the back hand's grabs are an Indy and a Stalefish, on skis a Critical and a Safety", () => {
+    expect(trickName(Math.PI * 2, 0, 'critical', false, 0, null, '', [], true)).toBe('360 Indy')
+    expect(trickName(0, 0, 'safety', false, 0, null, '', ['mute', 'safety'], true)).toBe('Mute to Stalefish')
+    expect(trickName(Math.PI * 2, 0, 'critical', false)).toBe('360 Critical')
+    expect(trickName(0, 0, 'mute', false, 0, null, '', [], true)).toBe('Mute')
+    // Through the sim: the board's flag rides in on the ski model.
+    const grabbed = (toLip: number, _s: SkiState, air: number): Partial<SkiInput> => ({ jump: toLip > -8 && toLip < -0.4, grab: air > 0.2 && air < 1.1, grabKind: 'critical' })
+    expect(kicker(grabbed, 'arcade', 50, { ski: { sidecutRadius: 8, floatScale: 1.35, board: true } }).trick?.name).toBe('Indy')
+    expect(kicker(grabbed).trick?.name).toBe('Critical')
   })
 })
