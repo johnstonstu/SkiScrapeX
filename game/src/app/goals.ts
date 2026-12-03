@@ -6,7 +6,7 @@
 import type * as THREE from 'three'
 import type { SkiState, Spawn } from '../sim'
 import type { World } from '../world/loadWorld'
-import { LAYOUTS, dropInSpawn, type ParkSite } from '../world/park'
+import { LAYOUTS, dropInSpawn, parkFinishLine, parkRideLine, placeFeatures, type ParkSite } from '../world/park'
 import { headingFor, pickableRuns, pointAlong, polylineLength, runHalfWidth, type Course, type Lift, type Point2, type Run } from '../world/resort'
 import {
   MIN_TIMED_LENGTH,
@@ -29,6 +29,7 @@ import { createCourseView, type CourseView } from '../render/scenery/courseView'
 import { createMogulView } from '../render/terrain/mogulView'
 import { bumpField } from '../world/moguls'
 import { EVENTS, buildEventCourse, isRaceFormat, matchDelta, paceRoute, raceTrack, type EventCourse } from '../world/events'
+import { AREAS, AREA_BONUS, areaOfLine } from '../world/areas'
 import { UNLOCKS, awardMedal, readProgress, recordBest, skiedRuns, unlockedIds, writeProgress } from './progress'
 import { createTargetBook } from './targets'
 import { STOKE, backfillStoke, formatStoke, medalStoke, rankOf } from './stoke'
@@ -37,7 +38,9 @@ import type { TrickEvent } from '../sim'
 import type { Challenge, Session } from './session'
 import type { Stage } from './stage'
 import { formatTime } from './format'
-import type { ChallengeData, ChallengeRow, ResultData, Summary } from '../ui/goalsPanels'
+import { nuggetHints } from './nuggetHints'
+import { wandDistance, type HillStart } from './hillStarts'
+import type { AreaData, ChallengeData, ChallengeRow, ResultData, Summary } from '../ui/goalsPanels'
 
 /** Groomed greens and blues of a slalom-friendly length make the slalom courses. */
 function pickSlalomRuns(runs: Run[]): Run[] {
@@ -61,9 +64,17 @@ const NUGGET_RADIUS = 2.6
 const PUSH_OFF_SPEED = 5
 /** Half width of the flagged lane down a timed run or slalom, metres (narrower on a narrow run). */
 const COURSE_LANE = 10
+/** Timed runs shorter than this are listed after the main ones, metres. */
+const MINOR_LENGTH = 300
 
 /** The park the aerials event uses, switched to its aerial layout while it runs. */
 const AERIAL_SITE = 'Aerial Site'
+
+/** Somewhere a day ticket goal can be gone to: a challenge to start, the top of a run, or a park to drop into. */
+export type GoalDestination =
+  | { kind: 'challenge'; name: string; challenge: () => Challenge }
+  | { kind: 'run'; run: Run }
+  | { kind: 'park'; site: ParkSite }
 
 export function createGoals(options: {
   world: World
@@ -81,6 +92,8 @@ export function createGoals(options: {
   const lengths = new Map([...runLengths(resort)].filter(([name]) => pickable.has(name)))
   const blocked = (x: number, z: number) => Boolean(stage.trunks?.hit(x, z, 2) || stage.buildings?.hit(x, z))
   const lines = new Map<string, Point2[]>()
+  /** Park run lines by park and layout (`parkFinishLine`). */
+  const finishLines = new Map<string, Point2[]>()
   /** The run's challenge course, cached: its main line from the first clear start. */
   const lineOf = (run: Run) => {
     let line = lines.get(run.name)
@@ -243,6 +256,29 @@ export function createGoals(options: {
     return UNLOCKS.filter((unlock) => after.has(unlock.id) && !before.has(unlock.id)).map((unlock) => unlock.label)
   }
 
+  /** Which area each run on the checklist belongs to. */
+  const areaOfRun = new Map(runs.filter((run) => lengths.has(run.name)).map((run) => [run.name, areaOfLine(mainLine(run), run.name)]))
+  /**
+   * Pay for each area whose every run is now skied. Announced unless this is
+   * the first load of an older save, which is paid quietly.
+   */
+  const exploreAreas = (announce: boolean) => {
+    const skied = new Set(skiedRuns(progress, lengths, SKIED_SHARE))
+    const paid = (progress.areas ??= [])
+    for (const area of AREAS) {
+      if (paid.includes(area.id)) continue
+      const names = [...areaOfRun].filter(([, id]) => id === area.id).map(([name]) => name)
+      if (!names.length || !names.every((name) => skied.has(name))) continue
+      paid.push(area.id)
+      addStoke(AREA_BONUS)
+      if (announce) news.push({ title: `${area.name} explored`, detail: `Every run skied · +${AREA_BONUS} Stoke` })
+    }
+  }
+  if (!progress.areas) {
+    exploreAreas(false)
+    writeProgress(progress)
+  }
+
   return {
     progress,
     nuggets: nuggets as readonly { id: string; x: number; z: number }[],
@@ -256,6 +292,42 @@ export function createGoals(options: {
     ticket(): { goals: readonly Goal[]; daily: Goal | null } {
       refreshTicket()
       return { goals: ticket.goals, daily: ticket.daily }
+    },
+    /**
+     * Where a ticket goal is on the mountain, for picking it on the ticket (Stu, 2026-12-02): its
+     * challenge or event, the top of its run, or a park for a trick. Null for goals done anywhere,
+     * and for a challenge that cannot be started.
+     */
+    goalDestination(goal: Goal): GoalDestination | null {
+      const { spec } = goal
+      if (spec.kind === 'medal' || spec.kind === 'finish') {
+        const cut = spec.id.indexOf(':')
+        const kind = spec.id.slice(0, cut)
+        const name = spec.id.slice(cut + 1)
+        if (kind === 'event') {
+          const course = events.find((c) => c.def.id === name)
+          return course ? { kind: 'challenge', name: course.def.name, challenge: () => this.event(course) } : null
+        }
+        if (kind === 'park') {
+          // A park keeps its goal when its layout is changed.
+          const site = parkSites.find((s) => name === `${s.name}:${s.layout}`) ?? parkSites.find((s) => name.startsWith(`${s.name}:`))
+          return site ? { kind: 'challenge', name: `${site.name} park`, challenge: () => this.park(site) } : null
+        }
+        const run = (kind === 'slalom' ? slalomRuns : kind === 'time' ? timedRuns : []).find((r) => r.name === name)
+        // No targets: the pace bot could not set a time, and the challenges list has it greyed out too.
+        if (!run || book.get(spec.id) === null) return null
+        return { kind: 'challenge', name: kind === 'slalom' ? `${run.name} slalom` : `${run.name} timed run`, challenge: () => (kind === 'slalom' ? this.slalom(run) : this.timed(run)) }
+      }
+      if (spec.kind === 'run' || spec.kind === 'nugget') {
+        const name = spec.kind === 'run' ? spec.run : nuggetNear.get(spec.id)
+        const run = runs.find((r) => r.name === name)
+        return run ? { kind: 'run', run } : null
+      }
+      if (spec.kind === 'trick') {
+        const site = parkSites.find((s) => s.name === 'Claim Jumper') ?? parkSites[0]
+        return site ? { kind: 'park', site } : null
+      }
+      return null
     },
     /** Stoke earned since the lap or challenge began. */
     lapStoke(): number {
@@ -292,9 +364,35 @@ export function createGoals(options: {
       const course = events.find((c) => c.def.id === id)
       return course ? this.event(course) : null
     },
-    park(site: ParkSite): Challenge {
-      // The run is the straight drop-in axis: start at its top, finish at its bottom.
-      return { kind: 'park', id: `park:${site.name}:${site.layout}`, site, layout: site.layout, line: site.featureLine ?? site.line, targets: parkTargets(site.layout) }
+    /** `parkMode`: started from Park mode on the main menu (its own results, leaderboard and quick restart). */
+    park(site: ParkSite, parkMode = false): Extract<Challenge, { kind: 'park' }> {
+      // From the drop-in down the feature line, finishing a little past the last landing.
+      const key = `${site.name}:${site.layout}`
+      let line = finishLines.get(key)
+      if (!line) finishLines.set(key, (line = parkFinishLine(site, placeFeatures(site, site.layout, grid.heightAt))))
+      return { kind: 'park', id: `park:${site.name}:${site.layout}`, site, layout: site.layout, line, targets: parkTargets(site.layout), ...(parkMode ? { parkMode } : {}) }
+    },
+
+    /**
+     * Start wands on the hill: the top of every featured timed run and every park's drop-in.
+     * Stop above one and push through it to start that run (app/hillStarts.ts).
+     */
+    hillStarts(): { start: HillStart; challenge: () => Challenge }[] {
+      const liftTops = resort.lifts.map((lift) => lift.top)
+      const wand = (id: string, kind: HillStart['kind'], name: string, line: Point2[]): HillStart => {
+        const along = wandDistance(line, liftTops)
+        const [x, z] = pointAlong(line, along)
+        const [ax, az] = pointAlong(line, along + 12)
+        const n = Math.hypot(ax - x, az - z) || 1
+        return { id, kind, name, x, z, dirX: (ax - x) / n, dirZ: (az - z) / n }
+      }
+      // Park drop-ins only. A "TIMED RUN · START" banner stood over the top of every featured run
+      // (48 of them) and read as clutter in the 2026-12-01 playtest; timed runs start from the menu.
+      const all = parkSites.map((site) => ({ start: wand(`park:${site.name}`, 'park', site.name, parkRideLine(site)), challenge: () => this.park(site) }))
+      // Banners closer than this would overlap: keep the first.
+      const kept: typeof all = []
+      for (const one of all) if (kept.every((other) => Math.hypot(other.start.x - one.start.x, other.start.z - one.start.z) > 16)) kept.push(one)
+      return kept
     },
 
     /** Where a challenge starts: the first point of its line, facing down it. */
@@ -437,6 +535,7 @@ export function createGoals(options: {
             if (before < length * SKIED_SHARE && before + step >= length * SKIED_SHARE) {
               const earlier = unlocked()
               addStoke(STOKE.newRun)
+              exploreAreas(true)
               const newly = commit(earlier)
               message = { title: `Skied ${name}`, detail: `${skiedCount()}/${lengths.size} runs · +${STOKE.newRun} Stoke${newly.length ? ` · unlocked ${newly.join(', ')}` : ''}` }
             }
@@ -535,7 +634,7 @@ export function createGoals(options: {
       else if (points > 0 && !score) lines.push(['Trick points', points.toLocaleString()])
       const title =
         challenge.kind === 'park'
-          ? `${challenge.site.name} · score attack`
+          ? `${challenge.site.name} · ${challenge.parkMode ? 'park run' : 'score attack'}`
           : challenge.kind === 'slalom'
             ? `${challenge.run.name} slalom`
             : match
@@ -600,18 +699,20 @@ export function createGoals(options: {
       // Rows hold lazy challenges: book.ensure only runs when one is started.
       const lazy = (kind: 'time' | 'slalom', run: Run): ChallengeRow => {
         const id = `${kind}:${run.name}`
+        const length = polylineLength(lineOf(run))
         return {
           id,
-          name: run.name,
+          name: kind === 'slalom' ? `${run.name} slalom` : run.name,
           symbol: symbolOf(run),
-          detail: kind === 'slalom' ? `${gatesFor.get(run.name)?.length ?? 0} gates` : `${Math.round(polylineLength(lineOf(run)))} m`,
+          detail: kind === 'slalom' ? `${gatesFor.get(run.name)?.length ?? 0} gates` : `${Math.round(length)} m`,
           targets: book.get(id),
           score: false,
+          // Short pitches and the unnamed cuts sit under the main list.
+          minor: kind === 'time' && (length < MINOR_LENGTH || /^(Unmapped|Unnamed)/.test(run.name)),
           start: () => start(kind === 'time' ? this.timed(run) : this.slalom(run)),
         }
       }
       const skied = new Set(skiedRuns(progress, lengths, SKIED_SHARE))
-      const runRows = runs.filter((run) => lengths.has(run.name)).map((run) => ({ name: run.name, symbol: symbolOf(run), skied: skied.has(run.name) }))
       const eventRows: ChallengeRow[] = events.map((course) => ({
         id: `event:${course.def.id}`,
         name: course.def.name,
@@ -623,14 +724,29 @@ export function createGoals(options: {
         score: ['moguls', 'aerials'].includes(course.def.format),
         start: () => start(this.event(course)),
       }))
+      const areas: AreaData[] = AREAS.map((area) => ({ ...area, rows: [], runs: [], explored: false, bonus: AREA_BONUS }))
+      const areaFor = (line: Point2[], name = '') => areas.find((area) => area.id === areaOfLine(line, name))!
+      // Each area lists its timed runs easiest first, then its slalom and parks.
+      for (const run of timedRuns) areaFor(mainLine(run), run.name).rows.push(lazy('time', run))
+      for (const run of slalomRuns) areaFor(mainLine(run), run.name).rows.push(lazy('slalom', run))
+      for (const site of parkSites) {
+        const layout = LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout
+        // A park in its own layout is named once.
+        areaFor(site.line).rows.push(row(this.park(site) as Exclude<Challenge, { kind: 'free' }>, site.name, 'park', site.name.startsWith(layout) ? 'park' : layout))
+      }
+      for (const run of runs) {
+        if (lengths.has(run.name)) areas.find((area) => area.id === areaOfRun.get(run.name))!.runs.push({ name: run.name, symbol: symbolOf(run), skied: skied.has(run.name) })
+      }
+      for (const area of areas) {
+        area.rows.sort((a, b) => Number(a.minor ?? false) - Number(b.minor ?? false))
+        area.explored = area.runs.length > 0 && area.runs.every((run) => run.skied)
+      }
       return {
         summary: this.summary(),
         ticket: this.ticket(),
         events: eventRows,
-        slalom: slalomRuns.map((run) => lazy('slalom', run)),
-        park: parkSites.map((site) => row(this.park(site) as Exclude<Challenge, { kind: 'free' }>, site.name, 'park', LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout)),
-        timed: timedRuns.map((run) => lazy('time', run)),
-        runs: runRows,
+        areas: areas.filter((area) => area.rows.length || area.runs.length),
+        nuggetsLeft: nuggetHints(nuggets, found, nuggetNear),
         unlocked: unlocked(),
       }
     },

@@ -4,7 +4,7 @@
  * physics step.
  */
 import type { SkiState } from '../sim'
-import type { ParkSite } from '../world/park'
+import { PARK_FINISH_SLACK, type ParkSite } from '../world/park'
 import { polylineLength, runHalfWidth, type Point2, type Run } from '../world/resort'
 import {
   FINISH_RADIUS,
@@ -21,7 +21,7 @@ export type Challenge =
   | { kind: 'free' }
   | { kind: 'time'; id: string; run: Run; line: Point2[]; targets: MedalTargets | null }
   | { kind: 'slalom'; id: string; run: Run; line: Point2[]; gates: Gate[]; targets: MedalTargets | null }
-  | { kind: 'park'; id: string; site: ParkSite; layout: string; line: Point2[]; targets: MedalTargets }
+  | { kind: 'park'; id: string; site: ParkSite; layout: string; line: Point2[]; targets: MedalTargets; parkMode?: boolean }
   /**
    * An Apex race event. `run` stands in for the course in the HUD. For Match
    * Your Time, `firstRun` holds run one's time while run two is skied.
@@ -193,8 +193,11 @@ export function createSession(challenge: Challenge) {
           }
         }
         const [ex, ez] = line[line.length - 1]
+        // A park run ends on the line painted across the park (`parkFinishSpot`), the same for every lane.
         const atEnd =
-          Math.hypot(ex - skier.x, ez - skier.z) < FINISH_RADIUS || ((challenge.kind === 'park' || challenge.kind === 'event') && s > length - 10)
+          challenge.kind === 'park'
+            ? s > length - PARK_FINISH_SLACK
+            : Math.hypot(ex - skier.x, ez - skier.z) < FINISH_RADIUS || (challenge.kind === 'event' && s > length - 10)
         if (atEnd && maxS > length * 0.8) {
           // An event gate never reached before the line is still a disqualification.
           if (challenge.kind === 'event' && nextGate < challenge.gates.length) {

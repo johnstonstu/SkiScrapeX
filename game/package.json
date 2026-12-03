@@ -2,7 +2,7 @@
   "name": "skiscrapex-game",
   "private": true,
   "license": "MIT",
-  "version": "0.9.73",
+  "version": "0.9.85",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "test": "vitest run",
     "preview": "vite preview",
     "tune": "vitest run --config tuning/vitest.config.ts",
-    "pack:rider": "node scripts/pack-rider.mjs"
+    "pack:rider": "node scripts/pack-rider.mjs",
+    "playtest": "node scripts/playtest/run.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

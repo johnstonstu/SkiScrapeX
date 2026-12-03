@@ -25,7 +25,7 @@ export const HINTS: Hint[] = [
     id: 'steer',
     text: {
       keys: '<kbd>A</kbd> <kbd>D</kbd> steer',
-      touch: 'Slide the stick left and right to steer',
+      touch: 'Drag left and right to steer',
       pad: '<kbd data-btn="stick"></kbd> steer',
     },
     done: (_s, input, dt, memo) => {

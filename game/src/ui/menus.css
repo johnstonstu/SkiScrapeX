@@ -91,6 +91,12 @@
 
 /* Progress tiles, shared by the title and challenges. */
 .title-summary { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 2rem 0 0; }
+/* Six entries since Park mode: on a shorter screen the menu tightens so the tiles clear the key hint. */
+@media (max-height: 820px) {
+  .title-buttons { margin-top: 1.1rem; }
+  .title-buttons button { padding-block: 0.28rem; }
+  .title-summary { margin-top: 1.1rem; }
+}
 .title-summary:empty { display: none; }
 .stat {
   display: grid;
@@ -177,7 +183,7 @@
 .touch #pause-menu .pause-actions > button { min-height: 2.8rem; }
 
 /* ---------- Menu shells ---------- */
-:is(#runs, #style, #settings, #challenges).menu-shell {
+:is(#runs, #style, #settings, #challenges, #park-mode).menu-shell {
   position: fixed;
   z-index: 8;
   inset: 0;
@@ -268,6 +274,8 @@
 .trail-legend .symbol { width: 0.65rem; height: 0.65rem; }
 .trail-legend .park-dot { width: 0.65rem; height: 0.65rem; border-radius: 3px; background: var(--accent); }
 .trail-legend .you-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #ffdc69; box-shadow: 0 0 0 3px rgba(255, 220, 105, 0.3); }
+.trail-legend .symbol-pair { display: inline-flex; gap: 0.2rem; }
+.trail-legend .freeride-dots { width: 0.9rem; height: 0.3rem; background: radial-gradient(circle, #e0782f 0 0.12rem, transparent 0.13rem) 0 50% / 0.3rem 0.3rem repeat-x; }
 .trail-legend .lift-dash { width: 0.9rem; height: 0.18rem; background: repeating-linear-gradient(90deg, #e0453e 0 0.28rem, transparent 0.28rem 0.45rem); }
 
 .trail-detail {
@@ -322,7 +330,58 @@
 .rider-layout { grid-template-columns: minmax(14rem, 1fr) minmax(18rem, 1.1fr); }
 .rider-stage { min-height: 18rem; }
 .rider-stage::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: 10%; height: 18%; border-radius: 50%; background: radial-gradient(ellipse, rgba(255, 255, 255, 0.12), transparent 70%); pointer-events: none; }
-.style-controls { padding: 0.4rem 1rem 1.2rem; }
+.style-controls { padding: 0 1rem 1.2rem; }
+.pad-navigation .for-not-pad { display: none !important; }
+/* Section chips: stay at the top of the list and jump to a section. A controller uses LB and RB instead. */
+.style-tabs.chips {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: nowrap; gap: 2px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -1rem; padding: 0.5rem 1rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: rgba(26, 38, 52, 0.94); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+}
+.style-tabs.chips::-webkit-scrollbar { display: none; }
+.style-tabs.chips button { flex: none; }
+.pad-navigation .style-tabs { display: none; }
+.style-section { padding-top: 1.3rem; scroll-margin-top: 3rem; }
+.pad-navigation .style-section { scroll-margin-top: 0; }
+.style-section + .style-section { margin-top: 1.4rem; border-top: 1px solid var(--line); }
+.style-section h3 { margin: 0; font-size: 1.25rem; font-weight: 400; letter-spacing: -0.01em; }
+.style-section h3 + .style-row, .style-section h3 + .ride-cards { margin-top: 0.8rem; }
+.style-note { margin: 0.7rem 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--muted); }
+/* Skis or snowboard: the one pick that changes how the game plays, so it is the biggest thing on the page. */
+.ride-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.ride-card {
+  position: relative; display: grid; justify-items: start; gap: 0.2rem; padding: 0.9rem 1rem 1rem; text-align: left;
+  border: 2px solid var(--line); border-radius: var(--radius); background: rgba(255, 255, 255, 0.04); color: var(--muted);
+  font: inherit; cursor: pointer; transition: background var(--fast), border-color var(--fast), color var(--fast), transform var(--fast);
+}
+.ride-card:hover { background: var(--glass-hover); border-color: var(--line-strong); }
+.ride-card:active { transform: scale(0.98); }
+.ride-card .ride-icon { width: 4rem; height: 2.5rem; margin-bottom: 0.3rem; opacity: 0.6; }
+.ride-card strong { font-size: 1.3rem; font-weight: 500; letter-spacing: -0.01em; color: var(--text); }
+.ride-card small { font-size: 0.74rem; line-height: 1.3; color: var(--faint); }
+.ride-card .ride-on {
+  position: absolute; top: 0.7rem; right: 0.7rem; padding: 0.2rem 0.55rem; border-radius: 999px; border: 1px solid var(--line);
+  font-style: normal; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint);
+}
+.ride-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.ride-card[aria-pressed="true"] .ride-icon { opacity: 1; color: var(--accent); }
+.ride-card[aria-pressed="true"] .ride-on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.ride-card[aria-pressed="true"] .ride-on::before { content: "\2713\00a0"; }
+.style-row.rider-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; }
+.style-row.rider-chips > span:first-child { grid-column: 1 / -1; margin-bottom: 0.05rem; }
+/* What the rider on the stand is on, and that a drag turns them. */
+.rider-caption {
+  position: absolute; top: 0.8rem; left: 0.8rem; z-index: 1; display: flex; align-items: center; gap: 0.6rem; margin: 0;
+  padding: 0.45rem 0.9rem 0.45rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); background: var(--glass-strong); pointer-events: none;
+}
+.rider-caption .ride-icon { width: 2.6rem; height: 1.6rem; color: var(--accent); }
+.rider-caption span { display: grid; line-height: 1.15; }
+.rider-caption small { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); }
+.rider-caption strong { font-size: 0.95rem; font-weight: 600; }
+.rider-turn-tip { position: absolute; top: 1.15rem; right: 1.1rem; z-index: 1; margin: 0; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
+.pad-navigation .rider-turn-tip { display: none; }
+.rider-preview-canvas.turnable { cursor: grab; touch-action: pan-y; }
+.rider-preview-canvas.turnable:active { cursor: grabbing; }
 .style-row { margin-top: 1.1rem; }
 .style-row > span { display: block; margin-bottom: 0.5rem; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
 .swatches { display: flex; flex-wrap: wrap; gap: 0.45rem; }
@@ -355,9 +414,9 @@
 .model.locked { opacity: 0.45; cursor: not-allowed; }
 
 /* Settings: label on the left, control on the right, grouped by section. */
-#settings.menu-shell, #challenges.menu-shell { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
-#settings.menu-shell > *, #challenges.menu-shell > * { width: min(46rem, 100%); margin-inline: auto; }
-#settings.menu-shell > :not(header), #challenges.menu-shell > :not(header) { animation: rise-in 0.35s 40ms var(--ease) both; }
+#settings.menu-shell, #challenges.menu-shell, #park-mode.menu-shell { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+#settings.menu-shell > *, #challenges.menu-shell > *, #park-mode.menu-shell > * { width: min(46rem, 100%); margin-inline: auto; }
+#settings.menu-shell > :not(header), #challenges.menu-shell > :not(header), #park-mode.menu-shell > :not(header) { animation: rise-in 0.35s 40ms var(--ease) both; }
 .settings-section { margin: 1.8rem 0 0.2rem; padding: 0 0.2rem; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
 .settings-row {
   display: grid;
@@ -376,6 +435,24 @@
 .slider input { flex: 1; }
 .slider output { min-width: 3rem; text-align: right; font-size: 0.85rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 #settings .reset { margin: 1.8rem 0 1rem; background: none; color: var(--muted); }
+#settings .about-open, .about-link { display: block; margin: 0 0 1.5rem; padding: 0.3rem 0; border: 0; background: none; color: var(--muted); font: 500 0.88rem/1.3 var(--font); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+#settings .about-open:hover, .about-link:hover { color: var(--text); }
+/* Keys: one line per control, two key slots each. */
+.settings-row.keys-row { grid-template-columns: minmax(0, 1fr); }
+.key-list { display: grid; gap: 0.25rem; }
+.key-line { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(4.6rem, auto)) auto; align-items: center; gap: 0.4rem; font-size: 0.86rem; color: var(--muted); }
+.key-line button {
+  min-height: 2.1rem; padding: 0.25rem 0.7rem; border: 1px solid var(--line); border-radius: 0.45rem;
+  background: var(--glass-hover); color: var(--text); font: 600 0.84rem/1 var(--font); cursor: pointer;
+}
+.key-line button:hover { border-color: var(--line-strong); }
+.key-line button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.key-list .key-reset { justify-self: end; margin-top: 0.4rem; padding: 0.3rem 0.9rem; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: 600 0.8rem/1 var(--font); cursor: pointer; }
+.key-list .key-reset:disabled { opacity: 0.4; cursor: default; }
+/* Credits and privacy. */
+.about { padding-bottom: 2rem; }
+.about-list { margin: 0.4rem 0 0; padding: 0 0 0 1.1rem; display: grid; gap: 0.45rem; font-size: 0.9rem; line-height: 1.45; color: var(--muted); }
+.about-list a { color: var(--text); }
 
 /* Challenges. */
 #challenges .title-summary { margin: 1.2rem auto 0.4rem; }
@@ -411,6 +488,49 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
 .rewards li.done { border-style: solid; border-color: rgba(126, 226, 168, 0.4); color: var(--good); }
 .rewards li.done strong { color: var(--text); }
 .challenge-group + .challenge-group { padding-top: 0.2rem; }
+
+/* Challenges by area: a card per part of the mountain, opened to show its list. */
+.area { margin: 0.5rem 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
+.area[open] { border-color: var(--line-strong); }
+.area > summary {
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; column-gap: 1.1rem; row-gap: 0.5rem;
+  padding: 0.75rem 0.9rem; cursor: pointer; list-style: none; border-radius: var(--radius-sm);
+}
+.area > summary::-webkit-details-marker { display: none; }
+.area > summary::before { content: "▸"; color: var(--accent); font-size: 0.85rem; margin-right: -0.5rem; transition: transform var(--fast) var(--ease); }
+.area[open] > summary::before { transform: rotate(90deg); }
+.area > summary:hover { background: var(--glass-hover); }
+.area-name { display: flex; flex-direction: column; gap: 0.1rem; font-size: 1.05rem; font-weight: 600; }
+.area-name small { font-size: 0.76rem; font-weight: 400; color: var(--faint); }
+.area-sub { margin: 0.9rem 0 0.2rem; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.area-count { display: flex; align-items: baseline; gap: 0.25rem; font-size: 1.05rem; font-weight: 300; font-variant-numeric: tabular-nums; }
+.area-count em { font-style: normal; color: var(--faint); font-size: 0.8rem; }
+.area-count small { margin-left: 0.15rem; font-size: 0.68rem; color: var(--faint); }
+.area-count .medal { width: 0.9rem; height: 0.9rem; align-self: center; }
+.area-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.area-bar > span { display: block; height: 100%; background: var(--accent); }
+.area.complete .area-bar > span { background: var(--good); }
+.area-body { padding: 0 0.9rem 0.8rem; }
+button.challenge.next-up { grid-template-columns: auto auto 1fr auto; border-color: rgba(255, 122, 69, 0.55); background: var(--accent-soft); }
+button.challenge.next-up .next-label { grid-row: 1 / 3; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0.85rem; color: var(--text); }
+.area-minor { margin: 0.5rem 0 0; }
+.area-minor > summary { padding: 0.35rem 0; font-size: 0.8rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.area-minor > summary small { margin-left: 0.3rem; font-weight: 600; color: var(--accent); }
+.area-runs { margin-top: 0.8rem; }
+.area-reward { margin: 0 0 0.3rem; font-size: 0.8rem; color: var(--muted); }
+.area-reward small { margin-left: 0.3rem; color: var(--accent); font-weight: 600; }
+.area-reward.done { color: var(--good); }
+.touch .area > summary, .touch .area-minor > summary { min-height: 2.75rem; }
+@media (max-width: 760px) {
+  /* Name on its own line, the two counts under it. */
+  .area > summary { display: flex; flex-wrap: wrap; column-gap: 0.9rem; }
+  .area > summary::before { margin-right: -0.3rem; }
+  .area-name { flex: 1 1 calc(100% - 2rem); }
+  .area-bar { flex: 0 0 100%; }
+  button.challenge.next-up .target { grid-column: 3; grid-row: 2; font-size: 0.78rem; }
+  button.challenge.next-up .name { grid-row: 1; }
+}
 
 /* ---------- Results ---------- */
 #results {
@@ -451,6 +571,27 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
 .result-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 .result-buttons button { min-width: 8rem; }
 
+/* Park mode (ui/parkMode.ts): the park list, highlights and the leaderboard. */
+.park-featured { margin-left: 0.5rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--accent); color: #06121c; font: 700 0.6rem/1.3 var(--font); letter-spacing: 0.08em; text-transform: uppercase; font-style: normal; vertical-align: middle; }
+.park-pick-board { margin: -0.1rem 0 0.8rem 2.75rem; }
+.park-board { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.1rem; font-size: 0.84rem; text-align: left; }
+.park-board li { display: grid; grid-template-columns: 1.6rem 5.2rem minmax(0, 1fr) auto; align-items: baseline; gap: 0.6rem; padding: 0.32rem 0.5rem; border-radius: 0.4rem; color: var(--muted); }
+.park-board li.mine { background: var(--glass-hover); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+.park-board .place { color: var(--faint); font-variant-numeric: tabular-nums; }
+.park-board .score { color: var(--text); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.park-board .who { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.park-board .when { font-size: 0.74rem; color: var(--faint); }
+.park-board-empty { margin: 0.2rem 0; font-size: 0.82rem; color: var(--faint); }
+#results .park-highlights, #results .park-leaderboard { margin-top: 1.2rem; text-align: left; }
+#results .park-highlights h3, #results .park-leaderboard h3 { margin: 0 0 0.4rem; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
+#results .park-leaderboard h3 small { margin-left: 0.4rem; color: var(--faint); letter-spacing: 0.08em; }
+.park-highlights ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.3rem; }
+.park-highlights li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 0.8rem; padding: 0.45rem 0.6rem; border-radius: 0.45rem; background: rgba(255, 255, 255, 0.05); }
+.park-highlights .trick-name { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.park-highlights .trick-note { font-size: 0.74rem; color: var(--muted); }
+.park-highlights .trick-points { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+#results .park-highlights + .park-leaderboard + dl, #results .park-leaderboard + dl { margin-top: 1.2rem; }
+
 /* Event stories: a disclosure, collapsed on small screens (goalsPanels.ts). */
 .challenge-group .event-about summary { width: max-content; padding: 0.2rem 0; color: var(--muted); font-weight: 600; cursor: pointer; list-style: none; }
 .challenge-group .event-about summary::-webkit-details-marker { display: none; }
@@ -468,6 +609,9 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
   .trail-stage { min-height: 16rem; }
   .rider-stage { min-height: 0; height: min(34vh, 22rem); order: -1; }
   .menu-side { max-height: min(42vh, 24rem); }
+  /* Rider & gear: the list takes all the height under the stand. */
+  .rider-layout { grid-template-rows: auto minmax(0, 1fr); }
+  .rider-layout .menu-side { max-height: none; }
 }
 /* Phones in portrait: Runs shows the map or the list, not a squeezed bit of each. */
 @media (max-width: 760px) and (orientation: portrait) {
@@ -478,6 +622,21 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
   #runs[data-view="list"] .menu-side { max-height: none; }
   .rider-layout { grid-template-rows: auto minmax(0, 1fr); }
   .rider-layout .menu-side { max-height: none; }
+  .rider-stage { height: min(30vh, 22rem); }
+  /* The list needs the height more than the heading does. */
+  #style > header { padding-bottom: 0.5rem; align-items: center; }
+  #style > header h2 { font-size: 1.7rem; }
+  #style > header .menu-lead:not(.for-pad) { display: none; }
+  #style .menu-layout { padding-top: 0.6rem; gap: 0.6rem; }
+  .rider-turn-tip { display: none; }
+  /* A short stage has no room for the chip; the Riding card is right under it. */
+  .rider-caption { display: none; }
+  .ride-card .ride-on { position: static; margin-top: 0.3rem; }
+  .ride-card[aria-pressed="false"] .ride-on { visibility: hidden; }
+  .ride-card { padding: 0.7rem 0.8rem 0.8rem; }
+  .ride-card .ride-icon { width: 3.2rem; height: 2rem; }
+  .ride-card small { display: none; }
+  .style-row.rider-chips .dropin-rider { padding: 0.4rem 0.5rem; font-size: 0.82rem; }
 }
 @media (max-width: 760px) {
   #title-screen { padding-left: var(--safe-l); justify-content: flex-end; padding-bottom: calc(var(--safe-b) + 1.5rem); background: linear-gradient(0deg, rgba(5, 13, 21, 0.9) 0%, rgba(5, 13, 21, 0.65) 55%, rgba(5, 13, 21, 0.15) 85%); }
@@ -520,6 +679,15 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
   .menu-layout:not(.rider-layout) { grid-template-columns: minmax(0, 1.3fr) minmax(14rem, 1fr); }
   .rider-layout { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
   .rider-stage { min-height: 0; }
+  .rider-turn-tip { display: none; }
+  .rider-caption { display: none; }
+  .style-tabs.chips { padding-top: 0.15rem; padding-bottom: 0.15rem; }
+  .style-section { padding-top: 0.8rem; }
+  .ride-card { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 0.8rem; padding: 0.6rem 0.8rem; }
+  .ride-card .ride-icon { grid-row: 1 / span 2; width: 3.2rem; height: 2rem; margin: 0; }
+  .ride-card small { display: none; }
+  .ride-card .ride-on { position: static; grid-column: 2; justify-self: start; }
+  .ride-card[aria-pressed="false"] .ride-on { visibility: hidden; }
   .trail-legend { display: none; }
   .trail-detail { left: 0.5rem; right: 0.5rem; bottom: 0.5rem; max-width: none; padding: 0.5rem 0.5rem 0.5rem 0.8rem; }
   .pause-card { justify-content: flex-start; }
@@ -535,7 +703,7 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
   .pause-heading p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pause-toggles { order: 1; }
   #pause-menu .pause-exit { order: 2; }
-  #settings.menu-shell > :not(header), #challenges.menu-shell > :not(header) { width: min(46rem, 100%); }
+  #settings.menu-shell > :not(header), #challenges.menu-shell > :not(header), #park-mode.menu-shell > :not(header) { width: min(46rem, 100%); }
 }
 
 /* Touch: 44 px targets for everything you tap in a menu. */
@@ -547,7 +715,8 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
 .touch .trail-go { min-height: 2.75rem; }
 .touch .parks .layouts { flex-wrap: wrap; }
 .touch .swatches { gap: 0.55rem; }
-.touch .swatches button { width: 2.5rem; height: 2.5rem; }
+.touch .swatches button { width: max(2.75rem, 44px); height: max(2.75rem, 44px); }
+.touch #style :is(.model, .dropin-rider, .style-tabs button, .close) { min-height: 44px; }
 .touch .challenge-group .event-about summary { min-height: 2.75rem; display: flex; align-items: center; }
 .touch:not(.pad-navigation) .result-buttons kbd { display: none; }
 
@@ -566,6 +735,17 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
 .goals li.daily { border-color: var(--gold); }
 .goals li.done { border-style: dashed; color: var(--faint); }
 #pause-ticket { margin: 0 0 1rem; }
+/* A goal with somewhere to go (ui/goalsPanels.ts renderTicket): the row is a button, and picking it asks before it takes you there. */
+.goals li.can-go { display: block; padding: 0; }
+.goal-pick { display: grid; grid-template-columns: 1fr auto auto; gap: 0.2rem 0.8rem; align-items: baseline; width: 100%; padding: 0.55rem 0.8rem; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background var(--fast); }
+.goal-pick:is(:hover, :focus-visible), .goal-pick[aria-expanded="true"] { background: var(--glass-hover); }
+.goal-pick .goal-text::after { content: " ›"; color: var(--accent); font-weight: 650; }
+.goal-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.1rem 0.8rem 0.65rem; font-size: 0.86rem; }
+.goal-confirm[hidden] { display: none; }
+.goal-confirm > span { flex: 1 1 12rem; color: var(--muted); }
+.goal-confirm button { min-height: 2.5rem; padding: 0.35rem 1.1rem; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--glass); color: var(--text); font: inherit; font-size: 0.86rem; cursor: pointer; }
+.goal-confirm button:is(:hover, :focus-visible) { background: var(--glass-hover); }
+.goal-confirm .primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink, #06202b); font-weight: 600; }
 
 /* ---------- Controller drawing on the Controls page (ui/padDiagram.ts) ---------- */
 .pad-figure { grid-column: 1 / -1; margin: 0 0 0.6rem; }
@@ -607,4 +787,13 @@ button.challenge .target { grid-column: 3; font-size: 0.72rem; color: var(--fain
 .pad-diagram :is(.ph-btn, .ph-hold) { fill: rgba(20, 30, 40, 0.6); stroke: rgba(255, 255, 255, 0.7); stroke-width: 1.2; }
 .pad-diagram :is(.ph-word, .ph-flag) { fill: #fff; font-size: 9px; font-weight: 700; text-anchor: middle; }
 .pad-diagram .ph-flag { font-size: 11px; }
+.pad-diagram .ph-badge { fill: var(--accent); }
+.pad-diagram .ph-badge-n { fill: var(--accent-ink); font-size: 13px; font-weight: 800; text-anchor: middle; }
+.touch-legend { margin: 0.5rem 0 0; padding: 0; list-style: none; counter-reset: part; display: grid; gap: 0.45rem; font-size: 0.84rem; line-height: 1.35; color: var(--muted, inherit); }
+.touch-legend li { counter-increment: part; display: grid; grid-template-columns: 1.5rem 1fr; }
+.touch-legend li::before { content: counter(part); display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 0.72rem; font-weight: 800; }
+.touch-legend b { color: var(--text); font-weight: 650; margin-right: 0.25rem; }
 .pad-diagram.kb-diagram { max-height: 25rem; }
+
+/* The narrowest phones: "Snowboard" has to fit its card. */
+@media (max-width: 360px) { .ride-card strong { font-size: 1.1rem; } }

@@ -41,6 +41,8 @@ export function createPocketPlayer(music: Music, options: { onMix: (mix: RadioMi
   const root = el('aside', 'pocket')
   root.setAttribute('aria-label', 'Music player')
   root.setAttribute('aria-hidden', 'true')
+  // Closed, its buttons are out of the tab order too (aria-hidden alone left them focusable).
+  root.inert = true
   const body = el('div', 'pocket-body', root)
   el('span', 'pocket-grip', body)
   const screen = el('div', 'pocket-screen', body)
@@ -182,6 +184,7 @@ export function createPocketPlayer(music: Music, options: { onMix: (mix: RadioMi
       open = value
       root.classList.toggle('on', open)
       root.setAttribute('aria-hidden', String(!open))
+      root.inert = !open
       if (open) peek.classList.remove('on')
       else setList(false)
     },

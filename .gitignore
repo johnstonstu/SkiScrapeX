@@ -21,3 +21,17 @@ __pycache__/
 
 # Scratch research downloads and scripts
 _tmp*/
+
+# Headless playtest output (game/scripts/playtest)
+playtest-out/
+pt-*/
+
+# Personal GPS recordings and anything derived from them that still shows tracks
+# (tools/likeness: keep them in $SKISCRAPEX_RUNS_DIR, outside the repository)
+*.slopes
+*.gpx
+/runs-local/
+
+# Stray screenshots and captures from local checks (keep them outside the repo)
+/game/*.png
+/game/*.jpg

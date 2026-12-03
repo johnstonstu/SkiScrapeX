@@ -53,3 +53,37 @@ describe('rider legs reach the boots', () => {
     })
   }
 })
+
+/**
+ * Skating a board along the flat, the back foot steps off and pushes. The
+ * push reached further back and out than the leg is long, so the shin stopped
+ * short and the boot trailed off the end of the pant leg.
+ */
+function boardSkateGap(speed: number) {
+  const view = createSkierView()
+  view.setColours({ ...DEFAULT_OUTFIT, model: 'snowboard', skiGraphic: 'solid' })
+  const state = createSkiState({ x: 0, y: 0, z: 0, heading: 0 })
+  state.grounded = true
+  const ground = { height: 0, normal: { x: 0, y: 1, z: 0 } }
+  const end = new THREE.Vector3()
+  const ankle = new THREE.Vector3()
+  let worst = 0
+  for (let i = 0; i < 60 * 6; i++) {
+    state.speed = speed
+    state.vz = speed
+    state.time = i / 60
+    view.update(state, { steer: 0, brake: 0, tuck: true }, ground, 'ski', 1 / 60)
+    if (i < 60) continue
+    view.object.updateMatrixWorld(true)
+    view.bones.shin_R.localToWorld(end.set(0, -SHIN_LENGTH, 0))
+    view.skis[1].localToWorld(ankle.copy(ANKLE_IN_SKI))
+    worst = Math.max(worst, end.distanceTo(ankle))
+  }
+  return worst
+}
+
+describe('snowboard skating', () => {
+  it('keeps the pushing foot on the end of its leg through the whole stride', () => {
+    for (const speed of [0.3, 1.5, 3]) expect(boardSkateGap(speed), `at ${speed} m/s`).toBeLessThan(MAX_GAP)
+  })
+})

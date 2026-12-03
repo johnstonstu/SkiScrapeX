@@ -9,7 +9,7 @@ import type { SkierPose } from '../../render/rider/skierView'
 import { sampleRide } from '../../render/scenery/liftView'
 import { chooseCourse, nearestOnPolyline, type Lift } from '../../world/resort'
 import type { getUi } from '../dom'
-import { chooseExit } from '../liftExit'
+import { chooseExit, runsLeaving } from '../liftExit'
 import { forInput, padKey } from '../../ui/prompts'
 import type { createCoach } from '../tutorial'
 import type { GameState, Ride } from './state'
@@ -78,7 +78,7 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
       'lift',
       'Lift ride',
       forInput({
-        touch: 'Push the stick up to speed the ride up, or tap Skip to go straight to the top.',
+        touch: 'Push the stick up to speed the ride up. Tap <b>Skip</b> to go to the top, and again to step straight off.',
         pad: `Hold the stick up to speed up, or press ${padKey('b')} to skip to the top.`,
         keys: 'Hold <kbd>W</kbd> to speed up. Press <kbd>Enter</kbd> or click Skip to go to the top.',
       }),
@@ -166,6 +166,7 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
       sample: game.stage.slope.sampleTerrain,
       blocked: (x, z) => Boolean(game.stage.buildings?.hit(x, z) || game.stage.trunks?.hit(x, z, 1.2)),
       lineDistanceSq: (x, z) => nearestOnPolyline(x, z, line).distanceSq,
+      leaving: game.stage.world ? runsLeaving(game.stage.world.resort.runs, current.lift.top) : undefined,
     })
     const blocked = (x: number, z: number) => !game.stage.slope.sampleTerrain(x, z) || Boolean(game.stage.buildings?.hit(x, z) || game.stage.trunks?.hit(x, z, 1.2))
     // Chairs carve off the ramp round to the facing; the ready spot is where that turn ends.

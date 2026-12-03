@@ -47,6 +47,23 @@ Published elevations sit about 20 to 30 m below the LiDAR everywhere while verti
 | Adrian's Alley | 112 m | 28 m | 64 m | LiDAR only: the open T-Bar face |
 | West Bank (moguls) | 49 m | 30 m | 40 m | "Wide-open bumps such as those under the quad chair" |
 
+## Run character pass (0.9.78, 2026-11-30)
+
+The bump runs off Quickdraw and the T-Bar were one even mogul field each (or smooth). The run footage in `docs/review/apex-video` tells them apart, so each now gets its own field or features (`tests/runCharacter.test.ts`):
+
+| Run | Footage | Before | Now |
+|---|---|---|---|
+| Gunbarrel | "Heavily moguled ... a real Gunbarrel", long and narrow | Even field: crests about 0.66 m, rows 4.6 m apart | Heavy bumps: crests about 0.8 m, rows 5.4 m apart, deeper troughs |
+| Mini-Colorado (L12) | "A tight glade with deep soft moguls", double black | Smooth | Deep bumps (about 0.74 m) in short 4.2 m rows and narrow lanes |
+| Hanks | "A narrow corridor ... medium soft moguls"; soft bumps and chop on a powder day | Low chop (0.2 to 0.4 m) | Soft moguls, four fifths of full height like Sunbowl's (crests about 0.53 m) |
+| The Pit | "Chopped powder with small-to-medium moguls, ungroomed" | Smooth powder round the drops | Chop, clear of the cliff and the rock band |
+| West Bank | Under the chair: "soft irregular traffic bumps (not zipper lines)" | Even field | The same rows (one turn each) with lanes that wander across the run; no taller crests |
+| Kristi's Run | "Two jumps built into the course", rebuilt each season (Castanet); NORAM footage: "a blue fence on the skier's right along the whole lane", red padded markers on both edges | Even field; the comp course only while the event ran | The comp lane, its bumps and the top and bottom airs stand all season, with the blue fence and the padded markers |
+| Chute | "Lots of little booters everywhere", "small booters at the sides" | Smooth corduroy | Twelve side hits at the edges of the steep hallway |
+| Old aerial site (L5) | Local knowledge: "the old aerial site with rollers" | Smooth corduroy | Five rollers on its upper half |
+
+Left as they are, though the footage differs: Tongue (spaced snow-ghost glades, light powder) and Grouse Gulch (an upper bowl funnelling into a gully, ungroomed chop) stay groomed wall to wall (item 3 below). Gunbarrel's "exposed rocks and stumps" are not placed: the Apex Downhill race runs down Gunbarrel and needs a clean line. Under 1% of the run is steeper than 45°, so the steep-face rock in the snow shader hardly shows there either; rocks beside the trail would be a later, separate choice.
+
 ## Trail map check (2023 map)
 
 Read zone by zone and compared with the game's lines:
@@ -61,10 +78,12 @@ Read zone by zone and compared with the game's lines:
 ## Where the game chooses fun over accuracy
 
 1. **The bowl runs are cut lanes.** The LiDAR puts trees over about half of the drawn Essendale Ward 1 and 2, Tooth Tusk and Sweet Sue lines and a quarter of Toilet Bowl. The real runs are a tight tree traverse into an open bowl with saplings (Essendale) and a rock choke into a gully that ends in "steep tight trees" (Tooth, powderhounds). The game clears a 12 to 20 m lane down each so they ski cleanly at speed.
-2. **Tooth Tusk has no rock choke.** The real entrance is a scraped chute with exposed rock where skiers side-slip. The game's is steep (36 degrees) but clean.
+2. **Tooth Tusk's rocks are placed, not surveyed** (0.9.78 bowl pass, #171). The real entrance is a scraped chute with exposed rock where skiers side-slip. The game gives it two rocky gates you can ski through fast or drop off: one about 33 m below the TOOTH/TUSK sign, where the line turns off the traverse and drops in (the LiDAR shows no rock there), and one about 58 m down, where the line drops through a slot in the south wall's rock band (the LiDAR's 56 to 59 degree flanks). Sweet Sue has a rock beside its line at the top of its own band. `RUN_DROPS` in `world/cliffs.ts`.
 3. **Blacks are groomed wall to wall where OSM says groomed.** Chute, Tongue, K and Grouse Gulch are groomed "intermittently" in real life. The game always grooms them, which keeps them fast.
 4. **No poling.** The 0.9.43 and 0.9.50 passes moved run tops onto the lip so nothing needs a push. The real ridge to the far bowl runs is a flat traverse.
 5. **Stock's Traverse and the other cat tracks** stay at cat-track width even where the LiDAR clearing is wider, because that is how they are groomed and filmed. This one is accuracy over fun.
+6. **Cornices and pillows in the bowl are found, not surveyed** (0.9.78 bowl pass, #171). The LiDAR is summer bare earth on a 2 m grid, so a wind lip or a pillow is not in it and the bowl's headwall was one smooth sheet. The game finds the rim where Grandmother's ridge rolls over into the headwall (under 24 degrees behind, over 30 and holding) and builds a cornice up to about 2.3 m high along it, on the lee side of the game's prevailing west-north-west wind, with a clean roll-in at least 6 m either side of every run line. Pillows go on the short, sparse firs (1.5 to 9 m, under about half cover) of the open upper headwall, clear of every run. No source confirms a cornice on Apex's bowl rim. `world/naturalFeatures.ts`; knobs in `NATURAL`.
+7. **Chute's booters and the aerial site's rollers are placed, not surveyed** (0.9.78 run character pass). The Chute footage shows "lots of little booters everywhere" without saying where, so the game puts twelve small side hits (0.55 to 0.85 m) at the edges of its corduroy, every 37 m and alternating sides, down the steep hallway below the blind rollover, clear of Shoot the Chute's track. Local knowledge calls trace L5 "the old aerial site with rollers"; the game puts five 1.4 m rollers 20 m apart on its moderate upper half, above the Aerial Site park. Their number, size and spacing are guesses. `NATURAL.sideHits` and `NATURAL.rollers` in `world/naturalFeatures.ts`.
 
 ## Open questions (need Stu or a newer map)
 
@@ -73,6 +92,11 @@ Read zone by zone and compared with the game's lines:
 - **Gauntlet, Panhandler and Glade-iator** (Wild Side) are not on the 2023 inset and are still unplaced.
 - **Three unnamed OpenStreetMap runs** remain (a blue above Dawdler 1, a green east of Stagecoach and the short link into Gunbarrel).
 - **The bowl lines** follow the map's order, but the map is a painting: which gully each one takes is still a LiDAR fall-line draft.
+- **Tooth and Tusk** (0.9.78 bowl pass): the sign says TOOTH left and TUSK right, but the game has one line. Which gully does each take, do they rejoin, and is the rocky choke right below the sign or further down at the rock band?
+- **A cornice on the bowl rim?** The game builds one along the rim below Grandmother's (between Chaser and Toilet Bowl, and at the Essendale tops). Does the real rim carry one mid-winter, and is it skied or roped off?
+- **Open bowl or lanes?** Below the open headwall the LiDAR shows 15 to 20 m forest, so the lower bowl runs are lanes cut through it. Should the lower bowl read as open glades between the runs instead (#171's last check)?
+- **The Great Wall:** is it the steep open face between Golden Eagle and Sunbowl (where the unnamed cut L13 runs), or the ridge-top line the map draws?
+- **Essendale:** does it start further south, through tight trees, and open lower down?
 
 ## Traverse timing (measured 2026-11-28, for the next pass)
 
@@ -88,6 +112,53 @@ Stu: getting from the top of Quickdraw toward Grandfather's Trail and its blacks
 So the lift line and Ridge Run start well, and the two summit traverses are the dead stretches: about a minute of skating before the first black off Grandfather's Trail. Pole push tops out at 11 m/s (40 km/h) and skating at 5 m/s, which the 4 degree grade barely adds to.
 
 After the glide tracks and booster gates (`world/glide.ts`, same bot, one two-second push then no input): Grandfather's Trail first 550 m in 38 s, Grandmother's Trail first 300 m in 20 s (was 35 s holding forward), Stock's Traverse 900 m in 58 s (was 75 s). This is fun over accuracy: the real traverses need skating.
+
+## GPS lap check (2026-12-01)
+
+A local rider's own Slopes recordings (55 days at Apex), checked against the game's lines with `tools/likeness/` (`slopes_import.py`, then `track_check.py`; see its README). The recordings stay outside the repository; only the results below are kept here. 219 run laps and 187 lift rides fell inside the terrain crop.
+
+Calibration: GPS on a lift should sit on its line, and it does. The T-Bar and Stock's Chair rides sit 1.1 to 1.4 m from their lines, Quickdraw 5.0 m (144 rides). So the frame is right, and an offset of more than about 10 m on a run means something.
+
+What the laps say:
+
+- The network fits. About 95% of the points ridden at speed are within 35 m of a game run line or inside a mapped area. Most runs with three or more laps sit within 2 to 9 m of the laps (Juniper 2.7 m over 27 laps, Stock's Traverse 2.7 m over 62, Rookie's Trail 3.3 m over 38, Chute 8.5 m over 14).
+- The LiDAR cut traces are confirmed where they were ridden: L1 1.9 m, L9 4.8 m, L4 8.2 m. Chaser, placed from local knowledge, sits 7.3 m from four laps with a 4 m spread between them.
+- The guessed bowl lines (Toilet Bowl, both Essendales, Tooth Tusk, Sweet Sue) have at most two laps each, so the recordings neither confirm nor move them. Two or three laps traverse the Hang 'em High ridge west of the Tooth Tusk line before dropping in.
+- Consistent offsets over 10 m: West Bank's old OSM head (part 1) sits 40 m from six laps, but the laps fan across the whole open slope under the chair, so it is a wide run rather than a misplaced line. Hidden Gold sits 10 m from five laps (spread 3.8 m), and Easy Rider 12 m from 11 laps, both inside their run widths.
+- Riding the game has no line for: the trees between L9 and L11 left of the chair (many laps, no single line; now Tongue Glades, below), a short tree line from Juniper's top toward Face, and village ski-in paths (left out on purpose).
+
+No run line was moved on the first pass: no line had both enough laps and an offset beyond its own width. The terrain and tree pass below moves one, using the canopy as a second source.
+
+Speeds ridden (median and 90th percentile, km/h, points within 25 m of the run):
+
+| Run | Laps | Median | p90 |
+|---|---|---|---|
+| Grandfather's Trail | 95 | 33 | 48 |
+| Rookie's Trail | 85 | 36 | 46 |
+| Stock's Traverse | 64 | 34 | 43 |
+| Juniper | 41 | 39 | 58 |
+| Wild Bill | 34 | 52 | 63 |
+| Motherlode | 20 | 54 | 68 |
+| Chute | 19 | 44 | 69 |
+| Highway 97 | 21 | 39 | 61 |
+| West Bank | 24 | 28 | 44 |
+| Tongue | 17 | 25 | 43 |
+| Okanagan Run | 8 | 56 | 94 |
+| Hanks, K2, Sunbowl (moguls) | 6 each | 21 | 33 to 36 |
+
+Against the game: after the glide tracks a bot covers Grandfather's first 550 m at about 52 km/h and Stock's Traverse at about 56 km/h, well above the 33 to 34 km/h median ridden. That is the fun-over-accuracy choice above, now with a number on it.
+
+### Terrain and tree pass
+
+The same laps, checked for ground shape and tree lines rather than speed (`game/tests/dumpWorldForLikeness.test.ts` dumps the lines with their corridor widths).
+
+- Rolls and break-overs: the recordings' altitude is barometric and good. With each lap's own offset removed, the laps ride the game's 2 m ground to 1.5 m (median per lap), and to 0.7 m per 25 m cell where four or more laps cross. The few cells off by 4 m or more sit on steep faces, where a few metres of GPS drift sideways is several metres of height. So the rolls and break-overs on the ridden runs are where the game has them; nothing was reshaped.
+- Moguls can't be seen in GPS. The mogul fields stay as set from footage (`RUN_STYLE`).
+- Tree lines: each line run's corridor was compared with the LiDAR canopy clearing it sits in. Where a corridor cuts real forest, it is usually because the line sits off the middle of its clearing, not because it is too wide. A line was moved only where the middle of the clearing and the median of the laps agree:
+  - Wild Bill (33 laps): its top 100 m moves 12 m to the skier's left and its lower 150 m 17 m to the right (`RUN_SHIFTS`). The laps now sit 3.4 m from the line instead of 6.7 m, and the share of real forest inside the corridor drops from 14% to 9%.
+  - Sweet Louise and Wildly Easy are narrowed to 28 and 24 m (the blue default was 40 m); their clearings are 17 to 30 m and 18 to 20 m.
+- Added: Tongue Glades, the spaced trees on the skier's left of Quickdraw near the top (12 laps, 31% canopy; the name is a placeholder), and cut L16, a 5 to 10 m lane from the Stock's top down into the bowl floor (7 laps, 0.5 m from its line).
+- Left for later: Chicken Finger and Dawdler 2 sit a few metres off their clearings, below the bar for a move. A loop of about 27 laps west of Grandfather's west end has no run; it is not added until someone confirms what it is.
 
 ## Freestyle footage (2026-11-28)
 

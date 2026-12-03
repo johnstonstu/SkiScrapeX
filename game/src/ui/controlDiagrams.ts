@@ -5,6 +5,9 @@
  * maybe the touch as well?"). Keep the labels in step with player/input.ts and pauseGuide.ts.
  */
 
+import type { KeyBindings } from '../player/keyBindings'
+import { codeSwaps, swapKeyText } from './keyLabels'
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 type Point = [number, number]
@@ -78,8 +81,18 @@ function keyboardLayout() {
   return keys
 }
 
-export function keyboardDiagram(): string {
+/**
+ * The keyboard drawing. With keys remapped in Settings, the caps light up where the controls
+ * now are and each label's name and lines follow them (the labels stay where they are).
+ */
+export function keyboardDiagram(bindings: KeyBindings = {}): string {
   const keys = keyboardLayout()
+  const swaps = codeSwaps(bindings)
+  const groups: Record<string, string> = { ...KEY_GROUP }
+  for (const code of swaps.keys()) delete groups[code]
+  for (const [from, to] of swaps) if (to && KEY_GROUP[from]) groups[to] = KEY_GROUP[from]
+  /** Where a default key's job is now: its own code, the key it moved to, or nowhere. */
+  const moved = (code: string): string | null => (swaps.has(code) ? swaps.get(code)! : code)
   const c = (code: string): Point => {
     const k = keys.get(code)!
     return [k.x + k.w / 2, k.y + U / 2]
@@ -87,24 +100,28 @@ export function keyboardDiagram(): string {
   const top = (code: string): Point => [c(code)[0], keys.get(code)!.y + 3]
   const under = (code: string): Point => [c(code)[0], keys.get(code)!.y + U - 3]
   const caps = [...keys.entries()].map(([code, k]) => {
-    const group = KEY_GROUP[code]
+    const group = groups[code]
     return `<rect class="kb-key${group ? ` kb-used kb-${group}` : ''}" x="${k.x}" y="${k.y}" width="${k.w}" height="${U}" rx="6" />` +
       (k.cap ? `<text class="kb-cap${group ? ' kb-cap-used' : ''}" x="${k.x + k.w / 2}" y="${k.y + U / 2 + 4}">${esc(k.cap)}</text>` : '')
   }).join('')
+  /** Points at each key, after any remap; a job moved off the drawn keys (the number pad, say) gets no line. */
+  const at = (side: (code: string) => Point, codes: string[]): Point[] =>
+    [...new Set(codes.map(moved))].filter((code): code is string => code !== null && keys.has(code)).map(side)
+  const name = (text: string) => swapKeyText(text, bindings)
   const labels: Label[] = [
     // Above the keyboard: keys in the top rows.
     { x: 8, y: 22, align: 'start', name: 'Esc', does: 'Pause', from: [24, 50], to: [top('Escape')] },
-    { x: 104, y: 22, align: 'start', name: 'R', does: 'Restart the run', from: [150, 50], to: [top('KeyR')] },
+    { x: 104, y: 22, align: 'start', name: name('R'), does: 'Restart the run', from: [150, 50], to: at(top, ['KeyR']) },
     { x: 246, y: 22, align: 'start', name: 'T · O · G · H', does: 'Runs & parks · rider · settings · challenges', from: [290, 50], to: [top('KeyT'), top('KeyO')] },
     { x: 556, y: 22, align: 'start', name: 'P · [ ]', does: 'Music player · songs', from: [576, 50], to: [top('KeyP'), top('BracketRight')] },
     // Below the keyboard, two rows of labels, each line rising from the label to its keys.
-    { x: 8, y: R1, align: 'start', name: 'Shift', does: 'Left-hand grab', from: [30, R1 - 14], to: [under('ShiftLeft')] },
-    { x: 160, y: R1, align: 'start', name: 'C · M · B', does: 'Camera · map · marker', from: [200, R1 - 14], to: [under('KeyC'), under('KeyB'), under('KeyM')] },
-    { x: 380, y: R1, align: 'start', name: 'J · K', does: 'Left-hand · right-hand grab', from: [396, R1 - 14], to: [under('KeyJ'), under('KeyK')] },
+    { x: 8, y: R1, align: 'start', name: name('Shift'), does: 'Left-hand grab', from: [30, R1 - 14], to: at(under, ['ShiftLeft']) },
+    { x: 160, y: R1, align: 'start', name: name('C · M · B'), does: 'Camera · map · marker', from: [200, R1 - 14], to: at(under, ['KeyC', 'KeyB', 'KeyM']) },
+    { x: 380, y: R1, align: 'start', name: name('J · K'), does: 'Left-hand · right-hand grab', from: [396, R1 - 14], to: at(under, ['KeyJ', 'KeyK']) },
     { x: 574, y: R1, align: 'start', name: 'Enter', does: 'Skip a lift ride', from: [590, R1 - 14], to: [under('Enter')] },
-    { x: 8, y: R2, align: 'start', name: 'W A S D', does: 'Steer · W tuck · S brake\nIn the air: spin and flip', from: [130, R2 - 14], to: [under('KeyA'), under('KeyS'), under('KeyD')] },
-    { x: 270, y: R2, align: 'start', name: 'Space', does: 'Crouch, release to jump', from: [c('Space')[0], R2 - 14], to: [under('Space')] },
-    { x: 574, y: R2, align: 'start', name: '↑ ↓ ← →', does: 'Same as W A S D', from: [c('ArrowDown')[0], R2 - 14], to: [under('ArrowDown')] },
+    { x: 8, y: R2, align: 'start', name: name('W A S D'), does: `Steer · ${name('W')} tuck · ${name('S')} brake\nIn the air: spin and flip`, from: [130, R2 - 14], to: at(under, ['KeyA', 'KeyS', 'KeyD', ...(swaps.has('KeyW') ? ['KeyW'] : [])]) },
+    { x: 270, y: R2, align: 'start', name: name('Space'), does: 'Crouch, release to jump', from: [c('Space')[0], R2 - 14], to: at(under, ['Space']) },
+    { x: 574, y: R2, align: 'start', name: name('↑ ↓ ← →'), does: `Same as ${name('W A S D')}`, from: [c('ArrowDown')[0], R2 - 14], to: at(under, ['ArrowDown', ...['ArrowUp', 'ArrowLeft', 'ArrowRight'].filter((code) => swaps.has(code))]) },
   ]
   return `<svg class="pad-diagram kb-diagram" viewBox="0 0 760 476" role="img" aria-label="Keyboard layout: ${labels.map((l) => `${l.name}, ${l.does.replace('\n', ' ')}`).join('; ')}">
   <rect class="kb-body" x="${KB_X - 12}" y="${KB_Y - 18}" width="${15 * (U + GAP) + 6 + 3 * (U + GAP) + 20}" height="${6 * (U + GAP) + 18}" rx="14" />
@@ -115,33 +132,58 @@ export function keyboardDiagram(): string {
 
 // ---------- Touch ----------
 
+/** The touch layout's parts, in phone units (see touchDiagram), with what each does. */
+const TOUCH_PARTS: { n: number; at: Point; name: string; does: string }[] = [
+  { n: 1, at: [248, 238], name: 'Steering side', does: 'Press anywhere for a stick that follows your thumb: steer, up to tuck, down to brake. In the air it spins and flips.' },
+  { n: 2, at: [596, 268], name: 'Jump', does: 'Hold to crouch, let go to jump. Slide your thumb straight onto a grab. On a lift it is Skip.' },
+  { n: 3, at: [575, 230], name: 'Grabs, in the air', does: 'L left hand, R right hand, the gap between them both. Add up or down on the stick for a different grab.' },
+  { n: 4, at: [585, 82], name: 'Pause and ⚑', does: 'Pause has menus and runs. Tap ⚑ to go back to your marker, hold it to drop one.' },
+]
+
+const PHONE = `
+  <rect class="ph-body" x="160" y="52" width="480" height="270" rx="34" />
+  <rect class="ph-screen" x="178" y="66" width="444" height="242" rx="18" />
+  <path class="ph-slope" d="M178,190 C280,170 400,210 622,160 L622,290 Q622,308 604,308 L196,308 Q178,308 178,290 Z" />
+  <rect class="ph-zone" x="178" y="110" width="275" height="198" rx="0" />
+  <circle class="ph-base" cx="248" cy="238" r="34" />
+  <circle class="ph-thumb" cx="262" cy="232" r="15" />
+  <circle class="ph-hold" cx="600" cy="82" r="9" />
+  <circle class="ph-hold" cx="570" cy="82" r="9" /><text class="ph-flag" x="570" y="86">⚑</text>
+  <circle class="ph-hold" cx="593" cy="206" r="14" /><text class="ph-word" x="593" y="209">R</text>
+  <circle class="ph-hold" cx="552" cy="252" r="14" /><text class="ph-word" x="552" y="255">L</text>
+  <circle class="ph-hold" cx="596" cy="268" r="19" /><text class="ph-word" x="596" y="271">JUMP</text>`
+
+/**
+ * Narrow screens (a phone held upright): the wide drawing's labels would be too small to read,
+ * so the phone is drawn alone with numbers, and a list underneath says what each does.
+ */
+export function touchDiagramCompact(): string {
+  const badges = TOUCH_PARTS.map(({ n, at: [x, y] }) => {
+    const bx = n === 1 ? x + 54 : n === 4 ? x - 46 : x - 64
+    const by = n === 4 ? y + 34 : y
+    return `<line class="pd-line" x1="${bx}" y1="${by}" x2="${x}" y2="${y}" /><circle class="ph-badge" cx="${bx}" cy="${by}" r="12" /><text class="ph-badge-n" x="${bx}" y="${by + 4.5}">${n}</text>`
+  }).join('')
+  return `<svg class="pad-diagram touch-diagram touch-compact" viewBox="150 44 500 288" role="img" aria-label="Touch layout">${PHONE}${badges}</svg>
+  <ol class="touch-legend">${TOUCH_PARTS.map(({ name, does }) => `<li><span><b>${esc(name)}</b> ${esc(does)}</span></li>`).join('')}</ol>`
+}
+
 export function touchDiagram(): string {
-  // A phone on its side, the game's touch layer drawn where hud.css puts it (steer zone: the
-  // left 62% below the top quarter). Drawn in phone units, then scaled to leave room for labels.
+  // A phone on its side, the game's touch layer drawn where ui/touch.css puts it (steer zone: the
+  // left 62% below the top row; Jump in the corner, the grabs round it, the marker beside Pause).
+  // Drawn in phone units, then scaled to leave room for labels.
   const K = 0.88
   const TX = 4
   const TY = 34
   const t = (x: number, y: number): Point => [Math.round(x * K + TX), Math.round(y * K + TY)]
-  const right = (y: number, name: string, does: string, at: Point): Label => ({ x: 590, y, align: 'start', name, does, from: [584, y - 4], to: [at] })
+  const right = (y: number, name: string, does: string, at: Point[]): Label => ({ x: 590, y, align: 'start', name, does, from: [584, y - 4], to: at })
   const labels: Label[] = [
-    { x: 18, y: 20, align: 'start', name: 'Left of the screen', does: 'Press anywhere for a stick: steer · ↑ tuck · ↓ brake · in the air, spin and flip', from: [120, 46], to: [t(248, 228)] },
-    right(78, 'Pause', 'Menus, runs and parks,\nmusic player', t(580, 80)),
-    right(150, '⚑', 'Tap: back to your marker\nHold: drop a marker', t(605, 156)),
-    right(222, 'Grab', 'Hold in the air;\nthe stick picks the grab', t(580, 212)),
-    right(292, 'Jump', 'Hold to crouch,\nlet go to jump', t(608, 262)),
+    { x: 18, y: 20, align: 'start', name: 'Steering side', does: 'Press anywhere for a stick: steer · ↑ tuck · ↓ brake · in the air, spin and flip', from: [120, 46], to: [t(248, 238)] },
+    right(64, 'Pause · ⚑', 'Menus · tap ⚑: back to your marker,\nhold ⚑: drop one', [t(600, 82), t(570, 82)]),
+    right(150, 'Grabs (in the air)', 'L left hand · R right hand ·\nthe gap: both · + stick picks it', [t(593, 206), t(552, 252)]),
+    right(236, 'Jump', 'Hold to crouch, let go to jump ·\nslide onto a grab · Skip on lifts', [t(596, 268)]),
   ]
   return `<svg class="pad-diagram touch-diagram" viewBox="0 0 760 340" role="img" aria-label="Touch layout: ${labels.map((l) => `${l.name}, ${l.does.replace(/\n/g, ' ')}`).join('; ')}">
-  <g transform="translate(${TX} ${TY}) scale(${K})">
-  <rect class="ph-body" x="160" y="52" width="480" height="270" rx="34" />
-  <rect class="ph-screen" x="178" y="66" width="444" height="242" rx="18" />
-  <path class="ph-slope" d="M178,190 C280,170 400,210 622,160 L622,290 Q622,308 604,308 L196,308 Q178,308 178,290 Z" />
-  <rect class="ph-zone" x="178" y="126" width="275" height="182" rx="0" />
-  <circle class="ph-base" cx="248" cy="228" r="34" />
-  <circle class="ph-thumb" cx="258" cy="220" r="15" />
-  <rect class="ph-btn" x="548" y="72" width="64" height="16" rx="8" />
-  <circle class="ph-hold" cx="594" cy="156" r="10" /><text class="ph-flag" x="594" y="160">⚑</text>
-  <circle class="ph-hold" cx="562" cy="214" r="17" /><text class="ph-word" x="562" y="217">GRAB</text>
-  <circle class="ph-hold" cx="590" cy="268" r="21" /><text class="ph-word" x="590" y="271">JUMP</text>
+  <g transform="translate(${TX} ${TY}) scale(${K})">${PHONE}
   </g>
   ${labels.map(label).join('')}
 </svg>`

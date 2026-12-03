@@ -2,6 +2,7 @@ import type { TerrainGrid } from './terrainGrid'
 import { BUILDING_WALLS, buildingName } from './corrections'
 import type { Canopy } from './surface'
 import { nearestOnPolyline, pointInRing, type Point2 } from './resort'
+import { buildingType, ROOF_PITCH_DEGREES, type BuildingType, type Entrance } from './buildingStyle'
 
 /**
  * Building shells from OSM footprints. Pure data: footprints, wall and roof
@@ -11,6 +12,8 @@ export interface Building {
   id: string
   name: string | null
   kind: string
+  /** Chalet, lodge, townhouse row, shed or civic (the fire hall): picks the roof pitch and the dressing. */
+  type: BuildingType
   /** Counter-clockwise footprint seen from above (+X east, +Z south), not closed. */
   ring: Point2[]
   /** Lowest ground under the footprint; walls start a little below it. */
@@ -22,6 +25,8 @@ export interface Building {
   palette: number
   /** Known wall colour (hex), overriding the palette. */
   wall?: string
+  /** The front door, once `placeEntrance` has run (world/buildingStyle.ts). */
+  door?: Entrance | null
 }
 
 /** Ridge along the long axis of the footprint's oriented bounding box. */
@@ -43,7 +48,6 @@ export interface FeatureBuilding {
 }
 
 const LEVEL_METRES = 3
-const ROOF_PITCH = Math.tan((32 * Math.PI) / 180)
 
 export function buildBuildings(
   features: FeatureBuilding[],
@@ -68,11 +72,13 @@ export function buildBuildings(
     const box = orientedBox(ring)
     const fill = area / (4 * box.halfLength * box.halfWidth)
     const name = buildingName(feature.name ?? feature.tags?.name)
+    const type = buildingType(kind, area, levels, name)
+    const pitch = Math.tan((ROOF_PITCH_DEGREES[type] * Math.PI) / 180)
     // Heroes prefer a pitched roof so snow and chimneys read; still need a box-like OBB.
     const hero = name === 'Gunbarrel Saloon' || name === 'Apex Mountain Inn'
     const roof: GableRoof | null =
       (fill > 0.82 && box.halfWidth < 14) || (hero && fill > 0.65 && box.halfWidth < 18)
-        ? { ...box, rise: Math.max(box.halfWidth, 3.5) * ROOF_PITCH }
+        ? { ...box, rise: Math.max(box.halfWidth, 3.5) * pitch }
         : null
     // Inside a footprint the first-return surface measures the roof. Keep cells
     // clear of the eave so nearby trees do not supply the building height.
@@ -99,11 +105,12 @@ export function buildBuildings(
       id: feature.id ?? `building/${index}`,
       name,
       kind,
+      type,
       ring,
       base: low - 0.6,
       eaves,
       roof,
-      palette: hash(feature.id ?? String(index)) % 6,
+      palette: hash(feature.id ?? String(index)) % 8,
       wall: BUILDING_WALLS[name ?? ''],
     })
   })
@@ -207,7 +214,45 @@ export function indexBuildings(buildings: Building[], cell = 32) {
       }
       return null
     },
+    /**
+     * The first footprint met going from (x0, z0) to (x1, z1), and where along the way it
+     * starts. A frame can carry a rider further than a fence is thick (0.8 m: 0.27 m a frame
+     * at 30 fps and 30 km/h, metres in a hitch), so the end point alone can be past it or
+     * through its middle, which pushes the rider out the far side. `skip` passes over a solid
+     * (a low prop under a rider in the air).
+     */
+    hitAlong(x0: number, z0: number, x1: number, z1: number, skip?: (building: Building) => boolean, step = 0.15): { building: Building; x: number; z: number } | null {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / step))
+      for (let i = 1; i <= n; i++) {
+        const x = x0 + ((x1 - x0) * i) / n
+        const z = z0 + ((z1 - z0) * i) / n
+        for (const building of buckets.get(key(Math.floor(x / cell), Math.floor(z / cell))) ?? []) {
+          if (!skip?.(building) && pointInRing(x, z, building.ring)) return { building, x, z }
+        }
+      }
+      return null
+    },
   }
+}
+
+/**
+ * Speed into a solid, km/h along its normal, past which a rider wipes out; at
+ * or under it they lose that speed and slide along. Walls, props and posts stop you.
+ * A fence is netting or snow fence: brushing it slides you along it, and only
+ * riding hard into it is a crash (a rider weaving down Kristi's at 43 km/h
+ * caught the course fence at about 19 km/h into it and went down).
+ */
+export const WIPEOUT_INTO_KMH = { solid: 15, fence: 30 }
+
+/** A snow or course fence stands 1.25 m (render/scenery/landmarkView.ts); a rider in the air this far above the snow is over it. */
+export const FENCE_CLEARED_AT = 1.5
+
+/** The crash line for running into `solid` at `intoKmh` along its normal, or null when the rider slides along it. */
+export function solidWipeout(solid: Pick<Building, 'kind' | 'name'>, intoKmh: number): string | null {
+  const fence = solid.kind === 'fence'
+  if (intoKmh <= (fence ? WIPEOUT_INTO_KMH.fence : WIPEOUT_INTO_KMH.solid)) return null
+  if (fence) return 'Ran into the fence'
+  return (solid.kind === 'prop' || solid.kind === 'post') && solid.name ? `Ran into a ${solid.name.toLowerCase()}` : 'Ran into a building'
 }
 
 /**

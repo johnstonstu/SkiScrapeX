@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBuildings, indexBuildings, orientedBox, pushOutOfRing } from '../src/world/buildings'
+import { WIPEOUT_INTO_KMH, buildBuildings, indexBuildings, orientedBox, pushOutOfRing, solidWipeout } from '../src/world/buildings'
 import { BUILDING_WALLS, HERO_BUILDINGS, buildingName } from '../src/world/corrections'
 import { ROOF_OVERHANG, ROOF_SNOW_DEPTH, isHeroBuilding } from '../src/render/scenery/buildingView'
 
@@ -105,5 +105,49 @@ describe('pushOutOfRing', () => {
     const bottom = pushOutOfRing(4, 0.5, ring, 0.3)
     expect(bottom.z).toBeCloseTo(-0.3)
     expect(bottom.nz).toBeCloseTo(-1)
+  })
+})
+
+describe('solidWipeout', () => {
+  it('stops a rider at a wall but lets one brushing a fence slide along it', () => {
+    const lodge = { kind: 'building', name: 'Gunbarrel Saloon' }
+    expect(solidWipeout(lodge, 12)).toBeNull()
+    expect(solidWipeout(lodge, 20)).toBe('Ran into a building')
+    expect(solidWipeout({ kind: 'prop', name: 'Ski rack' }, 20)).toBe('Ran into a ski rack')
+    // Weaving down Kristi's at 43 km/h, about 25 degrees into the course fence: 18 km/h into it.
+    const fence = { kind: 'fence', name: null }
+    expect(solidWipeout(fence, 43 * Math.sin((25 * Math.PI) / 180))).toBeNull()
+    // Straight into it is still a crash, and says what was hit.
+    expect(solidWipeout(fence, WIPEOUT_INTO_KMH.fence + 5)).toBe('Ran into the fence')
+    // The Tooth Tusk signpost is a post, not netting: it stops you like a wall.
+    expect(solidWipeout({ kind: 'post', name: 'Signpost' }, 12)).toBeNull()
+    expect(solidWipeout({ kind: 'post', name: 'Signpost' }, 20)).toBe('Ran into a signpost')
+    expect(WIPEOUT_INTO_KMH.fence).toBeGreaterThan(WIPEOUT_INTO_KMH.solid)
+  })
+})
+
+describe('hitAlong', () => {
+  // A course fence: 0.8 m thick, running down the hill (+Z) at x = 7.
+  const fence = { id: 'fence-0', name: null, kind: 'fence', type: 'shed', ring: [[6.6, 0], [6.6, 100], [7.4, 100], [7.4, 0]] as [number, number][], base: 0, eaves: 0, roof: null, palette: 0 }
+  const index = indexBuildings([fence as never])
+  it('finds a fence a frame stepped over, at its near face', () => {
+    // A 0.25 s hitch at 40 km/h across the fence: start and end both clear of it.
+    expect(index.hit(5.8, 50)).toBeNull()
+    expect(index.hit(8.6, 50)).toBeNull()
+    const met = index.hitAlong(5.8, 50, 8.6, 50)
+    expect(met?.building.id).toBe('fence-0')
+    // Met near the side the rider came from, so the push out keeps them on that side.
+    expect(met!.x).toBeLessThan(6.8)
+    expect(pushOutOfRing(met!.x, met!.z, fence.ring).x).toBeLessThan(6.6)
+  })
+  it('a long frame landing past the middle is pushed back, not through', () => {
+    // 0.55 m into a 0.8 m fence: the end point alone would push out the far side.
+    expect(pushOutOfRing(7.15, 50, fence.ring).x).toBeGreaterThan(7.4)
+    const met = index.hitAlong(6.4, 50, 7.15, 50)!
+    expect(pushOutOfRing(met.x, met.z, fence.ring).x).toBeLessThan(6.6)
+  })
+  it('passes over what `skip` clears, and misses when the path does not cross', () => {
+    expect(index.hitAlong(5.8, 50, 8.6, 50, () => true)).toBeNull()
+    expect(index.hitAlong(5, 0, 5, 100)).toBeNull()
   })
 })

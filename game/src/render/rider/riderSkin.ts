@@ -18,16 +18,46 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { applyTextureBudget } from '../textureBudget'
 import { createGarmentMaterial, createRiderWeather, type GarmentSurface, type RiderWeather } from './garmentMaterial'
 import { buildPackStraps } from './packStraps'
+import { applyPrint, type GarmentPrint } from './garmentPrints'
 
-export type JacketStyle = 'shell' | 'parkrat' | 'racer' | 'hoodie' | 'puffer'
-export type PantsStyle = 'baggy' | 'slim' | 'race'
+export type JacketStyle = 'shell' | 'parkrat' | 'racer' | 'hoodie' | 'puffer' | 'anorak' | 'onepiece'
+export type PantsStyle = 'baggy' | 'slim' | 'race' | 'bib'
 export type GloveStyle = 'mitt' | 'glove' | 'pipe'
-export type Headwear = 'helmet' | 'beanie' | 'cap'
+export type Headwear = 'helmet' | 'visor' | 'beanie' | 'pom' | 'bucket' | 'cap'
 
-export const JACKET_STYLES: JacketStyle[] = ['shell', 'parkrat', 'racer', 'hoodie', 'puffer']
-export const PANTS_STYLES: PantsStyle[] = ['baggy', 'slim', 'race']
+export const JACKET_STYLES: JacketStyle[] = ['shell', 'parkrat', 'racer', 'hoodie', 'puffer', 'anorak', 'onepiece']
+export const PANTS_STYLES: PantsStyle[] = ['baggy', 'slim', 'race', 'bib']
 export const GLOVE_STYLES: GloveStyle[] = ['mitt', 'glove', 'pipe']
-export const HEADWEAR: Headwear[] = ['helmet', 'beanie', 'cap']
+export const HEADWEAR: Headwear[] = ['helmet', 'visor', 'beanie', 'pom', 'bucket', 'cap']
+
+/**
+ * Which goggles go with the headwear: with a helmet their strap runs round the
+ * shell (head_goggles_helmet), a visor helmet has its own lens, and everything
+ * else wears them on the head.
+ */
+export function gogglesFor(headwear: Headwear): string | null {
+  if (headwear === 'helmet') return 'head_goggles_helmet'
+  if (headwear === 'visor') return null
+  // Under a cap or a bucket hat the strap hugs the head; a beanie's cuff needs the wider one.
+  return headwear === 'cap' || headwear === 'bucket' ? 'head_goggles_snug' : 'head_goggles'
+}
+
+/** Hair shows from under soft hats, not from under a helmet. */
+export const showsHair = (headwear: Headwear): boolean => headwear !== 'helmet' && headwear !== 'visor'
+
+/** A one-piece suit covers the legs, so no pants are drawn under it. */
+export const wearsPants = (jacket: JacketStyle): boolean => jacket !== 'onepiece'
+
+/**
+ * How one hand is held, 0..1 each. Both 0 is the fist round a pole grip the
+ * gloves are modelled in; `relax` loosens it to a half-open hand at rest and
+ * `open` spreads the fingers flat. They are the gloves' morph targets
+ * (`relax_L`, `open_L`, ...) from build_rider.py.
+ */
+export interface HandPose {
+  relax: number
+  open: number
+}
 
 interface GarmentSource {
   name: string
@@ -37,6 +67,8 @@ interface GarmentSource {
   normal: THREE.Texture | null
   normalScale: THREE.Vector2
   lens: boolean
+  /** Morph target names by index (the gloves' hand shapes); a new mesh on this geometry does not get them on its own. */
+  morphNames?: string[]
   /** Fetches this garment's mask and normal map into `mask` and `normal` (shared by every rider). */
   loadMaps?: () => Promise<void>
 }
@@ -55,7 +87,16 @@ export function loadGarmentMaps(asset: RiderAsset, names?: Iterable<string>): Pr
 
 /** The garments a rider shows for one outfit choice. */
 export function garmentsFor(choice: { jacket: JacketStyle; pants: PantsStyle; gloves: GloveStyle; headwear: Headwear }): string[] {
-  return [`jacket_${choice.jacket}`, `pants_${choice.pants}`, `gloves_${choice.gloves}`, 'head_face', 'head_goggles', `head_${choice.headwear}`]
+  const goggles = gogglesFor(choice.headwear)
+  return [
+    `jacket_${choice.jacket}`,
+    ...(wearsPants(choice.jacket) ? [`pants_${choice.pants}`] : []),
+    `gloves_${choice.gloves}`,
+    'head_face',
+    ...(goggles ? [goggles] : []),
+    ...(showsHair(choice.headwear) ? ['head_hair'] : []),
+    `head_${choice.headwear}`,
+  ]
 }
 
 /** A 1x1 stand-in so a garment's material compiles with its final maps before the JPEGs arrive. */
@@ -108,6 +149,11 @@ function attachLazyMaps(source: GarmentSource, extras: { mask?: string; normal?:
       ([[source.mask, extras.mask], [source.normal, extras.normal]] as const).map(async ([texture, file]) => {
         if (!texture || !file) return
         const image = await fetchImage(base + file)
+        // Once the stand-in has been drawn, three.js keeps the GPU texture it made for
+        // it (same settings, same cache key) and the photo will not fit in a 1x1
+        // texture ("Texture is immutable", "Offset overflows texture dimensions"), so
+        // the garment stayed flat. Let it go first: the next draw makes one to size.
+        texture.dispose()
         texture.source = new THREE.Source(image)
         texture.needsUpdate = true
       }),
@@ -161,6 +207,7 @@ export function loadRiderAsset(url = `${import.meta.env.BASE_URL}models/rider.gl
           normal: material.normalMap,
           normalScale: material.normalScale.clone(),
           lens: slot === 'lens',
+          morphNames: Object.entries(mesh.morphTargetDictionary ?? {}).sort((a, b) => a[1] - b[1]).map(([key]) => key),
         }
         if (!material.map && !material.normalMap) attachLazyMaps(source, material.userData, base)
         list.push(source)
@@ -182,6 +229,8 @@ export interface GarmentColours {
   base: THREE.ColorRepresentation
   accent: THREE.ColorRepresentation
   trim: THREE.ColorRepresentation
+  /** Printed fabric on the base panels (garmentPrints.ts); plain when unset. */
+  print?: GarmentPrint
 }
 
 /** Surface and looseness per garment (see GarmentSurface); anything missing gets cloth defaults. */
@@ -193,9 +242,18 @@ const SURFACE: Record<string, GarmentSurface> = {
   jacket_puffer: { roughness: 0.48, sheen: 0.18, loose: 0.002, band: [1.02, 1.2], sleeve: 0.3 },
   pants_baggy: { roughness: 0.82, loose: 0.007, band: [0.25, 0.95] },
   pants_slim: { roughness: 0.8, loose: 0.003, band: [0.25, 0.7] },
+  jacket_anorak: { roughness: 0.74, sheen: 0.16, loose: 0.006, band: [0.88, 1.25], sleeve: 0.6 },
+  jacket_onepiece: { roughness: 0.62, sheen: 0.18, loose: 0.003, band: [0.25, 0.6], sleeve: 0.4 },
   pants_race: { roughness: 0.6, sheen: 0.15 },
+  pants_bib: { roughness: 0.72, sheen: 0.16, loose: 0.005, band: [0.25, 0.85] },
   head_helmet: { roughness: 0.3, metalness: 0.05, sheen: 0 },
+  head_visor: { roughness: 0.3, metalness: 0.05, sheen: 0 },
   head_goggles: { roughness: 0.5, sheen: 0.05 },
+  head_goggles_helmet: { roughness: 0.5, sheen: 0.05 },
+  head_goggles_snug: { roughness: 0.5, sheen: 0.05 },
+  head_hair: { roughness: 0.7, sheen: 0.35 },
+  head_pom: { roughness: 0.95, sheen: 0.3 },
+  head_bucket: { roughness: 0.85, sheen: 0.2 },
   head_face: { roughness: 0.78, sheen: 0.25 },
 }
 
@@ -207,8 +265,18 @@ export interface RiderSkin {
   /** Show one garment per category and colour them. */
   apply(choice: { jacket: JacketStyle; pants: PantsStyle; gloves: GloveStyle; headwear: Headwear }, colours: Record<string, GarmentColours>): void
   setFirstPerson(on: boolean): void
+  /**
+   * First person on a snowboard: the camera rides back over the board, behind the
+   * head, so the legs, the jacket and the gloves are not drawn (an arm there
+   * reaches out from the middle of the picture, and a glove on its own floats in
+   * front of it). A glove holding a grab is drawn, on the board: `gloves` +1 the
+   * left one, -1 the right, 2 both, 0 neither.
+   */
+  setFirstPersonBoard(on: boolean, gloves?: number): void
   /** Show backpack straps shaped to the current jacket. */
   setPack(on: boolean): void
+  /** Hold the hands: `left` is the rider's left (+X). Gloves without the morph targets stay in their grip. */
+  setHands(left: HandPose, right: HandPose): void
   /** Wind, time and snow for this rider's garments. */
   readonly weather: RiderWeather
 }
@@ -239,6 +307,7 @@ export function createRiderSkin(
           uniforms.set(name, made.uniforms)
         }
         const mesh = new THREE.SkinnedMesh(source.geometry, material)
+        if (source.morphNames?.length) mesh.morphTargetDictionary = Object.fromEntries(source.morphNames.map((key, i) => [key, i]))
         mesh.name = name
         mesh.castShadow = true
         mesh.visible = false
@@ -262,6 +331,8 @@ export function createRiderSkin(
 
   let shown = new Set<string>()
   let firstPerson = false
+  let board = false
+  let boardGloves = 0
   let pack = false
   // Straps per jacket, built the first time a rider wears that jacket with a pack.
   const straps = new Map<string, THREE.SkinnedMesh | null>()
@@ -280,7 +351,16 @@ export function createRiderSkin(
   const refresh = () => {
     for (const [name, list] of meshes) {
       const head = name.startsWith('head_')
-      for (const mesh of list) mesh.visible = shown.has(name) && !(firstPerson && head)
+      const arm = name.startsWith('gloves_')
+      // On a board the camera rides back over it: no legs or jacket (a sleeve from there is a red slab across the view), and only a glove holding a grab.
+      const onBoard = firstPerson && board && (name.startsWith('pants_') || name.startsWith('jacket_') || (arm && boardGloves === 0))
+      for (const mesh of list) mesh.visible = shown.has(name) && !(firstPerson && head) && !onBoard
+      // The first-person camera sits just behind the head: of the jacket, only its shadow (the gloves come up into view on their own).
+      const slot = uniforms.get(name)
+      if (slot) {
+        slot.uShadowOnly.value = firstPerson && name.startsWith('jacket_') ? 1 : 0
+        slot.uDropSide.value = firstPerson && board && arm && Math.abs(boardGloves) === 1 ? -boardGloves : 0
+      }
     }
     const jacket = [...shown].find((name) => name.startsWith('jacket_'))
     if (pack && jacket) strapsFor(jacket)
@@ -299,6 +379,7 @@ export function createRiderSkin(
         slot.uBase.value.set(own.base)
         slot.uAccent.value.set(own.accent)
         slot.uTrim.value.set(own.trim)
+        void applyPrint(slot, own.print, own.accent)
       }
       refresh()
     },
@@ -306,9 +387,31 @@ export function createRiderSkin(
       firstPerson = on
       refresh()
     },
+    setFirstPersonBoard(on, gloves = 0) {
+      if (on === board && gloves === boardGloves) return
+      board = on
+      boardGloves = gloves
+      refresh()
+    },
     setPack(on) {
       pack = on
       refresh()
+    },
+    setHands(left, right) {
+      for (const [name, list] of meshes) {
+        if (!name.startsWith('gloves_')) continue
+        for (const mesh of list) {
+          const keys = mesh.morphTargetDictionary
+          const weights = mesh.morphTargetInfluences
+          if (!keys || !weights) continue
+          for (const [side, pose] of [['L', left], ['R', right]] as const) {
+            const relax = keys[`relax_${side}`]
+            const open = keys[`open_${side}`]
+            if (relax !== undefined) weights[relax] = pose.relax
+            if (open !== undefined) weights[open] = pose.open
+          }
+        }
+      }
     },
   }
 }

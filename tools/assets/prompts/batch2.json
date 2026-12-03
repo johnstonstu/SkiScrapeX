@@ -1,0 +1,129 @@
+{
+    "date": "2026-12-01",
+    "codex_version": "codex-cli 0.147.0",
+    "model": "gpt-5.6-sol",
+    "auth": "ChatGPT login, OPENAI_API_KEY unset",
+    "command": "codex exec -m gpt-5.6-sol -C <SkiScrapeX-assets> -s workspace-write --skip-git-repo-check \"<prompt>\"",
+    "images": [
+        {
+            "file": "07-houndstooth.png",
+            "prompt": "$imagegen Classic houndstooth fabric pattern, black and white only, medium scale, about 8 repeats across.",
+            "seconds": 38.8,
+            "bytes": 3148009,
+            "raw_seam": 7.9,
+            "seam_after": 0.47,
+            "mode": "auto (period)",
+            "used_for": "houndstooth.jpg"
+        },
+        {
+            "file": "08-tiedye.png",
+            "prompt": "$imagegen Tie-dye spiral fabric print in greyscale, soft bleeding rings of black, grey and white, one large spiral filling the square.",
+            "seconds": 41.5,
+            "bytes": 3446323,
+            "raw_seam": 8.67,
+            "seam_after": 1.28,
+            "mode": "auto (period+crossfade)",
+            "used_for": "tiedye.jpg"
+        },
+        {
+            "file": "09-80s-stripes.png",
+            "prompt": "$imagegen 1980s ski suit print: bold diagonal stripes and zigzag bands in three flat greyscale tones (black, mid grey, white), stripes run corner to corner.",
+            "seconds": 48.4,
+            "bytes": 1324795,
+            "raw_seam": 19.29,
+            "seam_after": 1.13,
+            "mode": null,
+            "used_for": null
+        },
+        {
+            "file": "10-leopard.png",
+            "prompt": "$imagegen Leopard spot fabric print in three flat greyscale tones: white ground, dark grey rosette rings with black edges, spots of mixed sizes scattered evenly.",
+            "seconds": 53.7,
+            "bytes": 1779893,
+            "raw_seam": 0.84,
+            "seam_after": 0.81,
+            "mode": "auto (none)",
+            "used_for": "leopard.jpg"
+        },
+        {
+            "file": "11-topo.png",
+            "prompt": "$imagegen Topographic contour map lines as a fabric print: thin black contour lines on white, nested wobbly rings like mountain contours, evenly spread, no labels.",
+            "seconds": 38.6,
+            "bytes": 1954139,
+            "raw_seam": 1.77,
+            "seam_after": 1.17,
+            "mode": "auto (period+crossfade)",
+            "used_for": "topo.jpg"
+        },
+        {
+            "file": "12-pixel-camo.png",
+            "prompt": "$imagegen Digital pixel camouflage fabric print in four flat greyscale tones (black, dark grey, light grey, white), small square pixel blocks, crisp edges.",
+            "seconds": 90.3,
+            "bytes": 1131008,
+            "raw_seam": 22.53,
+            "seam_after": 5.25,
+            "mode": null,
+            "used_for": null
+        },
+        {
+            "file": "13-rock-strata.png",
+            "prompt": "$imagegen Greyscale height map of a layered granite cliff face: white is high, black is low. Horizontal rock strata bands of uneven thickness, cracks and blocky fractures, mid-grey average, moderate contrast.",
+            "seconds": 63.4,
+            "bytes": 3102828,
+            "raw_seam": 1.6,
+            "seam_after": 1.09,
+            "mode": "crossfade",
+            "used_for": "rock/strata.jpg"
+        },
+        {
+            "file": "14-rock-granite.png",
+            "prompt": "$imagegen Greyscale height map of rough blocky granite rock: white is high, black is low. Angular fractured facets and fine cracks, no horizontal bands, mid-grey average, moderate contrast.",
+            "seconds": 56.2,
+            "bytes": 3578053,
+            "raw_seam": 1.71,
+            "seam_after": 1.18,
+            "mode": "auto (period+crossfade)",
+            "used_for": "rock/granite.jpg"
+        },
+        {
+            "file": "09b-80s-stripes.png",
+            "prompt": "$imagegen 1980s ski suit print: bold diagonal stripes and zigzag bands in three flat greyscale tones (black, mid grey, white), stripes run at exactly 45 degrees corner to corner. This is a repeating textile swatch: every shape that touches the left edge continues on the right edge, and every shape touching the top continues at the bottom, so it tiles with no visible seam. Flat top-down, flat solid tones only, crisp hard edges, no gradients, no shading, no texture, fills the whole square, no text, no border. Square 1024x1024.",
+            "seconds": 125.8,
+            "bytes": 1274192,
+            "raw_seam": 11.42,
+            "seam_after": null,
+            "mode": null,
+            "used_for": null
+        },
+        {
+            "file": "09c-80s-stripes.png",
+            "prompt": "$imagegen 1980s ski suit print: bold diagonal stripes and zigzag bands in three flat greyscale tones (black, mid grey, white), stripes run at exactly 45 degrees corner to corner. This is a repeating textile swatch: every shape that touches the left edge continues on the right edge, and every shape touching the top continues at the bottom, so it tiles with no visible seam. Flat top-down, flat solid tones only, crisp hard edges, no gradients, no shading, no texture, fills the whole square, no text, no border. Square 1024x1024.",
+            "seconds": 145.1,
+            "bytes": 1147311,
+            "raw_seam": 1.42,
+            "seam_after": 0.94,
+            "mode": "auto (none)",
+            "used_for": "stripes80.jpg"
+        },
+        {
+            "file": "12b-pixel-camo.png",
+            "prompt": "$imagegen Digital pixel camouflage fabric print in exactly four flat greyscale tones (black, dark grey, light grey, white), made of small square pixel blocks on a regular grid, crisp edges. This is a repeating textile swatch: every shape that touches the left edge continues on the right edge, and every shape touching the top continues at the bottom, so it tiles with no visible seam. Flat top-down, flat solid tones only, crisp hard edges, no gradients, no shading, no texture, fills the whole square, no text, no border. Square 1024x1024.",
+            "seconds": 51.3,
+            "bytes": 1270280,
+            "raw_seam": 11.6,
+            "seam_after": 4.19,
+            "mode": "auto (period+crossfade)",
+            "used_for": "pixelcamo.jpg"
+        },
+        {
+            "file": "12c-pixel-camo.png",
+            "prompt": "$imagegen Digital pixel camouflage fabric print in exactly four flat greyscale tones (black, dark grey, light grey, white), made of small square pixel blocks on a regular grid, crisp edges. This is a repeating textile swatch: every shape that touches the left edge continues on the right edge, and every shape touching the top continues at the bottom, so it tiles with no visible seam. Flat top-down, flat solid tones only, crisp hard edges, no gradients, no shading, no texture, fills the whole square, no text, no border. Square 1024x1024.",
+            "seconds": 84.6,
+            "bytes": 1250704,
+            "raw_seam": 15.53,
+            "seam_after": 8.16,
+            "mode": null,
+            "used_for": null
+        }
+    ]
+}

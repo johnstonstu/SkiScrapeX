@@ -2,6 +2,7 @@ import type { SkiState } from '../sim'
 import { createSfxEngine, type PlacedSound, type SampleKind, type SfxEngine, type UiSound } from './sfx/engine'
 import type { CheerPlan } from './sfx/crowd'
 import type { ChimeKey, SfxRide, SfxScene } from './sfx/mix'
+import { TAKE_FILES, TAKE_URL, type TakeBank, type TakeSlot } from './sfx/takes'
 
 /** Optional one-shot WAVs under `public/audio/` layered on the synthesized sounds (missing files are fine). */
 const SAMPLE_URLS: Record<SampleKind, string> = {
@@ -29,9 +30,11 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
   let muted = false
   let paused = false
   let level = 0.8
+  let riderVoice = true
   let key: ChimeKey | null = null
   const scene: Partial<SfxScene> = {}
   const samples: Partial<Record<SampleKind, AudioBuffer>> = {}
+  const takes: TakeBank = {}
   try { muted = localStorage.getItem('apex.soundMuted') === 'true' } catch { /* Private storage. */ }
   const label = () => {
     button.textContent = muted ? 'Sound · Off' : 'Sound · On'
@@ -58,6 +61,21 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
         })
     }
   }
+  // Recorded voices (about 300 KB in all), one small file at a time so they never crowd the game's own loading.
+  const loadTakes = async () => {
+    for (const [slot, files] of Object.entries(TAKE_FILES) as [TakeSlot, readonly string[]][]) {
+      for (const file of files) {
+        try {
+          const res = await fetch(TAKE_URL(file))
+          if (!res.ok) continue
+          const buffer = await ctx!.decodeAudioData(await res.arrayBuffer())
+          ;(takes[slot] ??= []).push(buffer)
+        } catch {
+          /* Synthesized when a take is missing. */
+        }
+      }
+    }
+  }
   const unlock = () => {
     const AudioCtor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (muted || !AudioCtor) return
@@ -66,11 +84,13 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
       master = ctx.createGain()
       master.gain.value = 0
       master.connect(ctx.destination)
-      engine = createSfxEngine(ctx, master, { onImpact: hooks.onImpact, samples })
+      engine = createSfxEngine(ctx, master, { onImpact: hooks.onImpact, samples, takes })
       engine.setPaused(paused)
+      engine.setRiderVoice(riderVoice)
       engine.setScene(scene)
       engine.setKey(key)
       loadSamples()
+      void loadTakes()
       // iOS drops the context to "interrupted" after a call or Siri; pick it back up.
       ctx.addEventListener('statechange', () => {
         if (ctx && (ctx.state as string) === 'interrupted' && !document.hidden && !muted) void ctx.resume().catch(() => {})
@@ -100,6 +120,11 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
     },
     /** 0 to 1, from settings. */
     setVolume(value: number) { level = Math.max(0, Math.min(1, value)); volume() },
+    /** The rider's grunts, breaths and shouts, from settings. */
+    setRiderVoice(on: boolean) {
+      riderVoice = on
+      engine?.setRiderVoice(on)
+    },
     reset() { engine?.reset() },
     /** Soft whoosh when another skier passes close without contact. */
     nearMiss(closing: number) { if (audible() && !paused) engine!.nearMiss(closing) },

@@ -30,9 +30,17 @@ export interface Deck {
 export interface Hut {
   x: number
   z: number
-  /** Facing, radians (0 faces +Z). */
+  /** Facing of the door wall, radians: a three.js yaw, the door looks along (sin, cos) in x and z. */
   heading: number
+  /** Length of the door wall and depth back from it, metres (the OSM footprint when there is one). */
+  width: number
+  depth: number
 }
+
+/** The deck in front of the hut door, metres out from the wall. */
+export const HUT_DECK = 2.6
+/** Fallback size when there is no footprint. */
+const HUT_SIZE = { width: 5.4, depth: 4.4 }
 
 export interface Village {
   lots: { cells: number; centre: Point2 }[]
@@ -263,16 +271,17 @@ export function deckFor(building: Building, grid: TerrainGrid): Deck | null {
   }
 }
 
-/** The Billy Goat Hut: beside the top of Quickdraw, off the lift line and the runs. */
+/**
+ * The Billy Goat Hut: beside the top of Quickdraw, off the lift line and the
+ * runs. With the OSM footprint it stands exactly on it, square to its walls,
+ * with the door in the wall that faces the lift top, so riders coming off the
+ * chair see the door, the deck and the patrol sign (it used to face away).
+ */
 export function placeHut(lifts: Lift[], runs: Run[], grid: TerrainGrid, footprint: Point2[] | null = null): Hut | null {
   const lift = lifts.find((l) => /quickdraw/i.test(l.name))
   if (!lift) return null
   const [tx, tz] = lift.top
-  // The real hut's OSM footprint wins over a guessed spot. Door faces the lift top.
-  if (footprint && footprint.length >= 3) {
-    const [x, z] = centroid(footprint)
-    return { x, z, heading: Math.atan2(-(tx - x), tz - z) }
-  }
+  if (footprint && footprint.length >= 3) return hutOnFootprint(footprint, lift.top)
   const [bx, bz] = lift.bottom
   const len = Math.hypot(tx - bx, tz - bz)
   const ux = (tx - bx) / len, uz = (tz - bz) / len
@@ -290,13 +299,62 @@ export function placeHut(lifts: Lift[], runs: Run[], grid: TerrainGrid, footprin
         const score = Math.min(clear, 25) * 2 - (1 - g.normal.y) * 200 - out * 0.3
         if (score > bestScore) {
           bestScore = score
-          // Door faces the lift top.
-          best = { x, z, heading: Math.atan2(-(tx - x), tz - z) }
+          best = { x, z, heading: facing(x, z, tx, tz), ...HUT_SIZE }
         }
       }
     }
   }
   return best
+}
+
+/** three.js yaw that turns local +Z from (x, z) toward (tx, tz). */
+export function facing(x: number, z: number, tx: number, tz: number): number {
+  return Math.atan2(tx - x, tz - z)
+}
+
+/**
+ * The hut on its footprint: centred on it, the door in the wall whose outward
+ * side looks most toward `toward`, sized to that wall and the one beside it.
+ */
+export function hutOnFootprint(footprint: Point2[], toward: Point2): Hut {
+  const [cx, cz] = centroid(footprint)
+  const dx = toward[0] - cx, dz = toward[1] - cz
+  const dl = Math.hypot(dx, dz) || 1
+  let best = { score: -Infinity, heading: 0, width: HUT_SIZE.width, depth: HUT_SIZE.depth }
+  const n = footprint.length
+  for (let i = 0; i < n; i++) {
+    const a = footprint[i], b = footprint[(i + 1) % n], c = footprint[(i + 2) % n]
+    const ex = b[0] - a[0], ez = b[1] - a[1]
+    const width = Math.hypot(ex, ez)
+    if (width < 1) continue
+    // Outward normal: away from the centroid.
+    let nx = -ez / width, nz = ex / width
+    const mx = (a[0] + b[0]) / 2 - cx, mz = (a[1] + b[1]) / 2 - cz
+    if (nx * mx + nz * mz < 0) ((nx = -nx), (nz = -nz))
+    const score = (nx * dx + nz * dz) / dl
+    if (score > best.score) best = { score, heading: Math.atan2(nx, nz), width, depth: Math.hypot(c[0] - b[0], c[1] - b[1]) }
+  }
+  return { x: cx, z: cz, heading: best.heading, width: best.width, depth: best.depth }
+}
+
+/** The patrol snowmobile, parked beside the hut, nose toward the door side: local x, z and size, metres. */
+export const HUT_SLED = { x: 1.9, z: 0.6, length: 3.2, width: 1.2 } as const
+
+/** Where the sled stands in world x, z, its yaw (nose along local +Z), and its corners. */
+export function hutSled(hut: Hut): { x: number; z: number; heading: number; ring: Point2[] } {
+  const c = Math.cos(hut.heading), s = Math.sin(hut.heading)
+  const lx = hut.width / 2 + HUT_SLED.x, lz = hut.depth / 2 - HUT_SLED.length / 2 + HUT_SLED.z
+  const at = (px: number, pz: number): Point2 => [hut.x + px * c + pz * s, hut.z - px * s + pz * c]
+  const [x, z] = at(lx, lz)
+  const hw = HUT_SLED.width / 2, hl = HUT_SLED.length / 2
+  return { x, z, heading: hut.heading, ring: [at(lx - hw, lz - hl), at(lx + hw, lz - hl), at(lx + hw, lz + hl), at(lx - hw, lz + hl)] }
+}
+
+/** Corners of the hut and its deck in world x, z (counter-clockwise from the back left). */
+export function hutRing(hut: Hut, deck = HUT_DECK): Point2[] {
+  const c = Math.cos(hut.heading), s = Math.sin(hut.heading)
+  const w = hut.width / 2, back = -hut.depth / 2, front = hut.depth / 2 + deck
+  return ([[-w, back], [w, back], [w, front], [-w, front]] as const).map(([px, pz]) => [hut.x + px * c + pz * s, hut.z - px * s + pz * c] as Point2)
 }
 
 function centroid(ring: Point2[]): Point2 {

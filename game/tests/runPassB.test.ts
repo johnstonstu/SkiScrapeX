@@ -145,14 +145,14 @@ describe.skipIf(!hasData)('run pass B: moguls, chop and grooming', () => {
     return { bumps, peak, perHundred: (bumps.length / length) * 100 }
   }
 
-  it('builds mogul fields on Sunbowl, Make My Day, Old Mill, Gunbarrel and K2', () => {
-    for (const name of ['Sunbowl', 'Make My Day', 'Old Mill', 'Gunbarrel', 'K2', 'West Bank']) {
+  it('builds mogul fields on Sunbowl, Make My Day, Old Mill, Gunbarrel, K2, West Bank and Hanks', () => {
+    for (const name of ['Sunbowl', 'Make My Day', 'Old Mill', 'Gunbarrel', 'K2', 'West Bank', 'Hanks']) {
       expect(runs(name).length, name).toBeGreaterThan(0)
       const { bumps, peak, perHundred } = onRun(name)
       const mean = bumps.reduce((n, b) => n + b.height, 0) / bumps.length
       // A mogul field: a row about every 4.6 m, three or more lanes, crests about two thirds of a metre (0.9.72).
       expect(perHundred, `${name}: ${perHundred.toFixed(1)} bumps per 100 m`).toBeGreaterThan(30)
-      // Sunbowl's bowl bumps are four fifths the height of the rest (RUN_STYLE mogulScale).
+      // Sunbowl's bowl bumps and Hanks's are four fifths the height of the rest (RUN_STYLE mogulScale).
       const scale = RUN_STYLE[name]?.mogulScale ?? 1
       // Lower on gentle pitches and in the first rows since 0.9.73.
       expect(mean, name).toBeGreaterThan(0.5 * scale)
@@ -162,8 +162,9 @@ describe.skipIf(!hasData)('run pass B: moguls, chop and grooming', () => {
     expect(onRun('Sunbowl').perHundred).toBeGreaterThan(onRun('Make My Day').perHundred * 1.5)
   })
 
-  it('gives Crusher and Hanks low chop, and leaves groomers smooth', () => {
-    for (const name of ['Crusher', 'Hanks']) {
+  it('gives Crusher and The Pit low chop, and leaves groomers smooth', () => {
+    // Hanks moved from chop to soft moguls with the footage pass (2026-11-30, #168).
+    for (const name of ['Crusher', 'The Pit']) {
       const { bumps, peak, perHundred } = onRun(name)
       expect(perHundred, name).toBeGreaterThan(30)
       // Chop: bumps you feel (over 0.15 m) but well short of a mogul field's crests.

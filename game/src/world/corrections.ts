@@ -107,12 +107,17 @@ export const RUN_SPLITS: { name: string; at: [number, number]; upper: string; lo
  * `surfaceObserved` and `mogulsObserved`), which are snapshots of single days:
  * grooming at Apex changes day to day, so these are the usual state, not a rule.
  */
-export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mogulScale?: number; chop?: boolean; packed?: boolean; halfWidth?: number }> = {
+export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mogulScale?: number; mogulShape?: Run['mogulShape']; chop?: boolean; packed?: boolean; halfWidth?: number }> = {
   // Mogul lanes need room; the LiDAR clearing under Quickdraw is wide (49 m median), and
-  // powderhounds.com describes "wide-open bumps such as those under the quad chair".
-  'West Bank': { groomed: false, moguls: true, halfWidth: 20 },
-  // A wide big-mountain face, room to ski around the drops.
-  'The Pit': { groomed: false, halfWidth: 22 },
+  // powderhounds.com describes "wide-open bumps such as those under the quad chair". The
+  // footage under the chair shows "soft irregular traffic bumps (not zipper lines)" (#170).
+  'West Bank': { groomed: false, moguls: true, mogulShape: 'traffic', halfWidth: 20 },
+  // A wide big-mountain face, room to ski around the drops. Footage: "chopped powder with
+  // small-to-medium moguls, ungroomed" (#170), where the game had smooth powder.
+  'The Pit': { groomed: false, chop: true, halfWidth: 22 },
+  // Mini-Colorado (L12): "a tight glade with deep soft moguls between the trees" in the
+  // footage (#170); it had no bumps.
+  'Mini-Colorado': { groomed: false, moguls: true, mogulShape: 'deep' },
   // Moguls seen in frames. Half widths are the LiDAR median open width halved,
   // less a little for the summer-to-winter edge, so the mogul lanes fit.
   // Sunbowl: "wide open bowl, ungroomed with moguls throughout" (66 m open).
@@ -124,20 +129,32 @@ export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mo
   // Old Mill: ungroomed with moguls in both clips (70 m open).
   'Old Mill': { groomed: false, moguls: true, halfWidth: 22 },
   // Kristi's Run: the freestyle mogul course. Stu (2026-11-28): "a man-made mogul run down the middle
-  // that goes right towards the freestyle cabin". The Nor-Am comp lays its own course on top
-  // (world/events.ts flattens these bumps while it runs).
+  // that goes right towards the freestyle cabin". The Nor-Am comp course (its lane, bumps and two airs)
+  // stands all season (world/snowFeatures.ts standingMogulCourse); this field covers the run above and below it.
   "Kristi's Run": { groomed: false, moguls: true },
-  // Gunbarrel: already a mogul run in OSM; a narrow corridor (22 m open).
-  Gunbarrel: { groomed: false, moguls: true },
+  // Gunbarrel: already a mogul run in OSM; a narrow corridor (22 m open). "Heavily moguled
+  // ... a real Gunbarrel" in the footage (#169): bigger bumps, further apart.
+  Gunbarrel: { groomed: false, moguls: true, mogulShape: 'heavy' },
   // K2: "narrow ungroomed line" with moguls (61 m open, tight at the top).
   K2: { groomed: false, moguls: true, halfWidth: 18 },
   // Ungroomed in the Romagnoli powder-day clips: soft bumps and chop, no corduroy.
   Crusher: { groomed: false, chop: true },
-  Hanks: { groomed: false, chop: true },
+  // Hanks: soft bumps and chop in the same powder-day clips, and "a narrow corridor ... medium soft
+  // moguls" in another lap (#168): a mogul field at Sunbowl's softer height, not chop.
+  Hanks: { groomed: false, moguls: true, mogulScale: 0.8 },
   // "Packed/skier-tracked rather than freshly groomed" (Oviatt).
   "Grandmother's Trail": { packed: true },
   // A narrow cut (23 m open in the LiDAR); the blue-run default of 40 m cut into its trees.
   'Dawdler 1': { halfWidth: 11.5 },
+  // The bowl connector from the Stock's top (L16): a 5 to 10 m lane in the LiDAR, kept a little
+  // wider so it skis as a cat-track, not a squeeze.
+  'Unnamed cut L16': { halfWidth: 6 },
+  // GPS lap check (2026-12-01): two narrow groomers the blue-run default (40 m) cut wide into the
+  // forest. The LiDAR clearing is 17 to 30 m (Sweet Louise, narrowest on its lower part) and 18 to
+  // 20 m (Wildly Easy), and the laps hold the middle of it. Kept a little over the clearing so the
+  // edges stay ragged rather than a wall.
+  'Sweet Louise': { halfWidth: 14 },
+  'Wildly Easy': { halfWidth: 12 },
   // Accuracy pass (2026-11-28): the wide groomers. The default blue is about 40 m of corduroy,
   // but these are groomed across clearings 60 to 150 m wide (LiDAR median open width in
   // run-profiles.json, in brackets) and the footage calls each of them wide: Juniper "wide
@@ -199,6 +216,59 @@ export const RUN_LINE_FIXES: Record<string, { head?: Point2[]; keepOldHead?: boo
   Magnum: { head: [[1404, 1036], [1372, 1020], [1339, 1002]] },
 }
 
+/**
+ * Stretches of a run's line that sit off its real clearing, by name: between
+ * `from` and `to` metres down the line, the line moves `by` metres sideways
+ * (positive to the skier's right, looking downhill), easing in and out over
+ * `ease` metres so the ends stay joined. Only where two independent sources
+ * agree: the middle of the LiDAR canopy clearing and the median of a local
+ * rider's GPS laps (tools/likeness/track_check.py, docs/mountain-accuracy.md).
+ */
+export const RUN_SHIFTS: Record<string, { from: number; to: number; by: number; ease: number }[]> = {
+  // GPS lap check (2026-12-01), 33 laps. The top 100 m runs 10 to 15 m right of the clearing and of
+  // the laps, and the lower 150 m runs 16 to 20 m left of both, so the 50 m groomed corridor cut a
+  // strip of real forest on one side and left open snow standing beside it on the other.
+  'Wild Bill': [
+    { from: 40, to: 85, by: -12, ease: 40 },
+    { from: 650, to: 770, by: 17, ease: 60 },
+  ],
+}
+
+/** Move stretches of a run's main line sideways (see RUN_SHIFTS). The line is resampled every 5 m. */
+export function shiftRunLine(run: Run, shifts: (typeof RUN_SHIFTS)[string]): void {
+  const line = run.parts[0]
+  if (!line || line.length < 2) return
+  const along = [0]
+  for (let i = 1; i < line.length; i++) along.push(along[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]))
+  const total = along[along.length - 1]
+  const at = (d: number): Point2 => {
+    let i = 1
+    while (i < line.length - 1 && along[i] < d) i++
+    const t = (d - along[i - 1]) / Math.max(1e-9, along[i] - along[i - 1])
+    return [line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t, line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t]
+  }
+  const offset = (d: number) =>
+    shifts.reduce((sum, { from, to, by, ease }) => {
+      const k = d < from ? 1 - (from - d) / ease : d > to ? 1 - (d - to) / ease : 1
+      const smooth = Math.max(0, Math.min(1, k))
+      return sum + by * smooth * smooth * (3 - 2 * smooth)
+    }, 0)
+  const count = Math.max(2, Math.round(total / 5) + 1)
+  const out: Point2[] = []
+  for (let i = 0; i < count; i++) {
+    const d = (total * i) / (count - 1)
+    const [x, z] = at(d)
+    const [ax, az] = at(Math.max(0, d - 2.5))
+    const [bx, bz] = at(Math.min(total, d + 2.5))
+    const span = Math.hypot(bx - ax, bz - az) || 1
+    // Downhill tangent (tx, tz); the skier's right is (-tz, tx) in x-east, z-south.
+    const tx = (bx - ax) / span, tz = (bz - az) / span
+    const o = offset(d)
+    out.push([Math.round((x - tz * o) * 10) / 10, Math.round((z + tx * o) * 10) / 10])
+  }
+  run.parts = [out, ...run.parts.slice(1)]
+}
+
 /** Display names for OSM building names with typos or abbreviations. */
 export const BUILDING_NAMES: [RegExp, string][] = [
   [/^the gunbarell saloon$/i, 'Gunbarrel Saloon'],
@@ -220,6 +290,10 @@ export const BUILDING_WALLS: Record<string, string> = {
   'Apex Mountain Inn': '#d3a948',
   // Barn-red timber from the aerial; modest hero tint for the Saloon shell.
   'Gunbarrel Saloon': '#8c3b2b',
+  // Dark grey board walls in the base-area photo on the 2023 trail map, beside the T-Bar
+  // bottom (numbers 1 to 3 there: Snow School, The Edge Bistro, Mountain Shop). A shade
+  // lighter than the photo so the north walls still read grey, not black, in game light.
+  'The Edge Bistro': '#76716b',
 }
 
 /** Named shells that get a modest hero massing pass in buildingView (not a rebuild). */
@@ -286,6 +360,8 @@ export function applyCorrections(resort: Resort): void {
     if (style) Object.assign(run, style)
     const fix = RUN_LINE_FIXES[run.name]
     if (fix && run.kind === 'line') fixRunLine(run, fix)
+    const shifts = RUN_SHIFTS[run.name]
+    if (shifts && run.kind === 'line') shiftRunLine(run, shifts)
   }
   for (const lift of resort.lifts ?? []) {
     const extra = EXTRA_LIFT_TOWERS[lift.name]

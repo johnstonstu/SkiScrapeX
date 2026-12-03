@@ -8,6 +8,7 @@ import { RIDERS, rideOf, riderOf, setRide, wearRider, type Ride, type RiderLook 
 import { escapeHtml } from '../app/format'
 import type { Outfit, SkiModel } from './riderPanel'
 import { createRiderPreview } from './riderPreview'
+import { rideIcon } from './gearWords'
 
 export interface DropInActions {
   /** The outfit changed: redraw the rider, save it. */
@@ -20,6 +21,19 @@ export interface DropInActions {
   customise: () => void
 }
 
+/** Another use of the pick: Park mode's get-ready screen, between choosing a park and dropping in. */
+export interface DropInMode {
+  /** The small line over the heading, and the heading. */
+  eyebrow: string
+  title: string
+  /** Markup under the rider pick (Park mode: the park's tricks, `parkTipsHtml`). */
+  tips?: string
+  go: () => void
+  back: () => void
+}
+
+const FREE_SKI = { eyebrow: 'Free ski · Top of Quickdraw', title: 'Who is riding?' }
+
 const RIDES: { id: Ride; label: string; note: string }[] = [
   { id: 'skis', label: 'Skis', note: 'Two edges and a pair of poles' },
   { id: 'snowboard', label: 'Snowboard', note: 'One board, standing sideways' },
@@ -31,11 +45,12 @@ export function createDropIn(host: HTMLElement, outfit: Outfit, actions: DropInA
   root.innerHTML =
     '<div class="dropin-stage" aria-hidden="true"></div>' +
     '<div class="dropin-card">' +
-    '<p class="eyebrow">Free ski · Top of Quickdraw</p>' +
-    '<h2>Who is riding?</h2>' +
+    '<p class="eyebrow"></p>' +
+    '<h2></h2>' +
     '<div class="dropin-rides" role="group" aria-label="Skis or snowboard"></div>' +
     '<div class="dropin-riders" role="group" aria-label="Rider"></div>' +
     '<p class="dropin-line" aria-live="polite"></p>' +
+    '<div class="dropin-tips" hidden></div>' +
     '<div class="dropin-actions"><button type="button" class="primary go"><span>Drop in</span></button>' +
     '<button type="button" class="link custom">Rider &amp; gear</button><button type="button" class="link back">Back</button></div>' +
     '</div>'
@@ -43,10 +58,14 @@ export function createDropIn(host: HTMLElement, outfit: Outfit, actions: DropInA
   const rides = root.querySelector<HTMLElement>('.dropin-rides')!
   const riders = root.querySelector<HTMLElement>('.dropin-riders')!
   const line = root.querySelector<HTMLElement>('.dropin-line')!
+  const tips = root.querySelector<HTMLElement>('.dropin-tips')!
   const go = root.querySelector<HTMLButtonElement>('.go')!
-  go.addEventListener('click', actions.go)
+  /** Set while the pick is up for something other than Free ski. */
+  let mode: DropInMode | null = null
+  const back = () => (mode ?? actions).back()
+  go.addEventListener('click', () => (mode ?? actions).go())
   root.querySelector('.custom')!.addEventListener('click', actions.customise)
-  root.querySelector('.back')!.addEventListener('click', actions.back)
+  root.querySelector('.back')!.addEventListener('click', back)
 
   let preview: ReturnType<typeof createRiderPreview> | null = null
   /** The ski model to return to after trying the snowboard. */
@@ -75,7 +94,7 @@ export function createDropIn(host: HTMLElement, outfit: Outfit, actions: DropInA
       button.className = 'dropin-ride'
       button.dataset.pick = `ride:${ride.id}`
       button.setAttribute('aria-pressed', String(rideOf(outfit) === ride.id))
-      button.innerHTML = `<strong>${ride.label}</strong><small>${ride.note}</small>`
+      button.innerHTML = `${rideIcon(ride.id)}<strong>${ride.label}</strong><small>${ride.note}</small>`
       button.addEventListener('click', () => {
         setRide(outfit, ride.id, lastSkis)
         changed()
@@ -115,7 +134,14 @@ export function createDropIn(host: HTMLElement, outfit: Outfit, actions: DropInA
     get open() {
       return root.isConnected && host.classList.contains('picking')
     },
-    show() {
+    /** `next`: what the pick is for, when it is not Free ski (Park mode's get-ready screen). */
+    show(next: DropInMode | null = null) {
+      mode = next
+      root.classList.toggle('for-park', Boolean(next))
+      root.querySelector('.eyebrow')!.textContent = (next ?? FREE_SKI).eyebrow
+      root.querySelector('h2')!.textContent = (next ?? FREE_SKI).title
+      tips.innerHTML = next?.tips ?? ''
+      tips.hidden = !next?.tips
       host.append(root)
       host.classList.add('picking')
       render()
@@ -124,7 +150,10 @@ export function createDropIn(host: HTMLElement, outfit: Outfit, actions: DropInA
       preview.start()
       go.focus()
     },
+    /** Back pressed (Esc, B): to the title menu, or to wherever this use of the pick came from. */
+    back,
     hide() {
+      mode = null
       host.classList.remove('picking')
       preview?.stop()
       root.remove()

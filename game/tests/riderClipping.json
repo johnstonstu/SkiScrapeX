@@ -5,12 +5,10 @@
   "Carve right": {},
   "Linked turns": {},
   "Tuck": {
-    "shin_R>forearm_R": 1.6,
-    "shin_L>forearm_L": 1.6,
-    "forearm_L>shin_L": 1.6,
-    "forearm_R>shin_R": 1.6,
-    "forearm_R>thigh_R": 1,
-    "forearm_L>thigh_L": 1
+    "shin_R>forearm_R": 1.4,
+    "shin_L>forearm_L": 1.4,
+    "forearm_L>shin_L": 1,
+    "forearm_R>shin_R": 1
   },
   "Snowplough": {},
   "Pushing": {},
@@ -24,15 +22,12 @@
     "pelvis>shin_L": 0.6
   },
   "Japan": {
-    "forearm_R>thigh_R": 5.2,
-    "pelvis>shin_L": 4.9,
-    "thigh_R>forearm_R": 3.7,
+    "pelvis>shin_L": 4.8,
     "shin_L>pelvis": 3.3,
-    "thigh_R>upperarm_R": 3.2,
-    "thigh_L>thigh_R": 1.5,
+    "thigh_L>thigh_R": 1.6,
     "thigh_R>thigh_L": 1.3,
     "shin_L>thigh_R": 1,
-    "thigh_R>shin_L": 0.6
+    "thigh_R>shin_L": 0.7
   },
   "Truck driver": {},
   "Rail slide": {
@@ -47,12 +42,12 @@
   "Crash tumble": {
     "forearm_R>head": 7,
     "upperarm_R>head": 6.7,
+    "head>snow": 5.9,
     "head>upperarm_R": 5,
-    "forearm_R>chest": 4.9,
-    "spine>upperarm_R": 4.6,
-    "head>forearm_R": 4.2,
-    "head>snow": 3.8,
-    "chest>forearm_R": 3.6,
+    "forearm_R>chest": 4.8,
+    "head>forearm_R": 4.3,
+    "chest>forearm_R": 3.7,
+    "spine>upperarm_R": 3.2,
     "pelvis>snow": 2.1
   },
   "Getting up": {},

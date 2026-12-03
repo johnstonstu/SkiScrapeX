@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { SampleTerrain, SkiState, TrickEvent } from '../sim'
 import { createFollowCamera, type CameraStyle } from './followCamera'
+import { FIRST_PERSON, createFirstPersonView, createGlance, firstPersonFov, levelShare, type FirstPersonInput } from './firstPersonView'
 
 export { followHeading, steadyHeading, type CameraStyle } from './followCamera'
 
@@ -40,11 +41,47 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   let mode: CameraMode = 'follow'
   let style: CameraStyle = 'steady'
   const eyeQuat = new THREE.Quaternion()
-  const lookDown = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.25)
+  const firstPerson = createFirstPersonView()
+  /** Riding switch the head turns over a shoulder toward where you are going. */
+  const glance = createGlance()
+  const glanceTurn = new THREE.Quaternion()
+  const upAxis = new THREE.Vector3(0, 1, 0)
+  const travelLocal = new THREE.Vector3()
+  const bodyInverse = new THREE.Quaternion()
+  let board = false
+  /** On a chair: the board hangs under the rider, so the eyes frame the ride as they do on skis. */
+  let seated = false
+  /**
+   * First person stood down for a crash: the camera cuts out of the head to watch the
+   * wipeout from behind, then cuts back in once the rider is up (a view from the head
+   * tumbles with it, and on a board most of the body is hidden from there).
+   */
+  let wipeout = false
+  const lookDown = new THREE.Quaternion()
+  const pitchAxis = new THREE.Vector3(1, 0, 0)
+  const eyeShift = new THREE.Vector3()
   // Three.js cameras look down -Z; the skier faces +Z, so turn the camera around.
   const turnAround = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
   const eyePos = new THREE.Vector3()
   const smoothQuat = new THREE.Quaternion()
+  const sight = new THREE.Vector3()
+  const sightRight = new THREE.Vector3()
+  const levelRight = new THREE.Vector3()
+  const rollAxis = new THREE.Vector3()
+  const rollFix = new THREE.Quaternion()
+  /** Eyes level: turn the view about its line of sight to take most of the roll out (FIRST_PERSON.level). */
+  const levelView = (view: THREE.Quaternion, seen: FirstPersonInput) => {
+    sight.set(0, 0, -1).applyQuaternion(view)
+    sightRight.set(1, 0, 0).applyQuaternion(view)
+    // The level right-hand direction for this line of sight: sight x world up.
+    levelRight.set(-sight.z, 0, sight.x)
+    const flat = levelRight.length()
+    if (flat < 1e-3) return
+    levelRight.divideScalar(flat)
+    const roll = Math.atan2(sight.dot(rollAxis.crossVectors(levelRight, sightRight)), levelRight.dot(sightRight))
+    const share = levelShare(roll, sight.y, seen)
+    if (share > 0) view.premultiply(rollFix.setFromAxisAngle(sight, -roll * share))
+  }
   let baseFov = camera.fov
   let shake = 1
   let landing = 0
@@ -53,8 +90,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
   const applyFov = () => {
-    if (mode === 'first') {
-      camera.fov = 85
+    if (mode === 'first' && !wipeout) {
+      camera.fov = firstPersonFov(camera.aspect)
     } else if (mode === 'follow') {
       camera.fov = baseFov + speedFov + lens
     } else {
@@ -74,6 +111,18 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     },
     setStyle(next: CameraStyle) {
       style = next
+    },
+    /** Skis or a snowboard: the first-person view frames them differently. */
+    setBoard(on: boolean) {
+      board = on
+    },
+    /** Riding a chair (first person then frames a board as it does skis). */
+    setSeated(on: boolean) {
+      seated = on
+    },
+    /** First person is on but stood down for a crash: the rider should be drawn whole. */
+    get wipeout() {
+      return wipeout
     },
     /** Raise or lower the follow camera, metres. */
     setLift(metres: number) {
@@ -180,16 +229,71 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
       speedFov = snap ? wantFov : THREE.MathUtils.lerp(speedFov, wantFov, 1 - Math.exp(-2.2 * dt))
       lens = snap || Math.abs(lens) < 0.05 ? 0 : lens * Math.exp(-2.4 * dt)
       applyFov()
-      if (mode === 'first' && eye) {
-        // Eyes in the helmet, looking a little down so the hands, poles and
-        // ski tips are in view. Smoothed so body sway does not jitter.
+      const down = mode === 'first' && state.crashed > 0 && state.mode === 'crashed'
+      if (down !== wipeout) {
+        wipeout = down
+        // Cut both ways. An ease out of the head (2.4 s) outlasts most crashes (1.2 to 2.8 s):
+        // the camera was still at head height in the snow cloud, rider out of shot, when they got up.
+        snap = true
+        ease = false
+        applyFov()
+      }
+      if (mode === 'first' && eye && !wipeout) {
+        // Eyes in the helmet, looking down far enough that the ski tips or the
+        // board's nose, the hands and the poles are in view; further down in the
+        // air, where the skis and the landing are what you watch.
         eye.updateWorldMatrix(true, false)
         eye.getWorldPosition(eyePos)
         // Look along the skis (root), not the torso, so a tuck does not stare at the snow.
         ;(body ?? eye).getWorldQuaternion(eyeQuat)
-        eyeQuat.multiply(turnAround).multiply(lookDown)
+        const flying = Boolean(state.air) && !state.grounded
+        const seen = { speed: state.speed, airTime: flying ? state.air!.time : null, grab: Boolean(state.air?.grab), board: board && !seated, flip: flying ? state.air!.flip : 0 }
+        // Riding switch: which way you are going, seen from the skis (radians from the tips toward +X).
+        travelLocal.set(state.vx, 0, state.vz).applyQuaternion(bodyInverse.copy(eyeQuat).invert())
+        const turn = glance.step(
+          {
+            switch: state.ridingSwitch,
+            travel: Math.atan2(travelLocal.x, travelLocal.z),
+            speed: state.speed,
+            board: board && !seated,
+            air: flying ? { spin: state.air!.spin, flip: state.air!.flip, quick: Boolean(state.air!.quick) } : null,
+            off: seated || Boolean(state.rail),
+          },
+          dt,
+          snap,
+        )
+        // A little behind and above the eyes, where a helmet camera rides.
+        if (board && body && !seated) {
+          // In the body's frame (+Z down the hill, +Y up): in toward the board's centre line, then back
+          // toward the tail; riding switch with the head swapped round, back toward the nose instead.
+          body.worldToLocal(eyePos)
+          eyePos.x *= 1 - FIRST_PERSON.boardCentre
+          eyePos.y += FIRST_PERSON.boardUp
+          eyePos.x -= FIRST_PERSON.boardBack * Math.sin(turn)
+          eyePos.z -= FIRST_PERSON.boardBack * Math.cos(turn)
+          body.localToWorld(eyePos)
+        } else {
+          // Skis: the camera stays toward the tails whichever way the head turns. Riding switch
+          // that is the downhill side, so looking back the legs are behind the lens, not in front.
+          eyePos.add(eyeShift.set(0, FIRST_PERSON.up, -FIRST_PERSON.back).applyQuaternion(eyeQuat))
+        }
+        // The skis pitch over every bump; the eyes much less.
+        sight.set(0, 0, 1).applyQuaternion(eyeQuat)
+        const settle = firstPerson.steadyPitch(Math.asin(THREE.MathUtils.clamp(sight.y, -1, 1)), seen, dt, snap)
+        // The head turn is about the body's own up, so looking back the eyes follow the slope down.
+        if (turn !== 0) eyeQuat.multiply(glanceTurn.setFromAxisAngle(upAxis, turn))
+        eyeQuat.multiply(turnAround)
+        levelView(eyeQuat, seen)
+        const down = firstPerson.step(seen, dt, snap)
+        // Looking back on skis the eyes come up the hill a little; on a board the head swaps ends
+        // whole and frames the board as it does riding forward.
+        const back = board && !seated ? 0 : Math.min(1, Math.abs(turn) / FIRST_PERSON.glance)
+        // Looking back, the skis' nod over a bump shows the other way up (cos of the turn).
+        lookDown.setFromAxisAngle(pitchAxis, -(down + (FIRST_PERSON.glanceLookDown - down) * back + settle * Math.cos(turn)))
+        eyeQuat.multiply(lookDown)
+        // Smoothed so body sway does not jitter, a touch looser through a spin.
         if (snap) smoothQuat.copy(eyeQuat)
-        else smoothQuat.slerp(eyeQuat, 1 - Math.exp(-14 * dt))
+        else smoothQuat.slerp(eyeQuat, 1 - Math.exp(-firstPerson.followRate(seen) * dt))
         camera.position.copy(eyePos)
         camera.quaternion.copy(smoothQuat)
         if (state.chatter > 0.05 && shake > 0) {

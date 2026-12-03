@@ -1,16 +1,20 @@
 import { forInput, padKey } from '../../ui/prompts'
-import { beginCrash } from '../../sim'
+import { beginCrash, type Spawn } from '../../sim'
 import { featureAhead } from '../../world/park'
-import { liftAtBottom, pointAlong, type Lift } from '../../world/resort'
-import { pushOutOfRing } from '../../world/buildings'
+import { liftAtBottom, type Lift } from '../../world/resort'
+import { trailSignSpots } from '../../render/scenery/signView'
+import { FENCE_CLEARED_AT, pushOutOfRing, solidWipeout } from '../../world/buildings'
 import { GATE_PENALTY, progressAlong } from '../../world/challenges'
 import { renderResults } from '../../ui/goalsPanels'
 import type { createStylePanel } from '../../ui/riderPanel'
 import type { Controls } from '../../player/input'
 import type { getUi } from '../dom'
 import { escapeHtml, formatTime } from '../format'
+import { nextGoal } from '../ticket'
 import { KEYS, writeJson } from '../storage'
-import { MAX_MULTIPLIER, parkAdvice, type createTrickFeed } from '../tricks'
+import { MAX_MULTIPLIER, parkAdvice, trickHighlights, type createTrickFeed } from '../tricks'
+import type { createParkBoards } from '../parkBoard'
+import { renderParkResults } from '../../ui/parkMode'
 import type { createRaceDirector } from '../raceDirector'
 import type { createCompDirector } from '../compDirector'
 import type { createRunout } from '../runout'
@@ -35,10 +39,16 @@ export interface ChallengeFlowDeps {
   hideOverlays: () => void
   leaveDemoPark: () => void
   openChallenges: () => void
-  spawn: (keepCamera?: boolean) => void
+  /** `inPlace`: start the run around the rider where they are (a start wand on the hill). */
+  spawn: (keepCamera?: boolean, at?: Spawn, inPlace?: boolean) => void
   startRide: (lift: Lift) => void
   /** A challenge just ended and its results are up. */
   onResult?: (improved: boolean, failed: boolean) => void
+  /** Park mode: the leaderboards, the rider's gear, and its menus. */
+  parkBoards?: ReturnType<typeof createParkBoards>
+  gear?: () => 'skis' | 'board'
+  openParkMode?: () => void
+  showTitle?: () => void
 }
 
 /**
@@ -142,7 +152,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       coach.tip(
         'rail',
         'On a rail',
-        `Steer gently to stay on. ${forInput({ touch: 'Push the stick up or down', pad: 'Push the stick up or down', keys: 'Hold <kbd>W</kbd> or <kbd>S</kbd>' })} for a nose or tail press: more points, harder to balance. Come onto it sideways for a slide.`,
+        `Steer gently to stay on. ${forInput({ touch: 'Push the stick up or down', pad: 'Push the stick up or down', keys: 'Hold <kbd>W</kbd> or <kbd>S</kbd>' })} for a nose or tail press: more points, harder to balance. ${forInput({ touch: 'Hold Jump and let go', pad: `Hold ${padKey('a')} and let go`, keys: 'Hold <kbd>Space</kbd> and let go' })} to pop: push left or right as well to switch up, or near the end to spin off.`,
       )
     else if (game.stage.features().length && game.skier.grounded) {
       const travel = Math.hypot(game.skier.vx, game.skier.vz)
@@ -177,6 +187,11 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       if (!failed && result.medal !== 'gold') result.advice = parkAdvice(tricks.stats, tricks.stats.landed) ?? undefined
     }
     if (result.unlockedNow.length) stylePanel.refresh()
+    if (finished.kind === 'park' && finished.parkMode && deps.parkBoards) {
+      showParkResults(finished, result, Boolean(failed))
+      deps.onResult?.(result.improved, Boolean(failed))
+      return
+    }
     resultsNext = () => {
       ui.results.hidden = true
       resultsNext = null
@@ -196,8 +211,44 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     deps.onResult?.(result.improved, Boolean(failed))
   }
 
+  /** Park mode's card: score, place on this device's board, the best tricks, and one press to go again. */
+  function showParkResults(finished: Extract<Challenge, { kind: 'park' }>, result: ReturnType<NonNullable<GameState['goals']>['finish']>, failed: boolean) {
+    const at = Date.now()
+    const boards = deps.parkBoards!
+    const filed = failed
+      ? { board: boards.get(finished.id), rank: null }
+      : boards.record(finished.id, { score: Math.round(result.value), at, gear: deps.gear?.() ?? 'skis', best: tricks.stats.bestName || undefined, medal: result.medal })
+    const close = () => {
+      ui.results.hidden = true
+      resultsNext = null
+    }
+    // Esc or B on the card: back to the park list.
+    resultsNext = () => {
+      close()
+      setFreeSki()
+      deps.openParkMode?.()
+    }
+    renderParkResults(
+      ui.results,
+      { result, rank: filed.rank, board: filed.board, at, highlights: trickHighlights(tricks.landed), targets: finished.targets },
+      {
+        again: () => startChallenge(finished),
+        parks: resultsNext,
+        menu: () => {
+          close()
+          setFreeSki()
+          deps.showTitle?.()
+        },
+      },
+    )
+    ui.results.hidden = false
+  }
+
   function showRunCard(name: string, time: number, record: boolean, pointsRecord = false, stoke = 0) {
     const { stats } = game.session
+    // What to go for on the next lap, from the day ticket (#175): a new player sees one thing to try without opening a menu.
+    const ticket = game.goals?.ticket()
+    const next = ticket ? nextGoal(ticket) : null
     const points = tricks.total
     ui.runCard.innerHTML =
       `<strong>${escapeHtml(name)}</strong>` +
@@ -208,7 +259,8 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       `<span><b>${Math.round(stats.vertical)}</b>m vertical</span>` +
       (points ? `<span><b>${points.toLocaleString()}</b>points${pointsRecord ? ' · best lap' : ''}</span>` : '') +
       (stoke > 0 ? `<span><b>+${stoke.toLocaleString()}</b>Stoke</span>` : '') +
-      '</span>'
+      '</span>' +
+      (next ? `<span class="run-card-next">Next: ${escapeHtml(next.text)} <b>+${next.stoke.toLocaleString()}</b></span>` : '')
     // Replay the entry animation when a new card replaces one still showing.
     ui.runCard.hidden = true
     void ui.runCard.offsetWidth
@@ -231,6 +283,11 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     }
   }
 
+  /** Where the rider was at the last event check (see the solids sweep). */
+  const lastAt = { x: NaN, z: NaN }
+  /** Where the trail-head boards stand, worked out once per mountain. */
+  let signPosts: { world: object; spots: { x: number; z: number }[] } | null = null
+
   function checkEvents() {
     if (game.skier.offMap) {
       transition('Off the map', 1.2, spawn)
@@ -245,36 +302,48 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       game.skier.vz *= -0.15
       tricks.show(what, `${kmh} km/h`, 'crash')
     }
+    const fromX = lastAt.x, fromZ = lastAt.z
+    lastAt.x = game.skier.x
+    lastAt.z = game.skier.z
     if (game.skier.crashed > 0) return
-    const building = game.stage.buildings?.hit(game.skier.x, game.skier.z)
-    if (building) {
+    // Racks, tables and woodpiles are low: a rider in the air above one clears it.
+    // A fence is 1.25 m of slats, not a wall to the sky: a rider in the air above its top goes over it.
+    const under = game.skier.grounded ? null : game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
+    const overFence = under != null && game.skier.y > under.height + FENCE_CLEARED_AT
+    const clears = (solid: { kind: string; eaves: number }) =>
+      (solid.kind === 'prop' && game.skier.y > solid.eaves + 0.15) || (solid.kind === 'fence' && overFence)
+    // Swept from where the rider was last frame, so a fence cannot be passed through between two
+    // frames; a jump in position (a respawn, a lift, a marker) only tests where the rider is now.
+    const moved = Math.hypot(game.skier.x - fromX, game.skier.z - fromZ)
+    const met = !(moved < 12)
+      ? (() => { const at = game.stage.buildings?.hit(game.skier.x, game.skier.z); return at && !clears(at) ? { building: at, x: game.skier.x, z: game.skier.z } : null })()
+      : (game.stage.buildings?.hitAlong(fromX, fromZ, game.skier.x, game.skier.z, clears) ?? null)
+    if (met) {
+      const building = met.building
       // Step back outside the wall so getting up (or a slow nudge) is not another hit.
-      const out = pushOutOfRing(game.skier.x, game.skier.z, building.ring)
+      const out = pushOutOfRing(met.x, met.z, building.ring)
       const into = game.skier.vx * -out.nx + game.skier.vz * -out.nz
-      game.skier.x = out.x
-      game.skier.z = out.z
+      game.skier.x = lastAt.x = out.x
+      game.skier.z = lastAt.z = out.z
       const ground = game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
       if (ground && game.skier.grounded) game.skier.y = ground.height
-      if (into * 3.6 > 15) {
-        wipe('Ran into a building', into)
+      const crash = solidWipeout(building, into * 3.6)
+      if (crash) {
+        wipe(crash, into)
         return
       }
-      // Slow: lose the speed into the wall and slide along it.
+      // Slow, or a fence brushed: lose the speed into it and slide along it.
       if (into > 0) {
         game.skier.vx += out.nx * into
         game.skier.vz += out.nz * into
       }
     }
-    // Trail-head posts: same placement as signView (skier's right, ~6 m down the line).
+    // Trail-head posts stand where signView draws the boards (`trailSignSpots`: fanned out where
+    // runs start together). They were tested 6 m down every run instead, so the top of Quickdraw
+    // had posts nobody could see and boards a rider passed through.
     if (game.skier.grounded && game.skier.speed > 6) {
-      for (const run of world.resort.runs) {
-        if (run.kind !== 'line' || !run.name || run.name === 'Unnamed run' || !run.parts[0]) continue
-        const line = run.parts[0]
-        const [x0, z0] = pointAlong(line, 6)
-        const [x1, z1] = pointAlong(line, 14)
-        const length = Math.hypot(x1 - x0, z1 - z0) || 1
-        const sx = x0 - ((z1 - z0) / length) * 9
-        const sz = z0 + ((x1 - x0) / length) * 9
+      if (signPosts?.world !== world) signPosts = { world, spots: [...trailSignSpots(world.resort.runs).values()] }
+      for (const { x: sx, z: sz } of signPosts.spots) {
         if (Math.hypot(game.skier.x - sx, game.skier.z - sz) > 0.9) continue
         const nx = (game.skier.x - sx) / Math.max(0.05, Math.hypot(game.skier.x - sx, game.skier.z - sz))
         const nz = (game.skier.z - sz) / Math.max(0.05, Math.hypot(game.skier.x - sx, game.skier.z - sz))
@@ -350,6 +419,20 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     spawn()
   }
 
+  /**
+   * Start a timed run or park attack from a start wand on the hill: the rider is already
+   * pushing through it, so the clock starts around them. Restart still goes to the top.
+   */
+  function startHere(next: Challenge) {
+    coach.stop()
+    game.challenge = next
+    game.goals?.activate(next)
+    const start = game.goals?.courseFor(next)
+    if (start) game.course = start
+    spawn(true, undefined, true)
+    tricks.show(next.kind === 'park' ? 'Park attack' : 'Timed run', 'Clock running', 'bank')
+  }
+
   return {
     eventTitle,
     onSessionEvent,
@@ -359,6 +442,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     checkEvents,
     setFreeSki,
     startChallenge,
+    startHere,
     /** The results card's "Keep skiing", from the pause key. */
     dismissResults: () => resultsNext?.(),
   }

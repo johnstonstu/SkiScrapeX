@@ -69,3 +69,37 @@ CC0 tracks from OpenGameArt, each licence checked on its own page on 2026-11-25 
 - "Black Diamond" by Joth, CC0 1.0, https://opengameart.org/content/black-diamond
 - "Happy synths loop with slight christmas feeling" (shown as "Happy Synths") by 3xBlast, CC0 1.0, https://opengameart.org/content/happy-synths-loop-with-slight-christmas-feeling
 - "Funked Up" by Joth, CC0 1.0, https://opengameart.org/content/funked-up
+
+## AI-generated textures
+
+The jacket prints in `public/models/rider/patterns/` and the rock tile in
+`public/textures/rock/` were generated with OpenAI image generation through the
+Codex CLI (December 2026) and processed by `tools/assets/tile_texture.py`
+(greyscale, made seamless, resized). Under OpenAI's Terms of Use the output is
+assigned to the user; it is shipped here under the project's MIT licence.
+Outputs are not guaranteed unique. The exact prompts, model and dates are in
+`tools/assets/prompts/`. Raw generations are not kept in the repository.
+
+The striped top sheets (`public/models/rider/board/sunset.webp` and
+`sunset-ski.webp`), the silver cedar siding (`public/textures/wood/silver-cedar.webp`),
+the tree cut-out atlas (`public/textures/trees/cards.webp`) and the Quickdraw Quad
+panel (`public/textures/signs/quickdraw-quad.webp`) come from
+the project's local AI-generated asset library, cropped and compressed by
+`tools/assets/game_textures.py`. Their prompts are in
+`tools/assets/prompts/asset-library-slice1.json`; the generator and date for
+that library are still to be recorded before a public release.
+
+## AI-generated voices
+
+The short voice takes in `public/audio/voices/` (chairlift cheers and the
+rider's grunts, whoops and laughs) were generated with ElevenLabs sound effects
+on 2026-12-02 under a paid plan that includes a commercial licence. They may be
+used as part of the game but may not be redistributed on their own or as a
+sound library, so they are not covered by the project's MIT licence. Prompts,
+model and processing are in `public/audio/voices/README.md`.
+
+## three.js
+
+The game is built on [three.js](https://threejs.org) (`three` on npm), bundled
+into the build. MIT License, Copyright © 2010-2025 three.js authors. The full
+MIT text is the same as the ski-coach notice above.

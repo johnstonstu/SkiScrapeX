@@ -45,7 +45,7 @@ export type GoalEvent =
   | { type: 'speed'; kmh: number }
   | { type: 'drop'; metres: number }
   | { type: 'crash' }
-  | { type: 'trick'; kind: 'air' | 'rail'; spinDeg: number; flips: number; grade: string }
+  | { type: 'trick'; kind: 'air' | 'rail' | 'snow'; spinDeg: number; flips: number; grade: string }
   | { type: 'bank'; points: number }
   | { type: 'medal'; id: string; medal: Medal | null }
   | { type: 'finish'; id: string }
@@ -87,6 +87,16 @@ export function applyEvent(goal: Goal, event: GoalEvent): boolean {
 
 /** 0..1 for the progress bar. */
 export const goalShare = (goal: Goal) => Math.min(1, goal.amount / goalTarget(goal.spec))
+
+/**
+ * The one goal to suggest after a lap (issue #175, "what next"): the ticket
+ * goal closest to done, the first dealt on a tie, else the Run of the Day.
+ */
+export function nextGoal(ticket: { goals: readonly Goal[]; daily: Goal | null }): Goal | null {
+  let best: Goal | null = null
+  for (const goal of ticket.goals) if (goalShare(goal) < 1 && (!best || goalShare(goal) > goalShare(best))) best = goal
+  return best ?? (ticket.daily && goalShare(ticket.daily) < 1 ? ticket.daily : null)
+}
 
 /** What the mountain and the save offer when a goal is dealt. */
 export interface DealContext {

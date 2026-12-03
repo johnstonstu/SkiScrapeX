@@ -8,6 +8,7 @@
  * by every rider.
  */
 import * as THREE from 'three'
+import { createPrintUniforms, PRINT_GLSL } from './garmentPrints'
 
 export interface GarmentSurface {
   roughness: number
@@ -62,6 +63,9 @@ float garmentNoise( vec3 x ) {
 /** Top of the boots in the rest pose (the ankle joints), where leg snow starts. */
 const BOOT_TOP = 0.26
 
+/** Rest-pose distance from the spine (m) where a jacket's sleeves begin, just outside the shoulder seam. */
+const SLEEVE_FROM = 0.21
+
 export function createGarmentMaterial(
   maps: { mask: THREE.Texture | null; normal: THREE.Texture | null; normalScale: THREE.Vector2 },
   surface: GarmentSurface,
@@ -82,6 +86,15 @@ export function createGarmentMaterial(
     uLoose: { value: surface.loose ?? 0 },
     uBand: { value: new THREE.Vector2(...(surface.band ?? [0, 0.01])) },
     uSleeve: { value: surface.sleeve ?? 0 },
+    /**
+     * 1 draws only the garment's shadow: the first-person camera sits inside the chest
+     * of a jacket, and its sleeves pass right by it (drawn, they filled the bottom corners).
+     */
+    uShadowOnly: { value: 0 },
+    /** +1 or -1 drops the glove on that side of the rest pose: first person on a snowboard draws only a glove holding a grab. */
+    uDropSide: { value: 0 },
+    /** Printed fabric on the base panels (see garmentPrints.ts); off unless a print is applied. */
+    ...createPrintUniforms(),
   }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, own, weather)
@@ -121,17 +134,22 @@ export function createGarmentMaterial(
         uniform vec3 uAccent;
         uniform vec3 uTrim;
         uniform float uSheen;
+        uniform float uShadowOnly;
+        uniform float uDropSide;
         uniform float uSnowCrash;
         uniform vec3 uSnowSide;
         uniform float uSnowLegHeight;
-        uniform float uSnowLegAmount;`,
+        uniform float uSnowLegAmount;
+        ${PRINT_GLSL}`,
       )
       .replace(
         '#include <map_fragment>',
-        `float snowCover = 0.0;
+        `if ( uShadowOnly > 0.5 ) discard;
+        if ( uDropSide * vRestPos.x > ${SLEEVE_FROM.toFixed(2)} ) discard;
+        float snowCover = 0.0;
         #ifdef USE_MAP
           vec4 garmentMask = texture2D( map, vMapUv );
-          vec3 garmentColour = mix( mix( uBase, uAccent, garmentMask.r ), uTrim, garmentMask.g );
+          vec3 garmentColour = mix( mix( garmentPrint( uBase, vRestPos, vRestNormal ), uAccent, garmentMask.r ), uTrim, garmentMask.g );
           diffuseColor.rgb *= garmentColour * garmentMask.b;
           // Snow: crash patches gather on the side that hit the snow; powder cakes the legs
           // from the boots up with a ragged edge. Both thin out as their amounts fade.

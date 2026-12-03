@@ -66,6 +66,22 @@ export function markRunStart(list: HTMLElement, runName: string | undefined): vo
   ;(rows.find((row) => row.dataset.runName === runName) ?? rows[0])?.setAttribute('data-nav-start', '')
 }
 
+/** One line on each park layout, for the menus. */
+export const LAYOUT_INFO: Record<string, string> = {
+  jumps: 'Small to large jumps in a clean line',
+  big: 'Bigger jumps with longer landings and side choices',
+  jib: 'Boxes and rails for slides and presses',
+  mixed: 'Rollers, jumps, boxes, and rails',
+  rollers: 'Rollers and a step-down',
+  progression: 'Small jumps and a wide box before a rail',
+  lanes: 'Each station offers a left, centre or right feature',
+  claimJumper: "Drop in off Rookie's Trail: Mega and Big tables for doubles, Pro gaps, a long rail with a side hit, and the school bus",
+  prospector: 'Rails, boxes, a quarter-pipe step-over and jump lines, two or three choices at every station',
+  aerial: 'Rollers into a row of tables for big, clean air',
+  okanagan: 'Rollers, rails and a row of jump choices beside the T-Bar',
+  nuggets: 'Small rollers, boxes and a rail by the Magic Carpet',
+}
+
 /** Park list above the runs: go to a park, or swap its layout. */
 export function buildParkMenu(
   list: HTMLElement,
@@ -81,20 +97,6 @@ export function buildParkMenu(
   section.dataset.navGroup = ''
   list.dataset.nav = 'list'
   const layoutLabel = (id: string) => LAYOUTS.find((layout) => layout.id === id)?.label ?? id
-  const layoutInfo: Record<string, string> = {
-    jumps: 'Small to large jumps in a clean line',
-    big: 'Bigger jumps with longer landings and side choices',
-    jib: 'Boxes and rails for slides and presses',
-    mixed: 'Rollers, jumps, boxes, and rails',
-    rollers: 'Rollers and a step-down',
-    progression: 'Small jumps and a wide box before a rail',
-    lanes: 'Each station offers a left, centre or right feature',
-    claimJumper: 'The XL line: a straight shot through bigger and bigger tables, up to the Pro gap',
-    prospector: 'Rails, boxes, a quarter-pipe step-over and jump lines, two or three choices at every station',
-    aerial: 'Rollers into a row of tables for big, clean air',
-    okanagan: 'Rollers, rails and a row of jump choices beside the T-Bar',
-    nuggets: 'Small rollers, boxes and a rail by the Magic Carpet',
-  }
   const render = () => {
     section.innerHTML = '<h3>Terrain parks</h3><p class="park-intro">Pick a park to ski it. Layout changes its features.</p>'
     if (onDemo) {
@@ -137,7 +139,7 @@ export function buildParkMenu(
       const description = document.createElement('p')
       description.className = 'layout-description'
       description.hidden = true
-      description.textContent = layoutInfo[site.layout] ?? ''
+      description.textContent = LAYOUT_INFO[site.layout] ?? ''
       toggle.addEventListener('click', () => {
         const open = layouts.hidden
         layouts.hidden = description.hidden = !open
@@ -148,13 +150,13 @@ export function buildParkMenu(
         const chip = document.createElement('button')
         chip.type = 'button'
         chip.textContent = layout.label
-        chip.title = layoutInfo[layout.id] ?? ''
+        chip.title = LAYOUT_INFO[layout.id] ?? ''
         chip.setAttribute('aria-pressed', String(site.layout === layout.id))
         chip.addEventListener('click', () => {
           if (site.layout === layout.id) return
           setLayout(site, layout.id)
           for (const button of layouts.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button === chip))
-          description.textContent = layoutInfo[layout.id] ?? ''
+          description.textContent = LAYOUT_INFO[layout.id] ?? ''
           showLayout()
         })
         layouts.append(chip)

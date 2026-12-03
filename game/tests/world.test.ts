@@ -132,6 +132,18 @@ describe('resort', () => {
     expect(surface.runNameAt(-5, 5)).toBe('Off-piste')
   })
 
+  it('gives snow where two park corridors overlap to the nearer park', () => {
+    // Two parks side by side, 10 m apart, with corridors wide enough to overlap.
+    const surface = buildSurface(grid, resort, 1, [
+      { name: 'Left park', line: [[2, 25], [48, 25]], halfWidth: 8 },
+      { name: 'Right park', line: [[2, 35], [48, 35]], halfWidth: 8 },
+    ])
+    expect(surface.runNameAt(25, 27)).toBe('Left park')
+    expect(surface.runNameAt(25, 33)).toBe('Right park')
+    // The far edge of the first park, inside the second's corridor, stays the first park's.
+    expect(surface.runNameAt(25, 28.5)).toBe('Left park')
+  })
+
   it('paints the run as groomed and keeps tall trees off it and the lift line', () => {
     const surface = buildSurface(grid, resort, 1)
     expect(surfaceAt(surface, 25, 25)).toBe(SurfaceId.groomed)

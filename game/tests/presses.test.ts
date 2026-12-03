@@ -53,8 +53,9 @@ const balancing = (s: SkiState, pitch: number): SkiInput => {
   return { ...IDLE, pitch, steer: Math.max(-1, Math.min(1, -(1.5 * b + 0.4 * rate))) }
 }
 
+/** Ride off the end of the rail and down onto the snow, where the rail trick scores. */
 function rideToEnd(s: SkiState, input: (s: SkiState) => SkiInput): void {
-  for (let t = 0; t < 6 && s.rail; t += FIXED_DT) stepSkier(s, input(s), flat.sampleTerrain, FIXED_DT)
+  for (let t = 0; t < 6 && (s.rail || !s.grounded); t += FIXED_DT) stepSkier(s, input(s), flat.sampleTerrain, FIXED_DT)
 }
 
 describe('rail presses', () => {

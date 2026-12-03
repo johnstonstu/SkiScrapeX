@@ -3,37 +3,43 @@ import { createBoosterView } from '../render/scenery/boosterView'
 import { buildGlide } from '../world/glide'
 import { createBoundaryView } from '../render/scenery/boundaryView'
 import * as THREE from 'three'
-import type { Slope } from '../sim'
+import type { SampleTerrain, Slope } from '../sim'
 import type { World } from '../world/loadWorld'
 import { buildSurface, type SurfaceField } from '../world/surface'
 import { buildExposure } from '../world/exposure'
 import { EXTRA_PEAKS, SUMMIT_HUT_FOOTPRINT } from '../world/corrections'
 import { apexMountainTowers, beaconsfieldTowers } from '../world/telecom'
 import { createTelecomView } from '../render/scenery/telecomView'
-import { buildMoguls } from '../world/moguls'
 import { trackMask, type TrackMask } from '../world/raceTrack'
-import { buildCliffs, nearOutcrop, placeRunDrops, placeTowerDrop, TOWER_DROP } from '../world/cliffs'
+import { buildSnowFeatures } from '../world/snowFeatures'
 import { createSnowDeform, createStamper } from '../world/snowDeform'
 import { createSnowPatchView } from '../render/terrain/snowPatchView'
 import { createCliffView } from '../render/terrain/cliffView'
 import { buildApron } from '../world/apron'
 import { indexTrunks, plantApronForest, plantForest } from '../world/forest'
 import { buildBuildings, indexBuildings, type Building } from '../world/buildings'
-import { buildVillage } from '../world/village'
-import { buildingsClearOfParks, buildParkOverlay, LAYOUTS, parkBeside, parkOnRun, parkSitesFromLines, placeFeatures, type ParkOverlay, type ParkSite } from '../world/park'
-import { pointAlong, runHalfWidth } from '../world/resort'
+import { placeEntrance } from '../world/buildingStyle'
+import { LIFT_CLEAR, PARK_CLEAR, placeVillageProps, PROP_NAMES, propRing } from '../world/villageProps'
+import { buildVillage, hutRing, hutSled } from '../world/village'
+import { placeSummitBoard } from '../world/summitBoard'
+import { createSummitBoardView } from '../render/scenery/summitBoardView'
+import { chooseExit, runsLeaving } from './liftExit'
+import { apexParkSites, buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
+import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
+import { courseDressing } from '../world/mogulCourse'
 import { createSurfaceSampler } from '../world/snow'
 import { createTerrainView } from '../render/terrain/terrainView'
 import { createMogulView, MOGUL_DETAIL } from '../render/terrain/mogulView'
 import { createApronView } from '../render/terrain/apronView'
 import { createForestView } from '../render/scenery/forestView'
+import { trialZone } from '../render/scenery/treeCards'
 import { createLiftView } from '../render/scenery/liftView'
 import { createBuildingView } from '../render/scenery/buildingView'
 import { createVillageView } from '../render/scenery/villageView'
 import { createRoadView } from '../render/scenery/roadView'
-import { createSignView } from '../render/scenery/signView'
+import { createSignView, type PlaceLabel } from '../render/scenery/signView'
 import { createParkView } from '../render/scenery/parkView'
 import { mergeStatic } from '../render/mergeStatic'
 import type { SceneryAssets } from '../render/scenery/sceneryAssets'
@@ -62,22 +68,24 @@ export function buildApexStage(
   world: World,
   scene: THREE.Object3D,
   lighting: Lighting,
-  options: { quality: QualityProfile; viewDistance: number; ski: SkiModelSpec; phase?: (name: string) => void; scenery?: SceneryAssets },
+  options: {
+    quality: QualityProfile
+    viewDistance: number
+    ski: SkiModelSpec
+    phase?: (name: string) => void
+    scenery?: SceneryAssets
+    /** The forest card trial beside the Quickdraw (treeCards.ts); false turns it off (`?nocards`). */
+    treeCards?: boolean
+  },
 ): ApexStage {
   const { grid, resort, canopy } = world
   const { quality } = options
-  const parkSites = parkSitesFromLines(resort.parks, grid.heightAt)
-  // Prospector is the blue run beside Claim Jumper (trace L2), with its own park.
+  // Claim Jumper drops in off Rookie's Trail; Prospector doglegs in on its skier's left (Stu, 2026-12-02).
+  const parkSites = apexParkSites(resort.parks, resort.runs, grid.heightAt)
+  // The trail map and the run's own snow follow Prospector's new line.
+  const prospector = parkSites.find((site) => site.name === 'Prospector' && site.dropIn)
   const prospectorRun = resort.runs.find((run) => run.name === 'Prospector' && run.kind === 'line')
-  // Its features run beside Claim Jumper's, on Claim Jumper's skier's left, so the two parks' lanes never cross.
-  const claimJumper = parkSites.find((site) => site.name === 'Claim Jumper')
-  if (prospectorRun) {
-    parkSites.push(
-      claimJumper
-        ? parkBeside('Prospector', prospectorRun.parts[0], claimJumper, grid.heightAt)
-        : parkOnRun('Prospector', prospectorRun.parts[0], grid.heightAt),
-    )
-  }
+  if (prospector && prospectorRun) prospectorRun.parts = [prospector.line]
   // No cabin on a landing: buildings mapped inside a park's lanes stand beside it instead (before the surface clears their lots).
   resort.buildings = buildingsClearOfParks(resort.buildings, parkSites)
   const defaultLayouts = new Map(parkSites.map((site) => [site.name, site.layout]))
@@ -95,23 +103,19 @@ export function buildApexStage(
         halfWidth: ['Claim Jumper', 'Okanagan Park', 'Prospector', 'Aerial Site'].includes(site.name) ? 28 : 18,
       },
       // The drop-in axis and its three lanes are park snow even where it cuts a corner of the mapped way.
-      ...(site.featureLine ? [{ name: site.name, line: site.featureLine, halfWidth: 20 }] : []),
+      ...(site.featureLine ? [{ name: site.name, line: site.featureLine, halfWidth: site.name === 'Claim Jumper' ? 34 : 26 }] : []),
     ]),
     { exposure: buildExposure(grid, { originElevation: world.manifest.originElevation, cover: canopy?.cover }), canopyCover: canopy?.cover },
   )
   options.phase?.('apex: surface')
   const terrain = createTerrainView(grid, surface, canopy, lighting, quality.terrain)
   options.phase?.('apex: terrain view')
-  // Rock drops on West Bank (beside a Quickdraw tower) and The Pit; moguls stay off the rocks.
-  const quickdraw = resort.lifts.find((l) => TOWER_DROP.lift.test(l.name))
-  const towerDrop = placeTowerDrop(grid, resort.runs, quickdraw?.towers ?? [])
-  const outcrops = [...placeRunDrops(grid, resort.runs), ...(towerDrop ? [towerDrop] : [])]
-  const nearRock = (x: number, z: number) => outcrops.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.width / 2 + 4) ** 2 + (o.depth + 4) ** 2)
-  const moguls = buildMoguls(grid, resort.runs, surface, nearRock)
-  const cliffs = buildCliffs(outcrops, moguls.sampleTerrain)
+  // Rock drops (West Bank beside a Quickdraw tower, The Pit, the Tooth Tusk choke), the bowl's
+  // cornices and pillows, and the moguls, which stay off both.
+  const { quickdraw, outcrops, nearRock, comp, moguls, cliffs, clearOfTrees } = buildSnowFeatures(grid, resort, surface, canopy)
   // Moguls and chop: drawn near the camera only, coarser on Low (the physics keeps every bump).
   const mogulView = createMogulView(moguls, terrain.material, MOGUL_DETAIL[quality.level])
-  scene.add(terrain.mesh, mogulView.object, createCliffView(outcrops, grid.heightAt))
+  scene.add(terrain.mesh, mogulView.object, createCliffView(outcrops, grid.heightAt, terrain.material))
   options.phase?.('apex: moguls')
   const apron = buildApron(grid, world.horizon)
   scene.add(createApronView(apron, lighting).mesh)
@@ -122,8 +126,8 @@ export function buildApexStage(
     density: quality.forestDensity,
     originElevation: world.manifest.originElevation,
   })
-  // Clean run-ins and landings around the rock drops.
-  for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => !nearOutcrop(outcrops, t.x, t.z))
+  // Clean run-ins and landings around the rock drops, and no trunks through a cornice or pillow.
+  for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => clearOfTrees(t.x, t.z))
   forest.count = forest.chunks.reduce((n, c) => n + c.trees.length, 0)
   const trunks = indexTrunks(forest)
   options.phase?.('apex: forest')
@@ -133,32 +137,56 @@ export function buildApexStage(
   // The detail object is live: the view distance setting rewrites it in place.
   options.phase?.('apex: apron forest')
   const forestDetail = scaledForest(quality.forest, options.viewDistance)
-  const forestView = createForestView(forest, forestDetail)
+  // Forest card trial: painted cut-outs for the near trees on one stretch beside the Quickdraw.
+  const quickdrawLine = resort.lifts.find((lift) => /quick\s*draw/i.test(lift.name))?.line
+  const cardZone = options.treeCards !== false && quickdrawLine
+    ? trialZone(quickdrawLine, (x, z) => grid.heightAt(x, z) + world.manifest.originElevation)
+    : null
+  const forestView = createForestView(forest, forestDetail, cardZone)
   scene.add(forestView.object)
 
   options.phase?.('apex: forest view')
   const lifts = createLiftView(resort.lifts, grid.heightAt, options.scenery?.lifts ?? null)
-  lifts.object.traverse((child) => (child.castShadow = true))
+  lifts.object.traverse((child) => (child.castShadow = !child.userData.noShadow))
   mergeStatic(lifts.object, (object) => Boolean(object.userData.hood))
   scene.add(lifts.object)
   // The Billy Goat Hut is modelled by hand on its OSM footprint, so that shell is not drawn.
   const shells = buildBuildings(resort.buildings, grid.heightAt, canopy ? { grid, canopy } : undefined)
   const hutFootprint = shells.find((b) => b.id === SUMMIT_HUT_FOOTPRINT)?.ring ?? null
   const buildings = shells.filter((b) => b.id !== SUMMIT_HUT_FOOTPRINT)
-  const buildingView = createBuildingView(buildings, options.scenery?.buildings ?? null)
+  for (const building of buildings) building.door = placeEntrance(building, resort.roads)
+  // Decks first: the building view keeps snow banks off the walls they lean on.
+  const village = buildVillage(grid, canopy, resort.roads, resort.runs, buildings, resort.lifts, undefined, hutFootprint)
+  const props = placeVillageProps(buildings, resort.roads, village.decks, {
+    heightAt: grid.heightAt,
+    avoid: [
+      ...resort.lifts.map((lift) => ({ line: lift.line, clear: LIFT_CLEAR })),
+      ...parkSites.map((site) => ({ line: site.featureLine ?? site.line, clear: PARK_CLEAR })),
+    ],
+  })
+  const buildingView = createBuildingView(buildings, options.scenery?.buildings ?? null, {
+    detail: quality.villageDetail,
+    heightAt: grid.heightAt,
+    decks: village.decks,
+    props,
+  })
   scene.add(buildingView.object)
   options.phase?.('apex: terrain, forest, lifts, buildings')
 
-  const village = buildVillage(grid, canopy, resort.roads, resort.runs, buildings, resort.lifts, undefined, hutFootprint)
   const villageView = createVillageView(village, grid.heightAt, { detail: quality.villageDetail })
   scene.add(villageView.object)
   options.phase?.('apex: village')
   const solid: Building[] = [...buildings]
+  // Racks, tables and woodpiles are solid up to their height: riders in the air clear them.
+  props.forEach((prop, i) => {
+    const ground = grid.heightAt(prop.x, prop.z)
+    const base = Number.isFinite(ground) ? ground : 0
+    solid.push({ id: `prop-${i}`, name: PROP_NAMES[prop.kind], kind: 'prop', type: 'shed', ring: propRing(prop), base, eaves: base + prop.height, roof: null, palette: 0 })
+  })
   if (village.hut) {
-    const { x, z, heading } = village.hut
-    const c = Math.cos(heading), s = Math.sin(heading)
-    const ring = [[-2.7, -2.2], [2.7, -2.2], [2.7, 2.2], [-2.7, 2.2]].map(([px, pz]) => [x + px * c + pz * s, z - px * s + pz * c] as [number, number])
-    solid.push({ id: 'hut', name: 'Billy Goat Hut', kind: 'hut', ring, base: 0, eaves: 0, roof: null, palette: 0 })
+    // The hut with its deck, and the patrol sled parked beside it.
+    solid.push({ id: 'hut', name: 'Billy Goat Hut', kind: 'hut', type: 'shed', ring: hutRing(village.hut), base: 0, eaves: 0, roof: null, palette: 0 })
+    solid.push({ id: 'hut-sled', name: 'Patrol snowmobile', kind: 'hut', type: 'shed', ring: hutSled(village.hut).ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
 
   const centres = buildings.map((b) => centroid(b.ring))
@@ -168,7 +196,7 @@ export function buildApexStage(
     return Number.isFinite(h) ? h : apron.heightAt(x, z)
   }
   scene.add(createRoadView(resort.roads, anyHeight, nearVillage).object)
-  const places = buildings.filter((b) => b.name).map((b) => {
+  const places: PlaceLabel[] = buildings.filter((b) => b.name).map((b) => {
     const [x, z] = centroid(b.ring)
     return { name: b.name!, x, z, y: b.eaves + (b.roof?.rise ?? 0) + 3 }
   })
@@ -177,7 +205,9 @@ export function buildApexStage(
       name: 'Billy Goat Hut',
       x: village.hut.x,
       z: village.hut.z,
-      y: anyHeight(village.hut.x, village.hut.z) + 5,
+      y: anyHeight(village.hut.x, village.hut.z) + 6.5,
+      // The name is painted under the gable; a ground board would stand inside the hut.
+      board: false,
     })
   }
   // OSM's Beaconsfield node carries Apex Mountain's 2247 m; label peaks from the LiDAR instead.
@@ -202,17 +232,23 @@ export function buildApexStage(
   for (const tower of localTowers) {
     const r = tower.kind === 'cabinet' ? 1.7 : tower.kind === 'lattice' ? 1.9 : 0.8
     const ring: [number, number][] = [[tower.x - r, tower.z - r], [tower.x + r, tower.z - r], [tower.x + r, tower.z + r], [tower.x - r, tower.z + r]]
-    solid.push({ id: `telecom-${solid.length}`, name: 'Telecom tower', kind: 'hut', ring, base: 0, eaves: 0, roof: null, palette: 0 })
+    solid.push({ id: `telecom-${solid.length}`, name: 'Telecom tower', kind: 'hut', type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
-  // Summit snow fence and the Tooth/Tusk signpost (Rise & Alpine video); both are solid.
+  // Summit snow fence and the Tooth/Tusk signpost (Rise & Alpine video), and the standing mogul
+  // course's blue fence down Kristi's (NORAM footage); the fences and the signpost are solid.
   const fences = quickdraw ? summitFence(grid, quickdraw.top, resort.runs, resort.lifts.map((l) => l.line), runHalfWidth, nearRock) : []
   const signpost = toothTuskSignpost(resort.runs.find((run) => run.name === 'Tooth Tusk'), grid)
-  const landmarks = createLandmarkView(fences, signpost, grid.heightAt)
+  const course = comp ? courseDressing(comp) : null
+  const landmarks = createLandmarkView(fences, signpost, grid.heightAt, course)
   scene.add(landmarks.object)
-  for (const line of fences) {
+  for (const line of [...fences, ...(course ? [course.fence] : [])]) {
     for (let i = 1; i < line.length; i++) solid.push(wallSolid(`fence-${solid.length}`, line[i - 1], line[i], 0.4))
   }
-  if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2))
+  if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2, 'post'))
+  // The direction board at the top of Quickdraw, ahead of where the chair sets riders down.
+  const summitBoard = quickdraw ? summitBoardFor(quickdraw, resort.runs, cliffs.sampleTerrain, indexBuildings(solid), trunks) : null
+  const summitBoardView = summitBoard ? createSummitBoardView(summitBoard, grid.heightAt) : null
+  if (summitBoardView) scene.add(summitBoardView.object)
   let lastFlagTime = performance.now()
 
   // Park features sit on top of the LiDAR ground; rebuilt when a layout changes.
@@ -222,24 +258,24 @@ export function buildApexStage(
   let parkView: ReturnType<typeof createParkView> | null = null
   let stage: Stage | null = null
   const rebuildParks = () => {
-    const features = parkSites.flatMap((site) => placeFeatures(site, site.layout, grid.heightAt))
+    const perSite = parkSites.map((site) => placeFeatures(site, site.layout, grid.heightAt))
+    // Row boards on the side away from the park next door.
+    const sides = parkSignSides(parkSites)
+    perSite.forEach((placed, i) => placed.forEach((f) => f.row && (f.row.signSide = sides[i])))
+    const features = perSite.flat()
     overlay = buildParkOverlay(features, cliffs.sampleTerrain, grid.heightAt)
     if (parkView) {
       scene.remove(parkView.object)
       parkView.dispose()
     }
-    const parkSigns = parkSites.map((site) => {
-      // At the drop-in, beside the top of the straight line.
-      const axis = site.featureLine ?? site.line
-      const [x, z] = pointAlong(axis, 8)
-      const [ax, az] = pointAlong(axis, 14)
-      const yaw = Math.atan2(x - ax, z - az)
-      return {
-        name: site.name, layout: LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout,
-        x: x + Math.cos(yaw) * 5, z: z - Math.sin(yaw) * 5, yaw,
-      }
+    const parkSigns = parkSites.map((site, i) => {
+      // Beside the drop-in, outside the right edge of the lanes (never in a lane's run-in).
+      const spot = entranceSignSpot(site.featureLine ?? site.line, perSite[i])
+      return { name: site.name, layout: LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout, ...spot }
     })
-    parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4)
+    // Each park's finish line, stopped short of the trees at either end.
+    const finishes = parkSites.flatMap((site, i) => parkFinishSpot(site, perSite[i]) ?? []).map((finish) => trimFinish(finish, (x, z, room) => Boolean(trunks.hit(x, z, room))))
+    parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4, finishes)
     scene.add(parkView.object)
     if (stage) stage.env.rails = overlay.rails
   }
@@ -314,6 +350,8 @@ export function buildApexStage(
       signs.update(camera)
       parkView?.update(camera)
       lifts.clearView(camera)
+      // The 3 m summit board is a speck past a few hundred metres but five draws everywhere (the base included).
+      if (summitBoard && summitBoardView) summitBoardView.object.visible = Math.hypot(camera.x - summitBoard.x, camera.z - summitBoard.z) < SUMMIT_BOARD_DRAWN
       const now = performance.now()
       summitFlags.update(Math.min(0.1, (now - lastFlagTime) / 1000))
       boosterView.update(now / 1000)
@@ -321,7 +359,7 @@ export function buildApexStage(
     },
     describe: () =>
       `${forestView.drawn.toLocaleString()} / ${forest.count.toLocaleString()} trees (${forest.source}) · ${buildings.length} buildings · ` +
-      `${village.cars.length} cars in ${village.lots.length} lots · ${village.decks.length} decks` +
+      `${village.cars.length} cars in ${village.lots.length} lots · ${village.decks.length} decks · ${props.length} props` +
       (grid.detail ? ` · ${terrain.detailTiles} 2 m tiles` : ''),
   }
   return {
@@ -346,10 +384,42 @@ function centroid(ring: [number, number][]): [number, number] {
   return [x / ring.length, z / ring.length]
 }
 
-/** A thin solid along a wall or fence from `a` to `b`, `half` metres either side. */
-function wallSolid(id: string, a: [number, number], b: [number, number], half: number): Building {
+/** Metres from the camera within which the summit direction board is drawn (3 m wide: about 7 px at 500 m on a 1280 px screen). */
+const SUMMIT_BOARD_DRAWN = 500
+
+/** A thin solid from `a` to `b`, `half` metres either side: a run of fence, or a post. */
+function wallSolid(id: string, a: [number, number], b: [number, number], half: number, kind: 'fence' | 'post' = 'fence'): Building {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
   const nx = (-(b[1] - a[1]) / length) * half, nz = ((b[0] - a[0]) / length) * half
   const ring: [number, number][] = [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]]
-  return { id, name: null, kind: 'fence', ring, base: 0, eaves: 0, roof: null, palette: 0 }
+  return { id, name: kind === 'post' ? 'Signpost' : null, kind, type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 }
+}
+
+/**
+ * The summit board for `lift`: where the chair's unload (`chooseExit`, the
+ * same call the ride makes) leaves the rider, then a few metres ahead of them.
+ */
+function summitBoardFor(
+  lift: Lift,
+  runs: Run[],
+  sample: SampleTerrain,
+  solids: ReturnType<typeof indexBuildings>,
+  trunks: ReturnType<typeof indexTrunks>,
+) {
+  const line = lift.line
+  if (line.length < 2) return null
+  const [ax, az] = line[line.length - 2]
+  const [bx, bz] = line[line.length - 1]
+  const blocked = (x: number, z: number) => Boolean(solids.hit(x, z) || trunks?.hit(x, z, 1.2))
+  const spot = chooseExit(bx, bz, Math.atan2(bx - ax, bz - az), {
+    aerial: true,
+    sample,
+    blocked,
+    lineDistanceSq: (x, z) => nearestOnPolyline(x, z, line).distanceSq,
+    leaving: runsLeaving(runs, lift.top),
+  })
+  // Clear of the top station and the chairs coming round the bullwheel,
+  // ...and of the operator hut across the unload, which is not a solid.
+  const nearLine = (x: number, z: number) => nearestOnPolyline(x, z, line).distanceSq < 10 * 10 || Math.hypot(x - bx, z - bz) < 18
+  return placeSummitBoard(runs, lift.top, spot, (x, z) => blocked(x, z) || nearLine(x, z) || !sample(x, z))
 }

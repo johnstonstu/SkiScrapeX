@@ -10,6 +10,8 @@
  *   normalized). Positions stay float: garment vertices are in rig space and
  *   riderSkin.ts binds them to the game's own bones, so there is no node
  *   transform to undo a position quantization.
+ * - Morph targets (the gloves' hand shapes) are made dense and quantized:
+ *   positions 16-bit, normals 8-bit, normalized.
  * - Vertices are reordered for the GPU cache and the buffers are
  *   meshopt-compressed (EXT_meshopt_compression, decoded by three's
  *   MeshoptDecoder).
@@ -115,6 +117,22 @@ for (const mesh of root.listMeshes()) {
       toNormalized(uv, Uint16Array, 65535)
     }
     if (weights) quantizeWeights(weights)
+    // Morph targets (the gloves' hand shapes): Blender writes them sparse, but
+    // most vertices of a hand move, so dense and quantized is far smaller.
+    // Position deltas are a few centimetres, so 16-bit normalized keeps them to
+    // about 0.03 mm; normal deltas are clamped to -1..1 at 8 bits, which only
+    // bends a normal that turns past 90 degrees.
+    for (const target of primitive.listTargets()) {
+      for (const semantic of target.listSemantics()) {
+        const accessor = target.getAttribute(semantic)
+        accessor.setSparse(false)
+        if (semantic === 'POSITION') {
+          for (const v of accessor.getArray()) if (Math.abs(v) >= 1) throw new Error(`${mesh.getName()}: morph delta ${v} m, too large to normalize`)
+          toNormalized(accessor, Int16Array, 32767)
+        } else if (semantic === 'NORMAL') toNormalized(accessor, Int8Array, 127)
+        else target.setAttribute(semantic, null)
+      }
+    }
   }
 }
 
@@ -123,7 +141,9 @@ const reordered = new Set()
 for (const mesh of root.listMeshes()) {
   for (const primitive of mesh.listPrimitives()) {
     const indices = primitive.getIndices()
-    for (const accessor of [indices, ...primitive.listAttributes()]) {
+    // Morph targets are per vertex too and move with the rest.
+    const perVertex = [...primitive.listAttributes(), ...primitive.listTargets().flatMap((target) => target.listAttributes())]
+    for (const accessor of [indices, ...perVertex]) {
       if (reordered.has(accessor)) throw new Error(`${mesh.getName()}: accessor shared between primitives; reorder would apply twice`)
       reordered.add(accessor)
     }
@@ -131,7 +151,7 @@ for (const mesh of root.listMeshes()) {
     const triangles = new Uint32Array(indices.getArray())
     const [remap, unique] = MeshoptEncoder.reorderMesh(triangles, true, true)
     indices.setArray(vertexCount <= 65535 ? new Uint16Array(triangles) : triangles)
-    for (const attribute of primitive.listAttributes()) {
+    for (const attribute of perVertex) {
       const src = attribute.getArray()
       const size = attribute.getElementSize()
       const out = new src.constructor(unique * size)

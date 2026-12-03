@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { GLOVE_STYLES, HEADWEAR, JACKET_STYLES, PANTS_STYLES } from '../src/render/rider/riderSkin'
+import { GLOVE_STYLES, HEADWEAR, JACKET_STYLES, PANTS_STYLES, gogglesFor, showsHair, wearsPants } from '../src/render/rider/riderSkin'
 import { RIDER_GLB as GLB, readGlb, type Gltf, type GltfNode } from './riderGlb'
 
 /**
@@ -49,7 +49,7 @@ describe('rider model asset', () => {
     const names = new Set(gltf.meshes.map((mesh) => mesh.name))
     const expected = [
       ...JACKET_STYLES.map((s) => `jacket_${s}`), ...PANTS_STYLES.map((s) => `pants_${s}`),
-      ...GLOVE_STYLES.map((s) => `gloves_${s}`), ...HEADWEAR.map((s) => `head_${s}`), 'head_face', 'head_goggles',
+      ...GLOVE_STYLES.map((s) => `gloves_${s}`), ...HEADWEAR.map((s) => `head_${s}`), 'head_face', 'head_goggles', 'head_goggles_helmet', 'head_goggles_snug', 'head_hair',
     ]
     for (const name of expected) expect(names.has(name), name).toBe(true)
     const restNames = new Set(rest.map((j) => j.name))
@@ -79,14 +79,28 @@ describe('rider model asset', () => {
     const tris = (name: string) =>
       gltf.meshes.find((m) => m.name === name)!.primitives.reduce((sum, p) => sum + gltf.accessors[p.indices].count / 3, 0)
     // The heaviest outfit a rider can wear, drawn for the player and every nearby NPC.
+    const pantsMax = Math.max(...PANTS_STYLES.map((s) => tris(`pants_${s}`)))
     const heaviest =
-      Math.max(...JACKET_STYLES.map((s) => tris(`jacket_${s}`))) + Math.max(...PANTS_STYLES.map((s) => tris(`pants_${s}`))) +
-      Math.max(...GLOVE_STYLES.map((s) => tris(`gloves_${s}`))) + Math.max(...HEADWEAR.map((s) => tris(`head_${s}`))) +
-      tris('head_face') + tris('head_goggles')
-    // The code-built body it replaced was about 15.5k triangles.
-    expect(heaviest).toBeLessThan(10000)
+      Math.max(...JACKET_STYLES.map((s) => tris(`jacket_${s}`) + (wearsPants(s) ? pantsMax : 0))) +
+      Math.max(...GLOVE_STYLES.map((s) => tris(`gloves_${s}`))) +
+      Math.max(...HEADWEAR.map((s) => tris(`head_${s}`) + (gogglesFor(s) ? tris(gogglesFor(s)!) : 0) + (showsHair(s) ? tris('head_hair') : 0))) +
+      tris('head_face')
+    // The code-built body it replaced was about 15.5k triangles. This batch added jointed
+    // fingers, the bib and the goggles strapped round a helmet (about 10.4k at worst).
+    expect(heaviest).toBeLessThan(10500)
     // Geometry only, meshopt-compressed (scripts/pack-rider.mjs); the maps are separate files.
     expect(statSync(GLB).size).toBeLessThan(1024 * 1024)
+  })
+
+  it('gives every glove the four hand shapes and no other garment any morph targets', () => {
+    for (const mesh of gltf.meshes) {
+      const names = (mesh.extras?.targetNames ?? []).slice().sort()
+      const targets = mesh.primitives[0].targets?.length ?? 0
+      if (mesh.name.startsWith('gloves_')) {
+        expect(names, mesh.name).toEqual(['open_L', 'open_R', 'relax_L', 'relax_R'])
+        for (const primitive of mesh.primitives) expect(primitive.targets?.length, mesh.name).toBe(4)
+      } else expect(targets, mesh.name).toBe(0)
+    }
   })
 
   it('keeps its maps outside the GLB, one mask and normal map per garment, loaded per outfit', () => {
@@ -104,8 +118,8 @@ describe('rider model asset', () => {
       const [kind] = material.name.split('_') as [keyof typeof outfit]
       if (kind in outfit) outfit[kind] = Math.max(outfit[kind], size)
     }
-    // The heaviest outfit's maps (face and goggles count under head) stay well under the old all-in-one 1.5 MB.
-    const heaviest = outfit.jacket + outfit.pants + outfit.gloves + outfit.head * 3
+    // The heaviest outfit's maps (face, goggles and hair count under head) stay well under the old all-in-one 1.5 MB.
+    const heaviest = outfit.jacket + outfit.pants + outfit.gloves + outfit.head * 4
     expect(heaviest).toBeLessThan(700 * 1024)
   })
 })

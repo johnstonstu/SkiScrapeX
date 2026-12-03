@@ -3,6 +3,9 @@ import {
   DataTexture,
   FrontSide,
   NoColorSpace,
+  RepeatWrapping,
+  LinearMipmapLinearFilter,
+  TextureLoader,
   ShaderMaterial,
   UniformsLib,
   UniformsUtils,
@@ -56,6 +59,8 @@ interface SnowUniforms {
   uSlopeStart: { value: number };
   uSlopeFull: { value: number };
   uSlopeRockEnabled: { value: number };
+  uRockDetail: { value: Texture };
+  uHasRockDetail: { value: number };
   uSparkle: { value: number };
   uCordSpacing: { value: number };
   uCordDepth: { value: number };
@@ -102,6 +107,9 @@ varying float vTerrain;
 attribute vec2 aFlags;
 // Coarse surface under a detail vertex: height, then normal.
 attribute vec4 aBase;
+// Bump meshes (moguls, cornices, pillows): the slope of the ground under the bump, so a
+// steep bump face reads as snow, not rock. Zero (the default) on the terrain itself.
+attribute vec3 aGround;
 uniform vec2 uDetailCentre;
 uniform vec2 uDetailMorph;
 
@@ -118,7 +126,7 @@ void main() {
   vec4 worldPosition = modelMatrix * vec4(p, 1.0);
   vWorld = worldPosition.xyz;
   vNormal = mat3(modelMatrix) * n;
-  vGround = vNormal;
+  vGround = dot(aGround, aGround) > 0.25 ? mat3(modelMatrix) * aGround : vNormal;
   vDeform = 0.0;
   vec3 transformedNormal = normalMatrix * n;
   #include <shadowmap_vertex>
@@ -234,6 +242,8 @@ ${ATMOSPHERE_GLSL}
 uniform float uSlopeStart;
 uniform float uSlopeFull;
 uniform float uSlopeRockEnabled;
+uniform sampler2D uRockDetail;
+uniform float uHasRockDetail;
 uniform float uSparkle;
 uniform float uCordSpacing;
 uniform float uCordDepth;
@@ -390,6 +400,25 @@ void main() {
   iceCol = mix(iceCol, uRockDark * 1.2, grit * 0.6);
   float strata = valueNoise(vec2(vWorld.y * 0.42, vWorld.x * 0.04 + vWorld.z * 0.015));
   float cracks = smoothstep(0.55, 0.82, valueNoise(vWorld.xz * 0.11 + vWorld.y * 0.18));
+#ifdef SNOW_DETAIL
+  // Close up, a photo-sourced rock tile (textures/rock/) takes over the strata and
+  // cracks, laid on the two vertical planes since rock here is the steep faces.
+  // Sampled only on rock near the camera, with gradients taken outside the branch.
+  if (uHasRockDetail > 0.5) {
+    vec2 rockUvA = vec2(vWorld.z, vWorld.y) * (1.0 / 7.0);
+    vec2 rockUvB = vec2(vWorld.x, vWorld.y) * (1.0 / 7.0);
+    vec2 dAx = dFdx(rockUvA), dAy = dFdy(rockUvA), dBx = dFdx(rockUvB), dBy = dFdy(rockUvB);
+    float rockNear = 1.0 - smoothstep(70.0, 160.0, length(cameraPosition - vWorld));
+    if (rockMix > 0.002 && rockNear > 0.0) {
+      vec2 side = abs(N.xz) + 1e-3;
+      side /= side.x + side.y;
+      float tile = textureGrad(uRockDetail, rockUvA, dAx, dAy).r * side.x + textureGrad(uRockDetail, rockUvB, dBx, dBy).r * side.y;
+      tile = clamp((tile - 0.5) * 2.2 + 0.5, 0.0, 1.0); // the tile is mid-grey and soft: stretch it to the strata range
+      strata = mix(strata, tile, rockNear * 0.8);
+      cracks = mix(cracks, smoothstep(0.32, 0.12, tile), rockNear * 0.8);
+    }
+  }
+#endif
   vec3 rockCol = mix(uRockDark, uRockColor, strata);
   rockCol *= mix(1.0, 0.68, cracks);
   // Snow sits on flatter ledges and in the cracks, so outcrops look dusted, not painted on.
@@ -609,6 +638,32 @@ let snowDetail = true
  * Shared by every snow material.
  */
 const FAR_SHADE = { value: new Vector2(-1, 0) };
+
+/**
+ * Close-up rock tile shared by every snow material (high and medium graphics):
+ * greyscale, generated and made seamless offline (tools/assets/tile_texture.py).
+ * Loads with the first snow material; the procedural strata show until then.
+ */
+const ROCK_DETAIL: { value: Texture } = { value: new DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1) };
+ROCK_DETAIL.value.needsUpdate = true;
+const HAS_ROCK_DETAIL = { value: 0 };
+let rockDetailRequested = false;
+function requestRockDetail(): void {
+  if (rockDetailRequested || typeof document === 'undefined') return;
+  rockDetailRequested = true;
+  new TextureLoader().load(
+    `${import.meta.env.BASE_URL}textures/rock/strata.jpg`,
+    (texture) => {
+      texture.colorSpace = NoColorSpace;
+      texture.wrapS = texture.wrapT = RepeatWrapping;
+      texture.minFilter = LinearMipmapLinearFilter;
+      ROCK_DETAIL.value = texture;
+      HAS_ROCK_DETAIL.value = 1;
+    },
+    undefined,
+    () => console.warn('Rock detail tile failed to load; rock keeps its procedural strata.'),
+  );
+}
 export function setForestShadeRange(start: number, full: number): void {
   FAR_SHADE.value.set(start, Math.max(full, start + 1));
 }
@@ -626,6 +681,7 @@ export class SnowMaterial extends ShaderMaterial {
     unitDirection(options.groomDirection?.x ?? 0, options.groomDirection?.z ?? 1, groom);
     const sun = options.sunDirection?.clone().normalize() ?? new Vector3(-0.55, 0.42, 0.72).normalize();
     const maskDummy = dummyTexture();
+    if (snowDetail) requestRockDetail();
     const trackDummy = dummyTexture();
     const uniforms: SnowUniforms = {
       uSnowColor: { value: new Color('#e7eef3') },
@@ -645,6 +701,8 @@ export class SnowMaterial extends ShaderMaterial {
       uSlopeStart: { value: options.slopeStartDeg ?? 36 },
       uSlopeFull: { value: options.slopeFullDeg ?? 52 },
       uSlopeRockEnabled: { value: 1 },
+      uRockDetail: ROCK_DETAIL,
+      uHasRockDetail: HAS_ROCK_DETAIL,
       uSparkle: { value: options.sparkle ?? 0.45 },
       uCordSpacing: { value: options.corduroySpacing ?? 0.22 },
       uCordDepth: { value: options.corduroyDepth ?? 0.011 },
@@ -689,7 +747,7 @@ export class SnowMaterial extends ShaderMaterial {
     });
     // Meshes without these attributes (moguls, coarse-only terrain) must read
     // zeros, not a generic value another program left in the slot.
-    Object.assign(this.defaultAttributeValues as Record<string, number[]>, { aFlags: [0, 0], aBase: [0, 0, 1, 0] });
+    Object.assign(this.defaultAttributeValues as Record<string, number[]>, { aFlags: [0, 0], aBase: [0, 0, 1, 0], aGround: [0, 0, 0] });
     this.u = uniforms;
     this.dummyMask = maskDummy;
     this.dummyTrack = trackDummy;

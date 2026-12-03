@@ -1,7 +1,7 @@
 import type { SkiState } from '../sim'
 import type { ParkSite } from '../world/park'
 import type { Resort, Run } from '../world/resort'
-import { hitTrail, trailLabel, type TrailSelection, RUN_COLOURS } from './trailMap'
+import { hitTrail, trailLabel, type TrailSelection, RUN_COLOURS, runDash } from './trailMap'
 
 /** North-up map of the crop: hillshade, runs by difficulty, lifts and the skier. */
 export function createMinimap(
@@ -56,7 +56,11 @@ export function createMinimap(
           bg.globalAlpha = 0.35
           bg.fill()
           bg.globalAlpha = 1
-        } else bg.stroke()
+        } else {
+          bg.setLineDash(runDash(run.difficulty))
+          bg.stroke()
+          bg.setLineDash([])
+        }
       }
     }
     bg.strokeStyle = '#d0302a'

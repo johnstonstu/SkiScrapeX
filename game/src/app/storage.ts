@@ -2,7 +2,11 @@
 export function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? { ...fallback, ...(JSON.parse(raw) as T) } : fallback
+    if (!raw) return fallback
+    const parsed: unknown = JSON.parse(raw)
+    // Every value kept here is an object; anything else is a damaged save.
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback
+    return { ...fallback, ...(parsed as T) }
   } catch {
     return fallback
   }
@@ -19,6 +23,8 @@ export function writeJson(key: string, value: unknown): void {
 export const KEYS = {
   bests: 'skiscrapex.bests',
   parkLayouts: 'skiscrapex.parkLayouts',
+  /** Park mode's leaderboard: the best runs per park on this device (app/parkBoard.ts). */
+  parkBoards: 'skiscrapex.parkBoards',
   outfit: 'skiscrapex.outfit',
   settings: 'skiscrapex.settings',
   progress: 'skiscrapex.progress',

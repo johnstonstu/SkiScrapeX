@@ -16,6 +16,8 @@ export interface Run {
   moguls?: boolean
   /** Bump height on this mogul run as a share of a full mogul field's (softer, lower bumps under 1; corrections RUN_STYLE). */
   mogulScale?: number
+  /** The run's own kind of mogul field (world/moguls.ts BUMPS; corrections RUN_STYLE). */
+  mogulShape?: 'heavy' | 'deep' | 'traffic'
   /** Ungroomed chop: lower, looser bumps than a mogul field (corrections RUN_STYLE). */
   chop?: boolean
   /** Packed and skier-tracked rather than freshly groomed: groomed snow without the corduroy. */
@@ -415,4 +417,13 @@ export function pickableRuns(resort: Resort): Run[] {
     return index < 0 ? order.length : index
   }
   return [...byName.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+}
+
+/**
+ * Runs with no real name: OSM's "Unnamed run" and the LiDAR traces still
+ * called "Unnamed cut L<n>". They get no trail-head board or label (a sign
+ * reading "Unnamed cut L11" at the summit only confuses).
+ */
+export function isUnnamedRun(name: string | undefined | null): boolean {
+  return !name || /^unnamed\b/i.test(name)
 }

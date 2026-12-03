@@ -8,5 +8,6 @@ Read [the README](README.md), [docs/status.md](docs/status.md), [docs/roadmap.md
 - Licences: MIT, Apache-2.0, BSD and Zlib code may be reused with a notice in `game/THIRD_PARTY_NOTICES.md`. Unlicensed and GPL projects (SnowboardAnywhere, MapPacker, alpine-challenge, Extreme Tux Racer, Soul Ride) are reference only.
 - Work on a branch; merge to `main` only at milestones the maintainer has played. Each merge bumps `game/package.json`, adds a `CHANGELOG.md` entry and gets a `vX.Y.Z` tag. The `Tag release` workflow creates the tag on the merge commit when the version changes, with the changelog heading as its message.
 - When the maintainer is testing a branch locally, sync changed files to their checkout after each batch of work; commit only at milestones.
+- Before handing a build to the maintainer to play, run `npm run playtest` against a `main` baseline ([docs/playtest.md](docs/playtest.md)) and have a separate tester read the report with `game/scripts/playtest/TESTER.md`.
 - Run `npm test` and `npm run build` in `game/` before pushing. Fetch the data branch into `game/public/data` so the Apex run test runs too.
 - Do not use em dashes in documentation.

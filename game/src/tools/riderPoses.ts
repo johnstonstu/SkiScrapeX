@@ -3,6 +3,7 @@
  * (tests/riderClipping.test.ts) so both look at the same bodies. No DOM.
  */
 import { newPressState, type Rail, type RailPress, type SkiInput, type SkiState, type SurfaceSample } from '../sim'
+import { LEGS, newLegState, readLegs, type LegInput } from '../sim/legs'
 import type { SkierPose } from '../render/rider/skierView'
 
 export interface LabPose {
@@ -84,6 +85,27 @@ export const LAB_POSES: LabPose[] = [
       return idle
     },
   })),
+  // Steer + body: a manual on the snow (the weight held on the tail or the nose), the balance rocking.
+  ...([-1, 1] as const).map((end) => ({
+    label: end > 0 ? 'Nose manual' : 'Tail manual',
+    animated: true,
+    setup: (s: SkiState, t: number) => {
+      s.speed = 14
+      const legs: LegInput = { tip: [0, 0], fore: [end * 0.6, end * 0.6], manual: 0 }
+      s.legs = { ...newLegState(readLegs(legs)), press: end, pressTime: 1 + t, pressHeld: 1, manual: true, balance: Math.sin(t * 1.9) * 0.5 }
+      return { ...idle, legs }
+    },
+  })),
+  {
+    label: 'Tail butter',
+    animated: true,
+    setup: (s: SkiState, t: number) => {
+      s.speed = 14
+      const legs: LegInput = { tip: [1, 1], fore: [-0.6, -0.6], manual: 0 }
+      s.legs = { ...newLegState(readLegs(legs)), press: -1, pressTime: 1 + t, pressHeld: 1, manual: true, buttering: true, pivotRate: LEGS.butterRate, butter: 1 }
+      return { ...idle, legs }
+    },
+  },
   {
     label: 'Crash',
     setup: (s) => {

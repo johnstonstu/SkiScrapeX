@@ -1,22 +1,24 @@
+import { SHAPES, speak, whistle, type Key, type Shape, type Utterance, type WhistleKey } from './voice'
+
 /**
- * People on a chairlift cheering a landing below them: whoops, a "yeww", a
- * "yeah", the "ohh" of a watched crash, and mittens clapping. Like every game
- * sound these are synthesized: a voice is a pulse wave (the vocal folds)
- * through three moving resonances (the mouth), with the pitch gesture of the
- * shout. The plan (who shouts what, and when) and the curves are plain
- * numbers, so they can be unit tested; `createCrowd` plays them in Web Audio.
+ * People on a chairlift cheering a landing below them: whoops, a "woohoo", a
+ * "yeww", a "yeah", a whistle through the fingers, the "ohh" of a watched
+ * crash, and mittens clapping. Like every game sound these are synthesized;
+ * the voices come from `voice.ts`, written here as the pitch gesture and the
+ * mouth movements of each shout. The plan (who shouts what, and when) and the
+ * keys are plain numbers, so they can be unit tested; `createCrowd` plays them.
  */
 
 /** How much the riders make of it. `ooh` is the wince at a crash. */
 export type CheerSize = 'small' | 'medium' | 'big' | 'ooh'
-export type Shout = 'woo' | 'yeww' | 'yeah' | 'ooh'
+export type Shout = 'woo' | 'woohoo' | 'yeww' | 'yeah' | 'ooh' | 'whistle'
 
 export interface CheerVoice {
   shout: Shout
   /** Seconds after the cheer starts. */
   delay: number
   seconds: number
-  /** The highest pitch of the shout, Hz. */
+  /** The highest pitch of the shout, Hz (of the whistle, for a whistle). */
   pitch: number
   /** Size of the mouth and throat: 1 is a man, about 1.16 a woman. Scales the resonances. */
   tract: number
@@ -38,6 +40,8 @@ export interface ClapRun {
 export interface CheerPlan {
   voices: CheerVoice[]
   claps: ClapRun[]
+  /** The whole chair goes off at once: a recorded group cheer sits under the single voices, if one has loaded. */
+  group?: { delay: number; level: number }
   /** Until the last sound has finished. */
   seconds: number
 }
@@ -45,12 +49,20 @@ export interface CheerPlan {
 /** People take a beat to react to a landing. */
 const REACTION = 0.22
 
-const PITCH: Record<Shout, { man: [number, number]; woman: [number, number]; seconds: [number, number] }> = {
-  // A whoop is head voice: high, nearly a whistle.
-  woo: { man: [600, 800], woman: [860, 1120], seconds: [0.5, 0.95] },
-  yeww: { man: [350, 460], woman: [500, 660], seconds: [0.7, 1.1] },
+/**
+ * Pitch ranges (Hz) and lengths (s). Whoops sit in a shouted chest voice
+ * rather than a thin falsetto: pitched up near 600 Hz a man's "woo" reads as
+ * an owl or a sob, not a cheer. `woman: null` is a shout only the men make: a
+ * woman's "woohoo" came out as a crowing rooster at every pitch tried.
+ */
+const PITCH: Record<Shout, { man: [number, number]; woman: [number, number] | null; seconds: [number, number] }> = {
+  woo: { man: [390, 500], woman: [580, 690], seconds: [0.5, 0.8] },
+  woohoo: { man: [370, 430], woman: null, seconds: [0.66, 0.8] },
+  yeww: { man: [350, 460], woman: [500, 660], seconds: [0.7, 1.0] },
   yeah: { man: [225, 300], woman: [360, 460], seconds: [0.36, 0.55] },
   ooh: { man: [185, 240], woman: [310, 390], seconds: [0.75, 1.1] },
+  // Through the fingers: the same for anyone.
+  whistle: { man: [2300, 3100], woman: [2300, 3100], seconds: [0.5, 0.95] },
 }
 
 /**
@@ -59,13 +71,14 @@ const PITCH: Record<Shout, { man: [number, number]; woman: [number, number]; sec
  */
 export function planCheer(size: CheerSize, riders: number, random: () => number): CheerPlan {
   const between = (a: number, b: number) => a + (b - a) * random()
+  const pick = <T>(options: readonly T[]) => options[Math.min(options.length - 1, Math.floor(random() * options.length))]
   const people = Math.max(1, Math.round(riders))
   const voices: CheerVoice[] = []
   const claps: ClapRun[] = []
   const voice = (shout: Shout, delay: number, level: number) => {
-    const woman = random() < 0.45
     const range = PITCH[shout]
-    const [low, high] = woman ? range.woman : range.man
+    const woman = random() < 0.45 && range.woman !== null
+    const [low, high] = woman && range.woman ? range.woman : range.man
     voices.push({
       shout,
       delay: REACTION + delay,
@@ -82,214 +95,231 @@ export function planCheer(size: CheerSize, riders: number, random: () => number)
     const count = Math.min(people, 2)
     for (let i = 0; i < count; i++) voice('ooh', i * between(0.04, 0.16), i ? 0.4 : 0.55)
   } else if (size === 'small') {
-    voice(random() < 0.6 ? 'woo' : 'yeww', 0, 0.6)
+    voice(pick(['woo', 'woo', 'woohoo', 'woohoo', 'yeww', 'whistle'] as const), 0, 0.6)
     if (people > 1 && random() < 0.35) clap(between(0.25, 0.5), 4, 0.5)
   } else if (size === 'medium') {
-    voice(random() < 0.5 ? 'woo' : 'yeww', 0, 0.7)
-    if (people > 1) voice(random() < 0.5 ? 'yeah' : 'woo', between(0.12, 0.35), 0.5)
+    const first = pick(['woo', 'woohoo', 'woohoo', 'yeww'] as const)
+    voice(first, 0, 0.7)
+    if (people > 1) voice(pick(first === 'woohoo' ? (['yeah', 'woo', 'whistle'] as const) : (['yeah', 'woohoo', 'whistle'] as const)), between(0.12, 0.35), 0.5)
     clap(between(0.3, 0.55), 5 + Math.floor(random() * 3), 0.55)
     // Someone joins in late, which is also what carries the cheer over your head as you pass under.
-    if (people > 2 && random() < 0.5) voice('woo', between(1.1, 1.5), 0.45)
+    if (people > 2 && random() < 0.5) voice(pick(['woo', 'woohoo', 'whistle'] as const), between(1.1, 1.5), 0.45)
   } else {
-    const order: Shout[] = random() < 0.5 ? ['woo', 'yeww', 'yeah'] : ['yeww', 'woo', 'woo']
+    const order = pick([
+      ['woohoo', 'yeww', 'yeah'],
+      ['yeww', 'woo', 'whistle'],
+      ['woo', 'woohoo', 'yeah'],
+      ['woohoo', 'whistle', 'woo'],
+    ] as const)
     const count = Math.min(people, 3)
-    for (let i = 0; i < count; i++) voice(order[i], i * between(0.1, 0.3), i ? 0.6 : 0.8)
+    // The whole chair going off: louder than any one rider's whoop.
+    for (let i = 0; i < count; i++) voice(order[i], i * between(0.1, 0.3), i ? 0.8 : 1.05)
     clap(between(0.3, 0.5), 7 + Math.floor(random() * 4), 0.6)
     if (people > 1) clap(between(0.4, 0.7), 6, 0.45, random() < 0.5)
-    if (people > 2) voice(random() < 0.5 ? 'woo' : 'yeww', between(1.3, 1.8), 0.55)
+    if (people > 2) voice(pick(['woo', 'woohoo', 'yeww', 'whistle'] as const), between(1.3, 1.8), 0.7)
   }
+  // A full chair on a big one. Decided without a draw, so the plan is the same with or without it.
+  const group = size === 'big' && people > 2 ? { delay: REACTION + 0.08, level: 0.6 } : undefined
   const seconds = Math.max(
     ...voices.map((v) => v.delay + v.seconds),
     ...claps.map((c) => c.delay + c.count * c.gap),
   ) + 0.1
-  return { voices, claps, seconds }
+  return { voices, claps, group, seconds }
 }
 
-export interface ShoutCurves {
-  /** Voice pitch, Hz. */
-  pitch: Float32Array
-  /** The three resonances of the mouth, Hz. */
-  f1: Float32Array
-  f2: Float32Array
-  f3: Float32Array
-  /** Loudness, 0..1. */
-  amp: Float32Array
-  /** Breath through the voice, 0..1. */
-  breath: Float32Array
-}
-
-/** Curve points per second. */
-export const CURVE_RATE = 200
-
-const smooth = (v: number) => {
-  const k = Math.max(0, Math.min(1, v))
-  return k * k * (3 - 2 * k)
-}
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+/** A shape with the upper resonances narrowed: the ring of a voice pushed out to carry. */
+const ringing = (shape: Shape): Shape => ({ f: shape.f, b: [shape.b[0], shape.b[1] * 0.8, 70, 110, 200] })
 
 /**
- * A shout as curves over its length: the pitch gesture (a whoop swoops up and
- * falls away, a "yeww" slides down, an "ohh" sinks) with a singer's vibrato
- * and the small unsteadiness of a real voice, and the mouth moving from the
- * opening sound to the vowel.
+ * "Woo-HOO!" peaking at `P` Hz over `d` seconds: a "woo" held a moment, a
+ * breath of "h", and the "HOO" jumping up and falling straight away; now and
+ * then "woo-hoo-hoo". Held out flat on its high note, two beats like this
+ * turn into a rooster crowing, so the top note never sits still. Shared by the
+ * chair and the rider.
  */
-export function shoutCurves(voice: CheerVoice, random: () => number): ShoutCurves {
-  const n = Math.max(8, Math.ceil(voice.seconds * CURVE_RATE))
-  const curves: ShoutCurves = {
-    pitch: new Float32Array(n), f1: new Float32Array(n), f2: new Float32Array(n), f3: new Float32Array(n), amp: new Float32Array(n), breath: new Float32Array(n),
+export function woohooKeys(P: number, d: number, random: () => number): Key[] {
+  const between = (a: number, b: number) => a + (b - a) * random()
+  const vowel = ringing(SHAPES.ou)
+  const keys: Key[] = [
+    { t: 0, f0: 0.55 * P, av: 0, ah: 0.2, shape: 'w', oq: 0.42, creak: 0.3 },
+    { t: 0.035, av: 0.6 },
+    { t: 0.09, creak: 0.12 },
+    { t: 0.13, f0: between(0.65, 0.71) * P, shape: vowel, av: 0.85, oq: 0.34, ah: 0.15 },
+  ]
+  if (random() < 0.7) {
+    const hoo = between(0.32, 0.37)
+    const tail = d - hoo
+    keys.push(
+      { t: hoo - 0.12, f0: 0.72 * P, av: 0.8 },
+      { t: hoo - 0.08, av: 0.05, ah: 0.6, creak: 0 },
+      { t: hoo - 0.045, av: 0.15, ah: 0.45, f0: 0.95 * P },
+      { t: hoo, av: 1, ah: 0.18, f0: P, oq: 0.3, creak: 0.25 },
+      { t: hoo + tail * 0.28, f0: 0.97 * P, av: 0.95 },
+      { t: d - 0.08, f0: 0.72 * P, av: 0.6, ah: 0.3, creak: 0.35 },
+      { t: d, f0: 0.58 * P, av: 0, ah: 0.05 },
+    )
+  } else {
+    // "woo-hoo-hoo": two short beats after the first.
+    const k = d / 0.78
+    keys.push(
+      { t: 0.2 * k, f0: 0.72 * P, av: 0.8 },
+      { t: 0.24 * k, av: 0.05, ah: 0.55, creak: 0 },
+      { t: 0.27 * k, av: 0.15, ah: 0.4, f0: 0.95 * P },
+      { t: 0.3 * k, av: 1, ah: 0.18, f0: P, oq: 0.3, creak: 0.2 },
+      { t: 0.44 * k, f0: 0.95 * P, av: 0.9 },
+      { t: 0.48 * k, av: 0.05, ah: 0.55 },
+      { t: 0.51 * k, av: 0.15, ah: 0.4, f0: 0.9 * P },
+      { t: 0.54 * k, av: 0.95, ah: 0.18, f0: 0.95 * P },
+      { t: 0.7 * k, f0: 0.75 * P, av: 0.5, ah: 0.3, creak: 0.35 },
+      { t: d, f0: 0.6 * P, av: 0, ah: 0.05 },
+    )
   }
-  const { shout, seconds, tract } = voice
-  const attack = { woo: 0.07, yeww: 0.05, yeah: 0.035, ooh: 0.1 }[shout]
-  const release = { woo: 0.16, yeww: 0.22, yeah: 0.12, ooh: 0.3 }[shout]
-  const vibratoHz = 5.6 + random() * 1.2
-  const vibratoPhase = random() * Math.PI * 2
-  // Everyone's shout is a little different.
-  const lean = 0.85 + random() * 0.3
-  let drift = 0
-  for (let i = 0; i < n; i++) {
-    const u = i / (n - 1)
-    const t = u * seconds
-    let shape: number
-    let from: [number, number, number], to: [number, number, number], open: number
-    switch (shout) {
-      case 'woo':
-        // "w" with the lips closed, opening to "oo"; up fast, a held top, then falling off.
-        shape = (0.6 + 0.4 * smooth(u / (0.24 * lean))) * (1 - 0.32 * smooth((u - 0.5) / 0.5))
-        from = [300, 620, 2400]; to = [380, 950, 2550]; open = smooth(u / 0.2)
-        break
-      case 'yeww':
-        // "ee" sliding back to "oo" while the pitch falls a long way.
-        shape = (0.82 + 0.18 * smooth(u / 0.14)) * (1 - 0.46 * lean * smooth((u - 0.2) / 0.8))
-        from = [310, 2250, 2950]; to = [370, 980, 2450]; open = smooth((u - 0.08) / 0.45)
-        break
-      case 'yeah':
-        // "y" opening wide to "ah", pushed up then dropped.
-        shape = (0.86 + 0.14 * smooth(u / 0.3)) * (1 - 0.3 * smooth((u - 0.4) / 0.6))
-        from = [300, 2150, 2850]; to = [740, 1620, 2500]; open = smooth((u - 0.04) / 0.3)
-        break
-      default:
-        // "oh" closing to "oo" as it sinks: a wince.
-        shape = 1 - 0.36 * lean * smooth(u / 0.9)
-        from = [540, 920, 2500]; to = [390, 800, 2400]; open = smooth((u - 0.15) / 0.8)
+  return keys
+}
+
+/**
+ * A shout as keys for the voice: the pitch gesture (a whoop swoops up and
+ * falls away, a "woohoo" jumps up on its second half, a "yeww" slides down,
+ * an "ohh" sinks) and the mouth moving from the opening sound to the vowel.
+ * Each call varies the gesture a little, as people do.
+ */
+export function shoutKeys(voice: CheerVoice, random: () => number): Utterance {
+  const { shout, seconds: d, pitch: P, tract } = voice
+  const between = (a: number, b: number) => a + (b - a) * random()
+  let keys: Key[]
+  let jitter = 0.016
+  let shimmer = 0.09
+  let tremor = 0.008
+  switch (shout) {
+    case 'woo': {
+      // Up fast from a "w" to the top with a rasp on it, then either sagging the whole way down
+      // or climbing on to the end ("wooOO"). Held flat up there it reads as a bird.
+      const climb = random() < 0.3
+      const vowel = ringing(random() < 0.6 ? SHAPES.ou : SHAPES.oh)
+      const top = between(0.13, 0.18)
+      keys = [
+        { t: 0, f0: 0.55 * P, av: 0, ah: 0.25, shape: 'w', oq: 0.42, creak: 0.3 },
+        { t: 0.035, av: 0.6 },
+        { t: 0.09, creak: 0.12 },
+        climb
+          ? { t: top, f0: 0.88 * P, shape: vowel, av: 0.95, oq: 0.32, ah: 0.15, creak: 0.2 }
+          : { t: top, f0: P, shape: vowel, av: 1, oq: 0.3, ah: 0.18, creak: 0.25 },
+        climb ? { t: d * 0.85, f0: P, av: 0.9 } : { t: top + (d - top) * between(0.4, 0.5), f0: 0.9 * P, av: 0.9 },
+        { t: d - 0.06, f0: (climb ? 0.85 : 0.68) * P, av: 0.5, ah: 0.3, creak: 0.3 },
+        { t: d, f0: (climb ? 0.72 : 0.55) * P, av: 0, ah: 0.05 },
+      ]
+      tremor = 0
+      jitter = 0.02
+      shimmer = 0.1
+      break
     }
-    drift = drift * 0.9 + (random() - 0.5) * 0.004
-    // Vibrato comes in once the note is held, as it does when people sustain a shout.
-    const vibrato = Math.sin(t * vibratoHz * Math.PI * 2 + vibratoPhase) * 0.014 * smooth((u - 0.35) / 0.3)
-    const pitch = voice.pitch * shape * (1 + vibrato + drift)
-    curves.pitch[i] = pitch
-    // A shouter opens the mouth until the first resonance sits on the pitch, which is what makes a shout carry.
-    const f1 = Math.max(lerp(from[0], to[0], open) * tract, pitch * 1.03)
-    // In head voice the second resonance rides the octave above the note.
-    const f2 = shout === 'woo' ? Math.max(lerp(from[1], to[1], open) * tract, Math.min(2300, pitch * 2)) : lerp(from[1], to[1], open) * tract
-    curves.f1[i] = f1
-    curves.f2[i] = Math.max(f2, f1 * 1.25)
-    curves.f3[i] = Math.max(lerp(from[2], to[2], open) * tract, curves.f2[i] * 1.2)
-    const fade = smooth(t / attack) * smooth((seconds - t) / release)
-    curves.amp[i] = fade * (0.82 + 0.18 * Math.sin(Math.PI * Math.min(1, u * 1.4)))
-    // Air at the start and as the voice lets go.
-    curves.breath[i] = fade * (0.25 + 0.75 * Math.max(1 - smooth(t / 0.09), smooth((u - 0.7) / 0.3)))
+    case 'woohoo':
+      keys = woohooKeys(P, d, random)
+      tremor = 0
+      jitter = 0.02
+      shimmer = 0.1
+      break
+    case 'yeww':
+      // "ee" sliding back to "oo" while the pitch falls a long way.
+      keys = [
+        { t: 0, f0: 0.9 * P, av: 0, shape: 'y', oq: 0.5, ah: 0.15 },
+        { t: 0.035, av: 0.85 },
+        { t: 0.1, f0: P, shape: 'ee', oq: 0.42 },
+        { t: 0.25, shape: 'ee' },
+        { t: 0.65 * d, shape: 'ou', f0: between(0.66, 0.74) * P, av: 0.8 },
+        { t: d - 0.08, f0: 0.55 * P, av: 0.45, ah: 0.25 },
+        { t: d, f0: 0.5 * P, av: 0, ah: 0.1 },
+      ]
+      tremor = 0.012
+      jitter = 0.014
+      shimmer = 0.08
+      break
+    case 'yeah':
+      // "y" opening wide to "a", pushed up then dropped, with gravel in it.
+      keys = [
+        { t: 0, f0: 0.85 * P, av: 0, shape: 'y', oq: 0.45, creak: 0.25 },
+        { t: 0.03, av: 0.9 },
+        { t: 0.12, shape: 'ae', f0: P, oq: 0.38, creak: 0.12 },
+        { t: 0.6 * d, f0: 0.9 * P, av: 0.85 },
+        { t: d - 0.06, f0: 0.68 * P, av: 0.4, ah: 0.35, creak: 0.4 },
+        { t: d, av: 0, ah: 0.05 },
+      ]
+      jitter = 0.02
+      shimmer = 0.1
+      tremor = 0
+      break
+    case 'ooh':
+    default:
+      // "oh" closing to "oo" as it sinks: a wince.
+      keys = [
+        { t: 0, f0: P, av: 0, ah: 0.4, shape: 'oh', oq: 0.6 },
+        { t: 0.06, av: 0.7, ah: 0.2 },
+        { t: 0.5 * d, f0: 0.85 * P, shape: 'oo' },
+        { t: d - 0.1, f0: 0.68 * P, av: 0.4, creak: 0.35, ah: 0.25 },
+        { t: d, av: 0, ah: 0.05 },
+      ]
+      jitter = 0.012
+      shimmer = 0.07
+      tremor = 0
   }
-  return curves
+  return { keys, tract, jitter, shimmer, tremor: { depth: tremor, hz: between(5.2, 6.4) }, peak: 0.9 }
 }
 
-/** How fast the overtones of the voice fall away: a head-voice whoop is nearly pure, a shout is bright and buzzy. */
-const TILT: Record<Shout, number> = { woo: 1.6, yeww: 1.05, yeah: 0.95, ooh: 1.35 }
-/**
- * How far each of the three resonances stands out of the voice, dB. They
- * shape the overtones without removing the ones between them: a voice cut
- * down to its resonances alone is a whistle, not a person.
- */
-const RESONANCE: Record<Shout, [number, number, number]> = { woo: [3, 6, 9], yeww: [4, 14, 11], yeah: [5, 13, 12], ooh: [5, 9, 6] }
-/** Evens the shouts out, since the bright ones carry more level through the mouth. */
-const MAKEUP: Record<Shout, number> = { woo: 0.5, yeww: 0.4, yeah: 0.5, ooh: 0.28 }
+/** A whistle through the fingers: one long rising blast, or two short ones with the second higher. */
+export function whistleKeys(voice: CheerVoice, random: () => number): WhistleKey[] {
+  const { pitch: P, seconds: d } = voice
+  if (random() < 0.55) {
+    return [
+      { t: 0, hz: 0.6 * P, amp: 0 },
+      { t: 0.025, amp: 0.7 },
+      { t: 0.11, hz: 0.97 * P, amp: 1 },
+      { t: d - 0.09, hz: 1.02 * P, amp: 0.92 },
+      { t: d - 0.02, hz: 0.93 * P, amp: 0.3 },
+      { t: d, amp: 0 },
+    ]
+  }
+  const first = Math.max(0.2, d * 0.32)
+  return [
+    { t: 0, hz: 0.65 * P, amp: 0 },
+    { t: 0.02, amp: 0.8 },
+    { t: 0.08, hz: 0.9 * P, amp: 1 },
+    { t: first - 0.03, hz: 0.92 * P, amp: 0.9 },
+    { t: first, hz: 0.8 * P, amp: 0 },
+    { t: first + 0.07, hz: 0.7 * P, amp: 0 },
+    { t: first + 0.09, amp: 0.85 },
+    { t: first + 0.16, hz: P, amp: 1 },
+    { t: d - 0.08, hz: 1.03 * P, amp: 0.9 },
+    { t: d - 0.02, hz: 0.95 * P, amp: 0.3 },
+    { t: d, amp: 0 },
+  ]
+}
+
+/** The samples of one person's part in a cheer, made at `VOICE_RATE`. */
+export function shoutSamples(voice: CheerVoice, random: () => number): Float32Array {
+  return voice.shout === 'whistle' ? whistle(whistleKeys(voice, random), random, undefined, 0.75) : speak(shoutKeys(voice, random), random)
+}
+
+/** How loud each shout sits against the others once made: bright ones carry more. */
+const MAKEUP: Record<Shout, number> = { woo: 1.1, woohoo: 0.95, yeww: 0.93, yeah: 1.05, ooh: 0.75, whistle: 0.6 }
+
+/** What a recorded take can stand in for: one person's shout, the whole chair cheering, or a run of mitten claps. */
+export type CrowdTake = Shout | 'group' | 'claps'
+
+/** Recorded mitten claps against the synthesized run they replace. */
+const CLAP_TAKE_LEVEL = 0.9
 
 export interface CrowdTools {
   random: () => number
-  /** A few seconds of white noise. */
-  noise: AudioBuffer
   burst(time: number, spec: { type?: BiquadFilterType; freq: number; q?: number; level: number; attack?: number; decay: number; out?: AudioNode }): void
   tone(time: number, spec: { freq: number; to?: number; level: number; attack?: number; decay: number; out?: AudioNode; bell?: boolean }): void
+  /** Make a voice (a little later, a frame or two, so a cheer does not cost one frame) and play it at `time`. */
+  voice(time: number, make: () => Float32Array, level: number, out: AudioNode): void
+  /** Play a recorded take of this instead, if one has loaded; false when there is none. */
+  take?(what: CrowdTake, time: number, level: number, out: AudioNode): boolean
 }
 
-export function createCrowd(ctx: BaseAudioContext, tools: CrowdTools) {
-  const { random, noise } = tools
-  const waves = new Map<Shout, PeriodicWave>()
-  const wave = (shout: Shout) => {
-    let made = waves.get(shout)
-    if (!made) {
-      const harmonics = 40
-      const real = new Float32Array(harmonics + 1), imag = new Float32Array(harmonics + 1)
-      for (let k = 1; k <= harmonics; k++) imag[k] = 1 / Math.pow(k, TILT[shout])
-      made = ctx.createPeriodicWave(real, imag)
-      waves.set(shout, made)
-    }
-    return made
-  }
-
-  /** One person's shout. */
-  function shout(time: number, voice: CheerVoice, out: AudioNode) {
-    const curves = shoutCurves(voice, random)
-    const { seconds } = voice
-    const end = time + seconds
-    const folds = ctx.createOscillator()
-    folds.setPeriodicWave(wave(voice.shout))
-    folds.frequency.setValueCurveAtTime(curves.pitch, time, seconds)
-    const level = ctx.createGain()
-    level.gain.value = 0
-    level.gain.setValueCurveAtTime(curves.amp.map((v) => v * voice.level), time, seconds)
-    level.connect(out)
-    // A hard "yeah" has gravel in it.
-    let voiced: AudioNode = folds
-    if (voice.shout === 'yeah') {
-      const rasp = ctx.createGain()
-      rasp.gain.value = 0.8
-      const growl = ctx.createOscillator()
-      growl.frequency.value = 62 + random() * 26
-      const depth = ctx.createGain()
-      depth.gain.value = 0.2
-      growl.connect(depth).connect(rasp.gain)
-      growl.start(time)
-      growl.stop(end + 0.05)
-      folds.connect(rasp)
-      voiced = rasp
-    }
-    // Breath: noise through the same mouth.
-    const air = ctx.createBufferSource()
-    air.buffer = noise
-    air.loop = true
-    const airLevel = ctx.createGain()
-    airLevel.gain.value = 0
-    airLevel.gain.setValueCurveAtTime(curves.breath.map((v) => v * 0.12), time, seconds)
-    air.connect(airLevel)
-    const mouth = ctx.createGain()
-    mouth.gain.value = MAKEUP[voice.shout]
-    voiced.connect(mouth)
-    airLevel.connect(mouth)
-    let shaped: AudioNode = mouth
-    const tracks: [Float32Array, number][] = [[curves.f1, 3], [curves.f2, 5], [curves.f3, 6]]
-    tracks.forEach(([track, q], i) => {
-      const peak = ctx.createBiquadFilter()
-      peak.type = 'peaking'
-      peak.Q.value = q
-      peak.gain.value = RESONANCE[voice.shout][i]
-      peak.frequency.value = track[0]
-      peak.frequency.setValueCurveAtTime(track, time, seconds)
-      shaped.connect(peak)
-      shaped = peak
-    })
-    // Nothing useful above the consonants, nothing below the note.
-    const top = ctx.createBiquadFilter()
-    top.type = 'lowpass'
-    top.frequency.value = 5200
-    const bottom = ctx.createBiquadFilter()
-    bottom.type = 'highpass'
-    bottom.frequency.value = voice.pitch * 0.45
-    shaped.connect(top).connect(bottom).connect(level)
-    folds.start(time)
-    folds.stop(end + 0.05)
-    air.start(time, random() * (noise.duration - 0.1))
-    air.stop(end + 0.05)
-  }
+export function createCrowd(tools: CrowdTools) {
+  const { random } = tools
 
   /** A run of claps (mittens: more thud than slap) or ski poles knocked together. */
   function clapRun(time: number, run: ClapRun, out: AudioNode) {
@@ -315,8 +345,15 @@ export function createCrowd(ctx: BaseAudioContext, tools: CrowdTools) {
   return {
     /** Play a whole cheer into `out`, starting at `time`. */
     play(time: number, plan: CheerPlan, out: AudioNode) {
-      for (const voice of plan.voices) shout(time + voice.delay, voice, out)
-      for (const run of plan.claps) clapRun(time + run.delay, run, out)
+      for (const voice of plan.voices) {
+        const level = voice.level * MAKEUP[voice.shout]
+        if (!tools.take?.(voice.shout, time + voice.delay, level, out)) tools.voice(time + voice.delay, () => shoutSamples(voice, random), level, out)
+      }
+      if (plan.group) tools.take?.('group', time + plan.group.delay, plan.group.level, out)
+      // One recorded run of mitten claps covers the hands; poles knocked together are still made here.
+      const hands = plan.claps.filter((run) => !run.poles)
+      const recorded = hands.length > 0 && tools.take?.('claps', time + hands[0].delay, hands[0].level * CLAP_TAKE_LEVEL, out) === true
+      for (const run of plan.claps) if (run.poles || !recorded) clapRun(time + run.delay, run, out)
     },
   }
 }

@@ -22,6 +22,8 @@ export interface Progress {
   stoke?: number
   /** The day ticket's goals (see ticket.ts). */
   ticket?: TicketState
+  /** Areas (world/areas.ts) whose every run has been skied, each paid for once. */
+  areas?: string[]
 }
 
 export function emptyProgress(): Progress {
@@ -29,10 +31,37 @@ export function emptyProgress(): Progress {
 }
 
 export function readProgress(): Progress {
-  const stored = readJson<Progress>(KEYS.progress, emptyProgress())
-  // Older or partial saves: fill any missing parts.
+  return cleanProgress(readJson<Progress>(KEYS.progress, emptyProgress()))
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+const MEDAL_NAMES = new Set(Object.keys(MEDAL_RANK))
+
+/**
+ * Older, partial or damaged saves: fill any missing parts and drop values of
+ * the wrong type, so one bad field never loses the rest of the profile.
+ */
+export function cleanProgress(stored: Partial<Progress>): Progress {
   const empty = emptyProgress()
-  return renameRuns({ ...empty, ...stored, totals: { ...empty.totals, ...stored.totals } })
+  const numbers = (value: unknown) =>
+    isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === 'number' && Number.isFinite(v))) as Record<string, number> : {}
+  const medals = isRecord(stored.medals) ? Object.fromEntries(Object.entries(stored.medals).filter(([, v]) => typeof v === 'string' && MEDAL_NAMES.has(v))) as Record<string, Medal> : {}
+  const totals = { ...empty.totals }
+  if (isRecord(stored.totals)) for (const key of Object.keys(totals) as (keyof typeof totals)[]) {
+    const value = stored.totals[key]
+    if (typeof value === 'number' && Number.isFinite(value)) totals[key] = value
+  }
+  const progress: Progress = {
+    ...stored,
+    medals,
+    bests: numbers(stored.bests),
+    covered: numbers(stored.covered),
+    nuggets: Array.isArray(stored.nuggets) ? [...new Set(stored.nuggets.filter((id): id is string => typeof id === 'string'))] : [],
+    totals,
+  }
+  if (progress.stoke !== undefined && !(typeof progress.stoke === 'number' && Number.isFinite(progress.stoke))) delete progress.stoke
+  if (progress.ticket !== undefined && !(isRecord(progress.ticket) && Array.isArray(progress.ticket.goals))) delete progress.ticket
+  return renameRuns(progress)
 }
 
 /** Carry medals, bests and run coverage across run renames (old OSM spellings). */

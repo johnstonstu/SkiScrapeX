@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Lift } from '../../world/resort'
+import { quickdrawSign } from './liftSign'
 import { mergedAsset, partsNamed, placeAsset, type AssetSet } from './sceneryAssets'
+import { cladWith, WOOD_TILES } from './woodTiles'
 
 const TOWER_HEIGHT = 11
 /** Surface lift (T-bar) towers are shorter: the rope only has to clear the hangers. */
@@ -216,6 +218,17 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       // terminal is mirrored until the model is rebuilt with the hut moved
       // (tools/blender/build_lifts.py, qd_terminal top); it has no lettering to reverse.
       if (modelled && atTop && kind === 'qd') station.scale.x = -1
+      // The four-rider "Quickdraw Quad" panel on that terminal's nose, facing the chairs
+      // coming up. It hides with the housing when the camera is inside.
+      if (modelled && atTop && kind === 'qd' && /quick\s*draw/i.test(lift.name)) {
+        const sign = quickdrawSign(station.scale.x < 0)
+        station.add(sign.object)
+        disposables.push(sign)
+        ;(station.userData.housing as { parts: THREE.Mesh[] } | undefined)?.parts.push(sign.object)
+        // The operator hut beside the unload, the first building a free-ski run sees: weathered
+        // silver cedar siding instead of flat grey paint.
+        disposables.push(...cladWith(station, 'hut_grey', WOOD_TILES.silverCedar))
+      }
       // A station stands at the ground under its centre; where the slope falls away
       // under a corner (a hut, a leg, the end of the deck), reach down to the snow.
       disposables.push(...reachGround(station, ground))

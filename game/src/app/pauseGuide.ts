@@ -1,5 +1,7 @@
 import { padDiagram } from '../ui/padDiagram'
-import { keyboardDiagram, touchDiagram } from '../ui/controlDiagrams'
+import { keyboardDiagram, touchDiagram, touchDiagramCompact } from '../ui/controlDiagrams'
+import type { KeyBindings } from '../player/keyBindings'
+import { swapKeyText } from '../ui/keyLabels'
 type InputMode = 'keys' | 'pad' | 'touch'
 type Binding = Record<InputMode, string>
 
@@ -20,8 +22,8 @@ const movement: ControlRow[] = [
 const park: ControlRow[] = [
   { name: 'Rollers and jumps', binding: { keys: 'Space', pad: 'A / ×', touch: 'Jump' }, detail: 'Ride rollers with soft knees. For a jump, line up straight, use the speed hint, and release crouch at the lip. A step-down lands below takeoff.' },
   { name: 'Spins and flips', binding: { keys: 'A / D · W / S', pad: 'Left stick ← / → · ↑ / ↓', touch: 'Stick ← / → · ↑ / ↓ in air' }, detail: 'Left and right spin. Up and down flip or cork a spin. Ease off before touchdown and line up with the landing.' },
-  { name: 'Grabs', binding: { keys: 'J left hand · K right hand', pad: 'LT / L2 left hand · RT / R2 right hand', touch: 'Grab + stick' }, detail: 'Left hand: mute, up nose, down Japan. Right hand: safety, up critical, down tail. Both hands: truck driver. Release before landing.' },
-  { name: 'Boxes and rails', binding: { keys: 'Space · A / D · W / S', pad: 'A / × · Left stick', touch: 'Jump · stick' }, detail: 'Start on a wide box. Pop onto the surface, steer against the lean, and use up or down for a nose or tail press. Crouch and release to pop off.' },
+  { name: 'Grabs', binding: { keys: 'J left hand · K right hand', pad: 'LT / L2 left hand · RT / R2 right hand', touch: 'L / R in the air + stick' }, detail: 'Left hand: mute, up nose, down Japan. Right hand: safety, up critical, down tail. Both hands: truck driver. Release before landing.' },
+  { name: 'Boxes and rails', binding: { keys: 'Space · A / D · W / S', pad: 'A / × · Left stick', touch: 'Jump · stick' }, detail: 'Start on a wide box. Steer against the lean, and up or down for a nose or tail press. Crouch on the take-on with left or right and let go to spin on (hold the direction for a 270). Pop on the rail to switch up, or near the end to spin off. With no direction, a pop turns you forward.' },
 ]
 
 const shortcuts: ControlRow[] = [
@@ -32,33 +34,64 @@ const shortcuts: ControlRow[] = [
   } },
   { name: 'Camera and map', binding: { keys: 'C · M', pad: 'LB / L1 · D-pad ↓', touch: 'Pause → Camera or Map' }, detail: 'Cycle follow, first-person, and orbit cameras. Toggle the resort map.' },
   { name: 'Session marker', binding: { keys: 'Hold B · tap B', pad: 'Hold D-pad ↑ · tap D-pad ↑', touch: 'Hold ⚑ · tap ⚑' }, detail: 'Hold to drop a marker where you stand (the top of a park, say). Tap to go straight back to it, facing the way you were going. Free ski only; it lasts until you reload.' },
-  { name: 'Restart or skip lift', binding: { keys: 'R · Enter', pad: 'Pause → Restart · B / ○', touch: 'Pause → Restart · Skip' }, detail: 'Restart the current run. Skip takes you to the top during a lift ride.' },
+  { name: 'Restart or skip lift', binding: { keys: 'R · Enter', pad: 'Pause → Restart · B / ○', touch: 'Pause → Restart · Skip (where Jump is)' }, detail: 'Restart the current run. Skip takes you to the top during a lift ride.' },
   { name: 'Music player', binding: { keys: 'P · [ ]', pad: 'R3 · D-pad ← →', touch: 'Pause → Music player' }, detail: 'Open the pocket player. Skip back or forward a song, with the player open or closed.' },
+]
+
+const pad = (text: string): Binding => ({ keys: text, pad: text, touch: text })
+
+/** Steer + body (experimental): shown on the Controller tab while Settings > Controls > Steer + body controls is on. */
+const airRow: ControlRow = { name: 'In the air', binding: pad('Left stick · right stick'), detail: 'The left stick spins, and a spin keeps going when you let the stick go. The right stick is still your body: pull it back for a backflip, push it forward for a front flip, and let go to finish upright. Both at once is a cork. After the flick the right stick is up, so a backflip is one pull straight through; for a front flip let it back to the middle first. Right stick ← Iron Cross, → Spread Eagle. The triggers grab as before, and the left stick up or down picks which grab.' }
+const boardAirRow: ControlRow = { name: 'In the air', binding: pad('Left stick · right stick'), detail: 'The left stick spins, and a spin keeps going when you let the stick go. The right stick is still your body: pull it back for a backflip, push it forward for a front flip, and let go to finish upright. Both at once is a cork. After the flick the right stick is up, so a backflip is one pull straight through; for a front flip let it back to the middle first. The triggers grab as before, and the left stick up or down picks which grab.' }
+const manualRow: ControlRow = { name: 'Manual', binding: pad('Right stick ↑ / ↓, partway'), detail: 'Hold the right stick partway back for a tail manual, partway forward for a nose manual, at any speed. A small curve under the rider shows your balance: ease the stick to keep the dot in the green middle. Too far over and you slash out and scrub speed, too light and you drop flat. Right back is still the crouch for an ollie.' }
+const butterRow: ControlRow = { name: 'Butter', binding: pad('In a manual, left stick right over'), detail: 'A little left stick steers the manual. Push it right over and you swivel round on the pressed end, at any speed: a half turn or more scores as a butter. Flick the right stick to pop out of it and the spin carries into the air. A manual ridden off a roll carries on if you are still holding it when you land.' }
+const bodyRows: ControlRow[] = [
+  { name: 'Turn', binding: pad('Left stick ← / →'), detail: 'Steers exactly as it always has.' },
+  { name: 'Lean', binding: pad('Right stick ← / →'), detail: 'Your weight across the skis. Lean into the turn (the same way as the left stick) and it tightens and grips. Lean out of it and you skid and scrub speed.' },
+  { name: 'Tips and tails', binding: pad('Right stick ↑ / ↓'), detail: 'Weight on the tips (↑) as you tip into a turn bites sooner and holds more. Weight on the tails (↓) as you let the edge go pushes you out of the turn a little faster. Going straight below about 40 km/h, ↑ presses the tips and ↓ presses the tails.' },
+  { name: 'Butter', binding: pad('Right stick ↑ or ↓, then left stick ← / →'), detail: 'Hold a press, then steer below about 36 km/h: you swivel round the pressed nose (or tail), through switch if you keep going. Let go and it finishes into line.' },
+  { name: 'Pop', binding: pad('Right stick ↓ then flick ↑'), detail: 'Pull the right stick down to crouch, then flick it up: an ollie. Up then flick down is a nollie. Easing back just stands you up. A / × still crouches and pops.' },
+  { name: 'Pick the spin', binding: pad('Left stick while crouched'), detail: 'Hold the left stick over while you crouch, then flick: a hop 180 that way off the flat, a wound-up spin off a jump. A quick flick with no crouch held pops straight. Flicking out of a butter carries its swivel round.' },
+  airRow,
+  { name: 'On a rail', binding: pad('Right stick'), detail: 'Partway up or down presses the nose or the tail, sideways balances against the lean (the left stick does too). Right back is the crouch: flick to pop off or switch up.' },
+  { name: 'Tuck', binding: pad('Left stick ↑ or X / □'), detail: 'Hold to tuck. When slow it skates or pushes with the poles.' },
+  { name: 'Brake', binding: pad('RB / R1'), detail: 'Hockey stop, as before.' },
 ]
 
 const menuHint: Record<InputMode, string> = {
   keys: 'Use the arrow keys or Tab to move between controls and Enter to select.',
   pad: 'Use the D-pad or left stick to move, A / × to select, and B / ○ to go back. In Runs & parks, LB and RB jump between sections.',
-  touch: 'Tap a menu option. The floating stick starts wherever you press on the left.',
+  touch: 'Tap a menu option. The floating stick starts wherever you press on the steering side and follows your thumb. Settings > Controls has a left-thumb layout and button sizes.',
 }
 
-export function createPauseGuide(menu: HTMLElement) {
+/**
+ * `bindings`: the keys from Settings > Controls > Keys, so the Keyboard tab shows the player's own.
+ * `twoStick`: 'skis' or 'board' while steer + body controls are on, to add their page to the Controller tab.
+ */
+export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings = () => ({}), twoStick: () => 'skis' | 'board' | null = () => null) {
   const tabs = [...menu.querySelectorAll<HTMLButtonElement>('button[data-guide]')]
   const guide = menu.querySelector<HTMLElement>('#control-guide')!
-  const groups = [['On the snow', movement], ['Terrain park', park], ['Shortcuts', shortcuts]] as const
+  const groups: readonly (readonly [string, ControlRow[]])[] = [['On the snow', movement], ['Terrain park', park], ['Shortcuts', shortcuts]]
+  let shown: InputMode = 'keys'
   const select = (mode: InputMode) => {
+    shown = mode
+    const keys = bindings()
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
-    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram() : touchDiagram()}</figure>` + groups.map(([title, rows]) => `
+    const gear = mode === 'pad' ? twoStick() : null
+    const shownGroups = gear ? [['Steer + body (experimental, on)', gear === 'board' ? bodyRows.filter((row) => row !== airRow).concat(boardAirRow, manualRow, butterRow) : bodyRows.concat(manualRow, butterRow)] as const, ...groups] : groups
+    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram(keys) : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + shownGroups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>
         <dl>${rows.map(({ name, binding, detail }) => `
           <div class="control-row">
-            <dt>${name}<kbd>${binding[mode]}</kbd></dt>
-            <dd>${mode === 'touch' && name === 'Grabs' ? 'Hold Grab in the air. Add a direction on the stick to change the grab.' : typeof detail === 'string' ? detail : detail[mode]}</dd>
+            <dt>${name}<kbd class="key-fixed">${mode === 'keys' ? swapKeyText(binding.keys, keys) : binding[mode]}</kbd></dt>
+            <dd>${mode === 'touch' && name === 'Grabs' ? 'In the air, L grabs with the left hand (mute, up nose, down Japan) and R with the right (safety, up critical, down tail). Your thumb on the gap between them is both hands: truck driver. Slide straight off Jump onto a grab.' : typeof detail === 'string' ? detail : detail[mode]}</dd>
           </div>`).join('')}</dl>
       </section>`).join('') + `<p class="guide-hint">${menuHint[mode]}</p>`
   }
   for (const tab of tabs) tab.addEventListener('click', () => select(tab.dataset.guide as InputMode))
   select('keys')
-  return { select }
+  /** Redraw after the keys change. */
+  const refresh = () => select(shown)
+  return { select, refresh }
 }
