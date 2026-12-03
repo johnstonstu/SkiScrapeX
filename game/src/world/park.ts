@@ -1322,7 +1322,7 @@ function sweetFrom(spec: FeatureSpec, knuckle: number): number {
  * deck to the toe of the landing. Slower cases the deck, faster overshoots
  * onto the flat below (a harder landing).
  */
-export function jumpWindow(spec: FeatureSpec, baseDeg: number): [number, number] {
+export function jumpWindow(spec: FeatureSpec, baseDeg: number, pop = 0): [number, number] {
   const { knuckle, toe } = jumpShape(spec, baseDeg)
   const near = sweetFrom(spec, knuckle)
   const far = toe
@@ -1331,12 +1331,36 @@ export function jumpWindow(spec: FeatureSpec, baseDeg: number): [number, number]
     let hi = 40
     for (let i = 0; i < 30; i++) {
       const mid = (lo + hi) / 2
-      if (landingAt(spec, baseDeg, mid) < target) lo = mid
+      if (landingAt(spec, baseDeg, mid, pop) < target) lo = mid
       else hi = mid
     }
     return (lo + hi) / 2
   }
   return [solve(near), solve(far)]
+}
+
+const popTops = new WeakMap<PlacedFeature, Map<number, number>>()
+
+/**
+ * The most lip speed a jump wants from a rider who popped with this much lift (m/s up,
+ * `AirState.popUp`); Infinity without a pop. The window on the feature (and its sign) is for
+ * rolling off the lip, and a pop carries further: at the window's top it flew past the toe onto
+ * the flat, twice as hard. Only the top comes down: a pop off the bottom of the window clears the
+ * knuckle onto the steep, where trimmed to the pop's own bottom it came down on the end of the deck.
+ * Never below a third of the way up the window. Worked out once per tenth of a m/s.
+ */
+export function popTop(f: PlacedFeature, popUp: number): number {
+  if (!f.window || popUp < 0.05) return Infinity
+  const step = Math.round(popUp * 10)
+  let byPop = popTops.get(f)
+  if (!byPop) popTops.set(f, (byPop = new Map()))
+  let top = byPop.get(step)
+  if (top === undefined) {
+    const [lo, hi] = f.window
+    top = Math.min(hi, Math.max(jumpWindow(f.spec, f.baseDeg ?? 0, step / 10)[1], lo + (hi - lo) / 3))
+    byPop.set(step, top)
+  }
+  return top
 }
 
 export type JumpOutcome = 'cased' | 'sweet' | 'overshot'

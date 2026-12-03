@@ -969,6 +969,7 @@ function stepGround(
       state.vz = pz
       beginAir(state, feel)
       if (state.air) {
+        if (pop && popVec) state.air.popUp = Math.max(0, popVec.y)
         state.air.quick = hop180
         state.air.quickArmed = hop180Armed
         // A pop that comes down on a rail (off its take-on): a spin on, in quarter turns.
@@ -1047,7 +1048,9 @@ function stepAir(
       }
       // Off any other lip a late pop still pops, a little less the later it comes.
       if (!air.rail) {
-        state.vy += pop * (1 - 0.4 * clamp(air.time / FREESTYLE.popLate, 0, 1))
+        const lift = pop * (1 - 0.4 * clamp(air.time / FREESTYLE.popLate, 0, 1))
+        state.vy += lift
+        air.popUp = (air.popUp ?? 0) + lift
         air.predictedFrom = -1
       }
     }

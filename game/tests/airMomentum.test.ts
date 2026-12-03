@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { FEEL, FIXED_DT, FREESTYLE, createSkiState, createSteadySlope, stepSkier, trickName, type SkiEnv, type SkiInput, type SkiState } from '../src/sim'
 import { grabChain, mainGrab, newAir, stepRotation, throwSpin, trickPoints, type AirState } from '../src/sim/freestyle'
-import { buildParkOverlay, FEATURES, footprintOf, type PlacedFeature } from '../src/world/park'
+import { buildParkOverlay, popTop, FEATURES, footprintOf, type PlacedFeature } from '../src/world/park'
 import { snapLipSpeed } from '../src/app/parkPace'
 
 const ARCADE = FEEL.arcade
@@ -152,8 +152,9 @@ function kicker(script: (toLip: number, s: SkiState, airTime: number) => Partial
     stepSkier(s, input, park.sampleTerrain, FIXED_DT, env)
     if (!s.grounded && airAt < 0 && s.z > lipZ - 30) {
       airAt = t
-      if (placed.window) snapLipSpeed(s, placed.window, 1)
+      // As it left the lip, before the park's speed trim (which scales the whole launch).
       takeoff = { z: s.z, vy: s.vy, x: s.x, quick: s.air?.quick ?? 0 }
+      if (placed.window) snapLipSpeed(s, placed.window, 1, popTop(placed, s.air?.popUp ?? 0))
     }
     if (s.air) maxFlip = Math.max(maxFlip, Math.abs(s.air.flip))
     if (airAt >= 0 && !landed && s.grounded && !s.air) landed = { x: s.x, t: t - airAt, spin: s.trick?.spinDeg ?? 0, flip: maxFlip }

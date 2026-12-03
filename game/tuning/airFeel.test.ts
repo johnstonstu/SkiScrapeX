@@ -7,7 +7,7 @@
  */
 import { it } from 'vitest'
 import { FIXED_DT, createSkiState, createSteadySlope, stepSkier, type SkiInput, type SkiState } from '../src/sim'
-import { buildParkOverlay, FEATURES, PRO_KICKER, BIG_KICKER, footprintOf, type FeatureSpec, type PlacedFeature } from '../src/world/park'
+import { buildParkOverlay, popTop, FEATURES, PRO_KICKER, BIG_KICKER, footprintOf, type FeatureSpec, type PlacedFeature } from '../src/world/park'
 import { snapLipSpeed } from '../src/app/parkPace'
 
 const deg = (r: number) => (r * 180) / Math.PI
@@ -69,6 +69,8 @@ interface Row {
   /** Degrees the spin was off a landable stop at touchdown. */
   landErr: number
   drift: number
+  /** How hard it came down: the landing's equivalent fall height, m (perfect under 1.3 on the regular controls). */
+  efh: number
   offLine: number
   kmhOut: number
   name: string
@@ -116,7 +118,7 @@ function ride(spec: FeatureSpec, kmh: number, script: Script, trace = false): Ro
     if (!s.grounded && airAt < 0 && s.z > lipZ - 30) {
       airAt = t
       // The park assist trims the lip speed into the landing window at takeoff, as in the game.
-      if (placed.window) snapLipSpeed(s, placed.window, 1)
+      if (placed.window) snapLipSpeed(s, placed.window, 1, popTop(placed, s.air?.popUp ?? 0))
     }
     if (s.air) {
       spinDeg = deg(s.air.spin)
@@ -163,6 +165,7 @@ function ride(spec: FeatureSpec, kmh: number, script: Script, trace = false): Ro
     spot,
     landErr,
     drift: s.x - landX,
+    efh: trick?.efh ?? Number.NaN,
     offLine,
     kmhOut,
     name: trick?.name ?? '-',
@@ -195,7 +198,7 @@ it('air feel', () => {
       out(
         `  ${name.padEnd(11)} air ${r.air.toFixed(2)} s  spin ${r.spinDeg.toFixed(0).padStart(5)}  flip ${r.flipDeg.toFixed(0).padStart(4)}  ${r.grade.padEnd(7)} off ${r.spinErr.toFixed(0).padStart(3)}°  ` +
           `max rate step ${(r.maxJerk / 1000).toFixed(1).padStart(5)}k°/s²  rev ${r.reversals}  assist ${Number.isNaN(r.rateAtAssist) ? '-' : `${r.rateAtAssist.toFixed(0)}→${r.rateAfterAssist.toFixed(0)}`}°/s  ` +
-          `spot ${r.spot.toFixed(2)} s  err ${r.landErr.toFixed(0)}°  ` +
+          `spot ${r.spot.toFixed(2)} s  err ${r.landErr.toFixed(0)}°  efh ${r.efh.toFixed(2)} m  ` +
           `out ${r.kmhOut.toFixed(0)} km/h  drift ${r.drift.toFixed(1)} m  "${r.name}"`,
       )
     }

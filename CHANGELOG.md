@@ -12,6 +12,7 @@ Stu (2026-12-03): on the regular controls the park still felt "a little kind of 
 - **The wind-up throws the spin.** A direction held while crouched throws a spin at the lip that rides on by itself: a short tap about a 180, a quarter of a second about a 360, more off the biggest jumps. Within half a second of a lip the stick sets the spin instead of turning you off the jump: a wound-up 360 used to land 7 to 20 m off the line, now 2 to 3.
 - **Carving into a lip twists the air a little.** How fast the skis are turning at takeoff carries into the spin, the way a rider carves into a jump to start one.
 - **A pop let go just before the lip waits for it.** Let go up to a third of a second early (a fifth on steer + body) and the pop goes at the lip instead of on the ramp face, and no hop 180 fires near a lip. Let go up to 0.12 s after leaving the lip and it still pops, a little less.
+- **A pop at the lip lands in the sweet spot too.** The park's speed trim at the lip now allows for the pop. Popping at the top of a jump's speed window used to fly past the bottom of the landing and come down twice as hard (Up held into the Pro kicker and popped landed sketchy). For a pop only the top of the window comes down; anywhere else in the window a pop lands as before.
 - **The tuck no longer flips you.** Up held into a jump (the tuck) and popped is a straight air. Pull back or push forward once you are crouched and it flips straight away, as before.
 - **A landing a little off the line slides into line** (up to 30 degrees, forward or switch) instead of skidding speed away. Not off a mogul or a small pop, where the skis are off the line because you are turning.
 - **Grab changes count.** Two or more grabs in one air are named in order ("Mute to Safety", "Nose to Tail Grab") and each change adds 150 points to the grabs' time. A tap of another grab on the way is not a change.
@@ -24,7 +25,7 @@ Stu (2026-12-03): on the regular controls the park still felt "a little kind of 
 - A change of grabs goes hand to hand over about a quarter of a second, with the body and the skis or board (it used to jump across in one frame).
 
 ### Tools
-- `tuning/airFeel.test.ts` (in `npm run tune`): scripted regular-control airs off three park kickers, printing how the spin rate builds and changes, where it lands and how far a landing throws you off the line.
+- `tuning/airFeel.test.ts` (in `npm run tune`): scripted regular-control airs off three park kickers, printing how the spin rate builds and changes, how hard and where it lands, and how far a landing throws you off the line.
 - Two playtest scenarios, `park-tricks-skis` and `park-tricks-board`: six tricks on the demo park's XL gap jump played on the keyboard by `scripts/playtest/park-tricks.js`. A scenario can now load a player script (`init`) and run it before every frame (`tick`).
 
 ## 0.9.85 (2026-12-03): The combined 1.0 test build: Claim Jumper park expansion and Park mode, rails, rider voices, rider & gear, phone controls

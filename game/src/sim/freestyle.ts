@@ -312,6 +312,11 @@ export interface AirState {
   shape?: number
   /** Every grab this air, in order, with the seconds each was held (`grab` is the one held longest). */
   grabs?: { kind: GrabKind; time: number }[]
+  /**
+   * The pop's lift (the up part of its push), m/s: off the lip, or just after it (a late pop). None
+   * rolling off a lip. The park's speed trim allows for it, so a pop at the lip lands in the sweet spot too.
+   */
+  popUp?: number
 }
 
 /** An air that starts on a rail or is aimed at one. */
