@@ -1,5 +1,5 @@
 {
- "$comment": "Scenarios for npm run playtest. query is appended to the game URL with &test. bot steers a centre line (x,z points, or \"challenge\" for the current event's gates): it aims 3 points ahead, swings +-swing radians every period seconds, brakes above maxSpeed m/s and, with tuckBelow, holds tuck (a push) when slower than that. steps run at t seconds: key/up hold and release a key code, press taps one, eval runs JS in the page. keyframes are seconds to save as full-size stills. storage sets localStorage entries (JSON values) before the page loads, e.g. the outfit for a snowboard.",
+ "$comment": "Scenarios for npm run playtest. query is appended to the game URL with &test. bot steers a centre line (x,z points, or \"challenge\" for the current event's gates): it aims 3 points ahead, swings +-swing radians every period seconds, brakes above maxSpeed m/s and, with tuckBelow, holds tuck (a push) when slower than that. steps run at t seconds: key/up hold and release a key code, press taps one, eval runs JS in the page. keyframes are seconds to save as full-size stills. storage sets localStorage entries (JSON values) before the page loads, e.g. the outfit for a snowboard. init names a player script beside this file, loaded once the game is up, and tick is JavaScript run before every frame (park-tricks.js plays tricks on the keyboard).",
  "scenarios": [
   {
    "name": "kristis-moguls-clean",
@@ -1971,6 +1971,29 @@
     5,
     11
    ]
+  },
+  {
+   "name": "park-tricks-skis",
+   "about": "The demo park's XL gap jump on the regular controls (keyboard), skis: a wound-up 360, the same popped a beat early, a tuck into the jump, a change of grabs, a back flip and right held the whole air, each from 25 m up the run-in (park-tricks.js).",
+   "query": "?demo",
+   "seconds": 36,
+   "init": "park-tricks.js",
+   "tick": "window.__parkTricks.tick(['prewind360', 'earlyPop360', 'tuckPop', 'grabChange', 'backflip', 'holdSpin'])",
+   "from": 0.5
+  },
+  {
+   "name": "park-tricks-board",
+   "about": "The demo park's XL gap jump on the regular controls (keyboard), on a snowboard: a wound-up 360, the same popped a beat early, a tuck into the jump, a change of grabs, a back flip and right held the whole air, each from 25 m up the run-in (park-tricks.js).",
+   "query": "?demo",
+   "seconds": 36,
+   "storage": {
+    "skiscrapex.outfit": {
+     "model": "snowboard"
+    }
+   },
+   "init": "park-tricks.js",
+   "tick": "window.__parkTricks.tick(['prewind360', 'earlyPop360', 'tuckPop', 'grabChange', 'backflip', 'holdSpin'])",
+   "from": 0.5
   }
  ]
 }

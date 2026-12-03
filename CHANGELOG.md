@@ -2,6 +2,32 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.86 (unreleased): Park air feel: the pop, spins, grabs and landings
+
+Stu (2026-12-03): on the regular controls the park still felt "a little kind of computery", spinning most of all, and the air should sit somewhere between realistic and video game, with smoother changes between tricks and grabs. This pass is on the regular controls (the arcade feel) and the rider's animation, the same on skis and on a snowboard. Steer + body keeps its own stick, with a smoother landing assist.
+
+### Changed
+- **Spins and flips have momentum.** The stick winds a spin up over a tenth of a second instead of switching it on. Let go, it carries on and slows evenly onto the next half turn (a flip onto the next whole one), never turning back. Push against it and it checks onto the nearest stop it can still make. Held to the end, it spins on only while one more half turn still fits before the landing. The spin rate never changes in a single step any more: the biggest change in one step was 30,000 to 68,000 degrees per second squared (the old landing assist set the rate outright), now 2,800 at most.
+- **Round in time to spot the landing.** Every rotation is timed to finish a tenth of a second before touchdown, so you come down on a stop instead of being snapped onto one.
+- **The wind-up throws the spin.** A direction held while crouched throws a spin at the lip that rides on by itself: a short tap about a 180, a quarter of a second about a 360, more off the biggest jumps. Within half a second of a lip the stick sets the spin instead of turning you off the jump: a wound-up 360 used to land 7 to 20 m off the line, now 2 to 3.
+- **Carving into a lip twists the air a little.** How fast the skis are turning at takeoff carries into the spin, the way a rider carves into a jump to start one.
+- **A pop let go just before the lip waits for it.** Let go up to a third of a second early (a fifth on steer + body) and the pop goes at the lip instead of on the ramp face, and no hop 180 fires near a lip. Let go up to 0.12 s after leaving the lip and it still pops, a little less.
+- **A pop at the lip lands in the sweet spot too.** The park's speed trim at the lip now allows for the pop. Popping at the top of a jump's speed window used to fly past the bottom of the landing and come down twice as hard (Up held into the Pro kicker and popped landed sketchy). For a pop only the top of the window comes down; anywhere else in the window a pop lands as before.
+- **The tuck no longer flips you.** Up held into a jump (the tuck) and popped is a straight air. Pull back or push forward once you are crouched and it flips straight away, as before.
+- **A landing a little off the line slides into line** (up to 30 degrees, forward or switch) instead of skidding speed away. Not off a mogul or a small pop, where the skis are off the line because you are turning.
+- **Grab changes count.** Two or more grabs in one air are named in order ("Mute to Safety", "Nose to Tail Grab") and each change adds 150 points to the grabs' time. A tap of another grab on the way is not a change.
+- **Snowboard grabs go by their snowboard names.** On a board the right hand's grabs were called by their ski names. The right hand alone is now a Stalefish (the back hand on the heel edge) and with up an Indy (the back hand on the toe edge between the feet), where skis keep Safety and Critical. Every grab name was checked against ski and snowboard trick glossaries; the rest hold up on both. The pause guide says so.
+- **Steer + body's landing assist is smooth.** It still brings the rotation round to the nearest landable angle in the last moments, but changes the rate no faster than 60 radians per second squared instead of in one step.
+
+### Rider
+- Crouched with a direction held, the shoulders wind against the spin to come, and unwind into it at the lip.
+- In the air the body pulls in to drive a spin or hold a grab and opens out, arms a little wider, to spot the landing; the eyes go down to it and the legs reach for the snow in the last moments.
+- A change of grabs goes hand to hand over about a quarter of a second, with the body and the skis or board (it used to jump across in one frame).
+
+### Tools
+- `tuning/airFeel.test.ts` (in `npm run tune`): scripted regular-control airs off three park kickers, printing how the spin rate builds and changes, how hard and where it lands, and how far a landing throws you off the line.
+- Two playtest scenarios, `park-tricks-skis` and `park-tricks-board`: six tricks on the demo park's XL gap jump played on the keyboard by `scripts/playtest/park-tricks.js`. A scenario can now load a player script (`init`) and run it before every frame (`tick`).
+
 ## 0.9.85 (2026-12-03): The combined 1.0 test build: Claim Jumper park expansion and Park mode, rails, rider voices, rider & gear, phone controls
 
 The first release since 0.9.73. It rolls up every build from 0.9.74 to 0.9.85, each with its own section below: challenges by area (0.9.74), phone touch controls and first person skis (0.9.75), remappable keys, text size, credits and a colour-blind-safe trail map (0.9.76), the Quickdraw summit (0.9.77), the combined 1.0 test build with rails, rider voices and the playtest fixes (0.9.78), optional steer + body controls, off by default (0.9.79), the Rider & gear page (0.9.80), snowboard push-off (0.9.81), new gear, forests and cliff sides (0.9.82), the Claim Jumper park expansion, Park mode and first person switch (0.9.83), the park landing and flow pass (0.9.84), and the park finish line, get-ready screen and day ticket shortcuts (0.9.85).
