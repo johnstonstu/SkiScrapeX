@@ -151,18 +151,23 @@ export function createParkPace() {
       landing = null
       return done
     },
-    step(skier: SkiState, input: SkiInput, features: PlacedFeature[], rails: readonly Rail[], dt: number, strength: number): void {
+    /**
+     * `strength`: the speed help (run-in ease and lip trim), 0 to 1. `lineUp`: the halfpipe wall and the
+     * rail side hit putting the air back where it belongs, 0 to 1 (with the speed help unless given: the game
+     * keeps it on when the speed help is off, so the two can be judged apart, Stu 2026-12-06).
+     */
+    step(skier: SkiState, input: SkiInput, features: PlacedFeature[], rails: readonly Rail[], dt: number, strength: number, lineUp = strength): void {
       const onSnow = skier.grounded || Boolean(skier.rail)
       if (wasOnSnow && !onSnow && skier.crashed <= 0) {
         // Anywhere across the lip: the wide tables used to count only within 3.5 m of the middle, so a takeoff
         // toward an edge got no speed trim and no landing call (2026-12-02).
         const feature = lipUnder(features, skier.x, skier.z)
         sideHit = null
-        const pipe = strength > 0 ? pipeWallAt(features, skier.x, skier.z) : null
+        const pipe = lineUp > 0 ? pipeWallAt(features, skier.x, skier.z) : null
         if (pipe) keepAirInPipe(skier, pipe)
         if (feature?.companion) {
           // A rail side hit: no landing window, the air is lined up onto the rail beside it instead.
-          const hit = strength > 0 ? nearestRail(rails, skier.x, skier.z, SIDE_HIT_REACH) : null
+          const hit = lineUp > 0 ? nearestRail(rails, skier.x, skier.z, SIDE_HIT_REACH) : null
           sideHit = hit ? { rail: hit.rail, at: skier.time } : null
           flight = null
         } else if (feature) {
@@ -189,7 +194,7 @@ export function createParkPace() {
         }
       }
       if (sideHit && (onSnow || skier.crashed > 0 || skier.time - sideHit.at > 2.5)) sideHit = null
-      if (sideHit) steerOntoRail(skier, sideHit.rail, strength)
+      if (sideHit) steerOntoRail(skier, sideHit.rail, lineUp)
       wasOnSnow = onSnow
       cue = stepParkPace(skier, input, features, rails, dt, strength) ?? (onSnow ? paceCue(skier, features) : null)
     },

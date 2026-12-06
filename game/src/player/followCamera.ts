@@ -78,6 +78,11 @@ export interface FollowOptions {
   snap?: boolean
   /** Snap the heading only (the first frame out of a held shot). */
   snapHeading?: boolean
+  /**
+   * In a real air, hold the heading the camera had at the takeoff instead of turning to the line of travel
+   * (the Camera in the air setting, Stu 2026-12-06). Rails and crashes still follow travel.
+   */
+  airHold?: boolean
 }
 
 export interface FollowFrame {
@@ -195,7 +200,11 @@ export function createFollowCamera() {
       const y = anchor + carry
 
       const real = flying && !state.rail && state.crashed <= 0
-      heading = followHeading(options.style, state, sampleTerrain, heading, snap || options.snapHeading ? Infinity : dt, flying || state.ridingSwitch)
+      // Held through an air: the heading from the takeoff stays until the skis are back on the snow, then the
+      // usual on-snow heading picks up from it, so neither the lip nor the landing swings the view.
+      if (!(options.airHold && real && !snap && !options.snapHeading)) {
+        heading = followHeading(options.style, state, sampleTerrain, heading, snap || options.snapHeading ? Infinity : dt, flying || state.ridingSwitch)
+      }
 
       // In the air: how big the air is, from the height over the ground and the drop to the landing.
       let wantAir = 0
@@ -265,9 +274,10 @@ export function createFollowCamera() {
       if (landing && air > 0) {
         const pull = FOLLOW.landingLook * air
         // Close to touchdown the landing is nearer than the usual look ahead: lean to the snow at that distance instead of pulling the view in.
-        const near = Math.hypot(landX - state.x, landZ - state.z) < ahead
-        const toX = near ? lookX : landX, toZ = near ? lookZ : landZ
-        const toY = (near ? (there ? there.height : landY) : landY) + 1.1
+        // Blended over a few metres either side of it (it used to switch in one frame, a 1 to 2 degree jolt per frame at 60 fps on the Mega, 2026-12-06).
+        const far = smooth((Math.hypot(landX - state.x, landZ - state.z) - ahead * 0.6) / (ahead * 0.8))
+        const toX = mix(lookX, landX, far), toZ = mix(lookZ, landZ, far)
+        const toY = mix(there ? there.height : landY, landY, far) + 1.1
         leanX = (toX - lookX) * pull
         leanY = Math.min(0, (toY - lookY) * pull)
         leanZ = (toZ - lookZ) * pull

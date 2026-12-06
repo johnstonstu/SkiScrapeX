@@ -64,7 +64,8 @@ In free ski you start at the top of Quickdraw on Grandfather's Trail. Reaching t
 
 | Tool | What it does |
 | --- | --- |
-| `?at=x,z,heading` | Start anywhere on the crop (metres, heading in degrees) |
+| `?at=x,z,heading,kmh` | Start anywhere on the crop (metres, heading in degrees, optional speed so a run-up starts rolling) |
+| `?pace=full\|half\|off`, `?spinfinish=on\|off`, `?aircam=travel\|hold` | Park assists and the air camera for one visit, not saved (A/B a jump; Copy ride report gives the link) |
 | `?ride=quickdraw`, `?park=claim` | Start on a lift or at the top of a park |
 | `?dev` | Synthetic test slopes |
 | `?turns=wide` | Try wider turns at speed. Open the same route without the parameter for Classic. |

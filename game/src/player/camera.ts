@@ -40,6 +40,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   const lastLook = new THREE.Vector3()
   let mode: CameraMode = 'follow'
   let style: CameraStyle = 'steady'
+  /** Hold the follow heading through an air (the Camera in the air setting). */
+  let airHold = false
   const eyeQuat = new THREE.Quaternion()
   const firstPerson = createFirstPersonView()
   /** Riding switch the head turns over a shoulder toward where you are going. */
@@ -111,6 +113,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     },
     setStyle(next: CameraStyle) {
       style = next
+    },
+    /** The follow camera in the air: hold the takeoff heading (true) or turn to the line of travel. */
+    setAirHold(on: boolean) {
+      airHold = on
     },
     /** Skis or a snowboard: the first-person view frames them differently. */
     setBoard(on: boolean) {
@@ -318,6 +324,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         rate: THREE.MathUtils.lerp(2.2, 6, handing),
         snap,
         snapHeading: ease && easeTime === 0,
+        airHold,
       })
       camera.position.set(frame.x, frame.y, frame.z)
       target.set(frame.lookX, frame.lookY, frame.lookZ)
