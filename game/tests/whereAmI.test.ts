@@ -10,7 +10,7 @@ describe('where am I (pause menu)', () => {
     const spot = spotOf(80, 1900.4, 120, "Rookie's Trail", [park])
     expect(spot.park?.name).toBe('Claim Jumper')
     expect(spot.park?.down).toBeCloseTo(120)
-    expect(spotLine(spot)).toBe("Claim Jumper park, 120 m down, 20 m skier's right · x 80, z 120 · 1900 m up")
+    expect(spotLine(spot)).toBe("Claim Jumper park, 120 m down, 20 m skier's right · x 80, y 1900, z 120")
     expect(spotNote(spot, '0.9.86')).toBe("SkiScrapeX v0.9.86 at x=80 z=120 (y=1900): Claim Jumper park, 120 m down its line, 20 m skier's right, on Rookie's Trail")
     expect(spotLine(spotOf(130, 0, 50, '', [park]))).toContain("30 m skier's left")
     expect(spotLine(spotOf(101, 0, 50, '', [park]))).toContain('on the main line')
@@ -19,7 +19,7 @@ describe('where am I (pause menu)', () => {
   it('falls back to the run name away from the parks', () => {
     const spot = spotOf(400, 1500, 120, 'Gunbarrel', [park])
     expect(spot.park).toBeNull()
-    expect(spotLine(spot)).toBe('Gunbarrel · x 400, z 120 · 1500 m up')
+    expect(spotLine(spot)).toBe('Gunbarrel · x 400, y 1500, z 120')
     expect(spotNote(spotOf(400, 1500, 120, '', [park]), '1')).toContain('off piste')
   })
 })

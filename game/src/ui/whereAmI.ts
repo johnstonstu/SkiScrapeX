@@ -42,7 +42,7 @@ const m = (n: number) => `${Math.round(n)} m`
 
 /** Short form for the pause menu. */
 export function spotLine(spot: Spot): string {
-  const parts = [`x ${Math.round(spot.x)}, z ${Math.round(spot.z)}`, `${m(spot.y)} up`]
+  const parts = [`x ${Math.round(spot.x)}, y ${Math.round(spot.y)}, z ${Math.round(spot.z)}`]
   if (spot.park) parts.unshift(`${spot.park.name} park, ${m(spot.park.down)} down${sideWords(spot.park.side)}`)
   else if (spot.run) parts.unshift(spot.run)
   return parts.join(' · ')
