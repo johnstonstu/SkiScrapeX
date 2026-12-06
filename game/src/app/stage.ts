@@ -5,6 +5,7 @@ import type { TrunkIndex } from '../world/forest'
 import type { indexBuildings } from '../world/buildings'
 import type { Lift } from '../world/resort'
 import type { ParkOverlay } from '../world/park'
+import type { SkipLane } from '../world/skipLanes'
 import type { SnowMaterial } from '../fx'
 import type { ChairRiders, RidePath } from '../render/scenery/liftView'
 
@@ -31,6 +32,8 @@ export interface Stage {
   ride: ((lift: Lift) => RidePath | null) | null
   /** Put a chair at `s` metres up a lift's ride. */
   alignChair?: (lift: Lift, s: number) => void
+  /** Lift lanes on the long traverses: hold Skip in one to ride Quickdraw back up (world/skipLanes.ts). */
+  liftLanes?: readonly SkipLane[]
   /** Park features, for the approach-speed hint. */
   features: () => ParkOverlay['features']
   env: SkiEnv

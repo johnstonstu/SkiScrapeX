@@ -253,6 +253,9 @@ export interface TrickEvent {
   grabTime: number
   switchLanding: boolean
   railMetres: number
+  /** An air's landing: degrees the skis were off the line of travel and tipped from upright (the ride report). */
+  spinErrDeg?: number
+  flipErrDeg?: number
   /** A hop 180 on plain snow: a small flat score that neither builds nor holds a combo. */
   hop?: boolean
   /** A rail trick that ended falling off the side. */

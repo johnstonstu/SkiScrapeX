@@ -1220,12 +1220,12 @@ function stepAir(
   const judged = Boolean(env.judgedAirs) && air.time > JUDGED_AIR_MIN
   // Two-stick skis: a short hop still scores a held leg pose, or a butter popped into it.
   const legsTrick = Boolean(state.legs) && ((air.bonus ?? 0) > 0 || Boolean(air.snowSpin) || heldPose(air) !== null)
-  if (!hop || hop180 || judged || legsTrick) finishAir(state, grade, landing.switchLanding, landing.efh, judged, Boolean(env.ski?.board))
+  if (!hop || hop180 || judged || legsTrick) finishAir(state, grade, landing.switchLanding, landing.efh, judged, Boolean(env.ski?.board), landing)
   else state.air = null
 }
 
 /** Score the air that just ended and publish it as a trick event (`board`: named for a snowboard). */
-function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: boolean, efh = 0, judged = false, board = false): void {
+function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: boolean, efh = 0, judged = false, board = false, errors?: { spinErrDeg: number; flipErrDeg: number }): void {
   const air = state.air
   state.air = null
   if (!air) return
@@ -1257,6 +1257,7 @@ function finishAir(state: SkiState, grade: TrickEvent['grade'], switchLanding: b
     switchLanding,
     railMetres: 0,
     ...(hop ? { hop: true } : {}),
+    ...(errors ? { spinErrDeg: errors.spinErrDeg, flipErrDeg: errors.flipErrDeg } : {}),
   }
 }
 

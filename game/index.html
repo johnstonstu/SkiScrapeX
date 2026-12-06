@@ -34,7 +34,7 @@
     <section id="pause-menu" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="pause-card">
         <header class="pause-heading">
-          <div><h2 id="pause-title">Paused</h2><p id="pause-location"></p><p id="pause-spot" hidden><span id="pause-spot-text"></span> <button type="button" id="btn-copy-spot" class="spot-copy">Copy spot</button></p></div>
+          <div><h2 id="pause-title">Paused</h2><p id="pause-location"></p><p id="pause-spot" hidden><span id="pause-spot-text"></span> <button type="button" id="btn-copy-spot" class="spot-copy">Copy spot</button> <button type="button" id="btn-copy-report" class="spot-copy">Copy ride report</button></p></div>
           <span class="version" id="version"></span>
         </header>
         <section id="pause-ticket" class="ticket" aria-label="Day ticket" hidden></section>
@@ -46,6 +46,7 @@
             <button type="button" id="btn-style">Rider &amp; gear <kbd>O</kbd></button>
             <button type="button" id="btn-settings">Settings <kbd>G</kbd></button>
             <button type="button" id="btn-reset">Restart run <kbd>R</kbd></button>
+            <button type="button" id="btn-retry-approach" hidden>Retry approach</button>
             <button type="button" id="btn-marker" hidden>Back to marker <kbd class="for-keys">B</kbd><kbd class="for-pad" data-btn="dpad-up"></kbd></button>
             <div class="pause-toggles">
               <button type="button" id="btn-camera"><span id="camera-label">Camera · Follow</span> <kbd class="for-keys">C</kbd><kbd class="for-pad" data-btn="lb"></kbd></button>
