@@ -6,6 +6,13 @@ SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor 
 
 Stu (2026-12-03): on the regular controls the park still felt "a little kind of computery", spinning most of all, and the air should sit somewhere between realistic and video game, with smoother changes between tricks and grabs. This pass is on the regular controls (the arcade feel) and the rider's animation, the same on skis and on a snowboard. Steer + body keeps its own stick, with a smoother landing assist.
 
+### Fixed
+- **Prospector's finish no longer ends a run on Claim Jumper.** Stu (2026-12-06): riding over from Prospector to try Claim Jumper's jumps, Prospector's finish line ended the run early. A park run beside another park (Prospector and Claim Jumper, Okanagan and Aerial Site) now stays on while you ride either one and ends at the finish of the park you are in.
+- **Claim Jumper's Mega knuckle no longer covers the long rail.** The table sits on a level pad over a hill that tilts left, and its fill spread up to 3.6 m deep over the end of the rail beside it. A main-line jump's snow now stops 1.5 m short of a side lane's feature in a steep pushed bank. A new test checks every rail and box in every park for other features' snow.
+
+### Added
+- **Where am I, on the pause menu.** The park and how far down its line you are (and which side of the main line), or the run, with the map position in metres (x east, z south) and height. Copy spot puts it on the clipboard to paste into a message.
+
 ### Changed
 - **Spins and flips have momentum.** The stick winds a spin up over a tenth of a second instead of switching it on. Let go, it carries on and slows evenly onto the next half turn (a flip onto the next whole one), never turning back. Push against it and it checks onto the nearest stop it can still make. Held to the end, it spins on only while one more half turn still fits before the landing. The spin rate never changes in a single step any more: the biggest change in one step was 30,000 to 68,000 degrees per second squared (the old landing assist set the rate outright), now 2,800 at most.
 - **Round in time to spot the landing.** Every rotation is timed to finish a tenth of a second before touchdown, so you come down on a stop instead of being snapped onto one.

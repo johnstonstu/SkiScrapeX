@@ -6,7 +6,7 @@
 import type * as THREE from 'three'
 import type { SkiState, Spawn } from '../sim'
 import type { World } from '../world/loadWorld'
-import { LAYOUTS, dropInSpawn, parkFinishLine, parkRideLine, placeFeatures, type ParkSite } from '../world/park'
+import { LAYOUTS, dropInSpawn, parkFinishLine, parksBeside, parkRideLine, placeFeatures, type ParkSite } from '../world/park'
 import { headingFor, pickableRuns, pointAlong, polylineLength, runHalfWidth, type Course, type Lift, type Point2, type Run } from '../world/resort'
 import {
   MIN_TIMED_LENGTH,
@@ -367,10 +367,25 @@ export function createGoals(options: {
     /** `parkMode`: started from Park mode on the main menu (its own results, leaderboard and quick restart). */
     park(site: ParkSite, parkMode = false): Extract<Challenge, { kind: 'park' }> {
       // From the drop-in down the feature line, finishing a little past the last landing.
-      const key = `${site.name}:${site.layout}`
-      let line = finishLines.get(key)
-      if (!line) finishLines.set(key, (line = parkFinishLine(site, placeFeatures(site, site.layout, grid.heightAt))))
-      return { kind: 'park', id: `park:${site.name}:${site.layout}`, site, layout: site.layout, line, targets: parkTargets(site.layout), ...(parkMode ? { parkMode } : {}) }
+      const finishLineOf = (one: ParkSite) => {
+        const key = `${one.name}:${one.layout}`
+        let line = finishLines.get(key)
+        if (!line) finishLines.set(key, (line = parkFinishLine(one, placeFeatures(one, one.layout, grid.heightAt))))
+        return line
+      }
+      const line = finishLineOf(site)
+      // Parks beside this one (Claim Jumper and Prospector): a rider may go and try their features (Stu, 2026-12-06).
+      const neighbours = parkSites.filter((other) => other !== site && parksBeside(site, other)).map(finishLineOf)
+      return {
+        kind: 'park',
+        id: `park:${site.name}:${site.layout}`,
+        site,
+        layout: site.layout,
+        line,
+        targets: parkTargets(site.layout),
+        ...(neighbours.length ? { neighbours } : {}),
+        ...(parkMode ? { parkMode } : {}),
+      }
     },
 
     /**

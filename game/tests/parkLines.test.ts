@@ -308,6 +308,22 @@ describe.skipIf(!hasData)('Apex park lines', () => {
     }
   })
 
+  it("keeps every jump's snow off the rails and boxes beside it (Claim Jumper's Mega knuckle over the long rail, Stu 2026-12-06)", () => {
+    for (const site of sites) {
+      const features = buildParkOverlay(placeFeatures(site, site.layout, world.grid.heightAt), world.grid.sampleTerrain, world.grid.heightAt).features
+      features.forEach((f, i) => {
+        if (!['rail', 'box', 'downRail', 'flatDownRail', 'bus'].includes(f.spec.kind)) return
+        // Everything else in the park but the rail's own side hit, whose snow is meant to meet the rail.
+        const others = buildParkOverlay(features.filter((o, j) => j !== i && !o.companion), world.grid.sampleTerrain, world.grid.heightAt)
+        let worst = 0
+        for (let u = -4; u <= f.footprint + 2; u += 0.5) {
+          for (const v of [-1.5, 0, 1.5]) worst = Math.max(worst, others.heightAt(f.x + f.dirX * u - f.dirZ * v, f.z + f.dirZ * u + f.dirX * v))
+        }
+        expect(worst, `${site.name} ${f.spec.label ?? f.spec.kind}`).toBeLessThan(0.05)
+      })
+    }
+  })
+
   it('lines every park up the same way: three lanes, main line in the middle', () => {
     for (const site of sites) {
       const ride = rideMainLine(world, site, site.layout, { seconds: 0.01 })
