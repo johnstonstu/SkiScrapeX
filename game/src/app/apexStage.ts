@@ -1,6 +1,8 @@
 import { createSummitFlags } from '../render/scenery/summitFlags'
 import { createBoosterView } from '../render/scenery/boosterView'
 import { buildGlide } from '../world/glide'
+import { buildSkipLanes, glideWithLanes } from '../world/skipLanes'
+import { createLiftLaneView } from '../render/scenery/liftLaneView'
 import { createBoundaryView } from '../render/scenery/boundaryView'
 import * as THREE from 'three'
 import type { SampleTerrain, Slope } from '../sim'
@@ -25,7 +27,7 @@ import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
 import { chooseExit, runsLeaving } from './liftExit'
 import { apexParkSites, buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
-import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
+import { nearestOnPolyline, pointAlong, pointInRing, runHalfWidth, type Lift, type Run } from '../world/resort'
 import { summitFence, toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
 import { courseDressing } from '../world/mogulCourse'
@@ -225,6 +227,13 @@ export function buildApexStage(
   const glide = buildGlide(resort.runs, grid.heightAt)
   const boosterView = createBoosterView(glide.boosters, grid.heightAt)
   scene.add(boosterView.object)
+  // Lift lanes down the side of Grandfather's and Grandmother's where the blacks come back in.
+  const liftLanes = buildSkipLanes(resort.runs, grid.heightAt, {
+    boosters: glide.boosters,
+    clear: (x, z) => !trunks.hit(x, z, 1.5) && !solid.some((b) => pointInRing(x, z, b.ring)),
+  })
+  const liftLaneView = createLiftLaneView(liftLanes, grid.heightAt)
+  scene.add(liftLaneView.object)
   // Telecom towers on Beaconsfield (in the crop, solid) and on Apex Mountain (horizon only).
   const apexPeak = EXTRA_PEAKS.find((p) => p.name === 'Apex Mountain')
   const localTowers = beaconsfieldTowers(grid.heightAt)
@@ -320,8 +329,9 @@ export function buildApexStage(
     chairRiders: { near: lifts.ridersNear, seat: lifts.chairSeat, cheer: lifts.cheer },
     ride: (lift) => lifts.ride(lift.id),
     alignChair: (lift, s) => lifts.alignChair(lift.id, s),
+    liftLanes,
     features: () => overlay.features,
-    env: { sampleSurface, rails: overlay.rails, assist: true, ski: options.ski, glide: glide.at },
+    env: { sampleSurface, rails: overlay.rails, assist: true, ski: options.ski, glide: glideWithLanes(glide.at, liftLanes) },
     snowDeform: { stamper, patch: snowPatch },
     setEventTerrain(layer) {
       eventLayer = layer
@@ -355,6 +365,7 @@ export function buildApexStage(
       const now = performance.now()
       summitFlags.update(Math.min(0.1, (now - lastFlagTime) / 1000))
       boosterView.update(now / 1000)
+      liftLaneView.update(now / 1000)
       lastFlagTime = now
     },
     describe: () =>

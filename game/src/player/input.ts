@@ -55,6 +55,10 @@ export interface Controls {
   onTouchChange(listener: (touch: boolean) => void): void
   /** On a lift the touch Jump button is Skip (tap once for the top, again for the snow). */
   setRiding(riding: boolean): void
+  /** In a lift lane: the touch Lift button shows. */
+  setLiftLane(inLane: boolean): void
+  /** Skip is held: B on a pad, Enter on keys, or the touch Lift button (lift lanes). */
+  liftHeld(): boolean
   /** Two-stick skis are on and the controller is the input in use. */
   readonly twoStick: boolean
   /** Two-stick skis: a flick pop loaded on the tails or the tips, for the readout. */
@@ -222,6 +226,7 @@ export function createControls(root: HTMLElement): Controls {
     <button type="button" class="hold grab grab-l" data-hold="grabL" aria-label="Grab, left hand"><span class="hand">L</span><span class="word">Grab</span></button>
     <button type="button" class="hold grab grab-r" data-hold="grabR" aria-label="Grab, right hand"><span class="hand">R</span><span class="word">Grab</span></button>
     <button type="button" class="hold jump" data-hold="jump"><span class="ski-word">Jump</span><span class="ride-word">Skip ▸▸</span></button>
+    <button type="button" class="lift-lane" aria-label="Hold to ride Quickdraw back to the top"><span class="lane-glyph" aria-hidden="true">⤴</span><span class="lane-word">Lift</span></button>
     <button type="button" class="marker" aria-label="Session marker: tap to go back, hold to drop one here"><span aria-hidden="true">⚑</span></button>
   `
   root.append(layer)
@@ -318,6 +323,21 @@ export function createControls(root: HTMLElement): Controls {
     button.addEventListener('contextmenu', (event) => event.preventDefault())
   }
 
+  const liftButton = layer.querySelector<HTMLButtonElement>('.lift-lane')!
+  let touchLiftDown = false
+  const releaseLift = () => {
+    touchLiftDown = false
+    liftButton.classList.remove('on')
+  }
+  liftButton.addEventListener('pointerdown', (event) => {
+    capture(liftButton, event.pointerId)
+    touchLiftDown = true
+    liftButton.classList.add('on')
+  })
+  liftButton.addEventListener('pointerup', releaseLift)
+  liftButton.addEventListener('pointercancel', releaseLift)
+  liftButton.addEventListener('contextmenu', (event) => event.preventDefault())
+
   const markerButton = layer.querySelector<HTMLButtonElement>('.marker')!
   const releaseMarker = () => {
     touchMarkerDown = false
@@ -354,6 +374,13 @@ export function createControls(root: HTMLElement): Controls {
     },
     get bodyWeight() {
       return twoStick.weight
+    },
+    setLiftLane(inLane) {
+      layer.classList.toggle('lane', inLane)
+      if (!inLane) releaseLift()
+    },
+    liftHeld() {
+      return pad.skip || keys.has('Enter') || keys.has('NumpadEnter') || touchLiftDown
     },
     setRiding(next) {
       if (next === riding) return

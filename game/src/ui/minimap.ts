@@ -12,6 +12,8 @@ export function createMinimap(
   options?: {
     runs?: readonly Run[]
     parks?: readonly ParkSite[]
+    /** Lift lanes on the traverses (world/skipLanes.ts), drawn as blue dots. */
+    liftLanes?: readonly { points: readonly { x: number; z: number }[] }[]
     onTrip?: (selection: Exclude<TrailSelection, null>) => void
   },
 ) {
@@ -72,6 +74,18 @@ export function createMinimap(
       bg.stroke()
     }
     bg.setLineDash([])
+    // Lift lanes: a blue dot with a white ring where each one starts.
+    for (const lane of options?.liftLanes ?? []) {
+      const p = lane.points[Math.floor(lane.points.length / 2)]
+      if (!p) continue
+      bg.beginPath()
+      bg.arc(p.x, p.z, 26, 0, Math.PI * 2)
+      bg.fillStyle = '#1aa3ff'
+      bg.fill()
+      bg.lineWidth = 8
+      bg.strokeStyle = '#ffffff'
+      bg.stroke()
+    }
   }
 
   bg.fillStyle = '#e8eef2'
