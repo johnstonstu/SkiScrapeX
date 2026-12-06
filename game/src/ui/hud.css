@@ -513,3 +513,22 @@ body.hud-enter :is(#hud, #buttons, #map-panel, #speedo, #touch) { animation: hud
 @keyframes marker-wash { 0% { opacity: 1; } 100% { opacity: 0; } }
 /* A coach tip owns the top centre: the marker note and ring drop to just above the control prompt. */
 body:has(#coach:not([hidden])) #marker-note, body:has(#coach:not([hidden])) #marker-hold { top: auto; bottom: calc(var(--safe-b) + 4.6rem); }
+
+/* Lift lane on a traverse: which button to hold, filling as it is held. */
+#lift-lane {
+  position: fixed; z-index: 4; left: 50%; top: calc(var(--safe-t) + 4.6rem); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 1rem 0.45rem 0.6rem; white-space: nowrap;
+  background: linear-gradient(90deg, rgba(26, 163, 255, 0.55) calc(var(--hold, 0) * 100%), rgba(8, 18, 28, 0.66) 0);
+  border: 1px solid rgba(26, 163, 255, 0.8); border-radius: 999px; pointer-events: none;
+  animation: marker-in var(--slow) var(--ease);
+}
+#lift-lane[hidden] { display: none; }
+#lift-lane .lane-glyph {
+  display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%;
+  background: #1aa3ff; color: #fff; font-size: 1rem; font-weight: 800;
+}
+#lift-lane .lane-text { display: grid; line-height: 1.15; }
+#lift-lane strong { font-size: 0.9rem; font-weight: 650; }
+#lift-lane small { font-size: 0.72rem; opacity: 0.85; }
+#lift-lane.holding { border-color: #fff; }
+body:has(#coach:not([hidden])) #lift-lane { top: auto; bottom: calc(var(--safe-b) + 4.6rem); }

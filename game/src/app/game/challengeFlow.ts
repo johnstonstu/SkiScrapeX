@@ -373,23 +373,29 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     }
     if (game.challenge.kind === 'free' && game.session.stats.time > 10) {
       const lift = liftAtBottom(world.resort, game.skier.x, game.skier.z, 24)
-      if (lift) {
-        tricks.bankNow()
-        const time = game.session.total
-        // The lap is filed under the run it was mostly skied on, not the one the chair pointed at.
-        const name = game.goals?.lapRun() ?? game.course?.startRun?.name ?? 'Apex'
-        const record = !bests[name] || time < bests[name]
-        if (record) bests[name] = time
-        // Free-ski trick points count too: the best lap score is kept.
-        const points = tricks.total
-        const pointsRecord = points > 0 && points > (bests[LAP_POINTS] ?? 0)
-        if (pointsRecord) bests[LAP_POINTS] = points
-        if (record || pointsRecord) writeJson(KEYS.bests, bests)
-        game.goals?.freeRun(game.session)
-        showRunCard(name, time, record, pointsRecord, game.goals?.lapStoke() ?? 0)
-        transition(`${name}\n${formatTime(time)}${record ? ' · best!' : ''}`, 1.8, () => startRide(lift))
-      }
+      if (lift) endLap(() => startRide(lift))
     }
+  }
+
+  /**
+   * A free-ski lap ends (at a lift's bottom station, or in a lift lane): bank the
+   * tricks, file the time and points, show the run card, then `next` after the fade.
+   */
+  function endLap(next: () => void, seconds = 1.8) {
+    tricks.bankNow()
+    const time = game.session.total
+    // The lap is filed under the run it was mostly skied on, not the one the chair pointed at.
+    const name = game.goals?.lapRun() ?? game.course?.startRun?.name ?? 'Apex'
+    const record = !bests[name] || time < bests[name]
+    if (record) bests[name] = time
+    // Free-ski trick points count too: the best lap score is kept.
+    const points = tricks.total
+    const pointsRecord = points > 0 && points > (bests[LAP_POINTS] ?? 0)
+    if (pointsRecord) bests[LAP_POINTS] = points
+    if (record || pointsRecord) writeJson(KEYS.bests, bests)
+    game.goals?.freeRun(game.session)
+    showRunCard(name, time, record, pointsRecord, game.goals?.lapStoke() ?? 0)
+    transition(`${name}\n${formatTime(time)}${record ? ' · best!' : ''}`, seconds, next)
   }
 
   /** Back to free skiing from wherever the skier is. */
@@ -443,6 +449,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     setFreeSki,
     startChallenge,
     startHere,
+    endLap,
     /** The results card's "Keep skiing", from the pause key. */
     dismissResults: () => resultsNext?.(),
   }
