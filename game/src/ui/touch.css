@@ -89,3 +89,14 @@ body:not(.hud-min) #touch .marker { right: calc(var(--safe-r) + 8.3rem); }
 body.touch:not(.pad-navigation) #btn-skip { display: none; }
 /* Left-thumb layout: the controls prompt moves to the steering side's corner, off Jump. */
 body.hud-min.touch:has(#touch.left-hand) #help { left: auto; right: var(--safe-r); text-align: right; }
+
+/* Lift lane: a Lift button above Jump, only while in a lane. Hold it to ride Quickdraw up. */
+#touch .lift-lane {
+  position: absolute; right: calc(var(--edge-x) + var(--jump) * 0.1); bottom: calc(var(--edge-b) + var(--jump) * 2.1);
+  min-width: 4.4rem; height: 2.9rem; border-radius: 1.45rem; padding: 0 0.8rem; pointer-events: auto; touch-action: none;
+  display: none; align-items: center; justify-content: center; gap: 0.35rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.6); color: #fff; font-weight: 700; background: rgba(11, 111, 184, 0.78);
+}
+#touch.lane:not(.riding) .lift-lane { display: flex; }
+#touch .lift-lane.on { background: #1aa3ff; border-color: #fff; }
+#touch.left-hand .lift-lane { right: auto; left: calc(var(--edge-x) + var(--jump) * 0.1); }

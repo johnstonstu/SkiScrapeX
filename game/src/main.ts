@@ -102,6 +102,8 @@ import { createRenderer, fitToWindow, nextPaint, recompileMaterials, warmShaders
 import { createMarker, dropRefusal, type SessionMarker } from './app/sessionMarker'
 import { createMarkerFlag } from './render/markerFlag'
 import { createMarkerHud } from './ui/markerHud'
+import { createLiftLaneHud } from './ui/liftLaneHud'
+import { SKIP_LANE, createLaneHold, laneAt, type SkipLane } from './world/skipLanes'
 import { createLegsHud } from './ui/legsHud'
 import type { Spawn } from './sim/slopes'
 import './ui/hudMinimal.css'
@@ -188,6 +190,7 @@ const landingMarker = createLandingMarker()
 let sessionMarker: SessionMarker | null = null
 const markerFlag = createMarkerFlag(scene)
 const markerHud = createMarkerHud(document.body)
+const liftLaneHud = createLiftLaneHud(document.body)
 const legsHud = createLegsHud(document.body)
 scene.add(landingMarker.object)
 const sunFocus = new THREE.Vector3()
@@ -691,6 +694,7 @@ function startApex(world: World, scenery?: SceneryAssets) {
   minimap = createMinimap(ui.map, ui.mapLocation, apex.surface.runNameAt, { width: grid.width, depth: grid.depth, resort, hillshade: world.hillshade }, {
     runs: mapRuns,
     parks: apex.parkSites,
+    liftLanes: apex.stage.liftLanes,
     onTrip: tripTrail,
   })
   const selectTrail = (selection: TrailSelection) => {
@@ -1225,6 +1229,7 @@ let offLift = Infinity
 function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps: number; pose: SkierPose } {
   let steps = 0
   offLift = game.ride ? 0 : offLift + dt
+  laneNow = null
   game.stage.advanceLifts?.(dt, game.ride && input.tuck ? game.ride.lift.id : undefined, game.ride ? { liftId: game.ride.lift.id, s: game.ride.s } : null)
   let pose: SkierPose = 'ski'
   if (game.ride) {
@@ -1287,8 +1292,30 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     flow.coachTips()
     flow.checkEvents()
     stepHillStarts(dt)
+    stepLiftLanes(dt)
   }
   return { steps, pose }
+}
+
+/** Lift lanes on the traverses: hold Skip in one and the lap ends, then Quickdraw a few seconds from the top. */
+const laneHold = createLaneHold()
+let laneNow: SkipLane | null = null
+function stepLiftLanes(dt: number) {
+  const lanes = game.stage.liftLanes
+  const free = game.challenge.kind === 'free' && !game.ride && !game.pause && !game.tutorialLine && !coach.active && game.skier.mode !== 'crashed'
+  laneNow = free && lanes?.length ? laneAt(lanes, game.skier.x, game.skier.z) : null
+  if (!laneHold.update(dt, Boolean(laneNow), controls.liftHeld())) return
+  const lift = game.stage.world?.resort.lifts.find((l) => l.name === SKIP_LANE.lift)
+  if (!lift) return
+  laneNow = null
+  sound.ui('select')
+  controls.rumble(0.3, 0.2, 120)
+  flow.endLap(() => lifts.arriveNearTop(lift), 1.4)
+}
+
+/** The Skip button's name for the input in use. */
+function liftKey(): string {
+  return controls.gamepad ? (padFamily(controls.padId) === 'ps' ? '○' : 'B') : controls.touch ? 'Lift' : 'Enter'
 }
 
 /** Start wands on the hill: stop above one and push through it to start that run. */
@@ -1425,6 +1452,8 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   markerFlag.update(dt, game.skier.x, game.skier.z, camera.position, sessionMarker?.stage === game.stage)
   controls.setRiding(Boolean(game.ride))
   markerHud.update(game.ride || game.challenge.kind !== 'free' ? 0 : controls.markerProgress())
+  controls.setLiftLane(Boolean(laneNow))
+  liftLaneHud.update(Boolean(laneNow) && ui.titleScreen.hidden, laneHold.progress, liftKey())
   updatePocket()
   hudLayout.update(performance.now())
   perf.begin()
