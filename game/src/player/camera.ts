@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { SampleTerrain, SkiState, TrickEvent } from '../sim'
-import { createFollowCamera, type CameraStyle } from './followCamera'
-import { FIRST_PERSON, createFirstPersonView, createGlance, firstPersonFov, levelShare, type FirstPersonInput } from './firstPersonView'
+import { createFollowCamera, speedLens, type CameraStyle } from './followCamera'
+import { FIRST_PERSON, createFirstPersonView, createGlance, firstPersonFov, firstPersonSpeedFov, levelShare, type FirstPersonInput } from './firstPersonView'
 
 export { followHeading, steadyHeading, type CameraStyle } from './followCamera'
 
@@ -93,7 +93,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
 
   const applyFov = () => {
     if (mode === 'first' && !wipeout) {
-      camera.fov = firstPersonFov(camera.aspect)
+      camera.fov = Math.min(FIRST_PERSON.maxFov + FIRST_PERSON.speedFov, firstPersonFov(camera.aspect) + speedFov)
     } else if (mode === 'follow') {
       camera.fov = baseFov + speedFov + lens
     } else {
@@ -228,10 +228,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         return
       }
       // Sense of speed: widen FOV from about 10 m/s, more in a tuck; gated with shake / reduced motion.
-      const wantFov =
-        mode === 'follow' && shake > 0 && !motion.matches
-          ? THREE.MathUtils.clamp((state.speed - 10) / 20, 0, 1) * (state.tuck ? 12 : 10)
-          : 0
+      const lively = shake > 0 && !motion.matches
+      const wantFov = !lively ? 0 : mode === 'follow' ? speedLens(state.speed, state.tuck) : mode === 'first' && !wipeout ? firstPersonSpeedFov(state.speed) : 0
       speedFov = snap ? wantFov : THREE.MathUtils.lerp(speedFov, wantFov, 1 - Math.exp(-2.2 * dt))
       lens = snap || Math.abs(lens) < 0.05 ? 0 : lens * Math.exp(-2.4 * dt)
       applyFov()
