@@ -21,6 +21,7 @@ Stu (2026-12-03): on the regular controls the park still felt "a little kind of 
 - **Grab changes count.** Two or more grabs in one air are named in order ("Mute to Safety", "Nose to Tail Grab") and each change adds 150 points to the grabs' time. A tap of another grab on the way is not a change.
 - **Snowboard grabs go by their snowboard names.** On a board the right hand's grabs were called by their ski names. The right hand alone is now a Stalefish (the back hand on the heel edge) and with up an Indy (the back hand on the toe edge between the feet), where skis keep Safety and Critical. Every grab name was checked against ski and snowboard trick glossaries; the rest hold up on both. The pause guide says so.
 - **Steer + body's landing assist is smooth.** It still brings the rotation round to the nearest landable angle in the last moments, but changes the rate no faster than 60 radians per second squared instead of in one step.
+- **A park's finish line shows only on that park's run.** Stu (2026-12-03): the chequered lines and FINISH boards were on the snow all the time, in free ski too. Now a park's line and boards appear when you start a run in that park (Park mode, or a park attack from its start wand) and go when you leave it. Free skiing through a park shows none, and neither does the park next door's.
 
 ### Rider
 - Crouched with a direction held, the shoulders wind against the spin to come, and unwind into it at the lip.

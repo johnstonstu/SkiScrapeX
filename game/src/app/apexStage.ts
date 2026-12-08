@@ -265,6 +265,9 @@ export function buildApexStage(
   /** An event's own terrain (the mogul comp), laid over everything while it runs. */
   let eventLayer: Parameters<NonNullable<Stage['setEventTerrain']>>[0] = null
   let parkView: ReturnType<typeof createParkView> | null = null
+  /** The park whose run is on, by name: only its finish line shows (`Stage.showParkFinish`). */
+  let finishFor: string | null = null
+  let finishSites: string[] = []
   let stage: Stage | null = null
   const rebuildParks = () => {
     const perSite = parkSites.map((site) => placeFeatures(site, site.layout, grid.heightAt))
@@ -283,8 +286,13 @@ export function buildApexStage(
       return { name: site.name, layout: LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout, ...spot }
     })
     // Each park's finish line, stopped short of the trees at either end.
-    const finishes = parkSites.flatMap((site, i) => parkFinishSpot(site, perSite[i]) ?? []).map((finish) => trimFinish(finish, (x, z, room) => Boolean(trunks.hit(x, z, room))))
-    parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4, finishes)
+    const found = parkSites.flatMap((site, i) => {
+      const finish = parkFinishSpot(site, perSite[i])
+      return finish ? [{ site: site.name, finish: trimFinish(finish, (x, z, room) => Boolean(trunks.hit(x, z, room))) }] : []
+    })
+    finishSites = found.map((f) => f.site)
+    parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4, found.map((f) => f.finish))
+    parkView.showFinish(finishFor === null ? -1 : finishSites.indexOf(finishFor))
     scene.add(parkView.object)
     if (stage) stage.env.rails = overlay.rails
   }
@@ -335,6 +343,10 @@ export function buildApexStage(
     snowDeform: { stamper, patch: snowPatch },
     setEventTerrain(layer) {
       eventLayer = layer
+    },
+    showParkFinish(siteName) {
+      finishFor = siteName
+      parkView?.showFinish(siteName === null ? -1 : finishSites.indexOf(siteName))
     },
     setRaceTrack(next) {
       track = next ? trackMask(next.line, next.halfWidth) : null

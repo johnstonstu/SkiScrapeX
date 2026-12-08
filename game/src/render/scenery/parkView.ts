@@ -23,6 +23,10 @@ export function createParkView(
   group.name = 'park'
   const disposables: { dispose(): void }[] = []
   const boards: THREE.Group[] = []
+  /** Each finish's line and its two boards, hidden until that park's run is on (`showFinish`). */
+  const finishParts: THREE.Object3D[][] = finishes.map(() => [])
+  const finishBoards = new Map<THREE.Object3D, number>()
+  let finishShown = -1
   const face = new THREE.PlaneGeometry(1, 1)
   const signPost = new THREE.BoxGeometry(0.057, 1, 0.11)
   const left = signPost.clone().translate(-0.37, 0, 0)
@@ -37,7 +41,7 @@ export function createParkView(
     const ground = baseHeight(x, z)
     if (!Number.isFinite(ground)) {
       texture.dispose()
-      return
+      return null
     }
     const paint = new THREE.MeshBasicMaterial({ map: texture })
     const width = entrance ? 4.2 : 3.4
@@ -59,6 +63,7 @@ export function createParkView(
     group.add(board)
     boards.push(board)
     disposables.push(texture, paint)
+    return board
   }
   // Shaped park snow: groomed look, and no rock on the steep side walls.
   const snow = new SnowMaterial({
@@ -95,34 +100,46 @@ export function createParkView(
     group.add(mesh)
   }
   for (const spot of rowSignSpots(overlay.features)) addSign(rowSignTexture(spot), spot.x, spot.z, spot.yaw)
-  // The finish (Stu, 2026-12-02): a chequered line across the snow where a park run ends, with a board at each end of it.
-  const finishLines = finishGeometry(finishes, overlay, baseHeight)
-  if (finishLines) {
-    const paint = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-    // The hill is drawn coarser than it is ridden (5 m or 10 m triangles far off, on phones everywhere), and in a
-    // dip that mesh lies above the true snow and buried the paint. So the paint is depth tested as if it lay a few
-    // percent of its distance nearer the camera: nothing up close, enough at range to clear the coarse mesh.
-    paint.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <project_vertex>',
-        `#include <project_vertex>
+  // The finish (Stu, 2026-12-02): a chequered line across the snow where a park run ends, with a board at each end of
+  // it. It is there only while that park's run is on (Stu, 2026-12-03): free skiing past a park shows none.
+  let finishPaint: THREE.MeshBasicMaterial | null = null
+  finishes.forEach((finish, i) => {
+    const line = finishGeometry(finish, overlay, baseHeight)
+    if (line) {
+      if (!finishPaint) {
+        finishPaint = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+        // The hill is drawn coarser than it is ridden (5 m or 10 m triangles far off, on phones everywhere), and in a
+        // dip that mesh lies above the true snow and buried the paint. So the paint is depth tested as if it lay a few
+        // percent of its distance nearer the camera: nothing up close, enough at range to clear the coarse mesh.
+        finishPaint.onBeforeCompile = (shader) => {
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <project_vertex>',
+            `#include <project_vertex>
         vec4 finishPulled = projectionMatrix * vec4(mvPosition.xyz * ${(1 - FINISH_PAINT.pull).toFixed(3)}, 1.0);
         gl_Position.z = finishPulled.z / finishPulled.w * gl_Position.w;`,
-      )
+          )
+        }
+        disposables.push(finishPaint)
+      }
+      const mesh = new THREE.Mesh(line, finishPaint)
+      mesh.name = 'park-finish'
+      mesh.renderOrder = 1
+      mesh.visible = false
+      disposables.push(line)
+      group.add(mesh)
+      finishParts[i].push(mesh)
     }
-    const mesh = new THREE.Mesh(finishLines, paint)
-    mesh.name = 'park-finish'
-    mesh.renderOrder = 1
-    disposables.push(finishLines, paint)
-    group.add(mesh)
-  }
-  for (const finish of finishes) {
     // Facing up the hill, toward the rider coming down.
     const yaw = Math.atan2(-finish.dirX, -finish.dirZ)
     for (const across of [finish.left - FINISH_BOARD.outside, finish.right + FINISH_BOARD.outside]) {
-      addSign(finishSignTexture(), finish.x - finish.dirZ * across, finish.z + finish.dirX * across, yaw, true)
+      const board = addSign(finishSignTexture(), finish.x - finish.dirZ * across, finish.z + finish.dirX * across, yaw, true)
+      if (!board) continue
+      board.name = 'park-finish-board'
+      board.visible = false
+      finishBoards.set(board, i)
+      finishParts[i].push(board)
     }
-  }
+  })
 
   const metal = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, metalness: 0.85, roughness: 0.3 })
   const post = new THREE.MeshStandardMaterial({ color: 0x2b2f35, metalness: 0.4, roughness: 0.6 })
@@ -157,7 +174,15 @@ export function createParkView(
     object: group,
     /** Near-course signage stays in the scene without drawing the whole run at once. */
     update(camera: THREE.Vector3) {
-      for (const board of boards) board.visible = board.position.distanceToSquared(camera) < 105 ** 2
+      for (const board of boards) {
+        const finish = finishBoards.get(board)
+        board.visible = (finish === undefined || finish === finishShown) && board.position.distanceToSquared(camera) < 105 ** 2
+      }
+    },
+    /** Show one finish (its place in `finishes`) and hide the rest; -1 hides them all, as in free skiing. */
+    showFinish(index: number) {
+      finishShown = index
+      finishParts.forEach((parts, i) => parts.forEach((part) => (part.visible = i === index)))
     },
     dispose() {
       for (const item of disposables) item.dispose()
@@ -346,37 +371,35 @@ export const FINISH_PAINT = { square: 1.2, edge: 0.35, lift: 0.12, parkLift: 0.0
 const FINISH_DARK = [0.07, 0.08, 0.1] as const
 const FINISH_RED = [0.85, 0.15, 0.17] as const
 
-/** Every park's finish line as one mesh: a chequered band across the snow between two red edges. */
-function finishGeometry(finishes: readonly ParkFinish[], overlay: ParkOverlay, baseHeight: (x: number, z: number) => number) {
+/** A park's finish line: a chequered band across the snow between two red edges. */
+function finishGeometry(f: ParkFinish, overlay: ParkOverlay, baseHeight: (x: number, z: number) => number) {
   const positions: number[] = []
   const colors: number[] = []
   const indices: number[] = []
   const { square, edge } = FINISH_PAINT
-  for (const f of finishes) {
-    const point = (along: number, across: number) => {
-      const x = f.x + f.dirX * along - f.dirZ * across
-      const z = f.z + f.dirZ * along + f.dirX * across
-      const fill = overlay.heightAt(x, z)
-      const lift = FINISH_PAINT.lift + (FINISH_PAINT.parkLift - FINISH_PAINT.lift) * Math.min(1, Math.max(0, fill) / 0.5)
-      return [x, baseHeight(x, z) + fill + lift, z] as const
+  const point = (along: number, across: number) => {
+    const x = f.x + f.dirX * along - f.dirZ * across
+    const z = f.z + f.dirZ * along + f.dirX * across
+    const fill = overlay.heightAt(x, z)
+    const lift = FINISH_PAINT.lift + (FINISH_PAINT.parkLift - FINISH_PAINT.lift) * Math.min(1, Math.max(0, fill) / 0.5)
+    return [x, baseHeight(x, z) + fill + lift, z] as const
+  }
+  const quad = (u0: number, u1: number, v0: number, v1: number, color: readonly [number, number, number]) => {
+    const k = positions.length / 3
+    for (const [u, v] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]] as const) {
+      positions.push(...point(u, v))
+      colors.push(...color)
     }
-    const quad = (u0: number, u1: number, v0: number, v1: number, color: readonly [number, number, number]) => {
-      const k = positions.length / 3
-      for (const [u, v] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]] as const) {
-        positions.push(...point(u, v))
-        colors.push(...color)
-      }
-      indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
-    }
-    // The band starts on the finish and runs down the hill from it: crossing its top edge ends the run.
-    const count = Math.max(2, Math.round((f.right - f.left) / square))
-    const wide = (f.right - f.left) / count
-    for (let i = 0; i < count; i++) {
-      const v0 = f.left + i * wide
-      quad(0, edge, v0, v0 + wide, FINISH_RED)
-      quad(edge + square * 2, edge * 2 + square * 2, v0, v0 + wide, FINISH_RED)
-      for (let row = 0; row < 2; row++) if ((i + row) % 2 === 0) quad(edge + row * square, edge + (row + 1) * square, v0, v0 + wide, FINISH_DARK)
-    }
+    indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
+  }
+  // The band starts on the finish and runs down the hill from it: crossing its top edge ends the run.
+  const count = Math.max(2, Math.round((f.right - f.left) / square))
+  const wide = (f.right - f.left) / count
+  for (let i = 0; i < count; i++) {
+    const v0 = f.left + i * wide
+    quad(0, edge, v0, v0 + wide, FINISH_RED)
+    quad(edge + square * 2, edge * 2 + square * 2, v0, v0 + wide, FINISH_RED)
+    for (let row = 0; row < 2; row++) if ((i + row) % 2 === 0) quad(edge + row * square, edge + (row + 1) * square, v0, v0 + wide, FINISH_DARK)
   }
   if (!indices.length || positions.some((n) => !Number.isFinite(n))) return null
   const geometry = new THREE.BufferGeometry()
