@@ -209,3 +209,43 @@ describe('day ticket picks', () => {
     expect(ticketHtml(ticket, 0)).not.toContain('<button')
   })
 })
+
+describe('a new rider gets goals they can reach (1.0 fun review, 2026-12-08)', () => {
+  it('the first run goal of a new save is a run by the chair they arrive on', () => {
+    const runs = [
+      { name: 'Motherlode', length: 700, difficulty: 'easy', skied: false },
+      { name: 'Juniper', length: 923, difficulty: 'intermediate', skied: false },
+      { name: 'Ridge Run', length: 800, difficulty: 'easy', skied: false },
+    ]
+    for (let seed = 1; seed < 30; seed++) {
+      const goal = makeGoal('run', ctx({ runs, home: new Set(['Juniper']), first: true }), seeded(seed))!
+      expect(goal.text).toBe('Ski Juniper')
+    }
+    // Later goals roam the whole mountain again.
+    const later = new Set<string>()
+    for (let seed = 1; seed < 30; seed++) later.add(makeGoal('run', ctx({ runs, home: new Set(['Juniper']) }), seeded(seed))!.text)
+    expect(later.size).toBeGreaterThan(1)
+    // No fitting run by the chair: any fresh run.
+    expect(makeGoal('run', ctx({ runs, home: new Set(['Gunbarrel']), first: true }), seeded(3))).not.toBeNull()
+  })
+
+  it('a Greenhorn is not sent for a medal on an Apex event or a black run', () => {
+    const challenges = [
+      { id: 'event:apex-downhill', name: 'Apex Downhill', medal: null },
+      { id: 'time:Gunbarrel', name: 'Gunbarrel timed run', medal: null, difficulty: 'expert' },
+      { id: 'time:Juniper', name: 'Juniper timed run', medal: null, difficulty: 'intermediate' },
+      { id: 'park:Claim Jumper:park', name: 'Claim Jumper park', medal: null },
+    ]
+    const dealt = (rank: number) => {
+      const ids = new Set<string>()
+      for (let seed = 1; seed < 60; seed++) {
+        const goal = makeGoal('medal', ctx({ rank, challenges }), seeded(seed))!
+        if (goal.spec.kind === 'medal') ids.add(goal.spec.id)
+      }
+      return ids
+    }
+    expect([...dealt(0)].sort()).toEqual(['park:Claim Jumper:park', 'time:Juniper'])
+    expect(dealt(1).has('event:apex-downhill')).toBe(true)
+    expect(dealt(3).has('time:Gunbarrel')).toBe(true)
+  })
+})

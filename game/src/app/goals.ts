@@ -33,7 +33,7 @@ import { AREAS, AREA_BONUS, areaOfLine } from '../world/areas'
 import { UNLOCKS, awardMedal, readProgress, recordBest, skiedRuns, unlockedIds, writeProgress } from './progress'
 import { createTargetBook } from './targets'
 import { STOKE, backfillStoke, formatStoke, medalStoke, rankOf } from './stoke'
-import { dayOf, dealDaily, emptyTicket, fillTicket, ticketEvent, type DealContext, type Goal, type GoalEvent } from './ticket'
+import { dayOf, dealDaily, emptyTicket, fillTicket, nextGoal, ticketEvent, type DealContext, type Goal, type GoalEvent } from './ticket'
 import type { TrickEvent } from '../sim'
 import type { Challenge, Session } from './session'
 import type { Stage } from './stage'
@@ -66,9 +66,20 @@ const PUSH_OFF_SPEED = 5
 const COURSE_LANE = 10
 /** Timed runs shorter than this are listed after the main ones, metres. */
 const MINOR_LENGTH = 300
+/** A run starting this close to the top of Quickdraw can be the first goal of a new save, metres. */
+const HOME_RADIUS = 350
+/** Seconds a goal, rank or run message stays up before the next one may replace it. */
+const NEWS_HOLD = 2.6
 
 /** The park the aerials event uses, switched to its aerial layout while it runs. */
 const AERIAL_SITE = 'Aerial Site'
+
+/** A line for the HUD card. `seconds`: how long it stays up when it needs longer than a trick card. */
+export interface News {
+  title: string
+  detail: string
+  seconds?: number
+}
 
 /** Somewhere a day ticket goal can be gone to: a challenge to start, the top of a run, or a park to drop into. */
 export type GoalDestination =
@@ -190,6 +201,12 @@ export function createGoals(options: {
   )
   /** Timed runs worth a trip: the Run of the Day and medal goals pick from these. */
   const featuredTimed = timedRuns.filter((run) => !/^(Unnamed|Unmapped)/.test(run.name) && polylineLength(mainLine(run)) >= 400)
+  /** Runs that start within a short glide of the chair a new rider arrives on (the first lift that is not a carpet or T-bar start). */
+  const homeRuns = (() => {
+    const lift = resort.lifts.find((l) => /quickdraw/i.test(l.name))
+    if (!lift) return new Set<string>()
+    return new Set(runs.filter((run) => Math.hypot(mainLine(run)[0][0] - lift.top[0], mainLine(run)[0][1] - lift.top[1]) < HOME_RADIUS).map((run) => run.name))
+  })()
   const dealContext = (): DealContext => {
     const skied = new Set(skiedRuns(progress, lengths, SKIED_SHARE))
     const medalOf = (id: string) => progress.medals[id] ?? null
@@ -198,10 +215,12 @@ export function createGoals(options: {
       runs: runs.filter((run) => lengths.has(run.name)).map((run) => ({ name: run.name, length: lengths.get(run.name)!, difficulty: run.difficulty, skied: skied.has(run.name) })),
       challenges: [
         ...events.map((course) => ({ id: `event:${course.def.id}`, name: course.def.name })),
-        ...slalomRuns.map((run) => ({ id: `slalom:${run.name}`, name: `${run.name} slalom` })),
+        ...slalomRuns.map((run) => ({ id: `slalom:${run.name}`, name: `${run.name} slalom`, difficulty: run.difficulty })),
         ...parkSites.map((site) => ({ id: `park:${site.name}:${site.layout}`, name: `${site.name} park` })),
-        ...featuredTimed.map((run) => ({ id: `time:${run.name}`, name: `${run.name} timed run` })),
+        ...featuredTimed.map((run) => ({ id: `time:${run.name}`, name: `${run.name} timed run`, difficulty: run.difficulty })),
       ].map((c) => ({ ...c, medal: medalOf(c.id) })),
+      home: homeRuns,
+      first: ticket.dealt === 0,
       nuggets: nuggets.filter((nugget) => !found.has(nugget.id) && nuggetNear.get(nugget.id)).map((nugget) => ({ id: nugget.id, near: nuggetNear.get(nugget.id)! })),
       parks: parkSites.length > 0,
     }
@@ -211,8 +230,19 @@ export function createGoals(options: {
     fillTicket(ticket, dealContext())
   }
   refreshTicket()
-  /** Messages waiting for the HUD: one is shown per frame. */
-  const news: { title: string; detail: string }[] = []
+  /**
+   * Messages waiting for the HUD. Each gets `NEWS_HOLD` seconds before the next: the HUD card
+   * shows one at a time, and a goal that tips the rank over used to wipe its own rank up a frame later.
+   */
+  const news: News[] = []
+  let newsHold = 0
+  const nextNews = (dt: number) => {
+    newsHold = Math.max(0, newsHold - dt)
+    if (newsHold > 0 || !news.length) return null
+    const next = news.shift()!
+    newsHold = next.seconds ? next.seconds + 0.4 : NEWS_HOLD
+    return next
+  }
   /** Stoke at the start of the lap or challenge, for "+N" on its card. */
   let stokeMark = progress.stoke
   let lastY = NaN
@@ -236,8 +266,9 @@ export function createGoals(options: {
     const done = ticketEvent(ticket, event)
     if (!done.length) return done
     for (const goal of done) {
-      addStoke(goal.stoke)
+      // The goal first, then the rank it earned.
       if (announce) news.push({ title: 'Goal done', detail: `${goal.text} · +${goal.stoke} Stoke` })
+      addStoke(goal.stoke)
     }
     refreshTicket()
     writeProgress(progress)
@@ -328,6 +359,19 @@ export function createGoals(options: {
         return site ? { kind: 'park', site } : null
       }
       return null
+    },
+    /**
+     * Tell the rider the one goal to go for (the lap card's "Next"), on the HUD. main.ts calls it
+     * once a visit, early in the first free-ski run: until then the ticket was only in the menus,
+     * and a new player skied their whole first lap without knowing there was anything to chase.
+     */
+    announceGoal(): boolean {
+      refreshTicket()
+      // Somewhere to ski to reads best as a first goal; otherwise the one closest to done.
+      const goal = ticket.goals.find((g) => g.spec.kind === 'run') ?? nextGoal(ticket)
+      if (!goal) return false
+      news.push({ title: goal === ticket.daily ? 'Day ticket' : 'Day ticket goal', detail: `${goal.text} · +${goal.stoke} Stoke · pause for more`, seconds: 5 })
+      return true
     },
     /** Stoke earned since the lap or challenge began. */
     lapStoke(): number {
@@ -525,16 +569,18 @@ export function createGoals(options: {
      * Per frame: background medal-time work, nugget animation, run coverage
      * and nugget pickups. Returns a message to show, if any.
      */
-    frame(skier: SkiState, dt: number, riding: boolean, camera: THREE.Vector3): { title: string; detail: string } | null {
+    frame(skier: SkiState, dt: number, riding: boolean, camera: THREE.Vector3): News | null {
       book.work(2)
       gatesView?.update(camera, dt)
       eventView?.update(camera, riding ? null : skier, dt)
       nuggetsView.update(dt)
       if (riding) {
         lastX = NaN
-        return news.shift() ?? null
+        return nextNews(dt)
       }
-      let message: { title: string; detail: string } | null = null
+      let message: News | null = null
+      /** News queued before this frame keeps its place; this frame's own message goes ahead of the rank up it caused. */
+      const queued = news.length
       if (skier.crashed > 0 && !wasCrashed) emit({ type: 'crash' })
       wasCrashed = skier.crashed > 0
       if (Number.isFinite(lastX)) {
@@ -586,8 +632,8 @@ export function createGoals(options: {
       }
       // Coverage saves every 200 m skied, so a closed tab loses little.
       if (unsaved > 200) commit(unlocked())
-      if (message) news.push(message)
-      return news.shift() ?? null
+      if (message) news.splice(queued, 0, message)
+      return nextNews(dt)
     },
 
     /** Score a finished (or abandoned) challenge, save it and build the results card. */
