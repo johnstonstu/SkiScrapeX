@@ -255,8 +255,9 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
       if (name === 'Claim Jumper') expect(mean(after.seen)).toBeGreaterThan(mean(before.seen) + 0.15)
       // The lift and the tilt toward the landing are deliberate moves; past those it is no twitchier than before.
       // (Claim Jumper's Mega table since 2026-12-02: a 40 m deck, so the tilt toward its landing is a bigger move; 0.03° slack.
-      // Ridden from Rookie's Trail as in the game since 2026-12-06, 0.62° against 0.49°: 0.05° slack there.)
-      expect(after.twitch).toBeLessThan(before.twitch * 1.2 + (name === 'Claim Jumper' ? 0.05 : 0.03))
+      // Ridden from Rookie's Trail as in the game since 2026-12-06, 0.62° against 0.49°: 0.05° slack there.
+      // 2026-12-08: the camera sits closer on the trail in (FOLLOW.lead) and draws back for the park, 0.65°: 0.07°.)
+      expect(after.twitch).toBeLessThan(before.twitch * 1.2 + (name === 'Claim Jumper' ? 0.07 : 0.03))
       expect(after.clear).toBeGreaterThan(2)
       expect(Math.max(...after.rider)).toBeLessThan(HALF_FOV - 4)
       expect(Math.min(...after.rider)).toBeGreaterThan(-HALF_FOV + 8)
@@ -293,10 +294,13 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
       let step = 0, frames = 0, t = 0
       rideAcross(world, site, 'Mega table', cut, {
         after: 0.5,
-        onStep: (s, terrain, _features, phase) => {
+        onStep: (s, terrain, features, phase) => {
           t += FIXED_DT
           if (step++ % 2) return
-          const f = rig(s, terrain, FRAME, frames++ === 0, null)
+          // The feature ahead, as the game hands it to the camera (main.ts).
+          const planar = Math.hypot(s.vx, s.vz)
+          const hint = s.grounded && planar > 3 ? approachAim(features, [], s.x, s.z, s.vx / planar, s.vz / planar, 40) : null
+          const f = rig(s, terrain, FRAME, frames++ === 0, hint ? { x: hint.x, z: hint.z, strength: 0.14, distance: hint.distance, jump: hint.kind === 'jump' } : null)
           yaw.push({ t, v: Math.atan2(-(f.lookX - f.x), f.lookZ - f.z) * 57.2958, phase })
         },
       })

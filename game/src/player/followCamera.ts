@@ -58,7 +58,27 @@ export const FOLLOW = {
   hopSeconds: 0.22,
   /** How fast the camera closes on its spot, 1/s. */
   rate: 6,
-} as const
+  /**
+   * Share of the camera's steady trail behind its spot that is taken out, over the snow (not in height).
+   * A camera easing at `rate` trails a rider at a held speed by speed / rate metres: 2.8 m at 60 km/h and
+   * 5.6 m at 120, on top of `backPerSpeed`, so the rider was half the size at 120 km/h that they were at
+   * 30 (tuning/speedSense.test.ts). With the trail taken out the distance is what `back` says at any held
+   * speed, and the camera still falls behind for a moment when the rider speeds up, and closes when they slow.
+   * The height keeps its trail: down a steep run that is what holds the camera up off the slope behind.
+   * So do a park line (a feature within 40 m ahead) and any air: the park framing is as it was.
+   */
+  lead: 1,
+  /** How fast the lead takes up a change of speed or direction, 1/s. */
+  leadSettle: 3,
+}
+
+/**
+ * Degrees the follow lens opens with speed (m/s): from about 36 km/h, full by 108, a little more in a tuck.
+ * Here, not in camera.ts, so it can be measured with the framing (tuning/speedSense.test.ts).
+ */
+export function speedLens(speed: number, tuck: boolean): number {
+  return clamp((speed - 10) / 20, 0, 1) * (tuck ? 12 : 10)
+}
 
 export interface FollowOptions {
   style: CameraStyle
@@ -124,6 +144,10 @@ export function createFollowCamera() {
   let leanX = 0, leanY = 0, leanZ = 0
   /** Metres the look is drawn sideways toward a park feature. */
   let side = 0
+  /** The rider's velocity over the snow as the lead sees it, eased. */
+  let leadX = 0, leadZ = 0
+  /** 0..1: a park feature is ahead (eased; held through the air). */
+  let feature = 0
 
   /** Where a rider in the air comes down: a ballistic arc against the terrain, a few seconds out. */
   const predictLanding = (state: SkiState, sampleTerrain: SampleTerrain) => {
@@ -236,15 +260,26 @@ export function createFollowCamera() {
       } else {
         reach = back
       }
-      const wantX = state.x + Math.sin(heading) * back
-      const wantZ = state.z - Math.cos(heading) * back
+      const rate = options.rate ?? FOLLOW.rate
+      // Ahead of its spot by what it would trail at this speed, so at a held speed it sits on the spot.
+      // From the speed over the last moment, not this frame's: a lip, a landing or a mogul face turns the velocity at once.
+      const settle = snap ? 1 : toward(FOLLOW.leadSettle, dt)
+      // Not with a park feature ahead or in the air: there the camera keeps its trail, drawn back to take in
+      // the feature, the lip and the landing (the park framing is as it was before the lead).
+      if (snap) feature = aim ? 1 : 0
+      else if (state.grounded) feature = mix(feature, aim ? 1 : 0, toward(aim ? 2.5 : 1.2, dt))
+      const share = state.crashed > 0 ? 0 : 1 - Math.max(feature, air)
+      leadX = mix(leadX, state.vx * share, settle)
+      leadZ = mix(leadZ, state.vz * share, settle)
+      const wantX = state.x + Math.sin(heading) * back + (leadX * FOLLOW.lead) / rate
+      const wantZ = state.z - Math.cos(heading) * back + (leadZ * FOLLOW.lead) / rate
       let wantY = y + height
       const under = sampleTerrain(wantX, wantZ)
       if (under) {
         const smoothUnder = under.height - (under.mogulHeight ?? 0)
         wantY = Math.max(wantY, smoothUnder + height * FOLLOW.slopeClearance, under.height + FOLLOW.minClearance)
       }
-      const k = snap ? 1 : toward(options.rate ?? FOLLOW.rate, dt)
+      const k = snap ? 1 : toward(rate, dt)
       frame.x = mix(frame.x, wantX, k)
       frame.y = mix(frame.y, wantY, k)
       frame.z = mix(frame.z, wantZ, k)
