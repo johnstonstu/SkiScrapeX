@@ -26,6 +26,7 @@ import {
   predictLanding,
   lipAhead,
   throwSpin,
+  throwFlip,
   grabChain,
   mainGrab,
   predictRailAir,
@@ -196,6 +197,8 @@ export interface SkiState {
   windup: number
   /** Regular controls: seconds a direction has been held in the crouch (signed by it), fading once let go; sets the spin thrown at the lip (`throwSpin`). */
   windupHeld?: number
+  /** Regular controls: seconds forward or back has been held in the crouch (signed), pushed after the crouch began; sets the flip thrown with the pop (`throwFlip`). */
+  flipWind?: number
   /** Jump let go just before a lip: the pop waits for the lip until this time (`Feel.popBuffer`). */
   popQueued?: number
   /** How fast the skis are turning on the snow, rad/s (smoothed): carried a little into the air at takeoff (`FREESTYLE.carveCarry`). */
@@ -451,6 +454,11 @@ export function stepSkier(
       const dir = Math.abs(steer) > PHYSICS.steerDeadzone ? Math.sign(steer) : 0
       const held = state.windupHeld ?? 0
       state.windupHeld = dir === 0 ? held * Math.pow(0.96, dt * 120) : Math.sign(held) === dir ? held + dir * dt : dir * dt
+      // Forward or back pushed once crouched winds up a flip the same way (held from before, it is the tuck or the brake).
+      const wound = Math.abs(pitchIn) > FREESTYLE.pressThreshold && (state.pitchSince ?? Infinity) > (state.crouchSince ?? -Infinity) + 0.05
+      const way = wound ? Math.sign(pitchIn) : 0
+      const flipHeld = state.flipWind ?? 0
+      state.flipWind = way === 0 ? flipHeld * Math.pow(0.96, dt * 120) : Math.sign(flipHeld) === way ? flipHeld + way * dt : way * dt
     }
   }
   // Hands off the steering on a glide track, the skis follow the track round its bends (and ease
@@ -475,10 +483,14 @@ export function stepSkier(
   const lipIn = (jump || released || queued) && !takeOn
     ? lipAhead(sampleTerrain, state, { x: state.vx, y: state.vy, z: state.vz }, Math.max(FREESTYLE.windupLipTime, feel.popBuffer))
     : Infinity
+  const windLip = feel.carry && (jump || released || queued) && !state.legs && lipIn < FREESTYLE.windupLipTime
   let groundSteer = takeOn ? 0 : steer
+  let groundBrake = brake
   // The regular controls: a direction held winding up (more than a quick correction) is the spin, not a turn.
-  if (feel.carry && (jump || released || queued) && !state.legs && lipIn < FREESTYLE.windupLipTime) {
+  if (windLip) {
     groundSteer *= 1 - (1 - FREESTYLE.windupSteer) * Math.min(1, Math.abs(state.windupHeld ?? 0) / FREESTYLE.windupGrip)
+    // ...and back pushed in the crouch is the backflip being wound up, not the brake.
+    if (Math.abs(state.flipWind ?? 0) > 0.02) groundBrake = 0
   }
   let pop = released
   if (released && !takeOn && lipIn < feel.popBuffer) {
@@ -487,7 +499,7 @@ export function stepSkier(
   }
   const waiting = state.popQueued !== undefined
   const headingWas = state.heading
-  stepGround(state, groundSteer, brake, sampleTerrain, dt, env, pop, input.directionalSteering, input.legs?.pop, feel, lipIn)
+  stepGround(state, groundSteer, groundBrake, sampleTerrain, dt, env, pop, input.directionalSteering, input.legs?.pop, feel, lipIn)
   if (state.grounded) {
     const yaw = state.yawRate ?? 0
     state.yawRate = yaw + (wrapAngle(state.heading - headingWas) / dt - yaw) * Math.min(1, dt / 0.08)
@@ -524,6 +536,7 @@ export function stepSkier(
     state.popCharge = 0
     state.windup = 0
     state.windupHeld = 0
+    state.flipWind = 0
     state.crouchSince = undefined
   }
   finish(state, steer, brake)
@@ -967,7 +980,7 @@ function stepGround(
       state.vx = px
       state.vy = py
       state.vz = pz
-      beginAir(state, feel)
+      beginAir(state, feel, pop)
       if (state.air) {
         if (pop && popVec) state.air.popUp = Math.max(0, popVec.y)
         state.air.quick = hop180
@@ -1011,16 +1024,27 @@ function stepGround(
   state.offMap = false
 }
 
-function beginAir(state: SkiState, feel: Feel = FEEL.sim): void {
+function beginAir(state: SkiState, feel: Feel = FEEL.sim, popped = false): void {
   const travel = Math.atan2(-state.vx, state.vz)
   state.switchTakeoff = Math.abs(wrapAngle(state.heading - travel)) > Math.PI / 2
   state.air = newAir(state.windup)
   // The regular controls: the wind-up throws a spin by how long it was held, which rides on by itself,
   // and a carve into the lip twists it a little more (or less) its way.
-  if (feel.carry && !state.legs) state.air.spinRate = throwSpin(state.windupHeld ?? 0) + (state.yawRate ?? 0) * FREESTYLE.carveCarry
+  if (feel.carry && !state.legs) {
+    const thrown = throwSpin(state.windupHeld ?? 0)
+    state.air.spinRate = thrown + (state.yawRate ?? 0) * FREESTYLE.carveCarry
+    state.air.spinThrown = thrown !== 0
+    // A flip wound up goes with the pop (a spin wound up as well makes it a cork, by the sticks in the air).
+    const flip = thrown === 0 ? throwFlip(state.flipWind ?? 0) : 0
+    if (flip !== 0) {
+      if (popped) state.air.flipThrow = flip
+      else state.air.flipWound = flip
+    }
+  }
   state.popCharge = 0
   state.windup = 0
   state.windupHeld = 0
+  state.flipWind = 0
   state.sink = 0
 }
 
@@ -1052,9 +1076,11 @@ function stepAir(
         state.vy += lift
         air.popUp = (air.popUp ?? 0) + lift
         air.predictedFrom = -1
+        air.flipThrow = air.flipWound
       }
     }
     air.coyote = undefined
+    air.flipWound = undefined
   }
   const railAir = air.rail
   // Re-predict the landing a few times a second for the snap assist.
