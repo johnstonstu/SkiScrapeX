@@ -29,13 +29,15 @@
  *   <KIND>_<PARAM>=n  surface override, KIND in GROOMED|POWDER|ICE, PARAM in MU LATMAX MAXEDGE DEPTH VPLANE CHATTER WASHOUT
  *                     e.g. ICE_LATMAX=1.5 GROOMED_WASHOUT=5
  *   SKI_R SKI_F BOARD_R BOARD_F   sidecut radius and float scale of the two gears
- *   SET="PHYSICS.x=1,LEGS.y=2,FEEL.arcade.z=3"   set any numeric field of PHYSICS / LEGS / FEEL for this run
+ *   SET="PHYSICS.x=1,LEGS.y=2,FEEL.arcade.z=3,BOARD.w=4"   set any numeric field of PHYSICS / LEGS / FEEL / BOARD for this run
+ *   VAR=carve,board   switch on the OFF-by-default feel variants (env.carveHold / env.boardFeel) on every rig
+ *   A_DIR="1"         scenario A steer direction(s), comma list e.g. "1,-1" (-1 turns the other way)
  *
  * Definitions. Path angle = azimuth of the velocity from the fall line (what `heading` also is).
  * Lateral g and radius use the in-slope turn angle of the velocity (rate smoothed over 0.1 s) and the 3D speed.
  */
 import { it } from 'vitest'
-import { FEEL, FIXED_DT, LEGS, PHYSICS, SURFACES, createSkiState, createSteadySlope, stepSkier } from '../src/sim'
+import { BOARD, FEEL, FIXED_DT, LEGS, PHYSICS, SURFACES, createSkiState, createSteadySlope, stepSkier } from '../src/sim'
 import type { SampleTerrain, SkiEnv, SkiInput, SkiState, SurfaceKind, SurfaceParams } from '../src/sim'
 import { createTwoStick } from '../src/player/twoStick'
 import { BUMPS, bumpField, type Mogul } from '../src/world/moguls'
@@ -52,7 +54,7 @@ const G = 9.81
 for (const assign of (process.env.SET ?? '').split(',').filter(Boolean)) {
   const [path, value] = assign.split('=')
   const keys = path.split('.')
-  let node: any = { PHYSICS, LEGS, FEEL }
+  let node: any = { PHYSICS, LEGS, FEEL, BOARD }
   for (const k of keys.slice(0, -1)) node = node[k]
   if (node === undefined || typeof node[keys[keys.length - 1]] !== 'number') throw new Error(`SET: no numeric field ${path}`)
   node[keys[keys.length - 1]] = Number(value)
@@ -76,6 +78,7 @@ function surface(kind: Snow): SurfaceParams {
 }
 const SURFS: Record<Snow, SurfaceParams> = { groomed: surface('groomed'), powder: surface('powder'), ice: surface('ice') }
 
+const VARIANTS = list('VAR', [])
 const STICK_RATE = num('STICK_RATE', 0)
 const KEY_RATE = num('KEY_RATE', 8)
 
@@ -150,6 +153,8 @@ function makeRig(o: { pitch: number; kmh: number; gear: Gear; ctrl: Ctrl; snow: 
   s.vx = (fx / l) * v; s.vy = (fy / l) * v; s.vz = (fz / l) * v
   s.speed = v
   const env: SkiEnv = { ski: GEARS[o.gear], sampleSurface: () => SURFS[o.snow] }
+  if (VARIANTS.includes('carve')) env.carveHold = true
+  if (VARIANTS.includes('board')) env.boardFeel = true
   return { s, env, terrain, drive: driver(o.ctrl), t: 0, pitch: o.pitch }
 }
 function tick(r: Rig, wantSteer: number, extra: Extra = {}) {
@@ -216,11 +221,13 @@ it.skipIf(!want('turns'))('A turns', () => {
   out('    R60 = mean path radius over the first 60 deg; atk = peak angle skis vs path; skid, grip, chat = peaks; wo = washouts started; cr = crashes; v60/vEnd km/h at 60 deg and at the end')
   const speeds = nums('A_SPEEDS', '30,50,70,90,110')
   header(A_COLS)
+  const dirs = nums('A_DIR', '1')
   const cases: [Snow, number, number[]][] = [['groomed', 15, [1, 0.5]], ['groomed', 25, [1, 0.5]], ['powder', 15, [1]], ['ice', 15, [1]]]
   for (const [snow, pitch, sticks] of cases) {
     if (!snows([snow]).length) continue
-    for (const steer of sticks) for (const gear of GEAR_SEL) for (const ctrl of ctrls(['stick', 'key', 'body0', 'bodyIn', 'bodyOut'])) {
-      if (ctrl === 'key' && steer !== 1) continue
+    for (const dir of dirs) for (const stick of sticks) for (const gear of GEAR_SEL) for (const ctrl of ctrls(['stick', 'key', 'body0', 'bodyIn', 'bodyOut'])) {
+      if (ctrl === 'key' && stick !== 1) continue
+      const steer = stick * dir
       for (const kmh of speeds) row(A_COLS, turnRow(gear, ctrl, snow, pitch, kmh, steer))
     }
   }

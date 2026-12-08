@@ -117,6 +117,10 @@ import './ui/dropIn.css'
 installErrorCapture()
 const params = new URLSearchParams(location.search)
 const turnModel = (params.get('turns') ?? params.get('turn')) === 'wide' ? 'wide' : 'classic'
+// Feel variants to compare in one build, for one visit: `?carve=hold` (a clean carve keeps more of its speed; `?carve=0.35` sets the share of the scrub kept) and `?board=own` (a snowboard on its own numbers).
+const carveShare = Number(params.get('carve'))
+const carveHold: boolean | number = params.get('carve') === 'hold' ? true : carveShare > 0 && carveShare <= 1 ? carveShare : false
+const boardFeel = params.get('board') === 'own'
 const perf = createPerfProbe(params.has('perf'))
 const ui = getUi()
 ui.version.textContent = `v${VERSION}`
@@ -910,6 +914,8 @@ function startPark(site: ParkSite) {
  */
 function spawn(keepCamera = false, at?: Spawn, inPlace = false) {
   game.stage.env.turnModel = turnModel
+  game.stage.env.carveHold = carveHold
+  game.stage.env.boardFeel = boardFeel
   // Judged comps score every air off their features, even a short straight one.
   game.stage.env.judgedAirs = game.challenge.kind === 'event' && !isRaceFormat(game.challenge.course.def.format)
   game.ride = null

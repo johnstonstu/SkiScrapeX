@@ -58,6 +58,20 @@ describe('on-snow feel', () => {
     }
   })
 
+  it('the carve-hold and snowboard variants are off unless asked for, and change the ride when on', () => {
+    const plain = heldTurn(90, { ...groomed, ski: BOARD }, { feel: 'arcade' })
+    const off = heldTurn(90, { ...groomed, ski: BOARD, carveHold: false, boardFeel: false }, { feel: 'arcade' })
+    expect(off.kmh).toBe(plain.kmh)
+    // A held carve comes out faster; full braking is not a carve and stops as before.
+    expect(heldTurn(90, { ...groomed, ski: SKIS, carveHold: true }, { feel: 'arcade' }).kmh).toBeGreaterThan(heldTurn(90, { ...groomed, ski: SKIS }, { feel: 'arcade' }).kmh + 3)
+    expect(heldTurn(60, { ...groomed, ski: SKIS, carveHold: true }, { feel: 'arcade', steer: 0, brake: 1 }).kmh).toBe(heldTurn(60, { ...groomed, ski: SKIS }, { feel: 'arcade', steer: 0, brake: 1 }).kmh)
+    // The board's own feel never touches skis, and gives the board a toe and a heel side.
+    expect(heldTurn(70, { ...groomed, ski: SKIS, boardFeel: true }, { feel: 'arcade' }).x).toBe(heldTurn(70, { ...groomed, ski: SKIS }, { feel: 'arcade' }).x)
+    const toe = heldTurn(70, { ...groomed, ski: BOARD, boardFeel: true }, { feel: 'arcade', steer: 1 }, 0.8)
+    const heel = heldTurn(70, { ...groomed, ski: BOARD, boardFeel: true }, { feel: 'arcade', steer: -1 }, 0.8)
+    expect(Math.abs(toe.x - 2000)).toBeGreaterThan(Math.abs(heel.x - 2000) + 0.1)
+  })
+
   it('steer + body still lets the skis come round on ice', () => {
     const turn = heldTurn(90, { ...ice, ski: SKIS }, { feel: 'sim' })
     expect(turn.leadDeg).toBeGreaterThan(45)

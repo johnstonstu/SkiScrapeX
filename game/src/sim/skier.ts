@@ -1,5 +1,5 @@
 import { carve, LOAD_MAX, type CarveStatus } from './carve'
-import { PHYSICS, steerYawRate } from './constants'
+import { BOARD, PHYSICS, steerYawRate } from './constants'
 import type { SampleTerrain, Slope, SurfaceSample } from './slopes'
 import { SURFACES, blendSurface, groomedEverywhere, type SampleSurface, type SurfaceParams } from './surface'
 import type { Rail } from './rails'
@@ -137,6 +137,10 @@ export interface SkiEnv {
    * snowboard: the same physics, and grabs take their snowboard names (an Indy, a Stalefish).
    */
   ski?: { sidecutRadius: number; floatScale: number; board?: boolean }
+  /** Variant to compare (`?carve=hold`): a held carve pays only `PHYSICS.carveHoldScrub` of the lead's speed scrub, or the share given here (`?carve=0.4`). */
+  carveHold?: boolean | number
+  /** Variant to compare (`?board=own`): a snowboard rides on its own numbers (`BOARD` in sim/constants.ts). */
+  boardFeel?: boolean
   /** A judged comp (moguls, aerials): every air off a feature is scored, even a short straight one. */
   judgedAirs?: boolean
   /**
@@ -550,7 +554,9 @@ function stepGround(
   const n = facingUp(ground.normal)
   const target = (env.sampleSurface ?? groomedEverywhere)(state.x, state.z)
   state.surface = blendSurface(state.surface, target, Math.min(1, dt / PHYSICS.surfaceBlendTime))
-  const surface = state.surface
+  // A snowboard on its own numbers (variant): in deep snow it banks a harder, surfier turn.
+  const ownBoard = Boolean(env.boardFeel && env.ski?.board)
+  const surface = ownBoard && state.surface.depth > 0.02 ? { ...state.surface, latMax: state.surface.latMax * BOARD.powderLatMax } : state.surface
   state.washout = Math.max(0, state.washout - dt)
   state.unweight = Math.max(0, state.unweight - dt)
   state.pitch = pitchOf(n)
@@ -626,7 +632,7 @@ function stepGround(
     }
   }
   // The edge rolls on and off at a finite rate instead of snapping.
-  const edgeStep = (PHYSICS.edgeRateDeg * Math.PI * dt) / 180
+  const edgeStep = ((ownBoard ? BOARD.edgeRateDeg : PHYSICS.edgeRateDeg) * Math.PI * dt) / 180
   const edgeBefore = state.edgeAngle
   state.edgeAngle = clampStep(state.edgeAngle, edgeTarget, edgeStep)
   const edgeRad = Math.abs(state.edgeAngle)
@@ -637,12 +643,12 @@ function stepGround(
   // Deep snow resists swinging the skis: slower yaw the deeper you sit.
   // A bounce unweight opens the turn (Steep-style float yaw).
   const powderYaw =
-    (1 / (1 + state.sink / PHYSICS.powderTurnDepth)) *
+    (1 / (1 + state.sink / (ownBoard ? BOARD.powderTurnDepth : PHYSICS.powderTurnDepth))) *
     (state.unweight > 0 ? PHYSICS.powderUnweightYaw : 1)
 
   if (braking && speed > 1) {
     const target = travel + brakeSide * Math.PI * 0.5
-    travelBearing = moveTowardAngle(travelBearing, target, PHYSICS.hockeyYawRate * brake * dt)
+    travelBearing = moveTowardAngle(travelBearing, target, (ownBoard ? BOARD.hockeyYawRate : PHYSICS.hockeyYawRate) * brake * dt)
   } else {
     // The skis turn on their sidecut when edged, or are pivoted by the legs.
     // Neither is limited by grip: if the snow cannot turn the travel
@@ -728,6 +734,8 @@ function stepGround(
   const band = clamp((state.gripRatio - 1) / 1.2, 0, 1)
   state.chatter = speed > 8 && edgeDeg > 30 ? surface.chatter * Math.sin(band * Math.PI) : 0
   let gripScale = effects ? effects.grip * (buttering ? LEGS.butterGrip : 1) : 1
+  // Toe edge bites, heel edge skids a little (regular stance: a right turn is on the toes).
+  if (ownBoard && edgeDeg >= 1) gripScale *= state.edgeAngle > 0 ? BOARD.toeGrip : BOARD.heelGrip
   if (state.washout > 0) gripScale *= PHYSICS.washoutGrip
   if (state.chatter > 0) gripScale *= 1 - 0.15 * state.chatter * (0.5 + 0.5 * Math.sin(state.time * Math.PI * 2 * 12))
 
@@ -795,7 +803,9 @@ function stepGround(
   }
   state.skid = planarSpeed > 0.4 ? Math.max(Math.sin(attack), effects?.skidShown ?? 0) : 0
   const cutting = edgeGrip(normalAccel, edgeRad, false, surface.latMax) * gripScale
-  const scrub = PHYSICS.skidFriction * cutting * Math.sin(attack) * (braking ? PHYSICS.brakeSkidScale : 1) * dt
+  // Carve-hold variant: a held carve keeps most of its speed; a brake, a washed-out edge or a butter still scrubs in full.
+  const held = env.carveHold && !braking && !buttering && state.washout <= 0 ? (typeof env.carveHold === 'number' ? env.carveHold : PHYSICS.carveHoldScrub) : 1
+  const scrub = PHYSICS.skidFriction * cutting * Math.sin(attack) * (braking ? PHYSICS.brakeSkidScale : 1) * held * dt
   const sliding = Math.hypot(along, across)
   if (sliding <= scrub) {
     along = 0
