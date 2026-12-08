@@ -476,6 +476,7 @@ export function createControls(root: HTMLElement): Controls {
         const pitch = legs.pitch * (options.invertPitch ? -1 : 1)
         return {
           steer: legs.steer,
+          spin: legs.spin,
           directionalSteering: false,
           brake: padBrake > 0.3 ? padBrake : 0,
           tuck: legs.tuck || pad.tuck,

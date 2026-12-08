@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { FIXED_DT, createSkiState, createSteadySlope, stepSkier, type SkiInput } from '../src/sim'
-import { RAIL_FEEL } from '../src/sim/freestyle'
-import { railLength } from '../src/sim/rails'
+import { RAIL_FEEL, captureRail, enterRail, stepRail } from '../src/sim/freestyle'
+import { railLength, type Rail } from '../src/sim/rails'
+import { createTwoStick } from '../src/player/twoStick'
 import { buildParkOverlay, FEATURES, footprintOf, type PlacedFeature } from '../src/world/park'
 
 /**
@@ -140,5 +141,55 @@ describe('rail entries', () => {
     expect(RAIL_FEEL.arcade.maxLean).toBeLessThan(RAIL_FEEL.sim.maxLean)
     expect(RAIL_FEEL.arcade.well).toBeGreaterThan(RAIL_FEEL.sim.well)
     expect(RAIL_FEEL.arcade.hold).toBeGreaterThan(RAIL_FEEL.sim.hold)
+  })
+})
+
+/**
+ * Rail feel review, 2026-12-08: an entry met leaning and tipping the same way must leave time to catch it
+ * (steer + body at 40 km/h fell in 0.38 s, before a hand can answer); a slammed stick on regular controls
+ * must not throw you straight off the other side; and on steer + body the right stick's lean balances
+ * without winding up a spin (half of plain pops off a rail came out as switch-ups nobody asked for).
+ */
+describe('rail feel review', () => {
+  const line: Rail = { id: 't', kind: 'rail', width: 0.08, points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 40 }] }
+  const caughtAt = (offset: number, across: number, feel: 'arcade' | 'sim') => {
+    // Right of a rail running +Z is -X.
+    const rail = captureRail({ rail: line, s: 5, tangent: { x: 0, y: 0, z: 1 }, top: 0, offset: Math.abs(offset) }, { x: -across, y: 0, z: 8 }, 0)
+    enterRail(rail, { x: -offset, y: 0, z: 5 }, { x: -across, y: 0, z: 8 }, RAIL_FEEL[feel])
+    return rail
+  }
+
+  it('leaves time to save an entry that leans and tips the same way', () => {
+    for (const feel of ['arcade', 'sim'] as const)
+      for (const offset of [0.2, 0.5, 0.8])
+        for (const across of [1, 3, 6]) {
+          const rail = caughtAt(offset, across, feel)
+          expect(rail.balance, `${feel} ${offset}`).toBeGreaterThan(0)
+          expect(rail.balanceRate, `${feel} ${offset} ${across}`).toBeGreaterThan(0)
+          expect((1 - rail.balance) / rail.balanceRate, `${feel} ${offset} m ${across} m/s`).toBeGreaterThanOrEqual(RAIL_FEEL[feel].save - 1e-9)
+        }
+    // Crossing back over the rail the tip is against the lean and is left alone.
+    const crossing = caughtAt(0.6, -6, 'sim')
+    expect(crossing.balanceRate).toBeCloseTo(-RAIL_FEEL.sim.maxRate, 6)
+  })
+
+  it('takes a held stick longer to throw you off on regular controls than on steer + body', () => {
+    const fallTime = (feel: 'arcade' | 'sim') => {
+      const rail = caughtAt(0, 0, feel)
+      for (let t = FIXED_DT; t < 5; t += FIXED_DT) if (stepRail(rail, 1, FIXED_DT, 0, 0, RAIL_FEEL[feel]) === 'fell') return t
+      return Infinity
+    }
+    const arcade = fallTime('arcade')
+    const sim = fallTime('sim')
+    expect(sim).toBeLessThan(0.6)
+    expect(arcade).toBeGreaterThan(sim + 0.15)
+  })
+
+  it('steer + body: the right stick leans the balance on a rail without being a spin wind-up', () => {
+    const read = createTwoStick().read({ lx: 0, ly: 0, rx: 0.9, ry: 0 }, 0, 1, 'body', 'rail')
+    expect(read.steer).toBeGreaterThan(0.5)
+    expect(read.spin).toBe(0)
+    const left = createTwoStick().read({ lx: 0.9, ly: 0, rx: 0, ry: 0 }, 0, 1, 'body', 'rail')
+    expect(left.spin).toBeCloseTo(0.9, 6)
   })
 })
