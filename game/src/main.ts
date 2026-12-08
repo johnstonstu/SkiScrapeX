@@ -1451,12 +1451,33 @@ function stepWorld(dt: number) {
   if (game.goals && !game.pause) {
     const found = game.goals.frame(game.skier, dt, Boolean(game.ride), camera.position)
     if (found) {
-      tricks.show(found.title, found.detail, 'bank')
+      tricks.show(found.title, found.detail, 'bank', '', 1, found.seconds ? found.seconds * 1000 : undefined)
       if (found.detail.includes('unlocked')) stylePanel.refresh()
+    }
+    // Once a visit, early in the first free-ski run: the one goal to go for. It waits for the control
+    // prompts of a first-timer (app/hints.ts), and for a quiet moment on the snow.
+    if (
+      !goalTold &&
+      game.challenge.kind === 'free' &&
+      !game.ride &&
+      !game.tutorialLine &&
+      !coach.active &&
+      !hints.showing &&
+      game.skier.grounded &&
+      game.skier.crashed <= 0 &&
+      game.session.stats.time > (hints.allDone ? GOAL_TOLD_AFTER : GOAL_TOLD_AFTER_NEW)
+    ) {
+      goalTold = true
+      game.goals.announceGoal()
     }
   }
 
 }
+
+/** The day ticket's next goal has been shown on the HUD this visit, and how far into the run it waits (seconds; longer while the control prompts are still teaching). */
+let goalTold = false
+const GOAL_TOLD_AFTER = 8
+const GOAL_TOLD_AFTER_NEW = 40
 
 /** Everything drawn this frame, from the smoothed skier: rider, gear, camera, light, scenery, sound, effects, HUD. */
 function present(dt: number, frameMs: number, input: ReturnType<typeof controls.read>, pose: SkierPose, steps: number) {
