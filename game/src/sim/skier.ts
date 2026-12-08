@@ -648,7 +648,14 @@ function stepGround(
     // Neither is limited by grip: if the snow cannot turn the travel
     // direction as fast, the skis skid and the skid scrubs speed. That is how
     // a skier controls speed on a steep pitch.
-    const yawRate = skiYawRate(speed, steerMag, edgeRad, sidecut, env.turnModel) * Math.min(1, powderYaw) * (effects?.yaw ?? 1)
+    let yawRate = skiYawRate(speed, steerMag, edgeRad, sidecut, env.turnModel) * Math.min(1, powderYaw) * (effects?.yaw ?? 1)
+    // Arcade: the skis ask for no more turn than `yawHold` times what the edge they are rolling
+    // onto can hold here, so on ice (or a keyboard's capped edge at speed) the turn runs wide
+    // instead of the skis swinging across the travel. The slow leg pivot is never limited.
+    if (Number.isFinite(feel.yawHold) && steerMag > PHYSICS.steerDeadzone) {
+      const holdable = edgeGrip(normalAccel, Math.abs(edgeTarget), false, surface.latMax) * (effects?.grip ?? 1)
+      yawRate = Math.min(yawRate, Math.max(steerYawRate(speed, steerMag), (feel.yawHold * holdable) / Math.max(speed, 1)))
+    }
     // Slow on gentle ground (cat tracks, flats) the stick just turns, so you can
     // face any way; on a real pitch it aims at a traverse even when stopped.
     // Every input (keys, pad, touch) aims at a traverse measured from the fall line,
@@ -661,8 +668,10 @@ function stepGround(
     if (effects && effects.pivot !== 0) travelBearing = wrapAngle(travelBearing + effects.pivot * Math.min(1, powderYaw) * dt)
     // Arcade carve: the skis may not swing further across the path than
     // `maxLeadDeg`, so the turn rounds out on the edge instead of sliding out.
-    if (speed > PHYSICS.skateMaxSpeed && state.washout <= 0 && !swivelling) {
-      const cap = (PHYSICS.maxLeadDeg * Math.PI) / 180
+    // A washed-out edge lets them swing further (`washoutLeadDeg`), or all the way with no limit.
+    const leadDeg = state.washout > 0 ? feel.washoutLeadDeg : PHYSICS.maxLeadDeg
+    if (speed > PHYSICS.skateMaxSpeed && Number.isFinite(leadDeg) && !swivelling) {
+      const cap = (leadDeg * Math.PI) / 180
       const leadBefore = wrapAngle(before - travel)
       const lead = wrapAngle(travelBearing - travel)
       if (Math.abs(lead) > cap && Math.abs(lead) > Math.abs(leadBefore)) {
@@ -699,7 +708,11 @@ function stepGround(
   // can hold. Near the limit the edge chatters; well past it it washes out.
   // Two-stick skis: technique adds or costs edge hold (1 with the sticks together).
   const available = edgeGrip(normalAccel, edgeRad, false, surface.latMax) * (effects?.grip ?? 1)
-  const required = edgeDeg >= 1 && Number.isFinite(state.carveRadius) ? (speed * speed) / state.carveRadius : 0
+  // Judged on a sidecut no tighter than the standard ski's: the turn the skis really make is
+  // limited by load, not by the sidecut, so a snowboard's 8 m radius asks no more of the edge
+  // than skis do and must not wash out sooner for it.
+  const holdRadius = Math.max(sidecut, PHYSICS.sidecutRadius) * Math.cos(edgeRad)
+  const required = edgeDeg >= 1 && Number.isFinite(state.carveRadius) ? (speed * speed) / holdRadius : 0
   state.gripRatio = available > 0 ? required / available : 0
   // Deep powder plows rather than washing an edge; groomed/ice still wash out.
   // Washout only softens grip and chatters; it does not tip into a crash on its own.
