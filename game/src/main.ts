@@ -1067,7 +1067,7 @@ function getReadyForPark(site: ParkSite) {
     eyebrow: 'Park mode',
     title: site.name,
     tips: parkTipsHtml(settings.twoStick),
-    extra: airPicking ? airPicker(airScheme, pickAirScheme, 'Air controls') : undefined,
+    extra: airPicking ? airPicker(airScheme, pickAirScheme, 'Air controls', true) : undefined,
     go: () => {
       // The rider is picked for this visit: Free ski goes straight to the chair after this.
       riderPicked = true

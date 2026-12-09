@@ -143,14 +143,15 @@ export interface ParkResult {
  * The air controls picker (test builds): one button per scheme, the one in use marked, and how to
  * ride it underneath. Picking one changes the next run; the card stays up.
  */
-export function airPicker(scheme: AirScheme, pick: (scheme: AirScheme) => void, heading = 'Air controls for the next run'): HTMLElement {
+export function airPicker(scheme: AirScheme, pick: (scheme: AirScheme) => void, heading = 'Air controls for the next run', compact = false): HTMLElement {
   const section = document.createElement('section')
   section.className = 'air-picker'
   const draw = (now: AirScheme) => {
     const info = AIR_SCHEMES.find((item) => item.id === now) ?? AIR_SCHEMES[0]
     section.innerHTML =
       `<h3>${escapeHtml(heading)} <small>test build</small></h3><div class="chips air-picks"></div>` +
-      `<ul class="air-how">${info.how.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`
+      // The get-ready screen is short of room: the first line only there.
+      `<div class="air-how">${(compact ? info.how.slice(0, 1) : info.how).map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</div>`
     const row = section.querySelector('.air-picks')!
     for (const item of AIR_SCHEMES) {
       const choice = button(`<strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.short)}</small>`, () => {
