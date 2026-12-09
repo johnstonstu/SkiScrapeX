@@ -15,6 +15,7 @@ import { KEYS, writeJson } from '../storage'
 import { MAX_MULTIPLIER, parkAdvice, trickHighlights, type createTrickFeed } from '../tricks'
 import type { createParkBoards } from '../parkBoard'
 import { renderParkResults } from '../../ui/parkMode'
+import type { AirScheme } from '../airScheme'
 import type { createRaceDirector } from '../raceDirector'
 import type { createCompDirector } from '../compDirector'
 import type { createRunout } from '../runout'
@@ -49,6 +50,8 @@ export interface ChallengeFlowDeps {
   gear?: () => 'skis' | 'board'
   openParkMode?: () => void
   showTitle?: () => void
+  /** Test builds: the air control scheme in use and how to pick another, for the park results (app/airScheme.ts). */
+  airScheme?: () => { scheme: AirScheme; pick: (scheme: AirScheme) => void } | undefined
 }
 
 /**
@@ -230,7 +233,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     }
     renderParkResults(
       ui.results,
-      { result, rank: filed.rank, board: filed.board, at, highlights: trickHighlights(tricks.landed), targets: finished.targets },
+      { result, rank: filed.rank, board: filed.board, at, highlights: trickHighlights(tricks.landed), targets: finished.targets, air: deps.airScheme?.() },
       {
         again: () => startChallenge(finished),
         parks: resultsNext,

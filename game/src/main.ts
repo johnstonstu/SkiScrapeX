@@ -48,7 +48,8 @@ import { KEYS, readJson } from './app/storage'
 import { createTrickFeed } from './app/tricks'
 import { LAYOUT_INFO, buildParkMenu, buildRunMenu, markRunStart, renderTrailDetail, syncTrailListSelection } from './app/menus'
 import { createParkBoards } from './app/parkBoard'
-import { parkTipsHtml, renderParkPicker, type ParkPick } from './ui/parkMode'
+import { airPicker, parkTipsHtml, renderParkPicker, type ParkPick } from './ui/parkMode'
+import { airPickerOn, readAirScheme, writeAirScheme, type AirScheme } from './app/airScheme'
 import { createTrailMap, type TrailSelection } from './ui/trailMap'
 import { courseForGlade } from './world/glades'
 import { buildApexStage } from './app/apexStage'
@@ -131,6 +132,20 @@ const settings = readSettings()
 /** A test link's assists hold for this visit and are not saved (`?pace=`, `?spinfinish=`, `?aircam=`; app/assists.ts). */
 const linkOverrides = createLinkOverrides(settings, linkAssists(params))
 filterSettingsSaves((next, changed) => linkOverrides.forSave(next, changed))
+/**
+ * Air control schemes to compare (app/airScheme.ts): picked on the park's get-ready and results screens in
+ * test builds, or named by a link (`?air=hold`). Everywhere else the regular controls ride the current one.
+ */
+const TEST_BUILD = import.meta.env.VITE_TEST_BUILD === '1'
+const airPicking = airPickerOn(params, TEST_BUILD)
+let airScheme: AirScheme = readAirScheme(params, TEST_BUILD, localStorage)
+controls.setOptions({ airScheme })
+const pickAirScheme = (next: AirScheme) => {
+  airScheme = next
+  controls.setOptions({ airScheme })
+  if (TEST_BUILD) writeAirScheme(next, localStorage)
+}
+const airChoice = () => (airPicking ? { scheme: airScheme, pick: pickAirScheme } : undefined)
 /** Minimal in-run screen (phones by default): run name, clock and map only when they matter. */
 let hudMin = minimalHud(settings, game.mobile)
 /** Whether the player wants the resort map; it starts off on the minimal screen. */
@@ -457,6 +472,7 @@ const flow = createChallengeFlow(game, {
   parkBoards,
   gear: () => (outfit.model === 'snowboard' ? 'board' : 'skis'),
   openParkMode: () => openParkMode(),
+  airScheme: airChoice,
   showTitle: () => showTitle(),
 })
 const hud = createHud(game, { ui, renderer, parkHud, hudPeek, quality, qualityReason, hardware })
@@ -640,6 +656,8 @@ for (const tab of document.querySelectorAll<HTMLButtonElement>('.runs-view butto
   })
 }
 // Small screens keep the controls guide behind a button in the pause menu.
+// Park mode from the pause menu (Stu, 2026-12-09): the same park picker the title opens.
+$('#btn-park-mode').addEventListener('click', () => openParkMode())
 $('#btn-guide').addEventListener('click', () => {
   const open = ui.menu.classList.toggle('show-guide')
   $('#btn-guide').setAttribute('aria-expanded', String(open))
@@ -1051,6 +1069,7 @@ function getReadyForPark(site: ParkSite) {
     eyebrow: 'Park mode',
     title: site.name,
     tips: parkTipsHtml(settings.twoStick),
+    extra: airPicking ? airPicker(airScheme, pickAirScheme, 'Air controls', true) : undefined,
     go: () => {
       // The rider is picked for this visit: Free ski goes straight to the chair after this.
       riderPicked = true
@@ -1138,6 +1157,7 @@ function handleActions() {
         $('#btn-map').hidden = !game.stage.world
         $('#btn-map').setAttribute('aria-pressed', String(!ui.mapPanel.hidden))
         $('#btn-challenges').hidden = !game.goals
+        $('#btn-park-mode').hidden = !game.goals || !apexStage
         $('#btn-title').hidden = !apexStage
         guide.select(controls.gamepad ? 'pad' : game.mobile ? 'touch' : 'keys')
         $('#btn-resume').focus()
@@ -1306,7 +1326,8 @@ function readPlayInput() {
   // A tuck (W) held into a jump should not become a flip: flips need a fresh press in the air.
   if (game.skier && !game.skier.grounded) {
     if (pitchLocked && !input.pitch) pitchLocked = false
-    if (pitchLocked) input.pitch = 0
+    // The hold-through air schemes read the stick as it stands at the lip: the sim decides what a held one means.
+    if (pitchLocked && input.airScheme !== 'hold') input.pitch = 0
   } else pitchLocked = Boolean(input.pitch)
   return input
 }
