@@ -4,6 +4,7 @@
  * feature with the score, the best tricks and this device's leaderboard. One
  * press goes again from the top.
  */
+import { AIR_SCHEMES, type AirScheme } from '../app/airScheme'
 import { escapeHtml } from '../app/format'
 import type { BoardEntry } from '../app/parkBoard'
 import type { TrickHighlight } from '../app/tricks'
@@ -134,6 +135,35 @@ export interface ParkResult {
   at: number
   highlights: readonly TrickHighlight[]
   targets: MedalTargets | null
+  /** Test builds: the air control scheme this run was ridden on, and how to change it for the next (app/airScheme.ts). */
+  air?: { scheme: AirScheme; pick: (scheme: AirScheme) => void }
+}
+
+/**
+ * The air controls picker (test builds): one button per scheme, the one in use marked, and how to
+ * ride it underneath. Picking one changes the next run; the card stays up.
+ */
+export function airPicker(scheme: AirScheme, pick: (scheme: AirScheme) => void, heading = 'Air controls for the next run'): HTMLElement {
+  const section = document.createElement('section')
+  section.className = 'air-picker'
+  const draw = (now: AirScheme) => {
+    const info = AIR_SCHEMES.find((item) => item.id === now) ?? AIR_SCHEMES[0]
+    section.innerHTML =
+      `<h3>${escapeHtml(heading)} <small>test build</small></h3><div class="chips air-picks"></div>` +
+      `<ul class="air-how">${info.how.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`
+    const row = section.querySelector('.air-picks')!
+    for (const item of AIR_SCHEMES) {
+      const choice = button(`<strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.short)}</small>`, () => {
+        pick(item.id)
+        draw(item.id)
+        ;(section.querySelector('.air-picks .on') as HTMLButtonElement | null)?.focus()
+      }, item.id === now ? 'on' : '')
+      choice.setAttribute('aria-pressed', String(item.id === now))
+      row.append(choice)
+    }
+  }
+  draw(scheme)
+  return section
 }
 
 /** What the place on the board means, in a line. */
@@ -180,6 +210,7 @@ export function renderParkResults(
     `<dl>${result.lines.filter(([label]) => keep.has(label)).map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>` +
     '<div class="result-buttons"></div>'
   const row = panel.querySelector('.result-buttons')!
+  if (data.air) row.before(airPicker(data.air.scheme, data.air.pick))
   row.append(
     button(`Drop in again <kbd class="for-keys">R</kbd><kbd class="for-pad" data-btn="a"></kbd>`, actions.again, 'primary'),
     button('Parks <kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd>', actions.parks),

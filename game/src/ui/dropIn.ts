@@ -28,6 +28,8 @@ export interface DropInMode {
   title: string
   /** Markup under the rider pick (Park mode: the park's tricks, `parkTipsHtml`). */
   tips?: string
+  /** An element shown under the tips (test builds: the air controls picker). */
+  extra?: HTMLElement
   go: () => void
   back: () => void
 }
@@ -141,7 +143,8 @@ export function createDropIn(host: HTMLElement, outfit: Outfit, actions: DropInA
       root.querySelector('.eyebrow')!.textContent = (next ?? FREE_SKI).eyebrow
       root.querySelector('h2')!.textContent = (next ?? FREE_SKI).title
       tips.innerHTML = next?.tips ?? ''
-      tips.hidden = !next?.tips
+      if (next?.extra) tips.append(next.extra)
+      tips.hidden = !next?.tips && !next?.extra
       host.append(root)
       host.classList.add('picking')
       render()
