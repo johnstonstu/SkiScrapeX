@@ -13,6 +13,13 @@ export interface GladeArea {
   difficulty: string
   cover: number
   ring: Point2[]
+  /**
+   * Plant small subalpine clumps where the LiDAR canopy is open (forest.ts), for a glade a local
+   * says is treed where the summer scan shows few trees. Clumps stand where forest.ts `clumpNoise`
+   * is above `clump` (0.6 puts about 28% of the open ground under clumps, 0.5 about half);
+   * `height` is the tree height range in metres.
+   */
+  fill?: { clump: number; height: [number, number] }
 }
 
 export const GLADES: GladeArea[] = [
@@ -48,6 +55,18 @@ export const GLADES: GladeArea[] = [
     // glades). It is not on the trail map, so the name is a placeholder until a local names it.
     name: 'Tongue Glades', difficulty: 'advanced', cover: 0.31,
     ring: [[1595, 1300], [1600, 1262], [1660, 1235], [1720, 1195], [1770, 1170], [1820, 1150], [1880, 1120], [1930, 1115], [1935, 1160], [1900, 1185], [1830, 1215], [1770, 1240], [1720, 1270], [1660, 1300], [1620, 1315]],
+  },
+  {
+    // Stu (2026-12-09): Grouse Gulch "is not a groomed run, it's like a treed run", gladed tree
+    // skiing "all the way from West Bank all the way to the tongue", with little chutes and cliffs
+    // (cliffs.ts RUN_DROPS). From 70 m below the Quickdraw top (the unload stays open) down to the
+    // flat where Grouse Gulch levels off, between the chair (West Bank's side of it below the tower
+    // where West Bank crosses under) and the Tongue and Tongue Glades. The LiDAR shows thick trees
+    // in the middle (55% cover on the line) but open ground over the top 200 m, which a summer scan
+    // of stunted subalpine fir reads as bare, so the open parts get planted clumps (`fill`).
+    name: 'Grouse Gulch', difficulty: 'advanced', cover: 0.3,
+    ring: [[1545, 1415], [1580, 1470], [1616, 1508], [1696, 1471], [1796, 1424], [1896, 1377], [1936, 1334], [1965, 1307], [1994, 1280], [2022, 1251], [2054, 1227], [2086, 1204], [2107, 1180], [2125, 1130], [2060, 1150], [1990, 1165], [1935, 1160], [1900, 1185], [1830, 1215], [1770, 1240], [1720, 1270], [1660, 1300], [1620, 1315], [1595, 1300], [1565, 1330], [1545, 1370]],
+    fill: { clump: 0.45, height: [3, 9] },
   },
 ]
 

@@ -1,7 +1,7 @@
 import type { TerrainGrid } from './terrainGrid'
-import { nearestOnPolyline, pointAlong, polylineLength, runHalfWidth, type Resort } from './resort'
+import { nearestOnPolyline, pointAlong, pointInRing, polylineLength, runHalfWidth, type Resort } from './resort'
 import { isClear, type Canopy, type SurfaceField } from './surface'
-import { buildGladeField } from './glades'
+import { buildGladeField, GLADES, hash2 } from './glades'
 
 export interface Tree {
   x: number
@@ -89,6 +89,25 @@ export function makeRandom(seed: number): () => number {
 
 /** A sapling needs uncleared ground this many metres outward to count as a run edge. */
 const SAPLING_EDGE = 3.5
+/** Glade fill: cell size, metres, and the canopy cover below which the LiDAR ground counts as open. */
+const FILL_CELL = 4
+const FILL_OPEN = 0.15
+
+/**
+ * 0..1 clump field for glade fill: value noise on a 13 m lattice, smoothed, plus a finer layer, so
+ * the trees stand in clumps 10 to 25 m across with open snow between. Values near 1 are clump cores.
+ */
+export function clumpNoise(x: number, z: number): number {
+  const layer = (size: number, salt: number) => {
+    const gx = x / size, gz = z / size
+    const ix = Math.floor(gx), iz = Math.floor(gz)
+    const fx = gx - ix, fz = gz - iz
+    const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz)
+    const v = (a: number, b: number) => hash2((ix + a) * 7.31 + salt, (iz + b) * 5.17 - salt)
+    return (v(0, 0) * (1 - sx) + v(1, 0) * sx) * (1 - sz) + (v(0, 1) * (1 - sx) + v(1, 1) * sx) * sz
+  }
+  return 0.7 * layer(13, 0.37) + 0.3 * layer(5, 1.91)
+}
 
 /**
  * Plant trees. With LidarBC canopy, every 5 m cell gets trees in proportion to
@@ -239,6 +258,32 @@ export function plantForest(
             if (!isClear(surface, px, pz) || isClear(surface, px + sx * side * SAPLING_EDGE, pz + sz * side * SAPLING_EDGE)) continue
             plant(px, pz, 2.4 + random() * 0.9, true)
           }
+        }
+      }
+    }
+  }
+
+  // Glades a local says are treed where the summer LiDAR is open (glades.ts `fill`): clumps of
+  // small subalpine trees on the open ground, thinned into lanes like the rest of the glade. After
+  // everything else, so the forest outside these glades plants exactly as before.
+  if (canopy) {
+    for (const glade of GLADES) {
+      if (!glade.fill || !resort.runs.some((run) => run.glade && run.name === glade.name)) continue
+      const { clump, height } = glade.fill
+      // The line runs through the glade keep a clear path a little wider than their corridor.
+      const xs = glade.ring.map((p) => p[0]), zs = glade.ring.map((p) => p[1])
+      const near = ([x, z]: [number, number]) => x > Math.min(...xs) - 60 && x < Math.max(...xs) + 60 && z > Math.min(...zs) - 60 && z < Math.max(...zs) + 60
+      const fillLines = resort.runs.filter((run) => run.kind === 'line').flatMap((run) => run.parts.filter((line) => line.some(near)).map((line) => ({ line, reach: runHalfWidth(run) + 3 })))
+      for (let z = Math.min(...zs); z < Math.max(...zs); z += FILL_CELL) {
+        for (let x = Math.min(...xs); x < Math.max(...xs); x += FILL_CELL) {
+          if (!pointInRing(x, z, glade.ring) || clumpNoise(x, z) < clump) continue
+          // Only on the glade's own ground: runs through it (its own line included) keep their snow.
+          if (surface.runNameAt(x, z) !== glade.name || surface.runNameAt(x + FILL_CELL, z + FILL_CELL) !== glade.name) continue
+          if (fillLines.some(({ line, reach }) => nearestOnPolyline(x, z, line).distanceSq < reach * reach)) continue
+          const index = Math.round(z / grid.step) * grid.columns + Math.round(x / grid.step)
+          if (canopy.cover[index] >= FILL_OPEN || random() > density) continue
+          const px = x + random() * FILL_CELL, pz = z + random() * FILL_CELL
+          plant(px, pz, height[0] + (height[1] - height[0]) * random() ** 1.5)
         }
       }
     }

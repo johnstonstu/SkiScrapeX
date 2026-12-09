@@ -27,8 +27,8 @@ import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
 import { chooseExit, runsLeaving } from './liftExit'
 import { apexParkSites, buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
-import { nearestOnPolyline, pointAlong, pointInRing, runHalfWidth, type Lift, type Run } from '../world/resort'
-import { summitFence, toothTuskSignpost } from '../world/landmarks'
+import { nearestOnPolyline, pointAlong, pointInRing, type Lift, type Run } from '../world/resort'
+import { toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
 import { courseDressing } from '../world/mogulCourse'
 import { createSurfaceSampler } from '../world/snow'
@@ -114,7 +114,7 @@ export function buildApexStage(
   options.phase?.('apex: terrain view')
   // Rock drops (West Bank beside a Quickdraw tower, The Pit, the Tooth Tusk choke), the bowl's
   // cornices and pillows, and the moguls, which stay off both.
-  const { quickdraw, outcrops, nearRock, comp, moguls, cliffs, clearOfTrees } = buildSnowFeatures(grid, resort, surface, canopy)
+  const { quickdraw, outcrops, comp, moguls, cliffs, clearOfTrees } = buildSnowFeatures(grid, resort, surface, canopy)
   // Moguls and chop: drawn near the camera only, coarser on Low (the physics keeps every bump).
   const mogulView = createMogulView(moguls, terrain.material, MOGUL_DETAIL[quality.level])
   scene.add(terrain.mesh, mogulView.object, createCliffView(outcrops, grid.heightAt, terrain.material))
@@ -243,14 +243,14 @@ export function buildApexStage(
     const ring: [number, number][] = [[tower.x - r, tower.z - r], [tower.x + r, tower.z - r], [tower.x + r, tower.z + r], [tower.x - r, tower.z + r]]
     solid.push({ id: `telecom-${solid.length}`, name: 'Telecom tower', kind: 'hut', type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
-  // Summit snow fence and the Tooth/Tusk signpost (Rise & Alpine video), and the standing mogul
-  // course's blue fence down Kristi's (NORAM footage); the fences and the signpost are solid.
-  const fences = quickdraw ? summitFence(grid, quickdraw.top, resort.runs, resort.lifts.map((l) => l.line), runHalfWidth, nearRock) : []
+  // The Tooth/Tusk signpost (Rise & Alpine video) and the standing mogul course's blue fence down
+  // Kristi's (NORAM footage); the fence and the signpost are solid. The orange summit fence is gone
+  // (Stu, 2026-12-09: it stood on the wrong side of the top, and the top does not need it for now).
   const signpost = toothTuskSignpost(resort.runs.find((run) => run.name === 'Tooth Tusk'), grid)
   const course = comp ? courseDressing(comp) : null
-  const landmarks = createLandmarkView(fences, signpost, grid.heightAt, course)
+  const landmarks = createLandmarkView([], signpost, grid.heightAt, course)
   scene.add(landmarks.object)
-  for (const line of [...fences, ...(course ? [course.fence] : [])]) {
+  for (const line of course ? [course.fence] : []) {
     for (let i = 1; i < line.length; i++) solid.push(wallSolid(`fence-${solid.length}`, line[i - 1], line[i], 0.4))
   }
   if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2, 'post'))

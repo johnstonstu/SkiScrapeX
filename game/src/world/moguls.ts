@@ -100,6 +100,7 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
     // A softer field (a bowl) keeps the rows and lanes of a mogul run with lower crests.
     const scale = run.moguls ? run.mogulScale ?? 1 : 1
     const lanes = mogulLanes(run)
+    const inSpan = run.mogulSpan ? spanTest(run.parts[0], run.mogulSpan, runHalfWidth(run) + 10) : null
     const offsets = Array.from({ length: lanes }, (_, i) => i - (lanes - 1) / 2)
     for (const line of run.parts) {
       for (let row = 0; ; row++) {
@@ -109,6 +110,8 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
         const length = Math.hypot(nx - x, nz - z)
         if (length < 0.01) break
         const dirX = (nx - x) / length, dirZ = (nz - z) / length
+        // Rows into the field: a field that starts partway down (mogulSpan) grows from its own first row.
+        const rowsIn = run.mogulSpan && line === run.parts[0] ? Math.max(0, (distance - run.mogulSpan.from) / spec.row) : row
         for (const lane of offsets) {
           const shape = row * 1.73 + lane * 2.4 + x * 0.015
           // Chop is looser: more sideways scatter and some gaps in each row.
@@ -121,13 +124,14 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
           const bx = x + side * dirZ + dirX * stagger
           const bz = z - side * dirX + dirZ * stagger
           if (surfaceAt(surface, bx, bz) !== SurfaceId.powder || !Number.isFinite(grid.heightAt(bx, bz)) || avoid?.(bx, bz)) continue
+          if (inSpan && !inSpan(bx, bz)) continue
           // Mapped runs can share a centreline. Plant one bump where they overlap.
           if (near(bx, bz)) continue
           // Moguls grow where the slope is steep: on a gentle pitch (and in the first rows of a
           // field) they are lower, so a rider who stops there is not boxed into a hollow.
           const ground = grid.sampleTerrain(bx, bz)
           const slopeDeg = ground ? (Math.acos(Math.min(1, ground.normal.y)) * 180) / Math.PI : 20
-          const grow = chop ? 1 : Math.min(1, Math.max(0.5, (slopeDeg - 8) / 8)) * Math.min(1, 0.45 + row * 0.2)
+          const grow = chop ? 1 : Math.min(1, Math.max(0.5, (slopeDeg - 8) / 8)) * Math.min(1, 0.45 + rowsIn * 0.2)
           const bump = {
             x: bx, z: bz, dirX, dirZ,
             // Chop varies bump to bump. Mogul crests drift slowly down each lane (a few rows
@@ -168,6 +172,27 @@ export function buildMoguls(grid: TerrainGrid, runs: Run[], surface: SurfaceFiel
       field = bumpField(kept)
       return kept
     },
+  }
+}
+
+/**
+ * True for points beside the `from` to `to` stretch of `line` (metres along it), no further than
+ * `reach` metres out to the side: where a run's mogul field lies (Run.mogulSpan).
+ */
+export function spanTest(line: readonly [number, number][], span: { from: number; to: number }, reach: number) {
+  const starts: number[] = [0]
+  for (let i = 1; i < line.length; i++) starts.push(starts[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]))
+  return (x: number, z: number) => {
+    let best = Infinity, along = 0
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1], [bx, bz] = line[i]
+      const dx = bx - ax, dz = bz - az
+      const length2 = dx * dx + dz * dz || 1
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / length2))
+      const d = (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2
+      if (d < best) ((best = d), (along = starts[i - 1] + t * Math.sqrt(length2)))
+    }
+    return best <= reach * reach && along >= span.from && along <= span.to
   }
 }
 
