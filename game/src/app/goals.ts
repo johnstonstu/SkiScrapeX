@@ -451,6 +451,8 @@ export function createGoals(options: {
         gatesView.dispose()
         gatesView = null
       }
+      // A park's finish line is on the snow only while that park's run is on.
+      stage.showParkFinish?.(challenge.kind === 'park' ? challenge.site.name : null)
       // Event dressing is built only while that event is on, and kept across retries of it.
       const wanted = challenge.kind === 'event' ? challenge.course : null
       if (eventView && eventView.object.name !== `event:${wanted?.def.id}`) {
