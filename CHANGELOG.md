@@ -59,6 +59,9 @@ Stu (2026-12-03): on the regular controls the park still felt "a little kind of 
 - In the air the body pulls in to drive a spin or hold a grab and opens out, arms a little wider, to spot the landing; the eyes go down to it and the legs reach for the snow in the last moments.
 - A change of grabs goes hand to hand over about a quarter of a second, with the body and the skis or board (it used to jump across in one frame).
 
+### Fixed
+- **No "Something went wrong" note from the browser's own scripts.** Firefox and Chrome on iPhone put their own scripts into every page, and when one of those throws, WebKit reports a bare "Script error." with no file or detail. The game showed its error note for it (Stu, opening 0.9.85 in Firefox on an iPhone). The game's scripts are same origin, so their errors always carry a real message; a bare "Script error." is now only noted in the console. An error that comes without a stack now names its file, line and column in the report.
+
 ### Tools
 - `tuning/airFeel.test.ts` (in `npm run tune`): scripted regular-control airs off three park kickers, printing how the spin rate builds and changes, how hard and where it lands, and how far a landing throws you off the line.
 - Two playtest scenarios, `park-tricks-skis` and `park-tricks-board`: six tricks on the demo park's XL gap jump played on the keyboard by `scripts/playtest/park-tricks.js`. A scenario can now load a player script (`init`) and run it before every frame (`tick`).
