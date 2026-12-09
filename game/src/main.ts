@@ -656,6 +656,8 @@ for (const tab of document.querySelectorAll<HTMLButtonElement>('.runs-view butto
   })
 }
 // Small screens keep the controls guide behind a button in the pause menu.
+// Park mode from the pause menu (Stu, 2026-12-09): the same park picker the title opens.
+$('#btn-park-mode').addEventListener('click', () => openParkMode())
 $('#btn-guide').addEventListener('click', () => {
   const open = ui.menu.classList.toggle('show-guide')
   $('#btn-guide').setAttribute('aria-expanded', String(open))
@@ -1155,6 +1157,7 @@ function handleActions() {
         $('#btn-map').hidden = !game.stage.world
         $('#btn-map').setAttribute('aria-pressed', String(!ui.mapPanel.hidden))
         $('#btn-challenges').hidden = !game.goals
+        $('#btn-park-mode').hidden = !game.goals || !apexStage
         $('#btn-title').hidden = !apexStage
         guide.select(controls.gamepad ? 'pad' : game.mobile ? 'touch' : 'keys')
         $('#btn-resume').focus()

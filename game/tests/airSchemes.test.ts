@@ -37,6 +37,8 @@ function ride(spec: FeatureSpec, script: (c: Cue) => Intent, scheme: 'classic' |
   }
   const s = start()
   let airAt = -1, landedAt = -1, popUp = 0, flip = 0, spin = 0, crashed = false, drift = 0
+  const spinRates: number[] = []
+  const flipRates: number[] = []
   for (let frame = 0; frame * FRAME < 14; frame++) {
     const air = airAt >= 0 && landedAt < 0 && !s.grounded ? Math.max(s.time - airAt, 1e-6) : 0
     const v = Math.max(Math.hypot(s.vx, s.vz), 1)
@@ -58,14 +60,14 @@ function ride(spec: FeatureSpec, script: (c: Cue) => Intent, scheme: 'classic' |
         popUp = s.air?.popUp ?? 0
         snapLipSpeed(s, placed.window!, 1, popTop(placed, popUp))
       }
-      if (s.air && landedAt < 0) { flip = deg(s.air.flip); spin = deg(s.air.spin) }
+      if (s.air && landedAt < 0) { flip = deg(s.air.flip); spin = deg(s.air.spin); if (k === 0) { spinRates.push(s.air.spinRate); flipRates.push(s.air.flipRate) } }
       if (airAt >= 0 && landedAt < 0 && s.grounded && !s.air) landedAt = s.time
       if (landedAt >= 0 && s.crashed > 0) crashed = true
     }
     if (landedAt >= 0 && s.time - landedAt > 1.5) break
   }
   const grade = landedAt < 0 ? 'no landing' : crashed ? 'crash' : s.trick?.grade ?? 'none'
-  return { air: landedAt - airAt, flip, spin, grade, name: s.trick?.name ?? '-', crashed, drift, detail: `efh ${s.trick?.efh.toFixed(1)} spinErr ${s.trick?.spinErrDeg?.toFixed(0)} flipErr ${s.trick?.flipErrDeg?.toFixed(0)}` }
+  return { air: landedAt - airAt, flip, spin, grade, name: s.trick?.name ?? '-', crashed, drift, spinRates, flipRates, detail: `efh ${s.trick?.efh.toFixed(1)} spinErr ${s.trick?.spinErrDeg?.toFixed(0)} flipErr ${s.trick?.flipErrDeg?.toFixed(0)}` }
 }
 
 const KICKERS: [string, FeatureSpec][] = [
@@ -95,9 +97,9 @@ describe('hold through: the throws', () => {
     expect(holdSpinThrow(0.6)).toBeGreaterThan(FREESTYLE.holdThrowMin)
     expect(holdSpinThrow(0.6)).toBeLessThan(FREESTYLE.holdThrowMax)
   })
-  it('a flip throw is the slowest that fits, and nothing when none does', () => {
+  it('a flip throw is its usual rate, faster only when the air needs it, and nothing when none fits', () => {
     expect(holdFlipThrow(0.7)).toBe(0)
-    expect(holdFlipThrow(2.4)).toBeCloseTo(FREESTYLE.flipThrowMin, 6)
+    expect(holdFlipThrow(2.4)).toBeCloseTo(FREESTYLE.holdFlipBase, 6)
     // Less air asks for a faster flip, never past the cap.
     let last = 0
     let between = 0
@@ -106,7 +108,7 @@ describe('hold through: the throws', () => {
       if (rate === 0) break
       expect(rate).toBeGreaterThanOrEqual(last)
       expect(rate).toBeLessThanOrEqual(FREESTYLE.holdFlipMax + 1e-6)
-      if (rate > FREESTYLE.flipThrowMin + 0.1) between++
+      if (rate > FREESTYLE.holdFlipBase + 0.1) between++
       last = rate
     }
     expect(between).toBeGreaterThan(3)
@@ -129,6 +131,7 @@ describe('hold through: back held into the lip is a backflip', () => {
       expect(['clean', 'perfect', 'none'], row(label, tap)).toContain(tap.grade)
       expect(['clean', 'perfect', 'none'], row(label, held)).toContain(held.grade)
     })
+    // (The Medium's ride here brakes into the lip and leaves it slow, 0.86 s of air: see the Medium test below.)
     if (label !== 'S' && label !== 'M') {
       it(`${label}: one backflip let go, at least one held`, () => {
         expect(Math.abs(tap.flip + 360), row(label, tap)).toBeLessThan(20)
@@ -168,8 +171,13 @@ describe('hold through: a direction held into the lip is a spin, by how long it 
 
 describe('hold through: what does not trick', () => {
   const xl = FEATURES.kickerXL
-  it('back held with no crouch is the brake: rolling off the lip does not flip', () => {
+  it('back held with no crouch into a lip is a backflip too (second pass: "it feels hard to flip")', () => {
     const r = ride(xl, (c) => ({ pitch: c.toLip > -6 ? -1 : 0, brake: c.air === 0 && c.toLip > -6 ? 1 : 0 }))
+    expect(r.crashed).toBe(false)
+    expect(Math.abs(r.flip + 360)).toBeLessThan(20)
+  })
+  it('forward held with no crouch is the tuck: rolling off the lip does not flip', () => {
+    const r = ride(xl, (c) => ({ pitch: c.toLip > -6 ? 1 : 0 }))
     expect(Math.abs(r.flip)).toBeLessThan(15)
   })
   it('both together at the lip is a cork, not a flip', () => {
@@ -180,6 +188,57 @@ describe('hold through: what does not trick', () => {
   it('the classic scheme is untouched: back held since before the crouch still does not flip', () => {
     const r = ride(xl, backHeld(9), 'classic')
     expect(Math.abs(r.flip)).toBeLessThan(60)
+  })
+})
+
+describe('hold through: the rate is set at the throw', () => {
+  const steady = (rates: number[]) => {
+    // The share of the turning spent within 2% of one rate (the rest is starting and stopping).
+    const top = Math.max(...rates.map(Math.abs))
+    const run = rates.map(Math.abs).filter((r) => r > top * 0.98)
+    return { top, share: run.length / rates.filter((r) => r !== 0).length }
+  }
+  it('a held spin neither speeds up nor slows down in the air, half push or full', () => {
+    for (const push of [0.6, 1]) {
+      const r = ride(MEGA_KICKER, (c) => ({ jump: crouch(c), steer: c.tLip < 0.3 ? push : 0 }))
+      const s = steady(r.spinRates)
+      expect(r.crashed).toBe(false)
+      // The throw, plus the little a turning run-in carries into it.
+      expect(s.top).toBeGreaterThanOrEqual(holdSpinThrow(push) - 0.01)
+      expect(s.top).toBeLessThan(holdSpinThrow(push) + 0.6)
+      expect(s.share).toBeGreaterThan(0.8)
+    }
+  })
+  it('a grab does not speed the spin up, and the stick against it does not slow it', () => {
+    const plain = ride(BIG_KICKER, (c) => ({ jump: crouch(c), steer: c.tLip < 0.3 && c.air < 0.5 ? 1 : 0 }))
+    const fought = ride(BIG_KICKER, (c) => ({ jump: crouch(c), steer: c.tLip < 0.3 && c.air < 0.5 ? 1 : c.air > 0.6 ? -1 : 0 }))
+    expect(fought.spin).toBeCloseTo(plain.spin, 0)
+    expect(Math.max(...fought.spinRates)).toBeCloseTo(Math.max(...plain.spinRates), 2)
+  })
+  it('a flip turns at one rate', () => {
+    const r = ride(BIG_KICKER, backHeld(9))
+    const s = steady(r.flipRates)
+    expect(s.share).toBeGreaterThan(0.45)
+  })
+  it('back pushed late, well into the air, still flips when a whole one fits', () => {
+    const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.air > 0.3 && c.air < 0.5 ? -1 : 0 }))
+    expect(r.crashed).toBe(false)
+    expect(Math.abs(r.flip + 360)).toBeLessThan(20)
+  })
+  it('back pushed too late for a whole flip does nothing', () => {
+    const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.air > 0.9 ? -1 : 0 }))
+    expect(r.crashed).toBe(false)
+    expect(Math.abs(r.flip)).toBeLessThan(5)
+  })
+  it('the Medium fits a backflip, popped at its speed', () => {
+    const r = ride(FEATURES.kickerM, (c) => ({ jump: crouch(c), pitch: c.tLip < 0.3 ? -1 : 0 }))
+    console.log(row('M back, crouched, no brake', r))
+    expect(r.crashed).toBe(false)
+    expect(Math.abs(r.flip + 360)).toBeLessThan(20)
+  })
+  it('a light pull back (0.45) is enough', () => {
+    const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.tLip < 0.3 && c.air < 0.2 ? -0.45 : 0 }))
+    expect(Math.abs(r.flip + 360)).toBeLessThan(20)
   })
 })
 

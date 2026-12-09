@@ -517,7 +517,7 @@ export function createControls(root: HTMLElement): Controls {
         // The regular controls ride the arcade feel; steer + body (above) the simulated one.
         feel: 'arcade',
         airScheme: options.airScheme === 'classic' ? 'classic' : 'hold',
-        trick: trickStick ? { x: analog(pad.rx), y: (Math.abs(pad.ry) > 0.45 ? -pad.ry : 0) * (options.invertPitch ? -1 : 1) } : undefined,
+        trick: trickStick ? { x: analog(pad.rx), y: (Math.abs(pad.ry) > 0.3 ? -pad.ry : 0) * (options.invertPitch ? -1 : 1) } : undefined,
       }
     },
     setWhere(next) {

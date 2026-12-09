@@ -4,8 +4,10 @@
  *
  * - `classic`: 0.9.86 as it was. A direction held in the crouch winds up a spin by how long it is held;
  *   back or forward flips only when pushed after the crouch began, and needs a fresh push in the air.
- * - `hold` ("Hold through"): crouched at a lip, the stick as it stands is the trick. Held on it keeps
- *   turning; let go, it finishes the turn it is in. On a controller the right stick picks the grab.
+ * - `hold` ("Hold through"): crouched at a lip, the stick as it stands is the trick, and how far it is
+ *   pushed sets the speed for the whole air. Held on it keeps turning at that speed; let go, it finishes
+ *   the turn it is in. Back or forward flips at any moment a whole flip still fits. On a controller the
+ *   right stick picks the grab.
  * - `trick` ("Trick stick"): the same rules on the right stick, which needs no crouch. The left stick only
  *   ever steers, tucks and brakes, and in the air picks the grab. Controller only; keys and touch ride `hold`.
  *
@@ -43,8 +45,9 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     short: 'The stick at the lip is the trick',
     how: [
       'Crouch, and whatever the left stick is doing as you leave the lip is the trick: sideways spins, back is a backflip, forward a front flip, a corner corks.',
-      'Keep holding to keep turning. Let go and it finishes the turn it is in.',
-      'Crouched, back is never the brake. Flips need a Large jump or bigger.',
+      'The spin speed is set at the lip by how far the stick is pushed, and stays. In the air you only choose when it stops: keep holding to keep turning, let go and it finishes the turn it is in.',
+      'Backflip: hold back into the lip (crouched or not), or pull back any time in the air. It goes if a whole flip fits, from the Medium jump up.',
+      'Near a jump, back is not the brake.',
       'Grab: a trigger. The right stick up or down picks which, and moving it changes the grab.',
     ],
   },
@@ -54,7 +57,8 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     short: 'Tricks on the right stick',
     how: [
       'The left stick only steers, tucks and brakes. In the air it does not spin or flip you.',
-      'The right stick is the trick: held as you leave the lip (no crouch needed) it throws the spin or flip, held on it keeps turning, let go it finishes.',
+      'The right stick is the trick: held as you leave the lip (no crouch needed) it throws the spin or flip. How far it is pushed sets the spin speed, which stays. Keep holding to keep turning, let go and it finishes.',
+      'Flip: right stick back or forward, at the lip or any time in the air that a whole flip still fits, from the Medium jump up.',
       'Jump still pops for height.',
       'Grab: a trigger. The left stick up or down picks which, and moving it changes the grab.',
       'Controller only. Keys and touch ride B.',

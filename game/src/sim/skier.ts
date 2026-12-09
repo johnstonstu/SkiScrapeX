@@ -507,31 +507,33 @@ export function stepSkier(
   const own = hold && input.trick !== undefined
   const trickX = own ? clamp(input.trick!.x, -1, 1) : steer
   const trickY = own ? clamp(input.trick!.y, -1, 1) : pitchIn
-  const trickLive = own && (Math.abs(trickX) > FREESTYLE.holdDead || Math.abs(trickY) > FREESTYLE.pressThreshold)
-  const lipIn = (jump || released || queued || trickLive) && !takeOn
+  const trickLive = own && (Math.abs(trickX) > FREESTYLE.holdDead || Math.abs(trickY) > FREESTYLE.holdFlipPush)
+  // One stick: back held into a lip is the backflip even standing tall (Stu: "it feels hard to flip"), so it is not the brake there.
+  const backLive = hold && !own && !jump && !released && !queued && pitchIn < -FREESTYLE.pressThreshold
+  const lipIn = (jump || released || queued || trickLive || backLive) && !takeOn
     ? lipAhead(sampleTerrain, state, { x: state.vx, y: state.vy, z: state.vz }, Math.max(FREESTYLE.windupLipTime, feel.popBuffer))
     : Infinity
-  const windLip = feel.carry && (jump || released || queued || trickLive) && !state.legs && lipIn < FREESTYLE.windupLipTime
+  const windLip = feel.carry && (jump || released || queued || trickLive || backLive) && !state.legs && lipIn < FREESTYLE.windupLipTime
   let groundSteer = takeOn ? 0 : steer
   let groundBrake = brake
   state.airHold = hold
   // The lip's last steps can read as no lip ahead: the stick still counts for a moment after the last one that did.
   const lipWas = state.lipTrick
-  state.lipTrick = hold && !windLip && lipWas && (jump || released || queued || trickLive) && state.time - lipWas.t < 0.1 ? { x: trickX, y: trickY, t: lipWas.t } : undefined
+  state.lipTrick = hold && !windLip && lipWas && (jump || released || queued || trickLive || backLive) && state.time - lipWas.t < 0.1 ? { x: backLive ? 0 : trickX, y: trickY, t: lipWas.t } : undefined
   // The regular controls: a direction held winding up (more than a quick correction) is the spin, not a turn.
   if (windLip && hold) {
     // Hold through: the stick as it stands is the trick. One stick for both: it stops steering, and back is not the brake.
     if (!own) {
       groundSteer *= 1 - (1 - FREESTYLE.windupSteer) * Math.min(1, Math.abs(state.windupHeld ?? 0) / FREESTYLE.windupGrip)
-      if (pitchIn < -FREESTYLE.pressThreshold) groundBrake = 0
+      if (pitchIn < -FREESTYLE.holdFlipPush) groundBrake = 0
     }
-    state.lipTrick = { x: trickX, y: trickY, t: state.time }
+    state.lipTrick = { x: backLive ? 0 : trickX, y: trickY, t: state.time }
   }
   if (!windLip && hold && !own && jump && pitchIn < -FREESTYLE.pressThreshold) {
     // Crouched, back is never the brake: it is waiting to be the backflip (the brake button still brakes before the crouch).
     groundBrake = 0
   }
-  if (hold && !own && groundBrake === 0 && brake > 0 && state.grounded && (jump || released || queued)) {
+  if (hold && !own && groundBrake === 0 && brake > 0 && state.grounded && (jump || released || queued || backLive)) {
     // ...and skis the brake had begun to turn across the hill come back to the line they are travelling.
     const travel = Math.atan2(-state.vx, state.vz)
     const off = wrapAngle(travel - state.heading)
@@ -1086,8 +1088,12 @@ function beginAir(state: SkiState, feel: Feel = FEEL.sim, popped = false): void 
     const trick = state.lipTrick
     const thrown = holdSpinThrow(trick?.x ?? 0)
     // Both together is a cork, by the stick in the air; straight back or forward is a flip, with no twist from the run-in.
-    const flipping = trick !== undefined && Math.abs(trick.y) > FREESTYLE.pressThreshold && Math.abs(trick.x) <= 0.4
-    state.air.spinRate = flipping ? 0 : thrown + (state.yawRate ?? 0) * FREESTYLE.carveCarry
+    const both = trick !== undefined && Math.abs(trick.x) > 0.5 && Math.abs(trick.y) > 0.5
+    const flipping = trick !== undefined && !both && Math.abs(trick.y) >= FREESTYLE.holdFlipPush && Math.abs(trick.y) >= Math.abs(trick.x)
+    // The rate is set here and kept; a carve into the lip adds a little its way.
+    const carried = (state.yawRate ?? 0) * FREESTYLE.carveCarry
+    state.air.spinCruise = flipping || thrown === 0 ? 0 : thrown + (carried * thrown > 0 ? carried : 0)
+    state.air.spinRate = flipping ? 0 : thrown !== 0 ? state.air.spinCruise : carried
     // Let go, it finishes the half turn it is in, as a spin driven in the air does.
     state.air.spinDriven = thrown !== 0
     if (flipping) state.air.flipThrow = Math.sign(trick.y)
@@ -1185,11 +1191,6 @@ function stepAir(
     dt,
     env.assist ?? true,
   )
-  if (air.flipDenied) {
-    // The flip did not fit: the stick still held is not one started late.
-    state.flipLock = true
-    air.flipDenied = undefined
-  }
   state.heading = wrapAngle(state.heading + dSpin)
   const dragArea = state.tuck || air.grab ? PHYSICS.dragAreaTuck : PHYSICS.dragAreaUpright
   const speed = Math.hypot(state.vx, state.vy, state.vz)
