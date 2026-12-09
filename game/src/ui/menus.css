@@ -132,6 +132,8 @@
 .pause-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: clamp(1rem, 4vh, 2.4rem); animation: rise-in 0.35s var(--ease); }
 .pause-heading h2 { margin: 0; font-size: clamp(2.4rem, 5vw, 3.8rem); font-weight: 200; letter-spacing: -0.045em; line-height: 1; }
 .pause-heading p { margin: 0.45rem 0 0; color: var(--muted); }
+#pause-spot { font: 0.78rem var(--mono); color: var(--faint); }
+.spot-copy { margin-left: 0.4rem; padding: 0.15rem 0.55rem; font: inherit; color: var(--muted); background: transparent; border: 1px solid currentColor; border-radius: 999px; cursor: pointer; }
 .pause-heading .version { color: var(--faint); font: 0.7rem var(--mono); }
 .pause-body { display: grid; grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: start; }
 

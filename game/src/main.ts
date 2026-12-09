@@ -55,6 +55,7 @@ import { buildApexStage } from './app/apexStage'
 import { loadSceneryAssets, type SceneryAssets } from './render/scenery/sceneryAssets'
 import type { Stage } from './app/stage'
 import { VERSION } from './app/version'
+import { spotLine, spotNote, spotOf } from './ui/whereAmI'
 import { createFrameWatch } from './app/adaptive'
 import { classifyHardware, probeHardware } from './app/hardware'
 import { setForestShadeRange, setSnowDetail } from './fx'
@@ -233,6 +234,24 @@ const parkPanel = $('#park-mode')
 const parkBoards = createParkBoards()
 /** Every park on the mountain, once the stage is built. */
 let parkSites: ParkSite[] = []
+/** The rider's spot as the pause menu shows it, and the note "Copy spot" puts on the clipboard (ui/whereAmI.ts). */
+let spotText = ''
+function showSpot() {
+  const skier = game.skier
+  const on = Boolean(game.stage.world) && Number.isFinite(skier.x)
+  $('#pause-spot').hidden = !on
+  if (!on) return
+  const spot = spotOf(skier.x, skier.y, skier.z, runNameHere?.(skier.x, skier.z) ?? '', parkSites)
+  $('#pause-spot-text').textContent = spotLine(spot)
+  $('#btn-copy-spot').textContent = 'Copy spot'
+  spotText = spotNote(spot, VERSION)
+}
+$('#btn-copy-spot').addEventListener('click', () => {
+  const button = $('#btn-copy-spot')
+  const done = (ok: boolean) => (button.textContent = ok ? 'Copied' : spotText)
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(spotText).then(() => done(true), () => done(false))
+  else done(false)
+})
 const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges, parkPanel]
 const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
 const overlaysOpen = () => Boolean(activeOverlay())
@@ -1014,6 +1033,7 @@ function handleActions() {
       ui.menu.hidden = closing
       if (!closing) {
         $('#pause-location').textContent = ui.title.textContent
+        showSpot()
         const ticket = game.goals?.ticket()
         $('#pause-ticket').hidden = !ticket
         if (ticket && game.goals) renderTicket($('#pause-ticket'), ticket, game.goals.progress.stoke ?? 0, goalTrip)

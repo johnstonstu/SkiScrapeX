@@ -84,6 +84,12 @@ export interface PlacedFeature {
   /** Metres of shaped snow before the feature's start and after its end (a jump's graded run-in and run-out). */
   padBefore?: number
   padAfter?: number
+  /**
+   * Main-line jumps: how far out the jump's snow may reach on each side before a side lane's feature, metres
+   * (left, right). Past it the pad's fill stops in a steep pushed bank (`BANK_SLOPE`), so a big table on a cross
+   * slope does not pile its knuckle over the rail beside it (Claim Jumper's Mega and long rail, Stu 2026-12-06).
+   */
+  sideRoom?: [number, number]
 }
 
 /** The straight, level pad under a jump: the reference line's height at the feature's start and its fall per metre. */
@@ -645,6 +651,28 @@ export function parkFinishLine(site: ParkSite, features: readonly PlacedFeature[
   return cut
 }
 
+/** Two parks this close, metres between their feature lines somewhere along them, sit side by side. */
+const PARKS_BESIDE = 80
+
+/**
+ * True when two parks sit side by side (Prospector on Claim Jumper's left, 54 m over): a rider
+ * can cut across from one to the other's lanes mid-run.
+ */
+export function parksBeside(a: ParkSite, b: ParkSite): boolean {
+  const lineA = a.featureLine ?? a.line
+  const lineB = b.featureLine ?? b.line
+  for (const line of [lineA, lineB]) {
+    const other = line === lineA ? lineB : lineA
+    const length = polylineLength(line)
+    for (let u = 0; u <= length; u += 10) {
+      const [x, z] = pointAlong(line, u)
+      const [cx, cz] = closestOnLine(other, x, z)
+      if (Math.hypot(cx - x, cz - z) < PARKS_BESIDE) return true
+    }
+  }
+  return false
+}
+
 /** Where a park run ends: a line across the park at (x, z), square to `dir`, from `left` to `right` metres across (left is negative). */
 export interface ParkFinish {
   x: number
@@ -973,6 +1001,14 @@ export function placeLineup(line: Point2[], featureIds: LayoutSlot[], gap?: numb
         const step = list.length > 1 ? (room * 2) / (2 * list.length + 1) : Math.max(0, room) * stagger
         let down = 0
         list.forEach((listed, n) => {
+          // The main jump's snow stops short of each side lane's feature (`PlacedFeature.sideRoom`).
+          if (n === 0 && lane > 0 && placed.length) {
+            const main = placed.find((p) => p.row === here && p.lane === 0)
+            if (main) {
+              const room = Math.abs(lateral) - innerHalf(listed) - BANK_FLAT
+              main.sideRoom = lane === 1 ? [room, main.sideRoom?.[1] ?? Infinity] : [main.sideRoom?.[0] ?? Infinity, room]
+            }
+          }
           let spec = listed
           down += n === 0 || list.length > 1 ? step : 0
           const fitting = n === 0 && lane > 0 && pacing?.fit && isJump(spec) && speeds[i] !== undefined
@@ -1732,8 +1768,14 @@ function featureFill(f: PlacedFeature, u: number, v: number, ground: number, gro
   const edge = kickerHalf(f.spec, k, u) - Math.abs(v)
   const surface = grade.y0 - grade.tan * u + kickerHeight(f.spec, k, u) + Math.min(0, edge) * kickerSide(k, u)
   const t = u < 0 ? (u + before) / before : u > f.footprint ? (f.footprint + after - u) / after : 1
-  return t * t * (3 - 2 * t) * Math.max(0, surface - ground)
+  const fill = t * t * (3 - 2 * t) * Math.max(0, surface - ground)
+  const room = f.sideRoom?.[v < 0 ? 0 : 1]
+  return room === undefined ? fill : Math.min(fill, Math.max(0, (room - Math.abs(v)) * BANK_SLOPE))
 }
+
+/** A main-line jump's snow stops this many metres short of a side lane's feature, in a bank this steep (rise over run). */
+const BANK_FLAT = 1.5
+const BANK_SLOPE = 2
 
 /** The jump whose lip is under (x, z): within a few metres of the lip along its axis, anywhere across its width. */
 export function lipUnder(features: readonly PlacedFeature[], x: number, z: number, reach = 3.5): PlacedFeature | null {
