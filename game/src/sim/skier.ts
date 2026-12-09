@@ -26,6 +26,7 @@ import {
   predictLanding,
   lipAhead,
   throwSpin,
+  holdSpinThrow,
   throwFlip,
   grabChain,
   mainGrab,
@@ -122,6 +123,17 @@ export interface SkiInput {
    * stick, so the right stick's lean balances on a rail without a crouch reading it as a switch-up.
    */
   spin?: number
+  /**
+   * How the regular controls read the air (test schemes, 2026-12-09). 'hold' ("hold through"): crouched at
+   * a lip the trick stick is the trick as it stands (`FREESTYLE.holdDead`), and held on it keeps turning.
+   * Default 'classic': the 0.9.86 wind-up.
+   */
+  airScheme?: 'classic' | 'hold'
+  /**
+   * 'hold' only: a stick of its own for tricks ("trick stick": the right one), x spins right, y flips
+   * forward. With it `steer` and `pitch` never spin or flip, on the snow or in the air.
+   */
+  trick?: { x: number; y: number }
 }
 
 export type TurnModel = 'classic' | 'wide'
@@ -215,6 +227,9 @@ export interface SkiState {
   /** When the crouch started, and since when pitch has been held on the snow (the tuck or the brake on the regular controls): held from before the crouch, it does not flip. */
   crouchSince?: number
   pitchSince?: number
+  /** Hold through (`SkiInput.airScheme`): on this step, and the trick stick as it stands in a lip's last half second (crouched, or a stick of its own). */
+  airHold?: boolean
+  lipTrick?: { x: number; y: number; t: number }
   /** Rode switch (backwards) into the last takeoff. */
   switchTakeoff: boolean
   ridingSwitch: boolean
@@ -491,14 +506,44 @@ export function stepSkier(
   // A lip just ahead: crouched, the stick sets the spin rather than turning you off the jump; a pop
   // let go just before it waits for it; and no hop 180 on the ramp.
   const queued = state.popQueued !== undefined
-  const lipIn = (jump || released || queued) && !takeOn
+  // Hold through, and whether tricks have a stick of their own (which needs no crouch to mean one).
+  const hold = feel.carry && !state.legs && input.airScheme === 'hold'
+  const own = hold && input.trick !== undefined
+  const trickX = own ? clamp(input.trick!.x, -1, 1) : steer
+  const trickY = own ? clamp(input.trick!.y, -1, 1) : pitchIn
+  const trickLive = own && (Math.abs(trickX) > FREESTYLE.holdDead || Math.abs(trickY) > FREESTYLE.holdFlipPush)
+  // One stick: back held into a lip is the backflip even standing tall (Stu: "it feels hard to flip"), so it is not the brake there.
+  const backLive = hold && !own && !jump && !released && !queued && pitchIn < -FREESTYLE.pressThreshold
+  const lipIn = (jump || released || queued || trickLive || backLive) && !takeOn
     ? lipAhead(sampleTerrain, state, { x: state.vx, y: state.vy, z: state.vz }, Math.max(FREESTYLE.windupLipTime, feel.popBuffer))
     : Infinity
-  const windLip = feel.carry && (jump || released || queued) && !state.legs && lipIn < FREESTYLE.windupLipTime
+  const windLip = feel.carry && (jump || released || queued || trickLive || backLive) && !state.legs && lipIn < FREESTYLE.windupLipTime
   let groundSteer = takeOn ? 0 : steer
   let groundBrake = brake
+  state.airHold = hold
+  // The lip's last steps can read as no lip ahead: the stick still counts for a moment after the last one that did.
+  const lipWas = state.lipTrick
+  state.lipTrick = hold && !windLip && lipWas && (jump || released || queued || trickLive || backLive) && state.time - lipWas.t < 0.1 ? { x: backLive ? 0 : trickX, y: trickY, t: lipWas.t } : undefined
   // The regular controls: a direction held winding up (more than a quick correction) is the spin, not a turn.
-  if (windLip) {
+  if (windLip && hold) {
+    // Hold through: the stick as it stands is the trick. One stick for both: it stops steering, and back is not the brake.
+    if (!own) {
+      groundSteer *= 1 - (1 - FREESTYLE.windupSteer) * Math.min(1, Math.abs(state.windupHeld ?? 0) / FREESTYLE.windupGrip)
+      if (pitchIn < -FREESTYLE.holdFlipPush) groundBrake = 0
+    }
+    state.lipTrick = { x: backLive ? 0 : trickX, y: trickY, t: state.time }
+  }
+  if (!windLip && hold && !own && jump && pitchIn < -FREESTYLE.pressThreshold) {
+    // Crouched, back is never the brake: it is waiting to be the backflip (the brake button still brakes before the crouch).
+    groundBrake = 0
+  }
+  if (hold && !own && groundBrake === 0 && brake > 0 && state.grounded && (jump || released || queued || backLive)) {
+    // ...and skis the brake had begun to turn across the hill come back to the line they are travelling.
+    const travel = Math.atan2(-state.vx, state.vz)
+    const off = wrapAngle(travel - state.heading)
+    if (Math.abs(off) < Math.PI / 2) state.heading = moveTowardAngle(state.heading, travel, FREESTYLE.holdSquareUp * dt)
+  }
+  if (windLip && !hold) {
     groundSteer *= 1 - (1 - FREESTYLE.windupSteer) * Math.min(1, Math.abs(state.windupHeld ?? 0) / FREESTYLE.windupGrip)
     // ...and back pushed in the crouch is the backflip being wound up, not the brake.
     if (Math.abs(state.flipWind ?? 0) > 0.02) groundBrake = 0
@@ -539,7 +584,9 @@ export function stepSkier(
     // goes for a pop with pitch held since before the crouch (the tuck or the brake into a jump);
     // pitch pushed once crouched is a flip wound up, and goes at once.
     const held = Math.abs(pitchIn) > FREESTYLE.pressThreshold
-    if (!popped) state.flipLock = held
+    // Hold through: back or forward at a lip, crouched, is the flip, however long it has been held.
+    if (hold) state.flipLock = own ? false : held && !state.lipTrick
+    else if (!popped) state.flipLock = held
     else if (!state.legs) state.flipLock = held && (state.pitchSince ?? Infinity) <= (state.crouchSince ?? -Infinity) + 0.05
     state.popQueued = undefined
   }
@@ -1060,7 +1107,20 @@ function beginAir(state: SkiState, feel: Feel = FEEL.sim, popped = false): void 
   state.air = newAir(state.windup)
   // The regular controls: the wind-up throws a spin by how long it was held, which rides on by itself,
   // and a carve into the lip twists it a little more (or less) its way.
-  if (feel.carry && !state.legs) {
+  if (feel.carry && !state.legs && state.airHold) {
+    const trick = state.lipTrick
+    const thrown = holdSpinThrow(trick?.x ?? 0)
+    // Both together is a cork, by the stick in the air; straight back or forward is a flip, with no twist from the run-in.
+    const both = trick !== undefined && Math.abs(trick.x) > 0.5 && Math.abs(trick.y) > 0.5
+    const flipping = trick !== undefined && !both && Math.abs(trick.y) >= FREESTYLE.holdFlipPush && Math.abs(trick.y) >= Math.abs(trick.x)
+    // The rate is set here and kept; a carve into the lip adds a little its way.
+    const carried = (state.yawRate ?? 0) * FREESTYLE.carveCarry
+    state.air.spinCruise = flipping || thrown === 0 ? 0 : thrown + (carried * thrown > 0 ? carried : 0)
+    state.air.spinRate = flipping ? 0 : thrown !== 0 ? state.air.spinCruise : carried
+    // Let go, it finishes the half turn it is in, as a spin driven in the air does.
+    state.air.spinDriven = thrown !== 0
+    if (flipping) state.air.flipThrow = Math.sign(trick.y)
+  } else if (feel.carry && !state.legs) {
     const thrown = throwSpin(state.windupHeld ?? 0)
     state.air.spinRate = thrown + (state.yawRate ?? 0) * FREESTYLE.carveCarry
     state.air.spinThrown = thrown !== 0
@@ -1088,7 +1148,11 @@ function stepAir(
   env: SkiEnv,
 ): void {
   const air = state.air ?? (state.air = newAir(0))
-  const pitchIn = clamp(input.pitch ?? 0, -1, 1)
+  const feelNow = FEEL[input.feel ?? 'sim']
+  const hold = feelNow.carry && !state.legs && input.airScheme === 'hold'
+  // Hold through with a trick stick: that stick alone spins and flips.
+  const pitchIn = clamp((hold && input.trick ? input.trick.y : input.pitch) ?? 0, -1, 1)
+  const spinIn = hold && input.trick ? clamp(input.trick.x, -1, 1) : steer
   if (state.flipLock && Math.abs(pitchIn) < 0.2) state.flipLock = false
   if (air.coyote !== undefined && (released || air.time > FREESTYLE.popLate)) {
     if (released) {
@@ -1146,7 +1210,7 @@ function stepAir(
   }
   const dSpin = stepRotation(
     air,
-    { steer, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: FEEL[input.feel ?? 'sim'] },
+    { steer: spinIn, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: feelNow, hold },
     dt,
     env.assist ?? true,
   )
