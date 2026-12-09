@@ -50,9 +50,14 @@ export function spotLine(spot: Spot): string {
 
 /** The note copied for pasting into chat. */
 export function spotNote(spot: Spot, version: string): string {
+  return `SkiScrapeX v${version} ${spotWhere(spot)}`
+}
+
+/** The spot without the build: `at x=.. z=.. (y=..): park or run`. */
+export function spotWhere(spot: Spot): string {
   const where = spot.park ? `${spot.park.name} park, ${m(spot.park.down)} down its line${sideWords(spot.park.side)}` : spot.run || 'off piste'
   const run = spot.park && spot.run ? `, on ${spot.run}` : ''
-  return `SkiScrapeX v${version} at x=${Math.round(spot.x)} z=${Math.round(spot.z)} (y=${Math.round(spot.y)}): ${where}${run}`
+  return `at x=${Math.round(spot.x)} z=${Math.round(spot.z)} (y=${Math.round(spot.y)}): ${where}${run}`
 }
 
 /** Skier's left or right of a park's main line (positive cross product is skier's right with +z south). */

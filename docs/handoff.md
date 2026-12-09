@@ -124,7 +124,10 @@ Practical notes for anyone (human or agent) picking up the code. Read them with 
 | `?dev` | Test slopes instead of Apex |
 | `?touch` | Force touch controls |
 | `?noshadows` | Shadows off |
-| `?at=x,z,headingDeg` | Start somewhere else on the crop |
+| `?at=x,z,headingDeg,kmh` | Start somewhere else on the crop, rolling at kmh if given (Retry approach and Copy ride report use it) |
+| `?pace=full\|half\|off` | Speed into jumps (park run-in pace and lip trim) for one load, not saved |
+| `?spinfinish=on\|off` | Spin finishing (rotation timed to the landing) for one load, not saved |
+| `?aircam=travel\|hold` | Camera in the air follows travel or holds the takeoff heading, for one load, not saved |
 | `?ride=quickdraw` | Start on a lift |
 | `?park=claim` | Start at a terrain park |
 | `?perf` | Load-phase and frame timing on `window.__perf` |

@@ -39,7 +39,7 @@ import { createMinimap } from './ui/minimap'
 import { SKI_MODELS, createStylePanel, readOutfit, writeOutfit } from './ui/riderPanel'
 import { loadWorld, type World } from './world/loadWorld'
 import { courseForRun, headingFor, pickableRuns, pointAlong, type Course as RunCourse, type Run } from './world/resort'
-import { LAYOUTS, approachAim, dropInSpawn, type ParkSite } from './world/park'
+import { LAYOUTS, approachAim, dropInSpawn, lipUnder, type ParkSite, type PlacedFeature } from './world/park'
 import { resolveTreeContact } from './world/treeSkiing'
 import { createPerfProbe } from './app/perf'
 import { $, getUi } from './app/dom'
@@ -55,12 +55,15 @@ import { buildApexStage } from './app/apexStage'
 import { loadSceneryAssets, type SceneryAssets } from './render/scenery/sceneryAssets'
 import type { Stage } from './app/stage'
 import { VERSION } from './app/version'
-import { spotLine, spotNote, spotOf } from './ui/whereAmI'
+import { spotLine, spotNote, spotOf, spotWhere } from './ui/whereAmI'
+import { createRideLog, restoreApproach, type Takeoff } from './app/rideLog'
+import { rideReport } from './ui/rideReport'
 import { createFrameWatch } from './app/adaptive'
 import { classifyHardware, probeHardware } from './app/hardware'
 import { setForestShadeRange, setSnowDetail } from './fx'
 import { setTextureAnisotropy } from './render/textureBudget'
-import { QUALITY, TEXT_SCALE, createSettingsPanel, lighterQuality, minimalHud, readSettings, resolveQuality, shadowsOn, TOUCH_SCALE, writeSettings, type Settings } from './app/settings'
+import { QUALITY, TEXT_SCALE, createSettingsPanel, filterSettingsSaves, lighterQuality, minimalHud, readSettings, resolveQuality, shadowsOn, TOUCH_SCALE, writeSettings, type Settings } from './app/settings'
+import { PACE_STRENGTH, assistQuery, assistWords, createLinkOverrides, linkAssists } from './app/assists'
 import { lowerAutoCap, readAutoCap } from './app/autoCap'
 import { createSession } from './app/session'
 import { createRaceDirector } from './app/raceDirector'
@@ -125,6 +128,9 @@ const touchDevice = controls.touch
 /** Session state shared with the systems in app/game/. */
 const game = createGameState(controls.touch)
 const settings = readSettings()
+/** A test link's assists hold for this visit and are not saved (`?pace=`, `?spinfinish=`, `?aircam=`; app/assists.ts). */
+const linkOverrides = createLinkOverrides(settings, linkAssists(params))
+filterSettingsSaves((next, changed) => linkOverrides.forSave(next, changed))
 /** Minimal in-run screen (phones by default): run name, clock and map only when they matter. */
 let hudMin = minimalHud(settings, game.mobile)
 /** Whether the player wants the resort map; it starts off on the minimal screen. */
@@ -243,15 +249,101 @@ function showSpot() {
   if (!on) return
   const spot = spotOf(skier.x, skier.y, skier.z, runNameHere?.(skier.x, skier.z) ?? '', parkSites)
   $('#pause-spot-text').textContent = spotLine(spot)
+  $('#btn-copy-report').textContent = 'Copy ride report'
   $('#btn-copy-spot').textContent = 'Copy spot'
   spotText = spotNote(spot, VERSION)
 }
-$('#btn-copy-spot').addEventListener('click', () => {
-  const button = $('#btn-copy-spot')
-  const done = (ok: boolean) => (button.textContent = ok ? 'Copied' : spotText)
-  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(spotText).then(() => done(true), () => done(false))
-  else done(false)
-})
+/** Put text on the clipboard; where the browser refuses, the button shows it to select by hand. */
+function copyFrom(button: HTMLElement, text: () => string) {
+  button.addEventListener('click', () => {
+    const value = text()
+    const done = (ok: boolean) => (button.textContent = ok ? 'Copied' : value)
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(value).then(() => done(true), () => done(false))
+    else done(false)
+  })
+}
+copyFrom($('#btn-copy-spot'), () => spotText)
+copyFrom($('#btn-copy-report'), () => rideReportText())
+
+/** The last jump's run-up and air (app/rideLog.ts): Retry approach and the ride report. */
+const rideLog = createRideLog()
+/** A beat on the run-up before it rolls, after Retry approach. */
+const RETRY_HOLD = 0.8
+
+/** The pause menu's Retry approach: named for what it leads to, shown once there is one on this stage. */
+function showRetry() {
+  const approach = rideLog.approach
+  const button = $('#btn-retry-approach')
+  button.hidden = !approach
+  if (approach) button.textContent = `Retry approach · ${approach.what}`
+}
+
+/**
+ * Back on the run-up to the last jump or rail, at the speed, heading and edge it had there (Stu, 2026-12-06),
+ * so the same approach can be ridden again with one thing changed. Leaves a challenge for free ski, as the
+ * session marker does: a run's clock cannot run backwards.
+ */
+function retryApproach() {
+  const approach = rideLog.approach
+  if (!approach || !ui.titleScreen.hidden) return
+  if (game.challenge.kind !== 'free') flow.setFreeSki()
+  ui.menu.hidden = ui.results.hidden = true
+  closeSidePanels()
+  game.pause = null
+  ui.fade.classList.remove('on')
+  const s = approach.state
+  spawn(false, { x: s.x, z: s.z, heading: s.heading, speed: s.speed })
+  restoreApproach(game.skier, approach)
+  rideLog.restored(approach)
+  if (clock.history) clock.history.valid = false
+  rig.snap()
+  game.pause = { until: game.elapsed + RETRY_HOLD, then: () => {} }
+  tricks.show('Retry approach', `${approach.what} · ${Math.round(s.speed * 3.6)} km/h`, 'bank')
+  sound.ui('select')
+}
+$('#btn-retry-approach').addEventListener('click', retryApproach)
+
+/** What a takeoff came off: the park jump whose lip it is, a rail or box, or a jump in the snow. */
+function takeoffUnder(features: PlacedFeature[]): Takeoff {
+  const s = game.skier
+  const jump = lipUnder(features, s.x, s.z)
+  if (jump) return { what: jump.spec.label || 'jump', feature: { dirX: jump.dirX, dirZ: jump.dirZ, lip: jump.lip } }
+  for (const f of features) {
+    if (f.lip || f.spec.kind === 'halfpipe') continue
+    const u = (s.x - f.x) * f.dirX + (s.z - f.z) * f.dirZ
+    const v = -(s.x - f.x) * f.dirZ + (s.z - f.z) * f.dirX
+    if (u > -4 && u < f.footprint + 2 && Math.abs(v) < f.halfWidth + 1.5) return { what: f.spec.label || 'rail', feature: { dirX: f.dirX, dirZ: f.dirZ } }
+  }
+  return { what: 'jump' }
+}
+
+/** The ride report the pause menu copies (ui/rideReport.ts). */
+function rideReportText(): string {
+  const skier = game.skier
+  const spot = spotOf(skier.x, skier.y, skier.z, runNameHere?.(skier.x, skier.z) ?? '', parkSites)
+  const padName = padFamily(controls.padId) === 'ps' ? 'PlayStation' : 'Xbox'
+  const terrain = (game.stage.world?.manifest as { heightSha256?: string } | undefined)?.heightSha256?.slice(0, 8)
+  const camera =
+    rig.mode === 'first'
+      ? 'first person'
+      : rig.mode === 'orbit'
+        ? 'orbit'
+        : `follow, ${settings.cameraStyle}, height ${settings.cameraHeight}, ${settings.fov}° view, shake ${settings.cameraShake ? 'on' : 'off'}`
+  return rideReport({
+    version: VERSION,
+    terrain,
+    when: new Date().toLocaleString(),
+    spot: game.stage.world ? spotWhere(spot) : ui.title.textContent ?? '',
+    rider: outfit.model === 'snowboard' ? 'snowboard' : `skis (${SKI_MODELS[outfit.model].label})`,
+    controls: controls.twoStick ? 'steer + body controls' : 'regular controls',
+    device: controls.gamepad ? `controller (${padName})` : controls.touch ? 'touch' : 'keyboard',
+    assists: `${assistWords(settings, linkOverrides.linked)}, landing marker ${settings.landingRing ? 'on' : 'off'}`,
+    camera,
+    link: assistQuery(settings),
+    approach: rideLog.approach,
+    air: rideLog.lastAir,
+  })
+}
 const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges, parkPanel]
 const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
 const overlaysOpen = () => Boolean(activeOverlay())
@@ -436,7 +528,8 @@ function applySetting(key?: keyof Settings) {
     }
   }
   if (all || key === 'viewDistance') setViewDistance?.(settings.viewDistance)
-  if (all || key === 'landingAssist') if (game.stageReady) game.stage.env.assist = settings.landingAssist
+  if (all || key === 'spinAssist') if (game.stageReady) game.stage.env.assist = settings.spinAssist
+  if (all || key === 'airCamera') rig.setAirHold(settings.airCamera === 'hold')
   if (key === 'npcs') game.npcs?.setVisible(settings.npcs)
   if (all || key === 'shadows') syncForestShade()
   if (key === 'shadows') {
@@ -461,9 +554,9 @@ function updatePocket() {
   pocket.update({ riding: Boolean(game.ride), head, hideLyrics: menuWasOpen || !ui.titleScreen.hidden, lyricsOn: settings.lyrics })
 }
 const settingsPanel = createSettingsPanel(ui.settings, settings, quality.level, (next, key) => {
-  writeSettings(next)
+  writeSettings(next, key)
   applySetting(key)
-}, hardwareTier?.reason)
+}, hardwareTier?.reason, () => Object.keys(linkOverrides.linked))
 // The credits line under the pause menu opens the full credits and privacy page.
 $('#btn-about').addEventListener('click', () => {
   openPanel(ui.settings)
@@ -649,7 +742,7 @@ function startApex(world: World, scenery?: SceneryAssets) {
   scene.add(apexRoot)
   const apex = buildApexStage(world, apexRoot, lighting, { quality, viewDistance: settings.viewDistance, ski: SKI_MODELS[outfit.model], phase: perf.phase, scenery, treeCards: !params.has('nocards') })
   game.stage = apex.stage
-  game.stage.env.assist = settings.landingAssist
+  game.stage.env.assist = settings.spinAssist
   game.stageReady = true
   applySetting('weather')
   setViewDistance = apex.setViewDistance
@@ -735,7 +828,7 @@ function startDev(id: (typeof PRESETS)[number]['id']) {
   devView = createSlopeView(slope)
   scene.add(devView.object)
   ui.titleScreen.hidden = true
-  game.stage = { slope, world: null, trunks: null, buildings: null, snow: null, ride: null, features: () => [], env: { ski: SKI_MODELS[outfit.model], assist: settings.landingAssist }, update() {}, describe: () => '' }
+  game.stage = { slope, world: null, trunks: null, buildings: null, snow: null, ride: null, features: () => [], env: { ski: SKI_MODELS[outfit.model], assist: settings.spinAssist }, update() {}, describe: () => '' }
   game.stageReady = true
   game.course = null
   ui.title.textContent = `Test slope · ${slope.label}`
@@ -772,11 +865,11 @@ function enterDemoPark() {
   if (!apexStage) return
   flow.setFreeSki()
   if (!demo) {
-    demo = buildDemoPark(lighting, SKI_MODELS[outfit.model], settings.landingAssist, quality.level === 'low' ? 0.55 : 0.4)
+    demo = buildDemoPark(lighting, SKI_MODELS[outfit.model], settings.spinAssist, quality.level === 'low' ? 0.55 : 0.4)
     scene.add(demo.root)
   }
   demo.stage.env.ski = SKI_MODELS[outfit.model]
-  demo.stage.env.assist = settings.landingAssist
+  demo.stage.env.assist = settings.spinAssist
   apexRoot.visible = false
   demo.root.visible = true
   game.stage = demo.stage
@@ -841,6 +934,7 @@ function spawn(keepCamera = false, at?: Spawn, inPlace = false) {
   tricks.resetTotal()
   game.goals?.lapReset()
   parkPace.reset()
+  rideLog.reset()
   // Races are timed, not judged: no trick cards or combos on the course.
   tricks.setMuted(game.challenge.kind === 'event' && isRaceFormat(game.challenge.course.def.format))
   if (!inPlace) {
@@ -1034,6 +1128,7 @@ function handleActions() {
       if (!closing) {
         $('#pause-location').textContent = ui.title.textContent
         showSpot()
+        showRetry()
         const ticket = game.goals?.ticket()
         $('#pause-ticket').hidden = !ticket
         if (ticket && game.goals) renderTicket($('#pause-ticket'), ticket, game.goals.progress.stoke ?? 0, goalTrip)
@@ -1249,19 +1344,24 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
     // Park features only stand in the parks (and the demo park); the race and mogul courses ride without the assist.
     const features = game.stage.features()
     const parked = features.length > 0 && (game.challenge.kind !== 'event' || game.challenge.course.def.format === 'aerials')
-    const paceStrength = parked && settings.landingAssist ? 1 : 0
+    // The speed help is its own setting now (Full, Half, Off); the side hit and the pipe stay on in a park.
+    const paceStrength = parked ? PACE_STRENGTH[settings.paceAssist] : 0
     const rails = game.stage.env.rails ?? []
     const trees = game.stage.trunks ? checkTreeContact : undefined
-    // The park assist runs after every physics step (takeoffs are a single step).
-    const afterStep = parked
-      ? (fromX: number, fromZ: number) => {
-          trees?.(fromX, fromZ)
-          parkPace.step(game.skier, input, features, rails, clock.fixedDt, paceStrength)
-        }
-      : trees
+    // The park assist runs after every physics step (takeoffs are a single step), with the ride log either side
+    // of it so the report has the lip speed before and after its trim.
+    rideLog.setStage(game.stage)
+    const under = () => takeoffUnder(features)
+    const afterStep = (fromX: number, fromZ: number) => {
+      trees?.(fromX, fromZ)
+      rideLog.beforePace(game.skier)
+      if (parked) parkPace.step(game.skier, input, features, rails, clock.fixedDt, paceStrength, 1)
+      rideLog.step(game.skier, under)
+    }
     steps = advance(clock, game.skier, input, game.stage.slope.sampleTerrain, dt, game.stage.env, afterStep)
     game.paceCue = parked ? parkPace.cue : null
     const landed = parked ? parkPace.takeLanding() : null
+    if (landed) rideLog.landed(landed.outcome)
     if (landed) parkHud.landed(landed, performance.now())
     perf.lap('sim')
     if (offLift < UNLOAD_GRACE && game.skier.trick) tricks.skip(game.skier.trick)
@@ -1559,14 +1659,15 @@ function backToMarker() {
   controls.rumble(0.15, 0.25, 90)
 }
 
-/** `?at=x,z[,heading°]` spawns there, titled with the run underfoot. */
+/** `?at=x,z[,heading°[,km/h]]` spawns there (rolling, with a speed: a ride report's run-up), titled with the run underfoot. */
 function spawnOverride(start: RunCourse, runs: readonly Run[], runNameAt: (x: number, z: number) => string): RunCourse {
   const at = params.get('at')?.split(',').map(Number)
   if (!at || at.length < 2 || at.some((v) => !Number.isFinite(v))) return start
   const name = runNameAt(at[0], at[1])
   const run = runs.find((r) => r.name === name) ?? null
   if (!run) ui.title.textContent = name
-  return { spawn: { x: at[0], z: at[1], heading: ((at[2] ?? 0) * Math.PI) / 180 }, startLift: null, startRun: run }
+  const speed = at[3] > 0 ? at[3] / 3.6 : undefined
+  return { spawn: { x: at[0], z: at[1], heading: ((at[2] ?? 0) * Math.PI) / 180, ...(speed ? { speed } : {}) }, startLift: null, startRun: run }
 }
 
 
