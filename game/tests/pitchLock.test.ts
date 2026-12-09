@@ -122,7 +122,7 @@ describe('the regular controls through the game lock', () => {
 
   it('spin and flip wound up together and held off the lip is a cork', () => {
     const r = ride(BIG_KICKER, (c) => {
-      const on = c.air > 0 ? c.air < 0.9 : c.toLip > -8 && c.tLip < 0.275
+      const on = c.air > 0 ? c.air < 1.7 : c.toLip > -8 && c.tLip < 0.275
       return { jump: crouch(c), steer: on ? 1 : 0, pitch: on ? -1 : 0, brake: on && c.air === 0 ? 1 : 0 }
     })
     expect(r.crashed).toBe(false)

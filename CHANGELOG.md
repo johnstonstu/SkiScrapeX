@@ -2,9 +2,20 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.86 (unreleased): Park air feel: the pop, spins, grabs and landings
+## 0.9.86 (unreleased): Park air feel and controls, lift lanes, the top of the hill, camera and riding feel
 
 Stu (2026-12-03): on the regular controls the park still felt "a little kind of computery", spinning most of all, and the air should sit somewhere between realistic and video game, with smoother changes between tricks and grabs. This pass is on the regular controls (the arcade feel) and the rider's animation, the same on skis and on a snowboard. Steer + body keeps its own stick, with a smoother landing assist.
+
+### The trick is set at the lip (Stu, 2026-12-09)
+Stu, on the regular controls: "i still dont like how u can stop and change direction of the spin or start a flip late in the jump, u need to set more in the lip". On the regular controls, in every air scheme (`FREESTYLE.lipSet`, 0.3 s):
+- **A spin or a flip starts at the lip or in the first 0.3 s of the air, or not at all.** Pushed later, the stick does nothing; the grab and the landing are what is left to do.
+- **The stick against a spin or a flip that is going does nothing.** It no longer brakes it, stops it or turns it the other way.
+- **A spin that has stopped does not start again**, and a cork has to begin in the same window.
+- **Held the way it is going, a spin carries on at the rate it had when the window closed** (it no longer winds up faster through the air), and let go it finishes on the next half turn as before.
+- Steer + body controls are unchanged.
+- **Hold through: back standing tall is the backflip only on the way into a park jump.** Anywhere else on the mountain back is the brake, lip or no lip (`SkiInput.jumpAhead`). And with Invert flip on, the tuck into a jump is no longer read as a backflip.
+- **The pause menu names the controls in use** beside where you are: Regular controls (with the air scheme in a test build) or Steer + body controls (experimental).
+- The air scheme picker sits a little tighter so the get-ready screen's Drop in button stays on a 720 px tall screen.
 
 ### Top of the hill (Stu, 2026-12-09)
 - **Grouse Gulch is gladed tree skiing, not a groomer.** From 70 m below the Quickdraw top down to where it levels off, between the chair and the Tongue, it is a glade (`world/glades.ts`): the trees in the middle are thinned into lanes, and the open top, where the summer LiDAR shows few trees, gets clumps of small subalpine fir (`fill`, `forest.ts clumpNoise`). The line itself is ungroomed powder with a narrow ragged path. Two little rocky chutes (a rock either side of a 9 to 10 m slot, at 275 m and 380 m) and three small cliffs (2.2 to 2.8 m) sit on it (`cliffs.ts RUN_DROPS`).

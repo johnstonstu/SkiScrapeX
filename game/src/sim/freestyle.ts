@@ -104,6 +104,16 @@ export const FREESTYLE = {
    * `holdFlipBase` rad/s, or as much faster (up to `holdFlipMax`) as the air needs for one, and can be
    * started at any moment of the air that still fits a whole one.
    */
+  /**
+   * Set at the lip (regular controls, every air scheme). Stu, 2026-12-09: "i still dont like how u can stop
+   * and change direction of the spin or start a flip late in the jump u need to set more in the lip". A spin,
+   * a flip or a cork is started at the lip or within this long after it (seconds: nobody's thumb lands on
+   * the exact frame of takeoff), or not at all this air. After that the stick only says how long it goes on:
+   * held its way the rotation keeps turning at the rate it has while another stop fits, let go it finishes
+   * the turn it is in. The stick against a rotation does nothing, and one that has stopped does not start
+   * again, either way round. Steer + body is not changed.
+   */
+  lipSet: 0.3,
   holdDead: 0.3,
   holdThrowMin: 4.8,
   holdThrowMax: 7.8,
@@ -378,6 +388,10 @@ export interface AirState {
   /** Hold through: the rate each rotation was thrown at and keeps, rad/s signed (0 or none: not turning). */
   spinCruise?: number
   flipCruise?: number
+  /** Set at the lip (`FREESTYLE.lipSet`): the spin's rate when the window closed, which a held stick keeps (rad/s). */
+  spinSet?: number
+  /** ...and a cork was begun inside the window (one begun later does not tilt). */
+  corkSet?: boolean
 }
 
 /** An air that starts on a rail or is aimed at one. */
@@ -936,7 +950,7 @@ interface AxisState {
  * pushed it this air (a wind-up's spin), so it is aimed and paced gently; `left`: seconds to be
  * round by (Infinity when nothing should be timed). Returns whether the stick drove it.
  */
-function stepAxis(a: AxisState, stick: number, thrown: boolean, left: number, t: AxisTune, dt: number, boost: number): boolean {
+function stepAxis(a: AxisState, stick: number, thrown: boolean, left: number, t: AxisTune, dt: number, boost: number, cap?: number): boolean {
   const pushing = Math.abs(stick) > 0.15
   const resting = Math.abs(a.rate) < 0.6 && (a.goal === undefined || Math.abs(a.goal - a.angle) < 0.05)
   // A check held on after it has stopped the rotation stays a check: let go first to turn the other way.
@@ -959,7 +973,8 @@ function stepAxis(a: AxisState, stick: number, thrown: boolean, left: number, t:
     if (a.goal === undefined) {
       a.push += dt
       const ease = Math.min(1, FREESTYLE.driveStart + ((1 - FREESTYLE.driveStart) * a.push) / FREESTYLE.driveEase)
-      a.rate = approach(a.rate, stick * t.max * boost, t.drive * ease * dt)
+      // Past the lip's window the stick only keeps the rate the rotation was set at (`cap`).
+      a.rate = approach(a.rate, cap === undefined ? stick * t.max * boost : Math.sign(stick) * cap, t.drive * ease * dt)
       return true
     }
   } else a.push = 0
@@ -1003,7 +1018,11 @@ export function stepRotation(
   // Both pushed together from the start is a cork too, before the spin is up to speed: it used to be
   // a race between the two rates, a cork off a small jump and a flip with a spin off a big one.
   const together = !holding && Math.abs(input.steer) > 0.4 && Math.abs(air.flipRate) < FREESTYLE.corkFlipRate && !air.flipThrow
-  const corking = (spinning || together) && !flipOnly && Math.abs(input.pitch) > 0.4 && Math.abs(air.flip) < 0.3
+  // Set at the lip: a cork is begun inside the window, and held; one asked for later does not tilt.
+  const late = carry && air.time > FREESTYLE.lipSet
+  const corkAsk = (spinning || together) && !flipOnly && Math.abs(input.pitch) > 0.4 && Math.abs(air.flip) < 0.3
+  if (corkAsk && !late) air.corkSet = true
+  const corking = corkAsk && (!late || Boolean(air.corkSet))
   const corkTarget = corking ? Math.sign(input.pitch) : 0
   air.cork = approach(air.cork, corkTarget, (corking ? FREESTYLE.corkIn : FREESTYLE.corkOut) * dt)
   if (Math.abs(air.cork) > 0.5) air.corkTime += dt
@@ -1039,7 +1058,7 @@ export function stepRotation(
         air.flipThrow = undefined
       }
       const flipStick = flipFree && Math.abs(input.pitch) > 0.25 ? input.pitch : 0
-      if (stepHoldAxis(flip, flipStick, flipAsk ? holdFlipThrow(left) : 0, left, Math.PI * 2, FREESTYLE.holdFlipSettle, FREESTYLE.holdFlipMax * 1.15, dt)) pushed = true
+      if (stepHoldAxis(flip, flipStick, flipAsk && !late ? holdFlipThrow(left) : 0, left, Math.PI * 2, FREESTYLE.holdFlipSettle, FREESTYLE.holdFlipMax * 1.15, dt)) pushed = true
       air.flip = flip.angle
       air.flipRate = flip.rate
       air.flipCruise = flip.cruise
@@ -1049,7 +1068,7 @@ export function stepRotation(
         const spin: HoldAxis = { angle: air.spin, rate: air.spinRate, cruise: air.spinCruise ?? 0, goal: air.spinGoal, locked: Boolean(air.spinLocked) }
         // A spin started in the air: sideways more than back or forward, no flip going, and half a turn must fit.
         const throwNow = Math.abs(holdSpinThrow(input.steer))
-        const canStart = flip.cruise === 0 && !flipAsk && throwNow > 0 && holdTime(Math.PI, throwNow, FREESTYLE.holdSpinSettle) <= left
+        const canStart = !late && flip.cruise === 0 && !flipAsk && throwNow > 0 && holdTime(Math.PI, throwNow, FREESTYLE.holdSpinSettle) <= left
         const spinStick = Math.abs(input.steer) > 0.2 ? input.steer : 0
         if (stepHoldAxis(spin, spinStick, canStart ? throwNow : 0, left, Math.PI, FREESTYLE.holdSpinSettle, FREESTYLE.holdSpinMax, dt)) pushed = true
         air.spin = spin.angle
@@ -1067,7 +1086,13 @@ export function stepRotation(
       const follow = Boolean(air.spinThrown) && air.time <= FREESTYLE.throwFollow && input.steer * air.spinRate > 0
       const drivenWas = Boolean(air.spinDriven)
       const goalWas = spin.goal
-      if (stepAxis(spin, follow ? 0 : input.steer, !air.spinDriven, left, spinTune, dt, boost)) {
+      // Set at the lip: against a spin that is going the stick does nothing, and none starts once the window has closed.
+      const spinGoing = Math.abs(spin.rate) > 0.6 || (spin.goal !== undefined && Math.abs(spin.goal - spin.angle) > 0.05)
+      let spinStick = follow ? 0 : input.steer
+      if (spinGoing && spinStick * spin.rate < 0) spinStick = 0
+      if (late && !spinGoing) spinStick = 0
+      if (late && air.spinSet === undefined) air.spinSet = Math.abs(spin.rate)
+      if (stepAxis(spin, spinStick, !air.spinDriven, left, spinTune, dt, late ? 1 : boost, late ? air.spinSet : undefined)) {
         air.spinDriven = true
         pushed = true
       } else if (!drivenWas && spin.goal !== undefined && !spin.check) {
@@ -1086,7 +1111,7 @@ export function stepRotation(
     }
     // A cork tilts the spin; a flip under way finishes on its own.
     if (!hold) {
-      const flipStick = corking || Math.abs(air.cork) > 0.05 ? 0 : Math.abs(input.pitch) > 0.3 ? input.pitch : 0
+      let flipStick = corking || Math.abs(air.cork) > 0.05 ? 0 : Math.abs(input.pitch) > 0.3 ? input.pitch : 0
       if (air.flipThrow) {
         // A wound-up flip goes with the pop, if a whole one fits: one that could not get round is not thrown.
         const rate = Math.abs(air.flipThrow)
@@ -1100,6 +1125,10 @@ export function stepRotation(
         air.flipThrow = undefined
       }
       const flip: AxisState = { angle: air.flip, rate: air.flipRate, goal: air.flipGoal, locked: Boolean(air.flipLocked), check: Boolean(air.flipCheck), push: air.flipPush ?? 0 }
+      // Set at the lip, as the spin is: no flip started late, none checked or turned back.
+      const flipGoing = Math.abs(flip.rate) > 0.6 || (flip.goal !== undefined && Math.abs(flip.goal - flip.angle) > 0.05)
+      if (flipGoing && flipStick * flip.rate < 0) flipStick = 0
+      if (late && !flipGoing) flipStick = 0
       if (stepAxis(flip, flipStick, false, left, flipTune, dt, 1)) pushed = true
       air.flip = flip.angle
       air.flipRate = flip.rate

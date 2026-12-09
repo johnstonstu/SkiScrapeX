@@ -1154,7 +1154,9 @@ function handleActions() {
       const closing = !ui.menu.hidden
       ui.menu.hidden = closing
       if (!closing) {
-        $('#pause-location').textContent = ui.title.textContent
+        // Which control set is live, so nobody tests the wrong one (Stu, 2026-12-09: "this is all on the regular controls not the experimental?").
+        const controlSet = controls.twoStick ? 'Steer + body controls (experimental)' : airPicking ? `Regular controls, air ${AIR_SCHEMES.find((item) => item.id === airScheme)?.name ?? airScheme}` : 'Regular controls'
+        $('#pause-location').textContent = `${ui.title.textContent ?? ''} · ${controlSet}`
         showSpot()
         showRetry()
         const ticket = game.goals?.ticket()
@@ -1334,6 +1336,8 @@ function readPlayInput() {
   const input = controls.read()
   // A tuck (W) or the brake held into a jump is not a flip; pitch pushed once crouched is one wound up (app/pitchLock.ts).
   input.pitch = pitchLock.apply(input.pitch ?? 0, game.skier, { hold: input.airScheme === 'hold', twoStick: Boolean(input.legs) })
+  // Hold through: back standing tall is the backflip only on the way into a park jump; elsewhere it brakes.
+  input.jumpAhead = Boolean(game.paceCue && game.paceCue.distance < 40)
   return input
 }
 
