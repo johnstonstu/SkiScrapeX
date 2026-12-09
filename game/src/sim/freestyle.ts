@@ -1017,6 +1017,9 @@ export function stepRotation(
   if (carry) {
     // Be round a moment before touchdown, spotting the landing. With the assist off nothing is timed.
     const left = assist && Number.isFinite(air.timeToLand) ? Math.max(air.timeToLand - FREESTYLE.spotTime, 0.02) : Infinity
+    // Whether a whole flip fits is asked of the air itself, assist or not: with Spin finishing off a flip
+    // thrown at the lip must still not go off a hop it cannot get round on (it used to: `left` was Infinity).
+    const fits = Number.isFinite(air.timeToLand) ? Math.max(air.timeToLand - FREESTYLE.spotTime, 0.02) : Infinity
     const hold = Boolean(input.hold)
     const spinTune: AxisTune = { unit: Math.PI, max: FREESTYLE.spinRateMax, drive: FREESTYLE.spinAccel * accel, settle: FREESTYLE.spinSettle, check: FREESTYLE.spinCheck, carry: FREESTYLE.spinCarry }
     const flipTune: AxisTune = { unit: Math.PI * 2, max: FREESTYLE.flipRateMax, drive: FREESTYLE.flipAccel * accel, settle: FREESTYLE.flipSettle, check: FREESTYLE.flipCheck, carry: FREESTYLE.spinCarry }
@@ -1027,7 +1030,7 @@ export function stepRotation(
       const flip: HoldAxis = { angle: air.flip, rate: air.flipRate, cruise: air.flipCruise ?? 0, goal: air.flipGoal, locked: Boolean(air.flipLocked) }
       if (air.flipThrow) {
         // Asked for at the lip: goes at once, when a whole one fits.
-        const rate = flipFree && flip.cruise === 0 ? holdFlipThrow(left) : 0
+        const rate = flipFree && flip.cruise === 0 && holdFlipThrow(fits) > 0 ? holdFlipThrow(left) : 0
         if (rate > 0) {
           flip.cruise = Math.sign(air.flipThrow) * rate
           flip.goal = undefined
@@ -1087,7 +1090,7 @@ export function stepRotation(
       if (air.flipThrow) {
         // A wound-up flip goes with the pop, if a whole one fits: one that could not get round is not thrown.
         const rate = Math.abs(air.flipThrow)
-        if (!corking && rate > 0 && settleTime(Math.PI * 2, rate, flipTune.settle, flipTune.max) <= left) {
+        if (!corking && rate > 0 && settleTime(Math.PI * 2, rate, flipTune.settle, flipTune.max) <= fits) {
           air.flipRate += Math.sign(air.flipThrow) * rate
           // A late pop's throw comes after the flip had settled on staying upright.
           air.flipGoal = undefined

@@ -673,6 +673,11 @@ export function parksBeside(a: ParkSite, b: ParkSite): boolean {
   return false
 }
 
+/** The parks whose finish lines a run in `site` can end on: its own, and those of the parks beside it. */
+export function parkFinishNames(site: ParkSite, sites: readonly ParkSite[]): string[] {
+  return [site.name, ...sites.filter((other) => other !== site && parksBeside(site, other)).map((other) => other.name)]
+}
+
 /** Where a park run ends: a line across the park at (x, z), square to `dir`, from `left` to `right` metres across (left is negative). */
 export interface ParkFinish {
   x: number

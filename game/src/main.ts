@@ -50,7 +50,7 @@ import { createTrickFeed } from './app/tricks'
 import { LAYOUT_INFO, buildParkMenu, buildRunMenu, markRunStart, renderTrailDetail, syncTrailListSelection } from './app/menus'
 import { createParkBoards } from './app/parkBoard'
 import { airPicker, parkTipsHtml, renderParkPicker, type ParkPick } from './ui/parkMode'
-import { airPickerOn, readAirScheme, writeAirScheme, type AirScheme } from './app/airScheme'
+import { AIR_SCHEMES, airPickerOn, readAirScheme, writeAirScheme, type AirScheme } from './app/airScheme'
 import { createTrailMap, type TrailSelection } from './ui/trailMap'
 import { courseForGlade } from './world/glades'
 import { buildApexStage } from './app/apexStage'
@@ -65,6 +65,7 @@ import { classifyHardware, probeHardware } from './app/hardware'
 import { setForestShadeRange, setSnowDetail } from './fx'
 import { setTextureAnisotropy } from './render/textureBudget'
 import { QUALITY, TEXT_SCALE, createSettingsPanel, filterSettingsSaves, lighterQuality, minimalHud, readSettings, resolveQuality, shadowsOn, TOUCH_SCALE, writeSettings, type Settings } from './app/settings'
+import { createPitchLock } from './app/pitchLock'
 import { PACE_STRENGTH, assistQuery, assistWords, createLinkOverrides, linkAssists } from './app/assists'
 import { lowerAutoCap, readAutoCap } from './app/autoCap'
 import { createSession } from './app/session'
@@ -355,11 +356,12 @@ function rideReportText(): string {
     when: new Date().toLocaleString(),
     spot: game.stage.world ? spotWhere(spot) : ui.title.textContent ?? '',
     rider: outfit.model === 'snowboard' ? 'snowboard' : `skis (${SKI_MODELS[outfit.model].label})`,
-    controls: controls.twoStick ? 'steer + body controls' : 'regular controls',
+    // In a test build (or on an `?air=` link) the report says which air scheme was ridden: A, B and C land differently.
+    controls: controls.twoStick ? 'steer + body controls' : airPicking ? `regular controls, air controls ${AIR_SCHEMES.find((item) => item.id === airScheme)?.name ?? airScheme}` : 'regular controls',
     device: controls.gamepad ? `controller (${padName})` : controls.touch ? 'touch' : 'keyboard',
     assists: `${assistWords(settings, linkOverrides.linked)}, landing marker ${settings.landingRing ? 'on' : 'off'}`,
     camera,
-    link: assistQuery(settings),
+    link: assistQuery(settings) + (airPicking && !controls.twoStick ? `&air=${airScheme}` : ''),
     approach: rideLog.approach,
     air: rideLog.lastAir,
   })
@@ -628,7 +630,7 @@ let titleWasShown = false
 let minimap: ReturnType<typeof createMinimap> | null = null
 let trailMap: ReturnType<typeof createTrailMap> | null = null
 let devView: ReturnType<typeof createSlopeView> | null = null
-let pitchLocked = false
+const pitchLock = createPitchLock()
 let crashShown = false
 
 const resize = () => fitToWindow(camera, renderer)
@@ -1330,12 +1332,8 @@ function drawMenuBackdrop(dt: number) {
 function readPlayInput() {
   controls.setWhere(game.skier?.rail ? 'rail' : game.skier && !game.skier.grounded ? 'air' : 'snow')
   const input = controls.read()
-  // A tuck (W) held into a jump should not become a flip: flips need a fresh press in the air.
-  if (game.skier && !game.skier.grounded) {
-    if (pitchLocked && !input.pitch) pitchLocked = false
-    // The hold-through air schemes read the stick as it stands at the lip: the sim decides what a held one means.
-    if (pitchLocked && input.airScheme !== 'hold') input.pitch = 0
-  } else pitchLocked = Boolean(input.pitch)
+  // A tuck (W) or the brake held into a jump is not a flip; pitch pushed once crouched is one wound up (app/pitchLock.ts).
+  input.pitch = pitchLock.apply(input.pitch ?? 0, game.skier, { hold: input.airScheme === 'hold', twoStick: Boolean(input.legs) })
   return input
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FEEL, FIXED_DT, FREESTYLE, createSkiState, createSteadySlope, stepSkier, type SkiInput } from '../src/sim'
+import { FEEL, FIXED_DT, FREESTYLE, createSkiState, createSteadySlope, stepSkier, type SkiEnv, type SkiInput } from '../src/sim'
 import { newAir, stepRotation, throwFlip, type AirState } from '../src/sim/freestyle'
 import { buildParkOverlay, FEATURES, PRO_KICKER, BIG_KICKER, footprintOf, type FeatureSpec, type PlacedFeature } from '../src/world/park'
 import { snapLipSpeed } from '../src/app/parkPace'
@@ -102,7 +102,7 @@ const REL = 0.025
 interface Cue { toLip: number; tLip: number; air: number }
 interface Intent { steer?: number; pitch?: number; jump?: boolean; brake?: number }
 
-function ride(spec: FeatureSpec, kmh: number, feel: 'arcade' | 'sim', script: (c: Cue) => Intent) {
+function ride(spec: FeatureSpec, kmh: number, feel: 'arcade' | 'sim', script: (c: Cue) => Intent, env: SkiEnv = {}) {
   const slope = createSteadySlope(12, { width: 400, depth: 3000 })
   const heightAt = (x: number, z: number) => slope.sampleTerrain(x, z)?.height ?? Number.NaN
   const placed: PlacedFeature = { spec, x: 200, z: 400, dirX: 0, dirZ: 1, footprint: footprintOf(spec), halfWidth: 5 }
@@ -149,7 +149,7 @@ function ride(spec: FeatureSpec, kmh: number, feel: 'arcade' | 'sim', script: (c
         const kk = kmh / 3.6 / Math.hypot(s.vx, s.vy, s.vz)
         s.vx *= kk; s.vy *= kk; s.vz *= kk
       }
-      stepSkier(s, input, park.sampleTerrain, FIXED_DT)
+      stepSkier(s, input, park.sampleTerrain, FIXED_DT, env)
       if (!s.grounded && airAt < 0 && s.z > lipZ - 30) {
         airAt = s.time
         flightPopUp = s.air?.popUp ?? 0
@@ -214,6 +214,17 @@ describe('flip wound up in the crouch (regular controls)', () => {
     const r = ride(FEATURES.kickerS, intendedKmh(FEATURES.kickerS), 'arcade', wound(0.25))
     expect(r.crashed).toBe(false)
     expect(Math.abs(r.flip)).toBeLessThan(30)
+  })
+
+  it('with Spin finishing off a wound flip still only goes when a whole one fits (it used to go off the Small and crash)', () => {
+    // Let go at the lip: the throw alone, with nothing timed to the landing.
+    const thrown = (c: Cue): Intent => ({ jump: crouch(c), pitch: c.air === 0 && c.toLip > -8 && c.tLip < 0.25 + REL ? -1 : 0, brake: 0 })
+    const small = ride(FEATURES.kickerS, intendedKmh(FEATURES.kickerS), 'arcade', thrown, { assist: false })
+    expect(small.crashed).toBe(false)
+    expect(Math.abs(small.flip)).toBeLessThan(30)
+    // Where one fits it is still thrown with the assist off.
+    const big = ride(xl, xlKmh, 'arcade', thrown, { assist: false })
+    expect(Math.abs(big.flip)).toBeGreaterThan(200)
   })
 
   it('a late pop (jump released 0.08 s after leaving the lip crouched) still throws the flip on a big kicker', () => {

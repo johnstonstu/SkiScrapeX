@@ -82,6 +82,8 @@ export function approachCopy(state: SkiState): SkiState {
   copy.popCharge = 0
   copy.windup = 0
   copy.windupHeld = undefined
+  copy.flipWind = undefined
+  copy.lipTrick = undefined
   copy.popQueued = undefined
   copy.crouchSince = undefined
   copy.pitchSince = undefined
