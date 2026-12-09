@@ -83,7 +83,7 @@ export const LEGS = {
   leanTighten: 0.4,
   leanGrip: 0.2,
   leanSlip: 0.25,
-  leanScrub: 3.5,
+  leanScrub: 1,
 
   /** Stem (outside stick further over): grip lost and skid shown at a full stem in a turn. */
   stemGripLoss: 0.25,

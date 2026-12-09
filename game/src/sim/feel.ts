@@ -7,8 +7,11 @@
  *   that comes to rest on a landable stop by itself (`carry`), and landings that forgive more,
  *   cost less and slide the skis into line.
  *
- * Each number scales (or replaces) its baseline. The snow itself (grip, turn shape, speed) is the
- * same in both for now: only the pop, the air and the landing differ.
+ * Each number scales (or replaces) its baseline. On the snow the two differ only where grip runs
+ * short (ice, deep snow, a keyboard's capped edge at speed): the arcade skis never turn much
+ * faster than the snow can turn the rider (`yawHold`, `washoutLeadDeg`), so the turn runs wide
+ * instead of the skis whipping round across the travel. On a groomer with a full edge the two
+ * ride the same.
  */
 export interface Feel {
   /** Pop speed, times the baseline. */
@@ -33,11 +36,20 @@ export interface Feel {
   lineUpDeg: number
   /** Let go of jump this close before a lip (seconds) and the pop waits for the lip. */
   popBuffer: number
+  /**
+   * On the snow, the most turn the skis ask for, as a multiple of what the edge they are rolling
+   * onto can hold on this snow. 1.3 is just above a groomer's full edge (which stays as it was) and
+   * well under what ice or a capped keyboard edge was asked for. Infinity: the skis turn as hard as
+   * the legs can and the snow decides what the path does.
+   */
+  yawHold: number
+  /** While an edge is washed out, the most the skis may lead the travel, degrees (the carve's own limit is `PHYSICS.maxLeadDeg`). Infinity: no limit, the skis can come right round. */
+  washoutLeadDeg: number
 }
 
 export type FeelName = 'sim' | 'arcade'
 
 export const FEEL: Readonly<Record<FeelName, Feel>> = {
-  sim: { pop: 1, airAuthority: 0.6, rotationAccel: 1, assistWindow: 0.6, landingSlack: 1, sketchyScrub: 1, carry: false, lineUpDeg: 0, popBuffer: 0.2 },
-  arcade: { pop: 1.3, airAuthority: 0.9, rotationAccel: 1.35, assistWindow: 0.85, landingSlack: 1.3, sketchyScrub: 0.5, carry: true, lineUpDeg: 30, popBuffer: 0.32 },
+  sim: { pop: 1, airAuthority: 0.6, rotationAccel: 1, assistWindow: 0.6, landingSlack: 1, sketchyScrub: 1, carry: false, lineUpDeg: 0, popBuffer: 0.2, yawHold: Infinity, washoutLeadDeg: Infinity },
+  arcade: { pop: 1.3, airAuthority: 0.9, rotationAccel: 1.35, assistWindow: 0.85, landingSlack: 1.3, sketchyScrub: 0.5, carry: true, lineUpDeg: 30, popBuffer: 0.32, yawHold: 1.3, washoutLeadDeg: 30 },
 }
