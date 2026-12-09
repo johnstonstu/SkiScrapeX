@@ -30,7 +30,7 @@ describe('feel: the regular controls ride arcade, steer + body the simulated bas
     const spun = (feel: FeelName) => {
       const air = newAir(0)
       air.timeToLand = 5
-      for (let t = 0; t < 0.4; t += FIXED_DT) stepRotation(air, { steer: 1, pitch: 0, grab: false, feel: FEEL[feel] }, FIXED_DT, false)
+      for (let t = 0; t < 0.3; t += FIXED_DT) stepRotation(air, { steer: 1, pitch: 0, grab: false, feel: FEEL[feel] }, FIXED_DT, false)
       return air.spin
     }
     // Since 0.9.86 the arcade push eases in over its first 0.1 s (a spin winds up rather than switching on).

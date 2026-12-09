@@ -134,6 +134,11 @@ export interface SkiInput {
    * forward. With it `steer` and `pitch` never spin or flip, on the snow or in the air.
    */
   trick?: { x: number; y: number }
+  /**
+   * 'hold' only: whether a park jump is just ahead (the game knows; the terrain alone cannot tell a kicker
+   * from a roller). Only then is back held standing tall the backflip and not the brake. Left out: any lip counts.
+   */
+  jumpAhead?: boolean
 }
 
 export type TurnModel = 'classic' | 'wide'
@@ -513,7 +518,9 @@ export function stepSkier(
   const trickY = own ? clamp(input.trick!.y, -1, 1) : pitchIn
   const trickLive = own && (Math.abs(trickX) > FREESTYLE.holdDead || Math.abs(trickY) > FREESTYLE.holdFlipPush)
   // One stick: back held into a lip is the backflip even standing tall (Stu: "it feels hard to flip"), so it is not the brake there.
-  const backLive = hold && !own && !jump && !released && !queued && pitchIn < -FREESTYLE.pressThreshold
+  // Only into a park jump (anywhere else on the mountain back stays the brake), and never from the tuck: with
+  // the flip inverted, forward is back and the tuck would read as a backflip.
+  const backLive = hold && !own && !jump && !released && !queued && pitchIn < -FREESTYLE.pressThreshold && input.jumpAhead !== false && !input.tuck
   const lipIn = (jump || released || queued || trickLive || backLive) && !takeOn
     ? lipAhead(sampleTerrain, state, { x: state.vx, y: state.vy, z: state.vz }, Math.max(FREESTYLE.windupLipTime, feel.popBuffer))
     : Infinity

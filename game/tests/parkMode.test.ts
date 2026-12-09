@@ -3,7 +3,7 @@ import { addToBoard, BOARD_SIZE, type BoardEntry } from '../src/app/parkBoard'
 import { trickHighlights, type TrickHighlight } from '../src/app/tricks'
 import { createSession } from '../src/app/session'
 import type { SkiState } from '../src/sim'
-import { apexParkSites, FINISH_BOARD, parkFinishLine, parksBeside, parkFinishSpot, parkRideLine, placeFeatures, PARK_FINISH_SLACK, PARK_RUNOUT, trimFinish } from '../src/world/park'
+import { apexParkSites, FINISH_BOARD, parkFinishLine, parkFinishNames, parksBeside, parkFinishSpot, parkRideLine, placeFeatures, PARK_FINISH_SLACK, PARK_RUNOUT, trimFinish } from '../src/world/park'
 import { pointAlong, polylineLength } from '../src/world/resort'
 import { progressAlong } from '../src/world/challenges'
 import { parkTipsHtml } from '../src/ui/parkMode'
@@ -114,6 +114,17 @@ describe('Park mode finish', () => {
         expect(finishedAt, `${site.name} at ${across.toFixed(0)} m across`).toBeGreaterThan(0)
         expect(finishedAt, `${site.name} at ${across.toFixed(0)} m across`).toBeLessThan(1.5)
       }
+    }
+  })
+
+  it('shows the finish lines a park run can end on: its own and the park beside it', () => {
+    const names = (name: string) => parkFinishNames(sites.find((s) => s.name === name)!, sites)
+    expect(names('Prospector')).toEqual(['Prospector', 'Claim Jumper'])
+    expect(names('Claim Jumper')).toEqual(['Claim Jumper', 'Prospector'])
+    // Every park that hands a run its neighbour's finish (app/goals.ts `park`) shows that finish, and no other.
+    for (const site of sites) {
+      const beside = sites.filter((other) => other !== site && parksBeside(site, other)).map((other) => other.name)
+      expect(parkFinishNames(site, sites)).toEqual([site.name, ...beside])
     }
   })
 

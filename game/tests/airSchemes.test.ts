@@ -14,7 +14,7 @@ const FRAME = 1 / 60
 const STEPS = Math.round(FRAME / FIXED_DT)
 
 interface Cue { toLip: number; tLip: number; air: number }
-interface Intent { steer?: number; pitch?: number; jump?: boolean; brake?: number; trick?: { x: number; y: number } }
+interface Intent { steer?: number; pitch?: number; jump?: boolean; brake?: number; trick?: { x: number; y: number }; jumpAhead?: boolean; tuck?: boolean }
 
 function ride(spec: FeatureSpec, script: (c: Cue) => Intent, scheme: 'classic' | 'hold' = 'hold') {
   const slope = createSteadySlope(12, { width: 400, depth: 3000 })
@@ -43,7 +43,7 @@ function ride(spec: FeatureSpec, script: (c: Cue) => Intent, scheme: 'classic' |
     const air = airAt >= 0 && landedAt < 0 && !s.grounded ? Math.max(s.time - airAt, 1e-6) : 0
     const v = Math.max(Math.hypot(s.vx, s.vz), 1)
     const intent = landedAt < 0 ? script({ toLip: s.z - lipZ, tLip: -(s.z - lipZ) / v, air }) : {}
-    const input: SkiInput = { steer: intent.steer ?? 0, brake: intent.brake ?? 0, tuck: false, feel: 'arcade', jump: intent.jump ?? false, pitch: intent.pitch ?? 0, airScheme: scheme, trick: intent.trick }
+    const input: SkiInput = { steer: intent.steer ?? 0, brake: intent.brake ?? 0, tuck: intent.tuck ?? false, feel: 'arcade', jump: intent.jump ?? false, pitch: intent.pitch ?? 0, airScheme: scheme, trick: intent.trick, jumpAhead: intent.jumpAhead }
     for (let k = 0; k < STEPS; k++) {
       // Held at the intended speed until the run-in's last metres, as the park's pace assist would.
       if (airAt < 0 && s.z < lipZ - 5) {
@@ -176,6 +176,14 @@ describe('hold through: what does not trick', () => {
     expect(r.crashed).toBe(false)
     expect(Math.abs(r.flip + 360)).toBeLessThan(20)
   })
+  it('back held with no crouch into a lip that is not a park jump is the brake, not a flip', () => {
+    const r = ride(xl, (c) => ({ pitch: c.toLip > -6 ? -1 : 0, brake: c.air === 0 && c.toLip > -6 ? 1 : 0, jumpAhead: false }))
+    expect(Math.abs(r.flip)).toBeLessThan(15)
+  })
+  it('with the flip inverted the tuck (stick forward, read as back) into a park jump does not flip', () => {
+    const r = ride(xl, (c) => ({ pitch: c.toLip > -6 ? -1 : 0, tuck: true, jumpAhead: true }))
+    expect(Math.abs(r.flip)).toBeLessThan(15)
+  })
   it('forward held with no crouch is the tuck: rolling off the lip does not flip', () => {
     const r = ride(xl, (c) => ({ pitch: c.toLip > -6 ? 1 : 0 }))
     expect(Math.abs(r.flip)).toBeLessThan(15)
@@ -220,10 +228,20 @@ describe('hold through: the rate is set at the throw', () => {
     const s = steady(r.flipRates)
     expect(s.share).toBeGreaterThan(0.45)
   })
-  it('back pushed late, well into the air, still flips when a whole one fits', () => {
-    const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.air > 0.3 && c.air < 0.5 ? -1 : 0 }))
+  it('back pushed just after the lip (inside the window the trick is set in) still flips when a whole one fits', () => {
+    const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.air > 0.1 && c.air < 0.4 ? -1 : 0 }))
     expect(r.crashed).toBe(false)
     expect(Math.abs(r.flip + 360)).toBeLessThan(20)
+  })
+  it('back pushed once the window has closed does nothing, though a whole flip would still fit (Stu, 2026-12-09)', () => {
+    const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.air > 0.45 && c.air < 0.8 ? -1 : 0 }))
+    expect(r.crashed).toBe(false)
+    expect(Math.abs(r.flip)).toBeLessThan(5)
+  })
+  it('a spin pushed once the window has closed does nothing either', () => {
+    const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), steer: c.air > 0.45 ? 1 : 0 }))
+    expect(r.crashed).toBe(false)
+    expect(Math.abs(r.spin)).toBeLessThan(5)
   })
   it('back pushed too late for a whole flip does nothing', () => {
     const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.air > 0.9 ? -1 : 0 }))

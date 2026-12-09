@@ -6,7 +6,7 @@
 import type * as THREE from 'three'
 import type { SkiState, Spawn } from '../sim'
 import type { World } from '../world/loadWorld'
-import { LAYOUTS, dropInSpawn, parkFinishLine, parksBeside, parkRideLine, placeFeatures, type ParkSite } from '../world/park'
+import { LAYOUTS, dropInSpawn, parkFinishLine, parkFinishNames, parksBeside, parkRideLine, placeFeatures, type ParkSite } from '../world/park'
 import { headingFor, pickableRuns, pointAlong, polylineLength, runHalfWidth, type Course, type Lift, type Point2, type Run } from '../world/resort'
 import {
   MIN_TIMED_LENGTH,
@@ -495,8 +495,10 @@ export function createGoals(options: {
         gatesView.dispose()
         gatesView = null
       }
-      // A park's finish line is on the snow only while that park's run is on.
-      stage.showParkFinish?.(challenge.kind === 'park' ? challenge.site.name : null)
+      // A park's finish line is on the snow only while that park's run is on. A run that may be ridden over to
+      // the park beside it ends on that park's line when it is (`Challenge.neighbours`), so that line shows too:
+      // a run must never end on a line that is not there to see.
+      stage.showParkFinish?.(challenge.kind === 'park' ? parkFinishNames(challenge.site, parkSites) : null)
       // Event dressing is built only while that event is on, and kept across retries of it.
       const wanted = challenge.kind === 'event' ? challenge.course : null
       if (eventView && eventView.object.name !== `event:${wanted?.def.id}`) {

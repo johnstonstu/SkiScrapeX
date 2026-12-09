@@ -2,9 +2,20 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.86 (unreleased): Park air feel: the pop, spins, grabs and landings
+## 0.9.86 (unreleased): Park air feel and controls, lift lanes, the top of the hill, camera and riding feel
 
 Stu (2026-12-03): on the regular controls the park still felt "a little kind of computery", spinning most of all, and the air should sit somewhere between realistic and video game, with smoother changes between tricks and grabs. This pass is on the regular controls (the arcade feel) and the rider's animation, the same on skis and on a snowboard. Steer + body keeps its own stick, with a smoother landing assist.
+
+### The trick is set at the lip (Stu, 2026-12-09)
+Stu, on the regular controls: "i still dont like how u can stop and change direction of the spin or start a flip late in the jump, u need to set more in the lip". On the regular controls, in every air scheme (`FREESTYLE.lipSet`, 0.3 s):
+- **A spin or a flip starts at the lip or in the first 0.3 s of the air, or not at all.** Pushed later, the stick does nothing; the grab and the landing are what is left to do.
+- **The stick against a spin or a flip that is going does nothing.** It no longer brakes it, stops it or turns it the other way.
+- **A spin that has stopped does not start again**, and a cork has to begin in the same window.
+- **Held the way it is going, a spin carries on at the rate it had when the window closed** (it no longer winds up faster through the air), and let go it finishes on the next half turn as before.
+- Steer + body controls are unchanged.
+- **Hold through: back standing tall is the backflip only on the way into a park jump.** Anywhere else on the mountain back is the brake, lip or no lip (`SkiInput.jumpAhead`). And with Invert flip on, the tuck into a jump is no longer read as a backflip.
+- **The pause menu names the controls in use** beside where you are: Regular controls (with the air scheme in a test build) or Steer + body controls (experimental).
+- The air scheme picker sits a little tighter so the get-ready screen's Drop in button stays on a 720 px tall screen.
 
 ### Top of the hill (Stu, 2026-12-09)
 - **Grouse Gulch is gladed tree skiing, not a groomer.** From 70 m below the Quickdraw top down to where it levels off, between the chair and the Tongue, it is a glade (`world/glades.ts`): the trees in the middle are thinned into lanes, and the open top, where the summer LiDAR shows few trees, gets clumps of small subalpine fir (`fill`, `forest.ts clumpNoise`). The line itself is ungroomed powder with a narrow ragged path. Two little rocky chutes (a rock either side of a 9 to 10 m slot, at 275 m and 380 m) and three small cliffs (2.2 to 2.8 m) sit on it (`cliffs.ts RUN_DROPS`).
@@ -13,9 +24,13 @@ Stu (2026-12-03): on the regular controls the park still felt "a little kind of 
 - **No orange summit fence.** It stood between the lift and Grouse Gulch, where the real one is on the ridge side of West Bank, and the top does not need it for now.
 - **No orange gate over the speed boosters.** The pulsing chevrons on the snow stay.
 
-### Added
-- **Lift lanes on Grandfather's and Grandmother's.** Stu (2026-12-06): where the blacks come back onto the long traverses, a lane you can ride through to skip to the chairlift. Three blue lanes down the side of each trail, just past where the runs rejoin: on Grandfather's after Winchester and Buckshot, after Dirty Harry and Make My Day, and after Peashooter and Magnum; on Grandmother's after Any Which Way and Jackpot, after Gun Slinger, ShootOut and Showdown, and after Lower Hang 'em High. Each has a banner over its start and a board 100 m up the trail, and shows as a blue dot on the minimap. Hold Skip in the lane for about half a second (B on a controller, Enter on the keyboard, the Lift button on a phone, which shows only in a lane): the lap ends as it does at a lift (run card, bests, goals) and you are on Quickdraw about ten seconds from the top. Skip steps you straight off, as on any ride. Free ski only. The glide and the boosters are unchanged; inside a lane, hands-off steering keeps to the lane so letting go to hold Skip does not drift you out. `world/skipLanes.ts`, `render/scenery/liftLaneView.ts`, `ui/liftLaneHud.ts`.
 ### Fixed
+- **Review of the merged build (2026-12-09), where the stacked changes met.**
+  - **A wound-up flip can be held on, and spin and flip held together off the lip is a cork, in the game as in the sim.** The game zeroed up or down held from the snow for the whole air (so the tuck or the brake never flips), which also cut off a flip wound up in the crouch: it was thrown, but holding on never made the Mega's double, and a diagonal held from the crouch spun flat instead of corking. The lock now takes the sim's word on the first frame of the air: pitch held from before the crouch, or with no pop, is still nothing until let go and pushed again; pitch pushed once crouched carries on. `app/pitchLock.ts`, with a test that rides jumps through it.
+  - **With Spin finishing off, a flip thrown at the lip still only goes when a whole one fits.** Off, nothing was timed to the landing, and the check that keeps a wound-up flip off a small jump went with it: back pushed in the crouch off the Small tabletop threw a flip into half a second of air. The check now asks the air itself, on every air scheme.
+  - **A park run that can end on the park next door shows that finish line too.** A Prospector run may be ridden over to Claim Jumper and ends on Claim Jumper's line, but only Prospector's line was on the snow, so the run ended on nothing. Both show while either park's run is on; free skiing still shows none.
+  - **The ride report names the air control scheme** in a test build or on an `?air=` link, and its link carries it.
+  - Retry approach no longer keeps a half wound-up flip from the copied run-up.
 - **The rider no longer shrinks to a dot at speed.** The follow camera eased toward its spot and so trailed it by a sixth of a second of travel, on top of the pull-back it is meant to have: 13 m behind at 90 km/h where 9 m was intended, the rider half the size at 120 km/h that they are at 30, and the snow beside the rider no faster on screen past 60 km/h. The camera now leads its spot by that trail over the snow, so at a held speed it sits where it was designed to; it still drops behind for a moment when you speed up. Height, park lines (a feature ahead) and airs keep the old framing. `npm run tune -- speedSense` prints the numbers.
 - **First person opens its lens a little with speed** (6 degrees by 86 km/h), as the follow camera does; off with Camera shake off or reduced motion.
 - **Prospector's finish no longer ends a run on Claim Jumper.** Stu (2026-12-06): riding over from Prospector to try Claim Jumper's jumps, Prospector's finish line ended the run early. A park run beside another park (Prospector and Claim Jumper, Okanagan and Aerial Site) now stays on while you ride either one and ends at the finish of the park you are in.

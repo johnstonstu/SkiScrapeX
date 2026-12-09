@@ -265,8 +265,9 @@ export function buildApexStage(
   /** An event's own terrain (the mogul comp), laid over everything while it runs. */
   let eventLayer: Parameters<NonNullable<Stage['setEventTerrain']>>[0] = null
   let parkView: ReturnType<typeof createParkView> | null = null
-  /** The park whose run is on, by name: only its finish line shows (`Stage.showParkFinish`). */
-  let finishFor: string | null = null
+  /** The parks whose finish lines show, by name: the one whose run is on and any beside it (`Stage.showParkFinish`). */
+  let finishFor: readonly string[] = []
+  const finishIndexes = () => finishFor.map((name) => finishSites.indexOf(name)).filter((i) => i >= 0)
   let finishSites: string[] = []
   let stage: Stage | null = null
   const rebuildParks = () => {
@@ -292,7 +293,7 @@ export function buildApexStage(
     })
     finishSites = found.map((f) => f.site)
     parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4, found.map((f) => f.finish))
-    parkView.showFinish(finishFor === null ? -1 : finishSites.indexOf(finishFor))
+    parkView.showFinish(finishIndexes())
     scene.add(parkView.object)
     if (stage) stage.env.rails = overlay.rails
   }
@@ -344,9 +345,9 @@ export function buildApexStage(
     setEventTerrain(layer) {
       eventLayer = layer
     },
-    showParkFinish(siteName) {
-      finishFor = siteName
-      parkView?.showFinish(siteName === null ? -1 : finishSites.indexOf(siteName))
+    showParkFinish(siteNames) {
+      finishFor = siteNames ?? []
+      parkView?.showFinish(finishIndexes())
     },
     setRaceTrack(next) {
       track = next ? trackMask(next.line, next.halfWidth) : null

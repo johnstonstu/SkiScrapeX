@@ -26,7 +26,7 @@ export function createParkView(
   /** Each finish's line and its two boards, hidden until that park's run is on (`showFinish`). */
   const finishParts: THREE.Object3D[][] = finishes.map(() => [])
   const finishBoards = new Map<THREE.Object3D, number>()
-  let finishShown = -1
+  let finishShown: readonly number[] = []
   const face = new THREE.PlaneGeometry(1, 1)
   const signPost = new THREE.BoxGeometry(0.057, 1, 0.11)
   const left = signPost.clone().translate(-0.37, 0, 0)
@@ -176,13 +176,16 @@ export function createParkView(
     update(camera: THREE.Vector3) {
       for (const board of boards) {
         const finish = finishBoards.get(board)
-        board.visible = (finish === undefined || finish === finishShown) && board.position.distanceToSquared(camera) < 105 ** 2
+        board.visible = (finish === undefined || finishShown.includes(finish)) && board.position.distanceToSquared(camera) < 105 ** 2
       }
     },
-    /** Show one finish (its place in `finishes`) and hide the rest; -1 hides them all, as in free skiing. */
-    showFinish(index: number) {
-      finishShown = index
-      finishParts.forEach((parts, i) => parts.forEach((part) => (part.visible = i === index)))
+    /**
+     * Show these finishes (their places in `finishes`) and hide the rest; none hides them all, as in free
+     * skiing. More than one when a park's run can end on the park beside it too.
+     */
+    showFinish(indexes: readonly number[]) {
+      finishShown = indexes
+      finishParts.forEach((parts, i) => parts.forEach((part) => (part.visible = indexes.includes(i))))
     },
     dispose() {
       for (const item of disposables) item.dispose()
