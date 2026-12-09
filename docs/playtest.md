@@ -21,7 +21,7 @@ A baseline for `main` is easiest from a second worktree: `git worktree add ../ma
 
 Needs Playwright's Chromium (`playwright` or `playwright-core` resolvable from the script, as for `scripts/smoke-modes.mjs`) and ffmpeg for clips and contact sheets. Without ffmpeg it keeps the keyframe stills only.
 
-Useful options: `--only a,b` (some scenarios), `--no-clips` (stills only, several times faster), `--no-smoke`, `--jobs n`, `--fps n`, `--size WxH`, `--quality low|medium|high`. The full set (15 scenarios and the smoke pass) takes about 25 minutes on a software GPU at the defaults (640x360, Low, 15 fps, 3 at a time); `--only a,b --no-smoke` checks a few in about 5. Build a fix into its own folder (`npx vite build --outDir ../builds/x`) and pass `--dist`, so a run in progress keeps serving the build it started with.
+Useful options: `--only a,b` (some scenarios), `--no-clips` (stills only, several times faster), `--no-smoke`, `--jobs n`, `--fps n`, `--size WxH`, `--quality low|medium|high`. The full set (17 scenarios and the smoke pass) takes about 25 minutes on a software GPU at the defaults (640x360, Low, 15 fps, 3 at a time); `--only a,b --no-smoke` checks a few in about 5. Build a fix into its own folder (`npx vite build --outDir ../builds/x`) and pass `--dist`, so a run in progress keeps serving the build it started with.
 
 The exit code is 1 when the verdict is BROKEN (a page error, a scenario that failed to run, or a failed smoke pass), so it can gate a script or a CI job.
 
@@ -34,7 +34,7 @@ Each scenario in `scripts/playtest/scenarios.json` opens the game at a place (`?
 - records the rider (position, grounded, speed, mode, crashed, washout, skid, glide, booster, tuck, heading), draw calls, the challenge running, the picture's roll and pitch, and every trick or rail with its landing grade,
 - saves keyframe stills and, with clips on, every frame for the clip and contact sheet.
 
-Scenarios today: Kristi's moguls with a steady and a sloppy bot, Gunbarrel moguls, the Claim Jumper and Prospector park lines, the Quickdraw chair and its arrival (skip, step off, ski away), the Apex slalom start, Juniper on skis and on a snowboard, a start wand (stop, push through), Stock's Traverse, Any Which Way Glades, and first person on Kristi's moguls and on a board down Juniper. `storage` sets saved settings before the page loads (the snowboard outfit, say). Add one by appending to `scenarios.json`.
+Scenarios today: Kristi's moguls with a steady and a sloppy bot, Gunbarrel moguls, the Claim Jumper and Prospector park lines, the Quickdraw chair and its arrival (skip, step off, ski away), the Apex slalom start, Juniper on skis and on a snowboard, a start wand (stop, push through), Stock's Traverse, Any Which Way Glades, first person on Kristi's moguls and on a board down Juniper, and park tricks on skis and on a board (six tricks on the demo park's XL gap jump, played on the keyboard: a wound-up 360, the same popped early, a tuck into the jump, a change of grabs, a back flip and a held spin). `storage` sets saved settings before the page loads (the snowboard outfit, say). `init` loads a player script from beside `scenarios.json` once the game is up, and `tick` is JavaScript run before every frame (`park-tricks.js` is one). Add one by appending to `scenarios.json`.
 
 After the scenarios it runs `scripts/smoke-modes.mjs` (title, free ski, pause, lift ride, event, park, test slopes, tutorial) and diffs its state against the baseline's.
 

@@ -21,7 +21,12 @@ export type Challenge =
   | { kind: 'free' }
   | { kind: 'time'; id: string; run: Run; line: Point2[]; targets: MedalTargets | null }
   | { kind: 'slalom'; id: string; run: Run; line: Point2[]; gates: Gate[]; targets: MedalTargets | null }
-  | { kind: 'park'; id: string; site: ParkSite; layout: string; line: Point2[]; targets: MedalTargets; parkMode?: boolean }
+  /**
+   * `neighbours`: the run lines of parks that sit beside this one (Claim Jumper beside Prospector). A rider may cut
+   * across to try their features: the run stays on while they do, and ends at the finish of whichever park they
+   * are riding, not at this park's finish line crossed from over there (Stu, 2026-12-06).
+   */
+  | { kind: 'park'; id: string; site: ParkSite; layout: string; line: Point2[]; targets: MedalTargets; parkMode?: boolean; neighbours?: Point2[][] }
   /**
    * An Apex race event. `run` stands in for the course in the HUD. For Match
    * Your Time, `firstRun` holds run one's time while run two is skied.
@@ -70,6 +75,8 @@ export function createSession(challenge: Challenge) {
   const stats: RunStats = { time: 0, distance: 0, vertical: 0, topSpeed: 0, gatesPassed: 0, gatesMissed: 0, penalty: 0, trapSpeed: 0, splits: [] }
   const line = challenge.kind === 'free' ? null : challenge.line
   const length = line ? polylineLength(line) : 0
+  const neighbours = challenge.kind === 'park' ? challenge.neighbours ?? [] : []
+  const neighbourLengths = neighbours.map(polylineLength)
   const offLimit =
     challenge.kind === 'park' ? 45 : challenge.kind === 'free' ? Infinity : challenge.kind === 'event' ? challenge.course.def.corridor : runHalfWidth(challenge.run) + 60
   const trap = challenge.kind === 'event' ? challenge.course.trap : null
@@ -137,7 +144,16 @@ export function createSession(challenge: Challenge) {
       stats.topSpeed = Math.max(stats.topSpeed, skier.speed)
 
       if (line) {
-        const { s, off } = progressAlong(skier.x, skier.z, line)
+        const own = progressAlong(skier.x, skier.z, line)
+        const { s } = own
+        let off = own.off
+        // A park run may wander onto the park next door: off course only when off both, and in that park's
+        // lanes this park's finish does not count (see `Challenge.neighbours`).
+        let beside: { s: number; off: number; length: number } | null = null
+        for (const [i, other] of neighbours.entries()) {
+          const there = progressAlong(skier.x, skier.z, other)
+          if (there.off < off) ((off = there.off), (beside = { ...there, length: neighbourLengths[i] }))
+        }
         maxS = Math.max(maxS, s)
         lastS = s
         lastOff = off
@@ -196,7 +212,9 @@ export function createSession(challenge: Challenge) {
         // A park run ends on the line painted across the park (`parkFinishSpot`), the same for every lane.
         const atEnd =
           challenge.kind === 'park'
-            ? s > length - PARK_FINISH_SLACK
+            ? beside
+              ? beside.s > beside.length - PARK_FINISH_SLACK
+              : s > length - PARK_FINISH_SLACK
             : Math.hypot(ex - skier.x, ez - skier.z) < FINISH_RADIUS || (challenge.kind === 'event' && s > length - 10)
         if (atEnd && maxS > length * 0.8) {
           // An event gate never reached before the line is still a disqualification.

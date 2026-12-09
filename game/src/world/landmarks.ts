@@ -1,87 +1,17 @@
-import { nearestOnPolyline, type Point2, type Run } from './resort'
+import { type Point2, type Run } from './resort'
 import type { TerrainGrid } from './terrainGrid'
 
 /**
- * Summit landmarks from the Rise & Alpine video (docs/review/apex-video):
- * orange slat fencing round the top of Quickdraw where the plateau rolls over
- * into steep ground, and the wooden signpost at the Tooth/Tusk entry that
- * points left to "Tooth" and right to "Tusk".
+ * Summit landmarks from the Rise & Alpine video (docs/review/apex-video): the
+ * wooden signpost at the Tooth/Tusk entry that points left to "Tooth" and
+ * right to "Tusk". The orange slat fence that stood round the top of
+ * Quickdraw was taken out on 2026-12-09 (Stu: it stood between the lift and
+ * Grouse Gulch, where the real one is on the ridge side of West Bank, and the
+ * game does not need it for now).
  */
-export const SUMMIT_FENCE = {
-  /** Look this far out from the lift top for the rollover, metres. */
-  from: 30,
-  to: 130,
-  /** A rollover is where the ground first reaches this slope and holds it for `hold` metres. */
-  steep: 24,
-  hold: 10,
-  /** The fence stands this far back up the slope from the rollover. */
-  setBack: 5,
-  /** One fence point every `step` degrees around the top. */
-  step: 3,
-  /** Keep the fence this far from run centrelines (plus their half width) and lift lines. */
-  runMargin: 4,
-  liftMargin: 16,
-  /** Fence pieces shorter than this many points are dropped. */
-  minPoints: 3,
-} as const
 
-/** One fence line, top-of-slope order, in local metres. */
+/** One fence line, in local metres (the mogul course's fence). */
 export type FenceLine = Point2[]
-
-/**
- * Orange fencing round the summit: points on the plateau edge, a few metres
- * above where it rolls over into steep ground, in unbroken pieces that stop
- * short of every run, lift line and `avoid` area (the jumpable Pit cliff).
- */
-export function summitFence(
-  grid: Pick<TerrainGrid, 'sampleTerrain'>,
-  top: Point2,
-  runs: readonly Run[],
-  liftLines: readonly Point2[][],
-  halfWidth: (run: Run) => number,
-  avoid: (x: number, z: number) => boolean = () => false,
-): FenceLine[] {
-  const { from, to, steep, hold, setBack, step, runMargin, liftMargin, minPoints } = SUMMIT_FENCE
-  const slopeAt = (x: number, z: number) => {
-    const ground = grid.sampleTerrain(x, z)
-    return ground ? (Math.acos(Math.min(1, ground.normal.y)) * 180) / Math.PI : NaN
-  }
-  const lineRuns = runs.filter((run) => run.kind === 'line')
-  const blocked = (x: number, z: number) =>
-    avoid(x, z) ||
-    liftLines.some((line) => nearestOnPolyline(x, z, line).distanceSq < liftMargin * liftMargin) ||
-    lineRuns.some((run) => {
-      const reach = halfWidth(run) + runMargin
-      return run.parts.some((part) => nearestOnPolyline(x, z, part).distanceSq < reach * reach)
-    })
-  const lines: FenceLine[] = []
-  let current: FenceLine = []
-  const flush = () => {
-    if (current.length >= minPoints) lines.push(current)
-    current = []
-  }
-  for (let angle = 0; angle < 360; angle += step) {
-    const sx = Math.sin((angle * Math.PI) / 180), sz = -Math.cos((angle * Math.PI) / 180)
-    let edge: number | null = null
-    for (let r = from; r <= to && edge === null; r += 1) {
-      if (!(slopeAt(top[0] + sx * r, top[1] + sz * r) >= steep)) continue
-      let held = true
-      for (let k = 2; k <= hold; k += 2) if (!(slopeAt(top[0] + sx * (r + k), top[1] + sz * (r + k)) >= steep - 4)) held = false
-      if (held) edge = r
-    }
-    if (edge === null) {
-      flush()
-      continue
-    }
-    const x = top[0] + sx * (edge - setBack), z = top[1] + sz * (edge - setBack)
-    const previous = current[current.length - 1]
-    // A jump in radius means a different rollover: start a new piece.
-    if (blocked(x, z) || (previous && Math.hypot(previous[0] - x, previous[1] - z) > 14)) flush()
-    if (!blocked(x, z)) current.push([x, z])
-  }
-  flush()
-  return lines
-}
 
 /** Posts along a fence line about `spacing` metres apart (both ends included). */
 export function fencePosts(line: FenceLine, spacing = 2.4): Point2[] {

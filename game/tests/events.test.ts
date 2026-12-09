@@ -162,22 +162,51 @@ describe.skipIf(!hasData)('Apex events on the real map', () => {
     expect(trapGrade).toBeGreaterThan(courseGrade * 1.3)
   })
 
-  it('Apex Downhill: summit start, splits at the top and bottom of Gunbarrel, finish at the old upper lot', () => {
-    const mars = courses.get('apex-downhill')!
-    expect(near(mars.line[0], SUMMIT)).toBeLessThan(45)
-    expect(near(mars.line[mars.line.length - 1], OLD_UPPER_LOT)).toBeLessThan(10)
-    const top = progressAlong(1076, 1182, mars.line).s
-    const bottom = progressAlong(1161, 681, mars.line).s
-    expect(Math.abs(mars.splits[0] - top)).toBeLessThan(40)
-    expect(Math.abs(mars.splits[1] - bottom)).toBeLessThan(40)
-    // Downhill panels on Gunbarrel itself, between the two splits.
-    expect(mars.gates.length).toBeGreaterThanOrEqual(8)
-    for (const gate of mars.gates) {
-      expect(progressAlong(gate.x, gate.z, mars.line).off).toBeLessThan(1)
-      expect(gate.s).toBeGreaterThan(mars.splits[0])
-      expect(gate.s).toBeLessThan(mars.splits[1])
+  it('Apex Downhill: summit start, down Juniper and Old Mill, finishing where Old Mill meets Stock\'s Traverse', () => {
+    const downhill = courses.get('apex-downhill')!
+    const OLD_MILL_TOP: Point2 = [1882, 909]
+    const STOCKS_TRAVERSE: Point2 = [2648, 717]
+    expect(near(downhill.line[0], SUMMIT)).toBeLessThan(45)
+    expect(near(downhill.line[downhill.line.length - 1], STOCKS_TRAVERSE)).toBeLessThan(10)
+    // The swept racing line stays on Juniper and Old Mill: never more than 20 m off the mapped runs.
+    const runs = ['Juniper', 'Old Mill'].map((name) => resort.runs.find((r) => r.name === name)!)
+    for (const point of downhill.line) {
+      const off = Math.min(...runs.flatMap((run) => run.parts.map((part) => progressAlong(point[0], point[1], part).off)))
+      expect(off).toBeLessThan(20)
+    }
+    // The radar sits on the fast bottom pitch of Juniper, the first split where it meets Old Mill.
+    const join = progressAlong(...OLD_MILL_TOP, downhill.line).s
+    expect(downhill.trap![1]).toBeLessThan(join)
+    expect(downhill.trap![0]).toBeGreaterThan(join - 350)
+    expect(Math.abs(downhill.splits[0] - join)).toBeLessThan(40)
+    // Gates on the line, and none in the fast corner where Juniper swings round to Old Mill.
+    expect(downhill.gates.length).toBeGreaterThanOrEqual(15)
+    for (const gate of downhill.gates) {
+      expect(progressAlong(gate.x, gate.z, downhill.line).off).toBeLessThan(1)
+      expect(gate.s < 700 || gate.s > 860).toBe(true)
     }
   })
+
+  it('Apex Downhill: a tucked racer through the gates reaches 120 km/h at the Juniper radar', () => {
+    const course = courses.get('apex-downhill')!
+    const session = createSession(eventChallenge(course))
+    session.startClock()
+    const [x0, z0] = course.line[0]
+    const s = createSkiState({ x: x0, z: z0, heading: headingFor(course.line[1][0] - x0, course.line[1][1] - z0) })
+    s.y = grid.sampleTerrain(x0, z0)!.height
+    for (let t = 0; t < 200 && !session.finished; t += FIXED_DT) {
+      const ahead = progressAlong(s.x, s.z, course.line).s
+      const gate = aimGate(course.gates, session.nextGate, ahead)
+      // Aim through the next gate when it is close, otherwise look a second and a bit down the line.
+      const [tx, tz] = gate ? gateAim(gate, 0) : pointAlong(course.line, ahead + Math.max(12, s.speed * 1.2))
+      stepSkier(s, { steer: s.grounded ? steerToward(s, tx, tz) : 0, brake: 0, tuck: true }, grid.sampleTerrain, FIXED_DT)
+      session.step(s, FIXED_DT)
+    }
+    expect(session.finished).toBe(true)
+    expect(session.stats.gatesPassed).toBe(course.gates.length)
+    // Stu (2026-12-06): 120 to 130 km/h where Juniper runs into Old Mill is the floor, faster is fine.
+    expect(session.stats.trapSpeed * 3.6).toBeGreaterThan(118)
+  }, 30000)
 
   it('the GS sets gates alternately either side of Old Mill, every one inside the corridor', () => {
     const gs = courses.get('teck-gs')!

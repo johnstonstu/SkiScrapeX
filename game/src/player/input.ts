@@ -23,6 +23,11 @@ export interface ControlOptions {
   twoStickPoses: boolean
   /** Steer + body: the right stick held partway up or down is a manual (snowboard). */
   twoStickManuals: boolean
+  /**
+   * How the regular controls read the air (app/airScheme.ts, test builds): 'classic' the 0.9.86 wind-up,
+   * 'hold' the stick as it stands at the lip, 'trick' the same on the right stick (controller only).
+   */
+  airScheme: 'classic' | 'hold' | 'trick'
 }
 
 type Hold = 'jump' | 'grabL' | 'grabR'
@@ -55,6 +60,10 @@ export interface Controls {
   onTouchChange(listener: (touch: boolean) => void): void
   /** On a lift the touch Jump button is Skip (tap once for the top, again for the snow). */
   setRiding(riding: boolean): void
+  /** In a lift lane: the touch Lift button shows. */
+  setLiftLane(inLane: boolean): void
+  /** Skip is held: B on a pad, Enter on keys, or the touch Lift button (lift lanes). */
+  liftHeld(): boolean
   /** Two-stick skis are on and the controller is the input in use. */
   readonly twoStick: boolean
   /** Two-stick skis: a flick pop loaded on the tails or the tips, for the readout. */
@@ -128,7 +137,7 @@ export function createControls(root: HTMLElement): Controls {
   let keySteer = 0
   let lastRead = performance.now()
   let lastStickRead = 0
-  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStick: false, twoStickPoses: true, twoStickManuals: false }
+  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStick: false, twoStickPoses: true, twoStickManuals: false, airScheme: 'classic' }
   const twoStick = createTwoStick()
   let where: 'snow' | 'air' | 'rail' = 'snow'
   let padJumpWas = false
@@ -139,6 +148,7 @@ export function createControls(root: HTMLElement): Controls {
   let grabKind: GrabKind = 'mute'
   let grabWasHeld = false
   let handsWere = 0
+  let grabZoneWas = 0
   // B on the keyboard and the touch flag: tap to go back to the marker, hold to drop one.
   const keyMarker = createHoldTap()
   const touchMarker = createHoldTap()
@@ -222,6 +232,7 @@ export function createControls(root: HTMLElement): Controls {
     <button type="button" class="hold grab grab-l" data-hold="grabL" aria-label="Grab, left hand"><span class="hand">L</span><span class="word">Grab</span></button>
     <button type="button" class="hold grab grab-r" data-hold="grabR" aria-label="Grab, right hand"><span class="hand">R</span><span class="word">Grab</span></button>
     <button type="button" class="hold jump" data-hold="jump"><span class="ski-word">Jump</span><span class="ride-word">Skip ▸▸</span></button>
+    <button type="button" class="lift-lane" aria-label="Hold to ride Quickdraw back to the top"><span class="lane-glyph" aria-hidden="true">⤴</span><span class="lane-word">Lift</span></button>
     <button type="button" class="marker" aria-label="Session marker: tap to go back, hold to drop one here"><span aria-hidden="true">⚑</span></button>
   `
   root.append(layer)
@@ -318,6 +329,21 @@ export function createControls(root: HTMLElement): Controls {
     button.addEventListener('contextmenu', (event) => event.preventDefault())
   }
 
+  const liftButton = layer.querySelector<HTMLButtonElement>('.lift-lane')!
+  let touchLiftDown = false
+  const releaseLift = () => {
+    touchLiftDown = false
+    liftButton.classList.remove('on')
+  }
+  liftButton.addEventListener('pointerdown', (event) => {
+    capture(liftButton, event.pointerId)
+    touchLiftDown = true
+    liftButton.classList.add('on')
+  })
+  liftButton.addEventListener('pointerup', releaseLift)
+  liftButton.addEventListener('pointercancel', releaseLift)
+  liftButton.addEventListener('contextmenu', (event) => event.preventDefault())
+
   const markerButton = layer.querySelector<HTMLButtonElement>('.marker')!
   const releaseMarker = () => {
     touchMarkerDown = false
@@ -354,6 +380,13 @@ export function createControls(root: HTMLElement): Controls {
     },
     get bodyWeight() {
       return twoStick.weight
+    },
+    setLiftLane(inLane) {
+      layer.classList.toggle('lane', inLane)
+      if (!inLane) releaseLift()
+    },
+    liftHeld() {
+      return pad.skip || keys.has('Enter') || keys.has('NumpadEnter') || touchLiftDown
     },
     setRiding(next) {
       if (next === riding) return
@@ -414,15 +447,26 @@ export function createControls(root: HTMLElement): Controls {
       const hands = (leftAny ? 1 : 0) | (rightAny ? 2 : 0)
       // The grab is chosen when it starts, from the hand and the direction held. Both hands is a
       // truck driver, also when the second hand joins mid-grab.
-      if (grab && (!grabWasHeld || (hands === 3 && handsWere !== 3))) {
+      // The test air schemes on a controller: the stick that is not spinning picks the grab, and moving it
+      // while holding changes the grab. Hold through spins on the left stick, so the right one picks;
+      // with a trick stick it is the other way round.
+      const padOnly = usingPad && stick.pointer === null && keyMean === 0
+      const trickStick = options.airScheme === 'trick' && padOnly
+      const freeStick = options.airScheme === 'hold' && padOnly
+      const grabUp = freeStick ? pad.ry < -0.5 : up
+      const grabDown = freeStick ? pad.ry > 0.5 : down
+      const grabZone = grabUp ? 1 : grabDown ? -1 : 0
+      const rezone = (freeStick || trickStick) && grabWasHeld && grabZone !== grabZoneWas
+      if (grab && (!grabWasHeld || rezone || (hands === 3 && handsWere !== 3))) {
         grabKind = hands === 3
           ? 'truck'
           : hands === 1
-            ? up ? 'nose' : down ? 'japan' : 'mute'
-            : up ? 'critical' : down ? 'tail' : 'safety'
+            ? grabUp ? 'nose' : grabDown ? 'japan' : 'mute'
+            : grabUp ? 'critical' : grabDown ? 'tail' : 'safety'
       }
       grabWasHeld = grab
       handsWere = hands
+      grabZoneWas = grabZone
       const brakeKey = has('ArrowDown') || has('KeyS')
       // On a lift the touch Jump button is Skip, so it must not also crouch on the snow after.
       if (!held.has('jump')) skipFired = false
@@ -449,6 +493,7 @@ export function createControls(root: HTMLElement): Controls {
         const pitch = legs.pitch * (options.invertPitch ? -1 : 1)
         return {
           steer: legs.steer,
+          spin: legs.spin,
           directionalSteering: false,
           brake: padBrake > 0.3 ? padBrake : 0,
           tuck: legs.tuck || pad.tuck,
@@ -471,6 +516,8 @@ export function createControls(root: HTMLElement): Controls {
         pitch: (keyPitch !== 0 ? keyPitch : stickPitch) * (options.invertPitch ? -1 : 1),
         // The regular controls ride the arcade feel; steer + body (above) the simulated one.
         feel: 'arcade',
+        airScheme: options.airScheme === 'classic' ? 'classic' : 'hold',
+        trick: trickStick ? { x: analog(pad.rx), y: (Math.abs(pad.ry) > 0.3 ? -pad.ry : 0) * (options.invertPitch ? -1 : 1) } : undefined,
       }
     },
     setWhere(next) {

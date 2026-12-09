@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createErrorLog, describeError, errorReport, fromOwnScript } from '../src/app/errorCapture'
+import { createErrorLog, describeError, errorPlace, errorReport, fromOwnScript, hiddenBrowserError } from '../src/app/errorCapture'
 
 describe('error capture (#56)', () => {
   it('describes errors, strings and odd rejected values', () => {
@@ -50,5 +50,19 @@ describe('error capture (#56)', () => {
     expect(report).toContain('[4.2 s (x2, last 9.1 s)] Frame: TypeError: x is undefined')
     expect(report).toContain('    at tick (main.ts:10:5)')
     expect(errorReport([], { version: '1', at: '', page: '', agent: '', screen: '' })).toContain('No errors recorded.')
+  })
+
+  it('skips the bare "Script error." browsers give for scripts they hide, but nothing with detail', () => {
+    expect(hiddenBrowserError('Script error.', null)).toBe(true)
+    expect(hiddenBrowserError('Script error', undefined)).toBe(true)
+    expect(hiddenBrowserError('Script error.', new Error('Script error.'))).toBe(false)
+    expect(hiddenBrowserError('TypeError: x is undefined', null)).toBe(false)
+    expect(hiddenBrowserError(undefined, null)).toBe(false)
+  })
+
+  it('names the file and line of an error event without a stack', () => {
+    expect(errorPlace('https://example.github.io/SkiScrapeX/assets/index-abc.js?v=1', 12, 5)).toBe('index-abc.js:12:5')
+    expect(errorPlace('https://example.github.io/SkiScrapeX/assets/index-abc.js', 12)).toBe('index-abc.js:12')
+    expect(errorPlace('', 0, 0)).toBe('')
   })
 })

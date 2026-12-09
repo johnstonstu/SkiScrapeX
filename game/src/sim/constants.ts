@@ -46,6 +46,13 @@ export const PHYSICS = {
    * sliding out sideways. Braking and landings are not limited. Guess, tune in play.
    */
   maxLeadDeg: 16,
+  /**
+   * Carve-hold variant (`SkiEnv.carveHold`, link `?carve=hold`): the share of the lead's speed
+   * scrub a held carve still pays. Braking, a washed-out edge and a butter pay it in full, so a
+   * clean carve keeps more of its speed. At 0.35 linked turns on a 25 degree pitch ran to 80 km/h (52
+   * without), so turning no longer checked speed on the steeps; 0.6 keeps that (about 60). Guess, tune in play.
+   */
+  carveHoldScrub: 0.6,
   /** Arcade edge hold: scale on the grip that rotates the path toward the skis while turning. Guess, tune in play. */
   carveAssist: 1.3,
   /** Speeds (km/h) over which the carve assist fades out. Guess, tune in play. */
@@ -157,6 +164,23 @@ export const PHYSICS = {
   maxSubsteps: 32,
   /** Pitch used by the braking acceptance check, in degrees. */
   testPitchDeg: 15,
+} as const
+
+/**
+ * A snowboard's own feel on the snow (`SkiEnv.boardFeel`, link `?board=own`). Without it a
+ * snowboard rides on the ski numbers. All guesses, to tune in play.
+ */
+export const BOARD = {
+  /** Edge roll, degrees per second: one plank and the whole body crossing over it, slower than skis (`PHYSICS.edgeRateDeg`). */
+  edgeRateDeg: 140,
+  /** Grip on the toe edge (a right turn, regular stance) and the heel edge, times the snow's: toes bite, heels skid a little. */
+  toeGrip: 1.06,
+  heelGrip: 0.92,
+  /** The stop is a slash: the board swings across the travel faster than skis (`PHYSICS.hockeyYawRate`). */
+  hockeyYawRate: 3.6,
+  /** Deep snow: the board swings more freely when sunk (`PHYSICS.powderTurnDepth`) and banks a harder surf turn (times the snow's `latMax`). */
+  powderTurnDepth: 0.34,
+  powderLatMax: 1.3,
 } as const
 
 /** Leg pivot of the skis, rad/s: quick when slow, harder at speed. The sidecut turn is in `skiYawRate`. */

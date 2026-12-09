@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { LEGS, PHYSICS, fallLineHeading, skiFrame, type SkiInput, type SkiState, type SurfaceSample } from '../../sim'
+import { FREESTYLE, LEGS, PHYSICS, fallLineHeading, skiFrame, type SkiInput, type SkiState, type SurfaceSample } from '../../sim'
 import { ANKLE_IN_SKI, BOARD_BINDINGS, BOARD_BOOT_HEIGHT, FORE_ARM, HIP_SOCKET_DROP, SHIN_LENGTH, THIGH_LENGTH, UPPER_ARM, buildRider, type RiderLook } from './skierModel'
 import { Spring } from './spring'
 import { RiderSnow } from './riderSnow'
@@ -89,6 +89,17 @@ const SWITCH_FOLD = 0.14
 const BUTTER_WIND = 0.8
 const BUTTER_ARMS_UP = 0.1
 const BUTTER_ARMS_SWEEP = 0.16
+/** The regular controls' wind-up: crouched with a direction held, the shoulders turn this far against the spin to come (radians, a full wind-up), and unwind into it at the lip. */
+const WIND_TWIST = 0.55
+/** The body in the air (`AirState.shape`): pulled in it crouches this much deeper than neutral per unit of shape, opened out to spot the landing this much less (share of a full crouch). */
+const AIR_SHAPE_CROUCH = 0.2
+/** Over the last this-many seconds before touchdown the legs reach for the snow, straightening by up to `REACH_EXTEND` of a full crouch, to take the landing. */
+const REACH_TIME = 0.3
+const REACH_EXTEND = 0.16
+/** Spotting the landing, the head tips down this far toward it, radians. */
+const SPOT_LOOK = 0.16
+/** A change of grabs in the air: the hands and the fold go across from one grab to the next over this long, seconds. */
+const GRAB_SWAP_TIME = 0.28
 /** A press sinks the board rider's knees by this much of the knee bend, and a manual lifts the board's free end this much further, radians. */
 const BOARD_PRESS_FLEX = 0.3
 const MANUAL_PITCH = 0.1
@@ -429,6 +440,16 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   /** Ski tips planing up in deep powder, radians. */
   let tipsUp = 0
   let spinLead = 0
+  /** The regular controls' wind-up on the snow: the shoulders turned against the coming spin (-1..1). */
+  const windTwist = new Spring()
+  /** The body in the air: pulled in (1) driving a spin or holding a grab, opened out (0) spotting the landing. */
+  const airShape = new Spring()
+  /** The legs reaching for the snow in the last moments of an air (0..1). */
+  let reach = 0
+  /** A change of grabs in the air: the grab let go of, and how far across to the next one it is (0 to 1). */
+  let fromGrab: string | null = null
+  let swapAge = 1
+  const swapAt = new THREE.Vector3()
   let wasRail = false
   let railEntry = 0
   /** The body's sway with the rail balance, eased so it grows on the catch and unwinds after the rail. */
@@ -874,9 +895,15 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const sockets = [new THREE.Vector3(), new THREE.Vector3()]
   const grabShoulders = [new THREE.Vector3(), new THREE.Vector3()]
   const torsoAt = [new THREE.Vector3(), new THREE.Vector3()]
-  /** Last frame's unblended grab fold and the grab it was for, to start the next search from. */
+  /** Last frame's unblended grab fold and the grab it was for, to start the next search from (and the grab being let go of, across a change). */
   const grabWarm = new Float64Array(6)
   let grabWarmKey = ''
+  const grabWarmFrom = new Float64Array(6)
+  let grabWarmFromKey = ''
+  const swapDof = new Float64Array(6)
+  /** The fold as drawn: eased toward each frame's answer, so the search's small steps do not show as a shake. */
+  const foldShown = new Float64Array(6)
+  let foldLive = false
   /**
    * How far the hands are from their grab points past arm's reach, plus what the
    * fold costs. Forward kinematics by hand (root space, from the hips' matrix):
@@ -924,28 +951,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
     for (let k = 0; k < grabDof.length; k++) cost += Math.abs(grabDof[k]) * GRAB_COST[k]
     return cost
   }
-  /**
-   * A grab is the gear coming up to the hand as much as the hand going down to
-   * it. Arms alone fell 15 to 65 cm short (the hand hung beside the knee). A
-   * small search over the back (pitch, roll, twist) and the gear (lift, tilt
-   * toward the grabbed end, roll onto an edge) closes the gap the cheapest way
-   * that keeps the knees off the chest, then the result blends in with the grab
-   * (`amount`, 0 to 1). A held grab starts from last frame's answer.
-   */
-  const foldForGrab = (specs: GrabSpec[], amount: number, key: string) => {
-    torsoBase.set([spine.rotation.x, spine.rotation.y, spine.rotation.z, chest.rotation.x, chest.rotation.y, chest.rotation.z])
-    for (let i = 0; i < 2; i++) {
-      gearPos[i].copy(skis[i].position)
-      gearQuat[i].copy(skis[i].quaternion)
-    }
-    gearPos[2].copy(boardGroup.position)
-    gearQuat[2].copy(boardGroup.quaternion)
-    body.updateMatrix()
-    hips.updateMatrix()
-    hipsInRoot.multiplyMatrices(body.matrix, hips.matrix)
-    for (let i = 0; i < 2; i++) sockets[i].copy(legs[i].thigh.position).applyMatrix4(hipsInRoot)
-    const warm = key === grabWarmKey
-    if (warm) grabDof.set(grabWarm)
+  /** The cheapest fold for these grabs (`grabCost`), left in `grabDof`; from `warm` (last frame's answer for them) when given. */
+  const searchFold = (specs: GrabSpec[], warm: Float64Array | null) => {
+    if (warm) grabDof.set(warm)
     else grabDof.fill(0)
     let best = grabCost(specs)
     for (let step = warm ? 0.04 : 0.16; step > 0.01; step *= 0.5) {
@@ -966,9 +974,48 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         if (!moved) break
       }
     }
+  }
+  /**
+   * A grab is the gear coming up to the hand as much as the hand going down to
+   * it. Arms alone fell 15 to 65 cm short (the hand hung beside the knee). A
+   * small search over the back (pitch, roll, twist) and the gear (lift, tilt
+   * toward the grabbed end, roll onto an edge) closes the gap the cheapest way
+   * that keeps the knees off the chest, then the result blends in with the grab
+   * (`amount`, 0 to 1). A held grab starts from last frame's answer.
+   */
+  const foldForGrab = (specs: GrabSpec[], amount: number, key: string, dt: number, from: GrabSpec[] = [], fromKey = '', swap = 1) => {
+    torsoBase.set([spine.rotation.x, spine.rotation.y, spine.rotation.z, chest.rotation.x, chest.rotation.y, chest.rotation.z])
+    for (let i = 0; i < 2; i++) {
+      gearPos[i].copy(skis[i].position)
+      gearQuat[i].copy(skis[i].quaternion)
+    }
+    gearPos[2].copy(boardGroup.position)
+    gearQuat[2].copy(boardGroup.quaternion)
+    body.updateMatrix()
+    hips.updateMatrix()
+    hipsInRoot.multiplyMatrices(body.matrix, hips.matrix)
+    for (let i = 0; i < 2; i++) sockets[i].copy(legs[i].thigh.position).applyMatrix4(hipsInRoot)
+    // Across a change of grabs the fold goes from the one let go of to the next.
+    const crossing = from.length > 0 && swap < 1
+    if (crossing) {
+      if (grabWarmKey === fromKey) {
+        grabWarmFrom.set(grabWarm)
+        grabWarmFromKey = fromKey
+      }
+      searchFold(from, grabWarmFromKey === fromKey ? grabWarmFrom : null)
+      grabWarmFrom.set(grabDof)
+      grabWarmFromKey = fromKey
+      swapDof.set(grabDof)
+    }
+    searchFold(specs, key === grabWarmKey ? grabWarm : null)
     grabWarm.set(grabDof)
     grabWarmKey = key
-    for (let k = 0; k < grabDof.length; k++) grabDof[k] *= amount
+    const follow = foldLive ? ease(30, dt) : 1
+    for (let k = 0; k < grabDof.length; k++) {
+      const want = (crossing ? swapDof[k] + (grabDof[k] - swapDof[k]) * swap : grabDof[k]) * amount
+      grabDof[k] = foldShown[k] += (want - foldShown[k]) * follow
+    }
+    foldLive = true
     applyGrabDof()
     // The head keeps looking ahead over the fold.
     head.rotation.x -= grabDof[0] * 0.8
@@ -1030,6 +1077,41 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const airTip = (side: number, handChest: THREE.Vector3) => {
     pointInRoot(chest, handChest, tipHand)
     return airTipAt.set(side * 0.25, -0.55, -0.8).normalize().multiplyScalar(POLE_REACH).add(tipHand)
+  }
+
+  /** The skis in a grab, by `amount` (0 to 1) of it: added on, so two grabs blend across a change. */
+  const skisForGrab = (grab: string | null, amount: number) => {
+    if (amount <= 0) return
+    const g = amount
+    switch (grab) {
+      case 'mute':
+        skis[0].rotation.y += 0.18 * g
+        skis[1].rotation.y += 0.18 * g
+        break
+      case 'japan':
+        for (const ski of skis) {
+          ski.rotation.x += 0.4 * g
+          ski.rotation.y += 0.3 * g
+        }
+        skis[0].position.z -= 0.2 * g
+        skis[1].position.z -= 0.2 * g
+        break
+      case 'nose':
+        for (const ski of skis) ski.rotation.x -= 0.45 * g
+        break
+      case 'tail':
+        for (const ski of skis) ski.rotation.x += 0.4 * g
+        break
+      case 'safety':
+      case 'critical':
+        skis[1].rotation.z -= 0.2 * g
+        break
+      case 'truck':
+        for (const ski of skis) ski.rotation.x -= 0.25 * g
+        skis[0].position.x += 0.06 * g
+        skis[1].position.x -= 0.06 * g
+        break
+    }
   }
 
   const resetJoints = () => {
@@ -1412,8 +1494,29 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
 
       // The sim keeps the grab name for scoring after the button is released.
       const grabbing = Boolean(air?.grab && input.grab)
-      if (grabbing && air?.grab) lastGrab = air.grab
+      if (grabbing && air?.grab && air.grab !== lastGrab) {
+        // A change of grabs with one held: the hands and the fold go across from the last grab to
+        // the next (they used to jump from one to the other in a frame).
+        if (lastGrab && grabBlend > 0.45) {
+          fromGrab = lastGrab
+          swapAge = 0
+        }
+        lastGrab = air.grab
+      }
+      swapAge = Math.min(1, swapAge + dt / GRAB_SWAP_TIME)
+      if (swapAge >= 1 || !air) fromGrab = null
+      const swap = fromGrab ? smooth(swapAge) : 1
       grabBlend += ((grabbing ? 1 : 0) - grabBlend) * ease(14, dt)
+      // The regular controls' wind-up: crouched with a direction held, the shoulders turn against
+      // the spin to come; off the lip they unwind into it (the spin's own lead takes over).
+      const winding = !air && charging && !state.legs ? Math.sign(state.windupHeld ?? 0) * Math.min(1, Math.abs(state.windupHeld ?? 0) / FREESTYLE.windupFull) : 0
+      windTwist.step(-winding, dt, 4, 0.8)
+      // In the air the body pulls in to drive a spin or hold a grab and opens out to spot the
+      // landing; in the last moments the legs reach for the snow.
+      airShape.step(air ? air.shape ?? 0.35 : 0.35, dt, 4, 0.9)
+      const toLand = air && Number.isFinite(air.timeToLand) ? Math.max(0, air.timeToLand) : Infinity
+      reach += ((toLand < REACH_TIME ? 1 - toLand / REACH_TIME : 0) - reach) * ease(14, dt)
+      const spotLook = air ? smooth(1 - THREE.MathUtils.clamp((toLand - 0.1) / 0.5, 0, 1)) * (1 - grabBlend) : 0
       tuck.step(Math.max(tuckDepth, glideLow), dt, 1.4, 0.95)
       poling.step(poleStroke ? 1 : 0, dt, 3.2, 0.9)
       brake.step(braking && !plowing ? 1 : 0, dt, 2.6, 0.85)
@@ -1563,6 +1666,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         rail ? 0.42 : 0,
       )
       wantCrouch += doublePole * dp.crunch * 0.3
+      if (air) wantCrouch += (airShape.x - 0.35) * AIR_SHAPE_CROUCH - reach * REACH_EXTEND
       wantCrouch += ip.crouch + hopDip * 0.35 + (boarding || !skiing ? 0 : switchLook * SWITCH_CROUCH)
       // Rolls and dips: the legs give as the snow pushes up and reach as it falls away.
       if (skiing && speed > 2) wantCrouch += THREE.MathUtils.clamp(accel.dot(bodyUp) * 0.012, -0.1, 0.18)
@@ -1635,40 +1739,16 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       }
       if (airBlend.x > 0.01) {
         // Legs come up under the body; grabs pull them further.
-        const lift = (0.18 + grabBlend * 0.22 + flipTuck.x * FLIP_TUCK_LIFT) * Math.max(0, Math.min(1, airBlend.x))
+        const lift = (0.18 + grabBlend * 0.22 + flipTuck.x * FLIP_TUCK_LIFT + (airShape.x - 0.35) * 0.08 - reach * 0.1) * Math.max(0, Math.min(1, airBlend.x))
         for (const ski of skis) {
           ski.position.y += lift
           ski.position.z += 0.05 * airBlend.x
         }
       }
       if (air) {
-        const g = grabBlend
-        switch (lastGrab) {
-          case 'mute':
-            skis[0].rotation.y = 0.18 * g
-            skis[1].rotation.y = 0.18 * g
-            break
-          case 'japan':
-            for (const ski of skis) ski.rotation.set(0.4 * g, 0.3 * g, 0)
-            skis[0].position.z -= 0.2 * g
-            skis[1].position.z -= 0.2 * g
-            break
-          case 'nose':
-            for (const ski of skis) ski.rotation.x = -0.45 * g
-            break
-          case 'tail':
-            for (const ski of skis) ski.rotation.x = 0.4 * g
-            break
-          case 'safety':
-          case 'critical':
-            skis[1].rotation.z = -0.2 * g
-            break
-          case 'truck':
-            for (const ski of skis) ski.rotation.x = -0.25 * g
-            skis[0].position.x += 0.06 * g
-            skis[1].position.x -= 0.06 * g
-            break
-        }
+        // The skis go where the grab takes them (across a change of grabs, from one to the next).
+        skisForGrab(lastGrab, grabBlend * swap)
+        if (fromGrab) skisForGrab(fromGrab, grabBlend * (1 - swap))
       }
 
       if (Math.abs(legsIn.x) > 0.005 || Math.abs(legsTwist.x) > 0.005) {
@@ -1697,8 +1777,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       }
       let boardLift = 0
       if (boarding) {
-        const lift = (boardLift = air ? 0.18 + grabBlend * 0.2 : 0)
-        const grabTilt = air && grabBlend > 0 ? (lastGrab === 'nose' ? -0.35 : lastGrab === 'tail' ? 0.3 : 0) * grabBlend : 0
+        const lift = (boardLift = air ? 0.18 + grabBlend * 0.2 + (airShape.x - 0.35) * 0.08 - reach * 0.1 : 0)
+        const tiltFor = (grab: string | null) => (grab === 'nose' ? -0.35 : grab === 'tail' ? 0.3 : 0)
+        const grabTilt = air && grabBlend > 0 ? (tiltFor(lastGrab) * swap + tiltFor(fromGrab) * (1 - swap)) * grabBlend : 0
         // Roll about the engaged edge (the physics edge) and let the nose lead the ollie.
         boardRoll = air ? boardRoll * Math.exp(-9 * dt) : boardEdge
         const roll = boardRoll
@@ -1782,18 +1863,21 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         chest.rotation.z = counterTilt * 0.3 + bodyLean.x * BODY_LEAN_SPINE * 0.7
       }
       const upperTwist = boarding
-        ? 0.45 - switchLook * 0.78 + look.x * 0.28 + spinLead * 0.5 - boardLead.x - wiggle * 1.4 + tuckTurn * 0.45 + leanOut * BOARD_SKID_OPEN * (1 - 2 * switchLook) + bSkate * (0.2 + 0.12 * Math.sin(boardSkatePhase * Math.PI * 2))
-        : counter.x * 0.7 + spinLead * 0.5 + switchLook * 0.25 + railLook * 0.55 - stride * 0.12
+        ? 0.45 - switchLook * 0.78 + look.x * 0.28 + spinLead * 0.5 + windTwist.x * WIND_TWIST - boardLead.x - wiggle * 1.4 + tuckTurn * 0.45 + leanOut * BOARD_SKID_OPEN * (1 - 2 * switchLook) + bSkate * (0.2 + 0.12 * Math.sin(boardSkatePhase * Math.PI * 2))
+        : counter.x * 0.7 + spinLead * 0.5 + windTwist.x * WIND_TWIST + switchLook * 0.25 + railLook * 0.55 - stride * 0.12
       spine.rotation.y = upperTwist * 0.55
       chest.rotation.y = upperTwist * 0.45
       // Head looks where the skier is going; up the hill in a tuck.
       head.rotation.x = boarding
         ? -Math.max(0, hips.rotation.x + spine.rotation.x + chest.rotation.x) * 0.8 - tuck.x * 0.22
         : -bend * 0.8 - tuck.x * 0.22 + idle * Math.sin(state.time * 0.5) * 0.06
-      head.rotation.y = boarding
+      // Spotting the landing, the eyes go down to it.
+      head.rotation.x += spotLook * SPOT_LOOK
+      // Winding up, the head stays on the lip while the shoulders turn under it.
+      head.rotation.y = -windTwist.x * WIND_TWIST * 0.7 + (boarding
         ? 0.75 - switchLook * 1.55 + look.x * 0.5 + spinLead * 0.4 - boardLead.x * 0.6
         : -counter.x * 0.3 + look.x + spinLead * 0.4 + switchLook * stance * 1.15 * (state.heading > 0 ? 1 : -1) + railLook * 0.4 +
-          idle * Math.sin(state.time * 0.37) * 0.35
+          idle * Math.sin(state.time * 0.37) * 0.35)
       // On snow the head stays near level with the horizon, whatever the body does.
       head.rotation.z = levelHead() * HEAD_LEVEL * legFollow
       // Breathing, standing still.
@@ -1810,11 +1894,15 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       }
 
       const grabSpecs = grabBlend > 0.02 && air ? grabSpecsFor(lastGrab, boarding) : []
+      const fromSpecs = fromGrab && grabSpecs.length > 0 ? grabSpecsFor(fromGrab, boarding) : []
       // First person on a board shows a glove only once it is on the board, holding a grab.
       const grabGloves = grabBlend > 0.6 ? grabSpecs.reduce((sides, spec) => (sides === 0 ? arms[spec.hand].side : 2), 0) : 0
       rig.setFirstPersonBoard(rig.firstPerson && rig.boarding, grabGloves)
-      if (grabSpecs.length > 0) foldForGrab(grabSpecs, grabBlend, `${lastGrab}`)
-      else grabWarmKey = ''
+      if (grabSpecs.length > 0) foldForGrab(grabSpecs, grabBlend, `${lastGrab}`, dt, fromSpecs, `${fromGrab}`, swap)
+      else {
+        grabWarmKey = ''
+        foldLive = false
+      }
       if (!boarding && legFollow > 0.001) placeHipsOverSkis(edgeVisual, skateAmount > 0.01 ? stride : 0, legFollow)
       if (idle > 0.01) {
         // Standing around, the weight settles on one leg and now and then moves to the other:
@@ -1963,8 +2051,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // Double pole: both arms reach, drive down past the hips, swing back through.
         hand.lerp(v2.set(side * dp.handX, dp.handY, dp.handZ), doublePole)
         // In the air the hands stay out in front and a little wide, about chest height (spread
-        // flat to the sides with the poles out, it read as flapping).
-        hand.lerp(v2.set(side * 0.44, 0.02, 0.3), handsBack)
+        // flat to the sides with the poles out, it read as flapping): pulled in closer driving a
+        // spin, a little wider and lower spotting the landing, and forward as the legs reach for it.
+        const open = 1 - THREE.MathUtils.clamp(airShape.x, 0, 1)
+        hand.lerp(v2.set(side * (0.32 + 0.18 * open), 0.08 - 0.08 * open, 0.3 - 0.04 * open + reach * 0.06), handsBack)
         // Arms out for balance on a rail; the low side reaches further.
         if (rail) {
           const pressAmt = press.x
@@ -2058,18 +2148,27 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         placeArm(i, handLocal, tipTarget.clone())
       }
       if (grabSpecs.length > 0) {
-        // Reach a point on the equipment so the hand moves with it.
-        for (const spec of grabSpecs) {
-          const target = grabPoint(spec, v1)
+        // Reach a point on the equipment so the hand moves with it. Across a change of grabs a
+        // hand in both goes from its old hold to its new one; one only in the old lets go, one
+        // only in the new reaches in.
+        for (let h = 0; h < 2; h++) {
+          const spec = grabSpecs.find((g) => g.hand === h)
+          const was = fromSpecs.find((g) => g.hand === h)
+          if (!spec && !was) continue
+          const target = grabPoint((spec ?? was)!, v1)
+          let hold = grabBlend
+          if (spec && was) target.lerp(grabPoint(was, swapAt), 1 - swap)
+          else if (was) hold *= 1 - swap
+          else if (fromSpecs.length > 0) hold *= swap
           root.updateMatrixWorld(true)
-          const current = root.worldToLocal(arms[spec.hand].hand.getWorldPosition(v2))
-          target.lerp(current, 1 - grabBlend)
+          const current = root.worldToLocal(arms[h].hand.getWorldPosition(v2))
+          target.lerp(current, 1 - hold)
           // The grabbing hand's pole trails back and out from the grip, not off to a fixed spot.
-          const tipAt = v3.set(arms[spec.hand].side * 0.35, 0.25, -0.9).normalize().multiplyScalar(POLE_REACH).add(target)
-          placeArm(spec.hand, target.clone(), tipAt.clone(), true)
+          const tipAt = v3.set(arms[h].side * 0.35, 0.25, -0.9).normalize().multiplyScalar(POLE_REACH).add(target)
+          placeArm(h, target.clone(), tipAt.clone(), true)
         }
       }
-      poseHands(boarding, crashed, grabSpecs, Boolean(rail), dt)
+      poseHands(boarding, crashed, fromSpecs.length > 0 && swap < 0.5 ? fromSpecs : grabSpecs, Boolean(rail), dt)
       handSpringsLive = true
       applyFade(dt)
       syncBackBoot()

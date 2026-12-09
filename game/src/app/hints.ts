@@ -65,9 +65,9 @@ export const HINTS: Hint[] = [
   {
     id: 'more',
     text: {
-      keys: '<kbd>T</kbd> trail map · <kbd>Esc</kbd> pause and all controls',
-      touch: 'Pause has the trail map and all controls',
-      pad: '<kbd data-btn="start"></kbd> pause, trail map and all controls',
+      keys: '<kbd>T</kbd> trail map · <kbd>Esc</kbd> pause, goals and all controls',
+      touch: 'Pause has your goals, the trail map and all controls',
+      pad: '<kbd data-btn="start"></kbd> pause, goals, trail map and all controls',
     },
     done: () => false,
     seconds: 6,

@@ -5,6 +5,7 @@ import type { TrunkIndex } from '../world/forest'
 import type { indexBuildings } from '../world/buildings'
 import type { Lift } from '../world/resort'
 import type { ParkOverlay } from '../world/park'
+import type { SkipLane } from '../world/skipLanes'
 import type { SnowMaterial } from '../fx'
 import type { ChairRiders, RidePath } from '../render/scenery/liftView'
 
@@ -31,6 +32,8 @@ export interface Stage {
   ride: ((lift: Lift) => RidePath | null) | null
   /** Put a chair at `s` metres up a lift's ride. */
   alignChair?: (lift: Lift, s: number) => void
+  /** Lift lanes on the long traverses: hold Skip in one to ride Quickdraw back up (world/skipLanes.ts). */
+  liftLanes?: readonly SkipLane[]
   /** Park features, for the approach-speed hint. */
   features: () => ParkOverlay['features']
   env: SkiEnv
@@ -38,6 +41,11 @@ export interface Stage {
   snowDeform?: { stamper: ReturnType<typeof createStamper>; patch: ReturnType<typeof createSnowPatchView> }
   /** Lay an event's own terrain (the mogul comp's bumps) over the ground while it runs; null removes it. */
   setEventTerrain?(layer: ((base: NonNullable<ReturnType<Slope['sampleTerrain']>>, x: number, z: number) => NonNullable<ReturnType<Slope['sampleTerrain']>>) | null): void
+  /**
+   * Show the finish lines a park run can end on, by park name: the park whose run is on, and any park beside
+   * it that the run may be ridden over to (`Challenge.neighbours`). Null (free skiing, other challenges) shows none.
+   */
+  showParkFinish?(siteNames: readonly string[] | null): void
   /** Groom a race track while its event runs: its moguls go flat and its snow rides as groomed. Null puts them back. */
   setRaceTrack?(track: { line: readonly [number, number][]; halfWidth: number } | null): void
   /** Use a park layout for an event without saving it (null puts the player's layout back). */

@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { loadApexWorld } from './apexWorld'
-import { rideMainLine } from './parkBot'
+import { rideAcross, rideMainLine } from './parkBot'
 import { buildMoguls } from '../src/world/moguls'
 import { createSurfaceSampler } from '../src/world/snow'
-import { approachAim, parkSitesFromLines } from '../src/world/park'
+import { apexParkSites, approachAim } from '../src/world/park'
 import { FIXED_DT, createSkiState, fallLineHeading, stepSkier, type SampleTerrain, type SkiState } from '../src/sim'
 import { createFollowCamera, followHeading, type FollowFrame } from '../src/player/followCamera'
 
@@ -48,12 +48,12 @@ function legacyRig(): Rig {
   }
 }
 
-function newRig(lift = 0): Rig {
+function newRig(lift = 0, airHold = false): Rig {
   const cam = createFollowCamera()
-  return (state, terrain, dt, snap, aim) => cam.step(state, terrain, dt, { style: 'steady', aim, snap, lift })
+  return (state, terrain, dt, snap, aim) => cam.step(state, terrain, dt, { style: 'steady', aim, snap, lift, airHold })
 }
 
-interface Sample { seen?: boolean; onto?: number; t: number; camY: number; pitch: number; yaw: number; clear: number; graze: number; grounded: boolean; air: number; landOff: number | null; riderOff: number }
+interface Sample { seen?: boolean; riderSeen?: boolean; onto?: number; t: number; camY: number; pitch: number; yaw: number; clear: number; graze: number; grounded: boolean; air: number; landOff: number | null; riderOff: number }
 
 const smoothHeight = (terrain: SampleTerrain, x: number, z: number) => {
   const s = terrain(x, z)
@@ -167,8 +167,11 @@ describe.skipIf(!hasData)('follow camera on mogul runs', () => {
 describe.skipIf(!hasData)('follow camera on park jumps', () => {
   const world = hasData ? loadApexWorld() : null!
 
-  function ride(name: string, rig: Rig) {
-    const site = parkSitesFromLines(world.resort.parks, world.grid.heightAt).find((p) => p.name === name)!
+  // The parks as the game builds them: Claim Jumper off Rookie's Trail with its Mega and Big tables, Prospector's dogleg.
+  const sites = hasData ? apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt) : []
+
+  function ride(name: string, rig: Rig, lane = 0) {
+    const site = sites.find((p) => p.name === name)!
     const samples: Sample[] = []
     let step = 0, frames = 0, t = 0
     let land: { x: number; y: number; z: number } | null = null
@@ -176,6 +179,7 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
     let wasGrounded = true
     rideMainLine(world, site, site.layout, {
       seconds: 60,
+      lane,
       onStep: (s, terrain, features) => {
         t += FIXED_DT
         if (step++ % 2) return
@@ -183,6 +187,8 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
         const hint = s.grounded && planar > 3 ? approachAim(features, [], s.x, s.z, s.vx / planar, s.vz / planar, 40) : null
         const f = rig(s, terrain, FRAME, frames++ === 0, hint ? { x: hint.x, z: hint.z, strength: 0.14, distance: hint.distance, jump: hint.kind === 'jump' } : null)
         const sample = measure(f, s, terrain, t, null)
+        // The rider in sight from the camera, park snow included (a table's wall beside a side lane).
+        sample.riderSeen = sightline(terrain, f, s.x, s.y + 0.9, s.z)
         samples.push(sample)
         // Where each air comes down, looked back at from every frame of that air.
         if (!s.grounded) pending.push({ sample, f: { ...f } })
@@ -248,11 +254,81 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
       expect(mean(after.onto)).toBeGreaterThan(mean(before.onto) + (name === 'Claim Jumper' ? 0.5 : 1.5))
       if (name === 'Claim Jumper') expect(mean(after.seen)).toBeGreaterThan(mean(before.seen) + 0.15)
       // The lift and the tilt toward the landing are deliberate moves; past those it is no twitchier than before.
-      // (Claim Jumper's Mega table since 2026-12-02: a 40 m deck, so the tilt toward its landing is a bigger move; 0.03° slack.)
-      expect(after.twitch).toBeLessThan(before.twitch * 1.2 + 0.03)
+      // (Claim Jumper's Mega table since 2026-12-02: a 40 m deck, so the tilt toward its landing is a bigger move; 0.03° slack.
+      // Ridden from Rookie's Trail as in the game since 2026-12-06, 0.62° against 0.49°: 0.05° slack there.
+      // 2026-12-08: the camera sits closer on the trail in (FOLLOW.lead) and draws back for the park, 0.65°: 0.07°.)
+      expect(after.twitch).toBeLessThan(before.twitch * 1.2 + (name === 'Claim Jumper' ? 0.07 : 0.03))
       expect(after.clear).toBeGreaterThan(2)
       expect(Math.max(...after.rider)).toBeLessThan(HALF_FOV - 4)
       expect(Math.min(...after.rider)).toBeGreaterThan(-HALF_FOV + 8)
     })
   }
+
+  it("Claim Jumper's long rail lane: the camera keeps the rider in sight past the Mega, clear of the snow", () => {
+    const site = sites.find((p) => p.name === 'Claim Jumper')!
+    const lane = rideMainLine(world, site, site.layout, { seconds: 0.01 }).features.find((f) => f.spec.label === 'Long rail')!.lane!
+    const samples = ride('Claim Jumper', newRig(), lane)
+    const hidden = samples.filter((q) => !q.riderSeen).length / samples.length
+    const clear = Math.min(...samples.map((q) => q.clear))
+    process.stdout.write(`Claim Jumper long rail lane (${lane}): rider hidden ${(hidden * 100).toFixed(1)}% of frames | min clearance ${clear.toFixed(2)} m | rider ${Math.min(...samples.map((q) => q.riderOff)).toFixed(0)}° to ${Math.max(...samples.map((q) => q.riderOff)).toFixed(0)}° below centre\n`)
+    expect(samples.length).toBeGreaterThan(600)
+    expect(hidden).toBeLessThan(0.01)
+    expect(clear).toBeGreaterThan(1.4)
+    expect(Math.max(...samples.map((q) => q.riderOff))).toBeLessThan(HALF_FOV - 4)
+    expect(Math.min(...samples.map((q) => q.riderOff))).toBeGreaterThan(-HALF_FOV + 8)
+  }, 60000)
+
+  /**
+   * Stu (2026-12-06): "the camera's a bit weird when you're doing some jumps and moving to different angles".
+   * Theory: the steady camera looks toward the fall line on the snow and along the line of travel in the air,
+   * so a jump taken at an angle swings the view at the lip and again after the landing. The Camera in the air
+   * setting's Hold keeps the takeoff heading through the air instead. Peak look turn per frame (60 fps) from
+   * half a second before the lip to a second after touchdown, straight and cut across the Mega.
+   */
+  it('cut across the Mega: the look turns smoothly from lip to touchdown, and the held heading no worse at the lip', () => {
+    const site = sites.find((p) => p.name === 'Claim Jumper')!
+    /** Peak look turn (degrees a frame) at the lip (half a second either side), in the rest of the air, and in the half second after touchdown. */
+    const peaks = (cut: number, airHold: boolean) => {
+      const rig = newRig(0, airHold)
+      const yaw: { t: number; v: number; phase: string }[] = []
+      let step = 0, frames = 0, t = 0
+      rideAcross(world, site, 'Mega table', cut, {
+        after: 0.5,
+        onStep: (s, terrain, features, phase) => {
+          t += FIXED_DT
+          if (step++ % 2) return
+          // The feature ahead, as the game hands it to the camera (main.ts).
+          const planar = Math.hypot(s.vx, s.vz)
+          const hint = s.grounded && planar > 3 ? approachAim(features, [], s.x, s.z, s.vx / planar, s.vz / planar, 40) : null
+          const f = rig(s, terrain, FRAME, frames++ === 0, hint ? { x: hint.x, z: hint.z, strength: 0.14, distance: hint.distance, jump: hint.kind === 'jump' } : null)
+          yaw.push({ t, v: Math.atan2(-(f.lookX - f.x), f.lookZ - f.z) * 57.2958, phase })
+        },
+      })
+      const lip = yaw.findIndex((q) => q.phase !== 'run-in')
+      const down = yaw.findIndex((q) => q.phase === 'landed')
+      const turn = (i: number) => Math.abs(Math.atan2(Math.sin((yaw[i].v - yaw[i - 1].v) / 57.2958), Math.cos((yaw[i].v - yaw[i - 1].v) / 57.2958)) * 57.2958)
+      const peak = (from: number, to: number) => {
+        let most = 0
+        for (let i = Math.max(1, from); i < Math.min(yaw.length, to); i++) most = Math.max(most, turn(i))
+        return most
+      }
+      if (process.env.CAM_TRACE === `cut${cut}${airHold ? 'hold' : ''}`) process.stdout.write(yaw.slice(Math.max(0, lip - 30)).map((q) => `${q.t.toFixed(2)} ${q.phase} ${q.v.toFixed(2)}`).join('\n') + '\n')
+      return { lip: peak(lip - 30, lip + 30), air: peak(lip + 30, down), landing: peak(down, down + 30) }
+    }
+    const rows: string[] = []
+    const f = (p: { lip: number; air: number; landing: number }) => `${p.lip.toFixed(2)}/${p.air.toFixed(2)}/${p.landing.toFixed(2)}`
+    // +25 from the left takes off the run-in pad's raised edge before the ramp (tuning/cutLanding.test.ts), so +20 there.
+    const cuts = [0, 12, -12, 20, -25].map((cut) => ({ cut, travel: peaks(cut, false), hold: peaks(cut, true) }))
+    for (const { cut, travel, hold } of cuts) rows.push(`${cut}°: travel ${f(travel)}, hold ${f(hold)}`)
+    process.stdout.write(`Mega look turn, peak degrees a frame at the lip/in the air/after touchdown: ${rows.join(' | ')}\n`)
+    for (const { cut, travel, hold } of cuts) {
+      // The landing look switched in one frame until 2026-12-06 (1.8 to 2.2 degrees a frame); now it blends.
+      // Following travel still swings up to about 1.1 degrees a frame at the lip of a 20 degree cut (the swap the
+      // Hold setting exists to remove), so travel gets 1.25; held stays under a degree.
+      expect(Math.max(travel.lip, travel.air), `travel, cut ${cut}`).toBeLessThan(1.25)
+      expect(Math.max(hold.lip, hold.air), `hold, cut ${cut}`).toBeLessThan(1)
+      // Held, the lip turns the view no more than following travel does: the heading no longer swaps to travel there.
+      expect(hold.lip, `cut ${cut}`).toBeLessThan(travel.lip + 0.05)
+    }
+  }, 60000)
 })

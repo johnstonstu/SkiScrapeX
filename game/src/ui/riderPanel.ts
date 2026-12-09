@@ -34,11 +34,12 @@ export interface Outfit {
   hair?: string
 }
 
-export const SKI_MODELS: Record<SkiModel, { label: string; note: string; sidecutRadius: number; floatScale: number }> = {
+/** `board`: a snowboard, whose grabs the sim names for a board (an Indy, a Stalefish). */
+export const SKI_MODELS: Record<SkiModel, { label: string; note: string; sidecutRadius: number; floatScale: number; board?: boolean }> = {
   allMountain: { label: 'All-mountain', note: '14 m sidecut, quick to carve', sidecutRadius: 14, floatScale: 1 },
   park: { label: 'Park twin', note: '18 m sidecut, loose and playful', sidecutRadius: 18, floatScale: 1.05 },
   powder: { label: 'Powder', note: '22 m sidecut, floats in deep snow', sidecutRadius: 22, floatScale: 1.45 },
-  snowboard: { label: 'Snowboard', note: '8 m sidecut, quick edge to edge, surfs powder', sidecutRadius: 8, floatScale: 1.35 },
+  snowboard: { label: 'Snowboard', note: '8 m sidecut, quick edge to edge, surfs powder', sidecutRadius: 8, floatScale: 1.35, board: true },
   // The Shoot the Chute skis: Eric Pehota was clocked at 151 km/h on 225 cm Atomics.
   straight: { label: '225 straights', note: '40 m sidecut, built to point down the Chute', sidecutRadius: 40, floatScale: 1.1 },
 }
