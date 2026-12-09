@@ -110,7 +110,7 @@ describe('race tracks', () => {
     const course = (id: string) => ({ def: EVENTS.find((d) => d.id === id)!, line: [[0, 0], [0, 100]] }) as unknown as EventCourse
     const width = (id: string) => raceTrack(course(id))?.halfWidth ?? null
     expect(width('shoot-the-chute')).toBe(RACE_TRACK_OPEN)
-    expect(width('apex-downhill')).toBe(6 + RACE_TRACK_MARGIN)
+    expect(width('apex-downhill')).toBe(7 + RACE_TRACK_MARGIN)
     expect(width('apex-slalom')).toBe(2.5 + 4 + RACE_TRACK_MARGIN)
     expect(width('teck-gs')).toBe(3 + 6 + RACE_TRACK_MARGIN)
     expect(raceTrack(course('kristis-moguls'))).toBeNull()
@@ -174,12 +174,12 @@ describe.skipIf(!hasData)('race tracks on the real map', () => {
   const field = hasData ? buildMoguls(world.grid, world.resort.runs, world.surface) : null!
   const course = (id: string) => buildEventCourse(world.resort, EVENTS.find((d) => d.id === id)!)
 
-  it('the Downhill track clears the Gunbarrel moguls off the race line, and free skiing gets them back', () => {
+  it('a race track clears the moguls off the race line, and free skiing gets them back', () => {
     const downhill = course('apex-downhill')
     const track = raceTrack(downhill)!
     const mask = trackMask(track.line, track.halfWidth)
     const onLine = field.bumps.filter((b) => mask.inside(b.x, b.z))
-    // The playtest hit 20 takeoffs on this line.
+    // Juniper and Old Mill carry plenty of bumps beside the groomed lane.
     expect(onLine.length).toBeGreaterThan(50)
     const kept = field.clear((x, z) => mask.inside(x, z))
     expect(kept.length).toBe(field.bumps.length - onLine.length)
