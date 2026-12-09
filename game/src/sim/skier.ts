@@ -117,6 +117,11 @@ export interface SkiInput {
   legs?: LegInput
   /** Letting go of the crouch this step is standing up, not a pop (a flick that never came). */
   noPop?: boolean
+  /**
+   * The part of `steer` that winds up a rail spin, where that is not all of it. Steer + body: the left
+   * stick, so the right stick's lean balances on a rail without a crouch reading it as a switch-up.
+   */
+  spin?: number
 }
 
 export type TurnModel = 'classic' | 'wide'
@@ -415,7 +420,9 @@ export function stepSkier(
   if (nollie && state.grounded) state.popCharge = Math.max(state.popCharge, LEGS.nollieCharge)
   const released = (state.jumpHeld && !jump && !input.noPop) || nollie
   state.jumpHeld = jump
-  trackRailWindup(state, steer, jump, released, dt)
+  // On a rail the wind-up may be one stick of two (`input.spin`); everywhere else it is the steer.
+  const wind = state.rail && input.spin !== undefined ? clamp(input.spin, -1, 1) : steer
+  trackRailWindup(state, wind, jump, released, dt)
   // Two-stick skis: a flick that swings sideways throws the spin that way (the wind-up).
   if (state.legs && released && input.legs?.throw) state.windup = clamp(input.legs.throw, -1, 1)
   if (state.rail) {
@@ -423,7 +430,7 @@ export function stepSkier(
       endPress(state)
       scorePending(state)
     }
-    stepOnRail(state, input, steer, jump, released, sampleTerrain, dt, env)
+    stepOnRail(state, input, steer, wind, jump, released, sampleTerrain, dt, env)
     finish(state, steer, brake)
     return
   }
@@ -1556,6 +1563,7 @@ function stepOnRail(
   state: SkiState,
   input: SkiInput,
   steer: number,
+  wind: number,
   jump: boolean,
   pop: boolean,
   sampleTerrain: SampleTerrain,
@@ -1570,7 +1578,7 @@ function stepOnRail(
   const noise = Math.sin(state.time * 7.3) * 0.9 + Math.sin(state.time * 13.1 + 1.7) * 0.6
   const pitch = clamp(input.pitch ?? 0, -1, 1)
   const feel = railFeel(state, env)
-  const outcome = pop ? 'end' : stepRail(rail, jump ? crouchedBalance(steer) : steer, dt, noise, pitch, feel)
+  const outcome = pop ? 'end' : stepRail(rail, jump ? clamp(steer - wind + crouchedBalance(wind), -1, 1) : steer, dt, noise, pitch, feel)
   placeOnRail(state)
   state.edgeAngle = 0
   state.skid = rail.style === 'slide' ? 1 : 0
@@ -1595,7 +1603,7 @@ function stepOnRail(
   state.grounded = false
   // Short dismount air is graded as a hop so step-offs do not false-bail.
   state.air = newAir(0)
-  beginRailAir(state, pop ? 'pop' : 'off', rail.rail, sampleTerrain, env.rails ?? [rail.rail], steer, pop ? { x: 0, y: lift, z: 0 } : undefined)
+  beginRailAir(state, pop ? 'pop' : 'off', rail.rail, sampleTerrain, env.rails ?? [rail.rail], wind, pop ? { x: 0, y: lift, z: 0 } : undefined)
   state.popCharge = 0
   const ground = readSample(sampleTerrain, state.x, state.z)
   if (!ground) holdOffMap(state)

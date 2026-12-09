@@ -126,10 +126,8 @@ export const FREESTYLE = {
   railAlignDeg: 42,
   railFriction: 0.06,
   boxFriction: 0.04,
-  /** Balance is an unstable pendulum: b'' = λ² b − c b' + K·steer + noise. */
+  /** Balance is an unstable pendulum: b'' = λ² b − c b' + K·steer + noise (c and K are the rail feel's `damping` and `gain`). */
   balanceLambda: 1.9,
-  balanceDamping: 1.0,
-  balanceGain: 8,
   /**
    * Rail entry and balance feel, by control feel: regular controls are the forgiving 'arcade',
    * steer + body the touchier 'sim'. Stu, 2026-12-02: "you just clunk right onto the middle of
@@ -230,6 +228,10 @@ export const FREESTYLE = {
  * - `steerIn`: seconds over which the stick grows to full say over the balance after the catch;
  *   the steer that lined you up does not throw you straight off.
  * - `exitDrift`: m/s sideways a ride off the end carries per unit of lean (pops get half).
+ * - `save`: seconds an entry leaves you to catch it. Met leaning and tipping the same way, the tip
+ *   is no faster than would carry the lean off the side in this long with the stick untouched.
+ * - `damping`, `gain`: the balance's own damping (1/s) and what a full stick adds (1/s²). Their
+ *   ratio is how fast a held stick ends up throwing the balance over.
  */
 export interface RailFeel {
   lean: number
@@ -242,11 +244,14 @@ export interface RailFeel {
   wellDamping: number
   steerIn: number
   exitDrift: number
+  save: number
+  damping: number
+  gain: number
 }
 
 export const RAIL_FEEL: Record<'arcade' | 'sim', RailFeel> = {
-  arcade: { lean: 0.3, drift: 0.18, maxLean: 0.4, maxRate: 0.75, settle: 0.09, well: 0.22, hold: 0.75, wellDamping: 2.2, steerIn: 0.2, exitDrift: 1.1 },
-  sim: { lean: 0.5, drift: 0.38, maxLean: 0.6, maxRate: 1.5, settle: 0.07, well: 0.12, hold: 0.5, wellDamping: 1.2, steerIn: 0, exitDrift: 1.5 },
+  arcade: { lean: 0.3, drift: 0.18, maxLean: 0.4, maxRate: 0.75, settle: 0.09, well: 0.22, hold: 0.75, wellDamping: 2.2, steerIn: 0.2, exitDrift: 1.1, save: 1, damping: 3, gain: 8 },
+  sim: { lean: 0.5, drift: 0.38, maxLean: 0.6, maxRate: 1.5, settle: 0.07, well: 0.12, hold: 0.5, wellDamping: 1.2, steerIn: 0, exitDrift: 1.5, save: 0.6, damping: 1, gain: 8 },
 }
 
 export type GrabKind = 'mute' | 'safety' | 'japan' | 'tail' | 'nose' | 'critical' | 'truck'
@@ -1309,6 +1314,11 @@ export function enterRail(rail: RailState, position: Vec3, velocity: Vec3, feel:
   const across = velocity.x * sideX + velocity.z * sideZ
   rail.balance = clamp((feel.lean * offset) / reach, -feel.maxLean, feel.maxLean)
   rail.balanceRate = clamp(feel.drift * across, -feel.maxRate, feel.maxRate)
+  // A lean to save, never a fall: already leaning the way it tips, it tips no faster than leaves time to catch it.
+  if (rail.balance * rail.balanceRate > 0 && feel.save > 0) {
+    const most = (1 - Math.abs(rail.balance)) / feel.save
+    rail.balanceRate = clamp(rail.balanceRate, -most, most)
+  }
   rail.age = 0
   rail.settle = { x: position.x - point.x, y: clamp(position.y - point.y, -0.4, 0.6), z: position.z - point.z }
 }
@@ -1377,7 +1387,8 @@ export function stepRail(rail: RailState, steer: number, dt: number, noise: numb
   rail.metres += Math.abs(ds)
   if (rail.press !== 'none' && rail.pressTime >= FREESTYLE.pressMinTime) rail.pressMetres += Math.abs(ds)
 
-  const { balanceLambda: l, balanceDamping: c, balanceGain: k } = FREESTYLE
+  const { balanceLambda: l } = FREESTYLE
+  const { damping: c, gain: k } = feel
   // Boxes are wider and more forgiving.
   const box = rail.rail.kind === 'box'
   const width = box ? 0.55 : 1
