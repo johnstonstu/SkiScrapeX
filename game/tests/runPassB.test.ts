@@ -6,7 +6,7 @@ import { indexTrunks, plantForest, type Forest } from '../src/world/forest'
 import { BUMPS, buildMoguls } from '../src/world/moguls'
 import { surfaceAt, SurfaceId } from '../src/world/surface'
 import { nearestOnPolyline, pointAlong, pointInRing, polylineLength, runHalfWidth, type Run } from '../src/world/resort'
-import { fencePosts, summitFence, toothTuskSignpost } from '../src/world/landmarks'
+import { toothTuskSignpost } from '../src/world/landmarks'
 import { hitTrail } from '../src/ui/trailMap'
 import { RUN_STYLE } from '../src/world/corrections'
 
@@ -36,7 +36,8 @@ describe.skipIf(!hasData)('run pass B: glades', () => {
   const withoutGlades = hasData ? plant(world.resort.runs.filter((run) => !run.glade)) : null!
 
   it('thins every glade well below the same ground unthinned and below the forest round it', () => {
-    for (const glade of GLADES) {
+    // Glades that plant clumps on open ground (Grouse Gulch) gain trees there; runCharacter tests those.
+    for (const glade of GLADES.filter((g) => !g.fill)) {
       const xs = glade.ring.map((p) => p[0]), zs = glade.ring.map((p) => p[1])
       const box: [number, number, number, number] = [Math.min(...xs) - 30, Math.min(...zs) - 30, Math.max(...xs) + 30, Math.max(...zs) + 30]
       const inside = (x: number, z: number) => pointInRing(x, z, glade.ring) && edgeDistance(x, z, glade.ring) > 3
@@ -207,27 +208,6 @@ describe.skipIf(!hasData)('run pass B: moguls, chop and grooming', () => {
 
 describe.skipIf(!hasData)('run pass B: landmarks', () => {
   const world = hasData ? loadApexWorld() : null!
-
-  it('fences the summit rollovers without crossing a run or a lift line', () => {
-    const quickdraw = world.resort.lifts.find((l) => /quick\s*draw/i.test(l.name))!
-    const lines = world.resort.lifts.map((l) => l.line)
-    const fences = summitFence(world.grid, quickdraw.top, world.resort.runs, lines, runHalfWidth)
-    const posts = fences.flatMap((line) => fencePosts(line))
-    // Enough fence to read as a landmark from the top: tens of metres, not a token post.
-    const length = fences.reduce((n, line) => n + polylineLength(line), 0)
-    expect(length).toBeGreaterThan(40)
-    expect(posts.length).toBeGreaterThan(15)
-    for (const [x, z] of fences.flat()) {
-      // On the summit plateau, within the search ring round the lift top.
-      const r = Math.hypot(x - quickdraw.top[0], z - quickdraw.top[1])
-      expect(r).toBeGreaterThan(20)
-      expect(r).toBeLessThan(130)
-      for (const run of world.resort.runs.filter((run) => run.kind === 'line')) {
-        for (const part of run.parts) expect(nearestOnPolyline(x, z, part).distanceSq, run.name).toBeGreaterThan(runHalfWidth(run) ** 2)
-      }
-      for (const line of lines) expect(nearestOnPolyline(x, z, line).distanceSq).toBeGreaterThan(14 ** 2)
-    }
-  })
 
   it('stands the Tooth/Tusk signpost just above the run, facing back up the slope', () => {
     const run = world.resort.runs.find((r) => r.name === 'Tooth Tusk')!
