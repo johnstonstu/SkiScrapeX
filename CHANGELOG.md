@@ -2,9 +2,14 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
-## 0.9.86 (unreleased): Park air feel and controls, lift lanes, the top of the hill, camera and riding feel
+## 0.9.86 (2026-12-12): Park air feel and controls, lift lanes, the top of the hill, camera and riding feel
 
 Stu (2026-12-03): on the regular controls the park still felt "a little kind of computery", spinning most of all, and the air should sit somewhere between realistic and video game, with smoother changes between tricks and grabs. This pass is on the regular controls (the arcade feel) and the rider's animation, the same on skis and on a snowboard. Steer + body keeps its own stick, with a smoother landing assist.
+
+### Live build (Stu, 2026-12-12)
+- **The live game rides the standard regular air controls, with no picker.** Stu: "leave it as like the standard regular thing for now, and we'll keep demoing the different ones on local". The air controls picker (A, B, C) shows only in test builds and on the local dev server (`npm run dev`); on the live site an `?air=` link does nothing.
+- **Phone title screen: the medal counts no longer print over Runs skied.** At 390 px wide the three count tiles shrank below their numbers; the rank now takes its own row and the counts share the next (`menus.css`).
+- The park list no longer says "Boarder Cross Rollers · Rollers and a step-down".
 
 ### The trick is set at the lip (Stu, 2026-12-09)
 Stu, on the regular controls: "i still dont like how u can stop and change direction of the spin or start a flip late in the jump, u need to set more in the lip". On the regular controls, in every air scheme (`FREESTYLE.lipSet`, 0.3 s):

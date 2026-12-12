@@ -140,11 +140,13 @@ const linkOverrides = createLinkOverrides(settings, linkAssists(params))
 filterSettingsSaves((next, changed) => linkOverrides.forSave(next, changed))
 /**
  * Air control schemes to compare (app/airScheme.ts): picked on the park's get-ready and results screens in
- * test builds, or named by a link (`?air=hold`). Everywhere else the regular controls ride the current one.
+ * test builds and on the local dev server (there a link can name one too, `?air=hold`). The live game rides the current one.
  */
-const TEST_BUILD = import.meta.env.VITE_TEST_BUILD === '1'
-const airPicking = airPickerOn(params, TEST_BUILD)
-let airScheme: AirScheme = readAirScheme(params, TEST_BUILD, localStorage)
+const TEST_BUILD = import.meta.env.VITE_TEST_BUILD === '1' || import.meta.env.DEV
+// The live game rides the current scheme with no picker, and an `?air=` link does nothing there (Stu, 2026-12-12).
+const airParams = TEST_BUILD ? params : new URLSearchParams()
+const airPicking = airPickerOn(airParams, TEST_BUILD)
+let airScheme: AirScheme = readAirScheme(airParams, TEST_BUILD, localStorage)
 controls.setOptions({ airScheme })
 const pickAirScheme = (next: AirScheme) => {
   airScheme = next
@@ -356,7 +358,7 @@ function rideReportText(): string {
     when: new Date().toLocaleString(),
     spot: game.stage.world ? spotWhere(spot) : ui.title.textContent ?? '',
     rider: outfit.model === 'snowboard' ? 'snowboard' : `skis (${SKI_MODELS[outfit.model].label})`,
-    // In a test build (or on an `?air=` link) the report says which air scheme was ridden: A, B and C land differently.
+    // In a test build the report says which air scheme was ridden: A, B and C land differently.
     controls: controls.twoStick ? 'steer + body controls' : airPicking ? `regular controls, air controls ${AIR_SCHEMES.find((item) => item.id === airScheme)?.name ?? airScheme}` : 'regular controls',
     device: controls.gamepad ? `controller (${padName})` : controls.touch ? 'touch' : 'keyboard',
     assists: `${assistWords(settings, linkOverrides.linked)}, landing marker ${settings.landingRing ? 'on' : 'off'}`,
