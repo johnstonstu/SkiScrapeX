@@ -14,13 +14,13 @@
     "playtest": "node scripts/playtest/run.mjs"
   },
   "dependencies": {
-    "three": "0.180.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.2.1",
     "@gltf-transform/extensions": "^4.2.1",
     "@types/node": "^22.19.0",
-    "@types/three": "^0.180.0",
+    "@types/three": "^0.187.0",
     "meshoptimizer": "^0.22.0",
     "typescript": "^5.9.3",
     "vite": "^6.4.1",
