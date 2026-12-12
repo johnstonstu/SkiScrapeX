@@ -29,7 +29,7 @@ export function createGamepadInput() {
    * (`left` is LT's travel 0..1). RB slows down and stops; LT no longer brakes, so a grab held
    * into a landing does not slow the rider.
    */
-  const state = { x: 0, y: 0, jump: false, tuck: false, left: 0, right: false, brake: 0, rx: 0, ry: 0 }
+  const state = { x: 0, y: 0, jump: false, tuck: false, left: 0, right: false, brake: 0, rx: 0, ry: 0, skip: false }
   const marker = createHoldTap()
   return {
     state,
@@ -55,7 +55,7 @@ export function createGamepadInput() {
     },
     poll(now: number, inMenu: boolean, actions: Set<Action>) {
       const commands: MenuCommand[] = []
-      Object.assign(state, { x: 0, y: 0, jump: false, tuck: false, left: 0, right: false, brake: 0, rx: 0, ry: 0 })
+      Object.assign(state, { x: 0, y: 0, jump: false, tuck: false, left: 0, right: false, brake: 0, rx: 0, ry: 0, skip: false })
       const pads = Array.from(navigator.getGamepads?.() ?? [])
       const current = index === undefined ? null : pads[index]
       const pad = current?.connected ? current : pads.find((p) => p?.connected && p.axes.length >= 2 && p.buttons.length >= 10)
@@ -112,6 +112,8 @@ export function createGamepadInput() {
         state.left = trigger(6)
         state.right = trigger(7) > 0.3
         state.brake = available(5) ? 1 : 0
+        // B held: Skip in a lift lane (world/skipLanes.ts). Its press is also the 'skip' action.
+        state.skip = available(1)
         for (const [button, action] of Object.entries(shortcuts)) {
           const i = Number(button)
           if (pressed(i) && available(i)) actions.add(action)

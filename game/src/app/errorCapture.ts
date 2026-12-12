@@ -56,6 +56,25 @@ export function fromOwnScript(filename: string | undefined, origin: string): boo
   }
 }
 
+/**
+ * True for the bare "Script error." a browser reports when it hides an error's
+ * detail: a cross-origin script, or a script the browser itself put in the
+ * page. Firefox and Chrome on iOS inject their own scripts into every page
+ * (autofill, reader view, translation) and WebKit reports their throws this
+ * way, with no file, line or error object. The game's own scripts are same
+ * origin, so their errors always come with a real message.
+ */
+export function hiddenBrowserError(message: string | undefined, error: unknown): boolean {
+  return error == null && /^script error\.?$/i.test((message ?? '').trim())
+}
+
+/** "file.js:12:5" for an error event, or '' when it names no file. */
+export function errorPlace(filename: string | undefined, line?: number, column?: number): string {
+  if (!filename) return ''
+  const file = filename.split(/[?#]/)[0].split('/').pop() || filename
+  return `${file}${line ? `:${line}` : ''}${line && column ? `:${column}` : ''}`
+}
+
 /** The errors so far, one entry per distinct message and place, oldest first, at most `limit`. */
 export function createErrorLog(limit = 20) {
   const entries: CapturedError[] = []
@@ -216,7 +235,17 @@ export function installErrorCapture() {
 
   window.addEventListener('error', (event) => {
     if (!fromOwnScript(event.filename, location.origin)) return
-    captureError(event.error ?? event.message, '')
+    if (hiddenBrowserError(event.message, event.error)) {
+      // Not the game's: no note, but leave a trace for anyone debugging.
+      console.warn('Ignored a browser error with no detail (an injected or cross-origin script):', event.message)
+      return
+    }
+    if (event.error != null) captureError(event.error, '')
+    else {
+      // No error object, so no stack: keep the place the browser gave instead.
+      const place = errorPlace(event.filename, event.lineno, event.colno)
+      captureError(place ? `${event.message} @ ${place}` : event.message, '')
+    }
   })
   window.addEventListener('unhandledrejection', (event) => captureError(event.reason, 'Unhandled promise'))
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { loadApexWorld } from './apexWorld'
 import { rideMainLine } from './parkBot'
-import { apexParkSites, LAYOUTS, DROP_IN_SPEED, FEATURES, LANE_GAP, dropInSpawn, entranceSignSpot, featureWidth, laneOffsets, parkSignSides, rowSignSpots, jumpOutcome, jumpWindow, landingAt, jumpShape, parkOnRun, parkBeside, parkSitesFromLines, placeFeatures, placeLineup, buildParkOverlay, type PlacedFeature } from '../src/world/park'
+import { apexParkSites, LAYOUTS, DROP_IN_SPEED, FEATURES, LANE_GAP, dropInSpawn, entranceSignSpot, featureWidth, laneOffsets, parkSignSides, rowSignSpots, jumpOutcome, jumpWindow, landingAt, jumpShape, popTop, parkOnRun, parkBeside, parkSitesFromLines, placeFeatures, placeLineup, buildParkOverlay, type PlacedFeature } from '../src/world/park'
 import { snapLipSpeed } from '../src/app/parkPace'
 import { FIXED_DT, SURFACES, createSkiState, createSteadySlope, stepSkier, type SkiEnv, type SkiInput } from '../src/sim'
 import { createParkPace } from '../src/app/parkPace'
@@ -57,6 +57,30 @@ describe('jump windows from the jump shapes', () => {
     expect(s.speed).toBeLessThan(11)
     expect(s.speed).toBeGreaterThan(8)
     expect(s.vy / s.vz).toBeCloseTo(4 / 15, 6)
+  })
+
+  it('keeps a popped rider off the flat: a pop brings the top of the window down, not its bottom', () => {
+    const slope = createSteadySlope(14, { width: 200, depth: 600 })
+    const heightAt = (x: number, z: number) => slope.sampleTerrain(x, z)!.height
+    const [f] = buildParkOverlay(placeLineup([[100, 0], [100, 400]], ['kickerM'], 20), slope.sampleTerrain, heightAt).features
+    const [lo, hi] = f.window!
+    expect(popTop(f, 0)).toBe(Infinity)
+    const top = popTop(f, 1)
+    expect(top).toBeLessThan(hi)
+    expect(top).toBeGreaterThanOrEqual(lo + (hi - lo) / 3 - 1e-9)
+    // Popped at the top of the window it flies past the toe; at the pop's top it comes down before it.
+    expect(landingAt(f.spec, f.baseDeg!, hi, 1)).toBeGreaterThan(f.toe!)
+    expect(landingAt(f.spec, f.baseDeg!, top, 1)).toBeLessThan(f.toe! + 0.05)
+    const trimmed = (speed: number, popUp: number) => {
+      const s = createSkiState({ x: 0, z: 0, heading: 0 })
+      s.vz = speed
+      s.speed = speed
+      snapLipSpeed(s, f.window!, 1, popTop(f, popUp))
+      return s.speed
+    }
+    // Fast: popped keeps less than rolled off. In the bottom of the window: the same either way.
+    expect(trimmed(hi * 1.2, 1)).toBeLessThan(trimmed(hi * 1.2, 0) - 0.3)
+    expect(trimmed(lo + (hi - lo) * 0.2, 1)).toBe(trimmed(lo + (hi - lo) * 0.2, 0))
   })
 })
 
@@ -281,6 +305,22 @@ describe.skipIf(!hasData)('Apex park lines', () => {
         expect(caught, `${speed} m/s`).toBe(true)
         expect(crashed, `${speed} m/s`).toBe(false)
       }
+    }
+  })
+
+  it("keeps every jump's snow off the rails and boxes beside it (Claim Jumper's Mega knuckle over the long rail, Stu 2026-12-06)", () => {
+    for (const site of sites) {
+      const features = buildParkOverlay(placeFeatures(site, site.layout, world.grid.heightAt), world.grid.sampleTerrain, world.grid.heightAt).features
+      features.forEach((f, i) => {
+        if (!['rail', 'box', 'downRail', 'flatDownRail', 'bus'].includes(f.spec.kind)) return
+        // Everything else in the park but the rail's own side hit, whose snow is meant to meet the rail.
+        const others = buildParkOverlay(features.filter((o, j) => j !== i && !o.companion), world.grid.sampleTerrain, world.grid.heightAt)
+        let worst = 0
+        for (let u = -4; u <= f.footprint + 2; u += 0.5) {
+          for (const v of [-1.5, 0, 1.5]) worst = Math.max(worst, others.heightAt(f.x + f.dirX * u - f.dirZ * v, f.z + f.dirZ * u + f.dirX * v))
+        }
+        expect(worst, `${site.name} ${f.spec.label ?? f.spec.kind}`).toBeLessThan(0.05)
+      })
     }
   })
 

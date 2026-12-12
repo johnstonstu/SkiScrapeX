@@ -118,3 +118,61 @@ export function fmtRide(name: string, r: ReturnType<typeof rideMainLine>) {
   const lines = r.hits.map((h) => `  ${h.feature.spec.label.padEnd(22)} lip ${h.lip.toFixed(0)} km/h window ${(h.feature.window![0] * 3.6).toFixed(0)}-${(h.feature.window![1] * 3.6).toFixed(0)} ${h.outcome} ${h.grade}`)
   return `${name}: main ${r.main.map((f) => f.spec.kind[0]).join('')} jumps hit ${r.hits.length}/${r.main.filter((f) => f.lip).length} rails ${r.rails} crashes ${r.crashes} drift ${r.maxDrift.toFixed(1)} m min ${r.minKmh.toFixed(0)} km/h time ${r.time.toFixed(1)}s\n${lines.join('\n')}`
 }
+
+/**
+ * Ride at one jump `cut` degrees off its axis (positive: from its left, heading right) through its lip,
+ * `offset` metres right of the middle, on the regular controls with the park pace on (as the game does), and
+ * hands-off for the last 8 m and in the air. Stops `after` seconds past the first touchdown of the jump's air.
+ * For the cut-landing probe (tuning/cutLanding.test.ts) and the camera framing test.
+ */
+export function rideAcross(
+  world: ApexWorld,
+  site: ParkSite,
+  label: string,
+  cut: number,
+  opts: { offset?: number; pace?: number; ski?: SkiEnv['ski']; after?: number; onStep?: (s: SkiState, terrain: SampleTerrain, features: PlacedFeature[], phase: 'run-in' | 'air' | 'landed') => void } = {},
+) {
+  const placed = placeFeatures(site, site.layout, world.grid.heightAt)
+  const overlay = buildParkOverlay(placed, world.grid.sampleTerrain, world.grid.heightAt)
+  const jump = overlay.features.find((f) => f.spec.label === label && (f.lane ?? 0) === 0)!
+  const env: SkiEnv = { rails: overlay.rails, sampleSurface: () => SURFACES.park, ski: opts.ski, assist: true }
+  const lip = jump.lip!
+  const rx = -jump.dirZ, rz = jump.dirX
+  const a = (cut * Math.PI) / 180
+  const dx = jump.dirX * Math.cos(a) + rx * Math.sin(a)
+  const dz = jump.dirZ * Math.cos(a) + rz * Math.sin(a)
+  const lipX = lip.x + rx * (opts.offset ?? 0), lipZ = lip.z + rz * (opts.offset ?? 0)
+  const s = createSkiState({ x: lipX - dx * 40, z: lipZ - dz * 40, heading: Math.atan2(-dx, dz) })
+  const g = overlay.sampleTerrain(s.x, s.z)!
+  s.y = g.height
+  const speed = (jump.window![0] + jump.window![1]) / 2 - 2
+  const slopeY = -(g.normal.x * dx + g.normal.z * dz) / g.normal.y
+  const n = Math.hypot(dx, slopeY, dz)
+  ;[s.vx, s.vy, s.vz, s.speed] = [(dx / n) * speed, (slopeY / n) * speed, (dz / n) * speed, speed]
+  const pace = createParkPace()
+  const input: SkiInput = { steer: 0, brake: 0, tuck: false, feel: 'arcade' }
+  const lipAlong = (lip.x - jump.x) * jump.dirX + (lip.z - jump.z) * jump.dirZ
+  let phase: 'run-in' | 'air' | 'landed' = 'run-in'
+  let landedAt = Infinity
+  for (let t = 0; t < 10 && t < landedAt + (opts.after ?? 0); t += FIXED_DT) {
+    const toLip = (lipX - s.x) * dx + (lipZ - s.z) * dz
+    if (s.grounded && phase === 'run-in' && toLip > 8) {
+      const tx = lipX - dx * Math.max(0, toLip - 12), tz = lipZ - dz * Math.max(0, toLip - 12)
+      const len = Math.hypot(tx - s.x, tz - s.z) || 1
+      const travel = Math.hypot(s.vx, s.vz) || 1
+      input.steer = Math.max(-1, Math.min(1, (((tx - s.x) * -s.vz + (tz - s.z) * s.vx) / (len * travel)) * 3))
+    } else input.steer = 0
+    const wasGrounded = s.grounded
+    stepSkier(s, input, overlay.sampleTerrain, FIXED_DT, env)
+    pace.step(s, input, overlay.features, overlay.rails, FIXED_DT, opts.pace ?? 1)
+    if (phase === 'run-in' && wasGrounded && !s.grounded) {
+      const along = (s.x - jump.x) * jump.dirX + (s.z - jump.z) * jump.dirZ
+      if (Math.abs(along - lipAlong) < 3) phase = 'air'
+    } else if (phase === 'air' && s.grounded) {
+      phase = 'landed'
+      landedAt = t
+    }
+    opts.onStep?.(s, overlay.sampleTerrain, overlay.features, phase)
+  }
+  return { jump, end: s, phase }
+}

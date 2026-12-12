@@ -72,7 +72,7 @@ export const LAYOUT_INFO: Record<string, string> = {
   big: 'Bigger jumps with longer landings and side choices',
   jib: 'Boxes and rails for slides and presses',
   mixed: 'Rollers, jumps, boxes, and rails',
-  rollers: 'Rollers and a step-down',
+  rollers: 'Rhythm bumps and a step-down',
   progression: 'Small jumps and a wide box before a rail',
   lanes: 'Each station offers a left, centre or right feature',
   claimJumper: "Drop in off Rookie's Trail: Mega and Big tables for doubles, Pro gaps, a long rail with a side hit, and the school bus",

@@ -93,7 +93,8 @@ export function createTrickFeed(
   /** Every trick landed since `resetTotal`, in order: Park mode's results pick the best few. */
   const landed: TrickHighlight[] = []
   /** Pop a card: title, a small grade line, then points and the combo multiplier. */
-  const show = (title: string, detail: string, kind: string, points = '', multiplier = 1) => {
+  /** `ms`: how long the card stays up (a line to read, not a trick name, wants longer). */
+  const show = (title: string, detail: string, kind: string, points = '', multiplier = 1, ms = 2200) => {
     hooks.onCard?.(title, detail, kind)
     element.innerHTML =
       `<strong>${escapeHtml(title)}</strong><span class="trick-detail">${escapeHtml(detail)}</span>` +
@@ -103,7 +104,7 @@ export function createTrickFeed(
     void element.offsetWidth
     element.className = `on ${kind}`
     window.clearTimeout(timer)
-    timer = window.setTimeout(() => (element.className = `out ${kind}`), 2200)
+    timer = window.setTimeout(() => (element.className = `out ${kind}`), ms)
   }
   const drop = () => {
     combo.tricks = []

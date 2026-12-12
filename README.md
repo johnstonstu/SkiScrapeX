@@ -6,7 +6,7 @@ The aim is an Apex that locals recognise, and skiing that feels good on groomers
 
 **Play it:** https://johnstonstu.github.io/SkiScrapeX/ (desktop or phone, nothing to install).
 
-Current version: **0.9.85** (see [CHANGELOG.md](CHANGELOG.md)). Plan to 1.0: [docs/roadmap.md](docs/roadmap.md).
+Current version: **0.9.86** (see [CHANGELOG.md](CHANGELOG.md)). Plan to 1.0: [docs/roadmap.md](docs/roadmap.md).
 
 ![Grandfather's Trail from Quickdraw](docs/media/groomer.webp)
 
@@ -64,7 +64,8 @@ In free ski you start at the top of Quickdraw on Grandfather's Trail. Reaching t
 
 | Tool | What it does |
 | --- | --- |
-| `?at=x,z,heading` | Start anywhere on the crop (metres, heading in degrees) |
+| `?at=x,z,heading,kmh` | Start anywhere on the crop (metres, heading in degrees, optional speed so a run-up starts rolling) |
+| `?pace=full\|half\|off`, `?spinfinish=on\|off`, `?aircam=travel\|hold` | Park assists and the air camera for one visit, not saved (A/B a jump; Copy ride report gives the link) |
 | `?ride=quickdraw`, `?park=claim` | Start on a lift or at the top of a park |
 | `?dev` | Synthetic test slopes |
 | `?turns=wide` | Try wider turns at speed. Open the same route without the parameter for Classic. |

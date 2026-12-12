@@ -11,6 +11,8 @@ export const FIRST_PERSON = {
   /** On a tall phone screen the lens opens up (to at most `maxFov`) so the picture is at least this wide, degrees; otherwise it is a slot. */
   minWideFov: 76,
   maxFov: 112,
+  /** Degrees the lens opens with speed (between `speedFrom` and `speedTo`), as the follow camera's does; off with camera shake off or reduced motion. */
+  speedFov: 6,
   /** Look this far below the line of the skis while riding. */
   lookDown: 0.4,
   /** On a snowboard the nose is closer in, so the eyes go a little further down. */
@@ -205,6 +207,11 @@ export function firstPersonFov(aspect: number, knobs = FIRST_PERSON): number {
   const toRad = Math.PI / 360
   const forWidth = Math.atan(Math.tan(knobs.minWideFov * toRad) / Math.max(0.1, aspect)) / toRad
   return Math.min(knobs.maxFov, Math.max(knobs.fov, forWidth))
+}
+
+/** Degrees the first-person lens opens at this speed (m/s). */
+export function firstPersonSpeedFov(speed: number, knobs = FIRST_PERSON): number {
+  return knobs.speedFov * ramp(knobs.speedFrom, knobs.speedTo, speed)
 }
 
 /** The pitch the view wants this instant, before easing. */

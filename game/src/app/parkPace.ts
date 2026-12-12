@@ -9,7 +9,7 @@
  * Pure: no DOM, so the park bots in the tests ride with the same assist.
  */
 import { nearestRail, railAt, type Rail, type SkiInput, type SkiState } from '../sim'
-import { coastTo, featureAhead, jumpOutcome, lipUnder, type JumpOutcome, type PlacedFeature } from '../world/park'
+import { coastTo, featureAhead, jumpOutcome, lipUnder, popTop, type JumpOutcome, type PlacedFeature } from '../world/park'
 
 /** Share of the gap to the wanted speed closed per second. */
 const EASE = 2.4
@@ -128,7 +128,7 @@ export interface JumpLanding {
  * jump came down, and eases the run-in speed for the next step.
  */
 export function createParkPace() {
-  let flight: { feature: PlacedFeature; lipSpeed: number; at: number } | null = null
+  let flight: { feature: PlacedFeature; lipSpeed: number; at: number; popUp: number } | null = null
   /** Off a rail side hit: the rail the air is steered onto. */
   let sideHit: { rail: Rail; at: number } | null = null
   let wasOnSnow = true
@@ -151,24 +151,38 @@ export function createParkPace() {
       landing = null
       return done
     },
-    step(skier: SkiState, input: SkiInput, features: PlacedFeature[], rails: readonly Rail[], dt: number, strength: number): void {
+    /**
+     * `strength`: the speed help (run-in ease and lip trim), 0 to 1. `lineUp`: the halfpipe wall and the
+     * rail side hit putting the air back where it belongs, 0 to 1 (with the speed help unless given: the game
+     * keeps it on when the speed help is off, so the two can be judged apart, Stu 2026-12-06).
+     */
+    step(skier: SkiState, input: SkiInput, features: PlacedFeature[], rails: readonly Rail[], dt: number, strength: number, lineUp = strength): void {
       const onSnow = skier.grounded || Boolean(skier.rail)
       if (wasOnSnow && !onSnow && skier.crashed <= 0) {
         // Anywhere across the lip: the wide tables used to count only within 3.5 m of the middle, so a takeoff
         // toward an edge got no speed trim and no landing call (2026-12-02).
         const feature = lipUnder(features, skier.x, skier.z)
         sideHit = null
-        const pipe = strength > 0 ? pipeWallAt(features, skier.x, skier.z) : null
+        const pipe = lineUp > 0 ? pipeWallAt(features, skier.x, skier.z) : null
         if (pipe) keepAirInPipe(skier, pipe)
         if (feature?.companion) {
           // A rail side hit: no landing window, the air is lined up onto the rail beside it instead.
-          const hit = strength > 0 ? nearestRail(rails, skier.x, skier.z, SIDE_HIT_REACH) : null
+          const hit = lineUp > 0 ? nearestRail(rails, skier.x, skier.z, SIDE_HIT_REACH) : null
           sideHit = hit ? { rail: hit.rail, at: skier.time } : null
           flight = null
         } else if (feature) {
-          if (strength > 0) snapLipSpeed(skier, feature.window!, strength)
-          flight = { feature, lipSpeed: skier.speed, at: skier.time }
+          // For the pop it took off with: a pop carries further, so a fast one keeps a little less speed.
+          const lift = skier.air?.popUp ?? 0
+          if (strength > 0) snapLipSpeed(skier, feature.window!, strength, popTop(feature, lift))
+          flight = { feature, lipSpeed: skier.speed, at: skier.time, popUp: lift }
         } else flight = null
+      }
+      // A late pop (jump let go just after the lip) lifts the air after that trim: trim it again for the pop.
+      const popUp = skier.air?.popUp ?? 0
+      if (flight && !onSnow && strength > 0 && popUp > flight.popUp + 0.05 && skier.time - flight.at < 0.25) {
+        flight.popUp = popUp
+        snapLipSpeed(skier, flight.feature.window!, strength, popTop(flight.feature, popUp))
+        flight.lipSpeed = skier.speed
       }
       if (flight && onSnow) {
         const done = flight
@@ -180,7 +194,7 @@ export function createParkPace() {
         }
       }
       if (sideHit && (onSnow || skier.crashed > 0 || skier.time - sideHit.at > 2.5)) sideHit = null
-      if (sideHit) steerOntoRail(skier, sideHit.rail, strength)
+      if (sideHit) steerOntoRail(skier, sideHit.rail, lineUp)
       wasOnSnow = onSnow
       cue = stepParkPace(skier, input, features, rails, dt, strength) ?? (onSnow ? paceCue(skier, features) : null)
     },
@@ -253,10 +267,13 @@ export function steerOntoRail(skier: SkiState, rail: Rail, strength = 1): void {
   skier.vz += rightZ * change
 }
 
-/** Scale the velocity (keeping the launch angle) so the speed sits inside the window. */
-export function snapLipSpeed(skier: SkiState, [lo, hi]: [number, number], strength = 1): void {
+/**
+ * Scale the velocity (keeping the launch angle) so the speed sits inside the window. `top` caps
+ * the window's top for a rider who popped (`popTop`): a pop carries further.
+ */
+export function snapLipSpeed(skier: SkiState, [lo, hi]: [number, number], strength = 1, top = Infinity): void {
   const inset = (hi - lo) * SNAP_INSET
-  const clamped = Math.min(hi - inset, Math.max(lo + inset, skier.speed))
+  const clamped = Math.min(Math.min(hi, top) - inset, Math.max(lo + inset, skier.speed))
   const speed = skier.speed + (clamped - skier.speed) * strength
   if (skier.speed < 0.5 || Math.abs(speed - skier.speed) < 1e-3) return
   const scale = speed / skier.speed

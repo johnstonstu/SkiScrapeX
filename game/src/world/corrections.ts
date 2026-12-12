@@ -107,11 +107,20 @@ export const RUN_SPLITS: { name: string; at: [number, number]; upper: string; lo
  * `surfaceObserved` and `mogulsObserved`), which are snapshots of single days:
  * grooming at Apex changes day to day, so these are the usual state, not a rule.
  */
-export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mogulScale?: number; mogulShape?: Run['mogulShape']; chop?: boolean; packed?: boolean; halfWidth?: number }> = {
+export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mogulScale?: number; mogulShape?: Run['mogulShape']; mogulSpan?: Run['mogulSpan']; chop?: boolean; packed?: boolean; halfWidth?: number }> = {
   // Mogul lanes need room; the LiDAR clearing under Quickdraw is wide (49 m median), and
   // powderhounds.com describes "wide-open bumps such as those under the quad chair". The
   // footage under the chair shows "soft irregular traffic bumps (not zipper lines)" (#170).
-  'West Bank': { groomed: false, moguls: true, mogulShape: 'traffic', halfWidth: 20 },
+  // Stu (2026-12-09): the bumps do not run from the top of the hill to the bottom. They start
+  // "where the steep fall line kind of starts" and go "just to the cat track down there". On the
+  // LiDAR that is 160 m down the lift line, where it tips from about 20 to 29 degrees, to 675 m,
+  // just above the Dude-Ney Trail crossing (moguls.ts `mogulSpan`).
+  'West Bank': { groomed: false, moguls: true, mogulShape: 'traffic', halfWidth: 20, mogulSpan: { from: 160, to: 675 } },
+  // Grouse Gulch is not a groomer (Stu, 2026-12-09): "a treed run ... with little rock cliff
+  // features in it", gladed tree skiing from West Bank across to the Tongue, with a couple of
+  // little chutes and cliffs. The line keeps a narrow, ragged path of open snow through the glade
+  // (glades.ts 'Grouse Gulch'); the chutes and cliffs are rock drops (cliffs.ts RUN_DROPS).
+  'Grouse Gulch': { groomed: false, halfWidth: 7 },
   // A wide big-mountain face, room to ski around the drops. Footage: "chopped powder with
   // small-to-medium moguls, ungroomed" (#170), where the game had smooth powder.
   'The Pit': { groomed: false, chop: true, halfWidth: 22 },
@@ -327,14 +336,26 @@ export const DROPPED_BUILDINGS = new Set(['way/171556518', 'way/171556521', 'way
  * Lift towers the map leaves out. OSM maps 14 Quickdraw pylons with a 376 m hole
  * between the ninth and tenth, over West Bank, where the others stand 75 to 125 m
  * apart (Stu, 2026-11-28: "there's a big gap on it where a tower used to be").
- * Two towers fill it at the spacing of the rest, set in the steady pitch between
- * the two rollers there so neither stands on a lip or in a landing.
+ * Two towers fill it. Stu (2026-12-09): the West Bank jump beside the tower is
+ * "one bump too high up on the hill", so the tower and its jump moved down to the
+ * next rollover (248 m below the tower at 1757, 1455, where the lift line tips from
+ * 24 to 37 degrees), and the towers either side are spread evenly round it: about
+ * 124 m apart above it and 104 m below, like the rest of the line.
  */
 export const EXTRA_LIFT_TOWERS: Record<string, Point2[]> = {
   Quickdraw: [
-    [2043, 1319],
-    [1930, 1372],
+    [2075.5, 1303.8],
+    [1981.1, 1348.7],
   ],
+}
+
+/**
+ * Mapped lift towers moved along their line: `from` is the OSM spot (matched within
+ * 10 m), `to` where the game stands it. Quickdraw's tower above West Bank's jump moves
+ * down to sit evenly between its neighbours once the jump tower moved (see above).
+ */
+export const LIFT_TOWER_MOVES: Record<string, { from: Point2; to: Point2 }[]> = {
+  Quickdraw: [{ from: [1830, 1420], to: [1869, 1401.8] }],
 }
 
 /** Apply the fixes in place. */
@@ -364,6 +385,10 @@ export function applyCorrections(resort: Resort): void {
     if (shifts && run.kind === 'line') shiftRunLine(run, shifts)
   }
   for (const lift of resort.lifts ?? []) {
+    for (const move of LIFT_TOWER_MOVES[lift.name] ?? []) {
+      const i = lift.towers?.findIndex(([x, z]) => Math.hypot(x - move.from[0], z - move.from[1]) < 10) ?? -1
+      if (i >= 0) lift.towers[i] = [...move.to]
+    }
     const extra = EXTRA_LIFT_TOWERS[lift.name]
     if (!extra || !lift.towers) continue
     const along = ([x, z]: Point2) => Math.hypot(x - lift.bottom[0], z - lift.bottom[1])

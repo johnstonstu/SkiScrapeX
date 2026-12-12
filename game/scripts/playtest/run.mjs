@@ -129,6 +129,8 @@ async function play(sc) {
     await page.goto(base + sc.query + (sc.query.includes('?') ? '&' : '?') + 'test')
     await page.waitForFunction(() => window.__game?.skier && document.querySelector('#status')?.textContent === '' && !document.querySelector('.title-progress'), null, { timeout: 240000 })
     await page.waitForTimeout(1500)
+    // A scenario's own player script (a file beside this one), loaded once the game is up; its `tick` runs before every frame.
+    if (sc.init) await page.evaluate(readFileSync(join(here, sc.init), 'utf8'))
     renderer = await page.evaluate(() => { const gl = window.__game.renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) })
     await page.evaluate(() => window.__ptVirtual())
     const steps = [...(sc.steps ?? [])].sort((a, b) => a.t - b.t)
@@ -169,6 +171,7 @@ async function play(sc) {
         // A player holds tuck to push off a flat or out of deep snow.
         if (b.tuckBelow) key('ArrowUp', s.grounded && s.speed < b.tuckBelow)
       }, [sc.bot, t])
+      if (sc.tick) await page.evaluate(sc.tick).catch((e) => lines.push({ type: 'error', text: `scenario tick failed: ${e.message.split('\n')[0]}` }))
       await page.evaluate(() => window.__ptStep())
       samples.push(await page.evaluate((t) => {
         const g = window.__game, s = g.skier, r = g.renderer.info.render

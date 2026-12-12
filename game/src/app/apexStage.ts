@@ -1,6 +1,8 @@
 import { createSummitFlags } from '../render/scenery/summitFlags'
 import { createBoosterView } from '../render/scenery/boosterView'
 import { buildGlide } from '../world/glide'
+import { buildSkipLanes, glideWithLanes } from '../world/skipLanes'
+import { createLiftLaneView } from '../render/scenery/liftLaneView'
 import { createBoundaryView } from '../render/scenery/boundaryView'
 import * as THREE from 'three'
 import type { SampleTerrain, Slope } from '../sim'
@@ -25,8 +27,8 @@ import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
 import { chooseExit, runsLeaving } from './liftExit'
 import { apexParkSites, buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
-import { nearestOnPolyline, pointAlong, runHalfWidth, type Lift, type Run } from '../world/resort'
-import { summitFence, toothTuskSignpost } from '../world/landmarks'
+import { nearestOnPolyline, pointAlong, pointInRing, type Lift, type Run } from '../world/resort'
+import { toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
 import { courseDressing } from '../world/mogulCourse'
 import { createSurfaceSampler } from '../world/snow'
@@ -112,7 +114,7 @@ export function buildApexStage(
   options.phase?.('apex: terrain view')
   // Rock drops (West Bank beside a Quickdraw tower, The Pit, the Tooth Tusk choke), the bowl's
   // cornices and pillows, and the moguls, which stay off both.
-  const { quickdraw, outcrops, nearRock, comp, moguls, cliffs, clearOfTrees } = buildSnowFeatures(grid, resort, surface, canopy)
+  const { quickdraw, outcrops, comp, moguls, cliffs, clearOfTrees } = buildSnowFeatures(grid, resort, surface, canopy)
   // Moguls and chop: drawn near the camera only, coarser on Low (the physics keeps every bump).
   const mogulView = createMogulView(moguls, terrain.material, MOGUL_DETAIL[quality.level])
   scene.add(terrain.mesh, mogulView.object, createCliffView(outcrops, grid.heightAt, terrain.material))
@@ -225,6 +227,13 @@ export function buildApexStage(
   const glide = buildGlide(resort.runs, grid.heightAt)
   const boosterView = createBoosterView(glide.boosters, grid.heightAt)
   scene.add(boosterView.object)
+  // Lift lanes down the side of Grandfather's and Grandmother's where the blacks come back in.
+  const liftLanes = buildSkipLanes(resort.runs, grid.heightAt, {
+    boosters: glide.boosters,
+    clear: (x, z) => !trunks.hit(x, z, 1.5) && !solid.some((b) => pointInRing(x, z, b.ring)),
+  })
+  const liftLaneView = createLiftLaneView(liftLanes, grid.heightAt)
+  scene.add(liftLaneView.object)
   // Telecom towers on Beaconsfield (in the crop, solid) and on Apex Mountain (horizon only).
   const apexPeak = EXTRA_PEAKS.find((p) => p.name === 'Apex Mountain')
   const localTowers = beaconsfieldTowers(grid.heightAt)
@@ -234,14 +243,14 @@ export function buildApexStage(
     const ring: [number, number][] = [[tower.x - r, tower.z - r], [tower.x + r, tower.z - r], [tower.x + r, tower.z + r], [tower.x - r, tower.z + r]]
     solid.push({ id: `telecom-${solid.length}`, name: 'Telecom tower', kind: 'hut', type: 'shed', ring, base: 0, eaves: 0, roof: null, palette: 0 })
   }
-  // Summit snow fence and the Tooth/Tusk signpost (Rise & Alpine video), and the standing mogul
-  // course's blue fence down Kristi's (NORAM footage); the fences and the signpost are solid.
-  const fences = quickdraw ? summitFence(grid, quickdraw.top, resort.runs, resort.lifts.map((l) => l.line), runHalfWidth, nearRock) : []
+  // The Tooth/Tusk signpost (Rise & Alpine video) and the standing mogul course's blue fence down
+  // Kristi's (NORAM footage); the fence and the signpost are solid. The orange summit fence is gone
+  // (Stu, 2026-12-09: it stood on the wrong side of the top, and the top does not need it for now).
   const signpost = toothTuskSignpost(resort.runs.find((run) => run.name === 'Tooth Tusk'), grid)
   const course = comp ? courseDressing(comp) : null
-  const landmarks = createLandmarkView(fences, signpost, grid.heightAt, course)
+  const landmarks = createLandmarkView([], signpost, grid.heightAt, course)
   scene.add(landmarks.object)
-  for (const line of [...fences, ...(course ? [course.fence] : [])]) {
+  for (const line of course ? [course.fence] : []) {
     for (let i = 1; i < line.length; i++) solid.push(wallSolid(`fence-${solid.length}`, line[i - 1], line[i], 0.4))
   }
   if (signpost) solid.push(wallSolid('signpost', [signpost.x - 0.1, signpost.z], [signpost.x + 0.1, signpost.z], 0.2, 'post'))
@@ -256,6 +265,10 @@ export function buildApexStage(
   /** An event's own terrain (the mogul comp), laid over everything while it runs. */
   let eventLayer: Parameters<NonNullable<Stage['setEventTerrain']>>[0] = null
   let parkView: ReturnType<typeof createParkView> | null = null
+  /** The parks whose finish lines show, by name: the one whose run is on and any beside it (`Stage.showParkFinish`). */
+  let finishFor: readonly string[] = []
+  const finishIndexes = () => finishFor.map((name) => finishSites.indexOf(name)).filter((i) => i >= 0)
+  let finishSites: string[] = []
   let stage: Stage | null = null
   const rebuildParks = () => {
     const perSite = parkSites.map((site) => placeFeatures(site, site.layout, grid.heightAt))
@@ -274,8 +287,13 @@ export function buildApexStage(
       return { name: site.name, layout: LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout, ...spot }
     })
     // Each park's finish line, stopped short of the trees at either end.
-    const finishes = parkSites.flatMap((site, i) => parkFinishSpot(site, perSite[i]) ?? []).map((finish) => trimFinish(finish, (x, z, room) => Boolean(trunks.hit(x, z, room))))
-    parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4, finishes)
+    const found = parkSites.flatMap((site, i) => {
+      const finish = parkFinishSpot(site, perSite[i])
+      return finish ? [{ site: site.name, finish: trimFinish(finish, (x, z, room) => Boolean(trunks.hit(x, z, room))) }] : []
+    })
+    finishSites = found.map((f) => f.site)
+    parkView = createParkView(overlay, grid.heightAt, lighting, parkSigns, quality.level === 'low' ? 0.55 : 0.4, found.map((f) => f.finish))
+    parkView.showFinish(finishIndexes())
     scene.add(parkView.object)
     if (stage) stage.env.rails = overlay.rails
   }
@@ -320,11 +338,16 @@ export function buildApexStage(
     chairRiders: { near: lifts.ridersNear, seat: lifts.chairSeat, cheer: lifts.cheer },
     ride: (lift) => lifts.ride(lift.id),
     alignChair: (lift, s) => lifts.alignChair(lift.id, s),
+    liftLanes,
     features: () => overlay.features,
-    env: { sampleSurface, rails: overlay.rails, assist: true, ski: options.ski, glide: glide.at },
+    env: { sampleSurface, rails: overlay.rails, assist: true, ski: options.ski, glide: glideWithLanes(glide.at, liftLanes) },
     snowDeform: { stamper, patch: snowPatch },
     setEventTerrain(layer) {
       eventLayer = layer
+    },
+    showParkFinish(siteNames) {
+      finishFor = siteNames ?? []
+      parkView?.showFinish(finishIndexes())
     },
     setRaceTrack(next) {
       track = next ? trackMask(next.line, next.halfWidth) : null
@@ -355,6 +378,7 @@ export function buildApexStage(
       const now = performance.now()
       summitFlags.update(Math.min(0.1, (now - lastFlagTime) / 1000))
       boosterView.update(now / 1000)
+      liftLaneView.update(now / 1000)
       lastFlagTime = now
     },
     describe: () =>

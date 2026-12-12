@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTerrainGrid } from '../src/world/terrainGrid'
 import { resortFromFeatures } from '../src/world/resort'
-import { buildCliffs, faceHeight, makeOutcrop, nearOutcrop, outcropTop, placeRunDrops, placeTowerDrop } from '../src/world/cliffs'
+import { buildCliffs, faceHeight, makeOutcrop, nearOutcrop, outcropTop, placeRunDrops, placeTowerDrop, TOWER_DROP } from '../src/world/cliffs'
 import { createSkiState, FIXED_DT, stepSkier } from '../src/sim'
 
 const SIZE = 61
@@ -60,7 +60,8 @@ describe('rock drops', () => {
     const drops = placeRunDrops(grid, resort.runs)
     expect(drops.length).toBe(4)
     for (const d of drops) expect(Math.abs(d.x - 200)).toBeLessThan(12)
-    const tower = placeTowerDrop(grid, resort.runs, [[85, 150], [300, 40]])!
+    // Without a pinned lip (Apex pins it with TOWER_DROP.at), the drop goes beside the nearest tower.
+    const tower = placeTowerDrop(grid, resort.runs, [[85, 150], [300, 40]], { ...TOWER_DROP, at: undefined })!
     expect(tower.x).toBeGreaterThan(85)
     expect(tower.x).toBeLessThanOrEqual(100)
     expect(Math.abs(tower.z - 150)).toBeLessThan(5)

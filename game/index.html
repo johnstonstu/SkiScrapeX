@@ -34,7 +34,7 @@
     <section id="pause-menu" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="pause-card">
         <header class="pause-heading">
-          <div><h2 id="pause-title">Paused</h2><p id="pause-location"></p></div>
+          <div><h2 id="pause-title">Paused</h2><p id="pause-location"></p><p id="pause-spot" hidden><span id="pause-spot-text"></span> <button type="button" id="btn-copy-spot" class="spot-copy">Copy spot</button> <button type="button" id="btn-copy-report" class="spot-copy">Copy ride report</button></p></div>
           <span class="version" id="version"></span>
         </header>
         <section id="pause-ticket" class="ticket" aria-label="Day ticket" hidden></section>
@@ -42,10 +42,12 @@
           <nav class="pause-actions" aria-label="Pause actions">
             <button type="button" id="btn-resume">Resume skiing <kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd></button>
             <button type="button" id="btn-runs">Runs &amp; parks <kbd class="for-keys">T</kbd><kbd class="for-pad" data-btn="view"></kbd></button>
+            <button type="button" id="btn-park-mode">Park mode</button>
             <button type="button" id="btn-challenges">Challenges <kbd>H</kbd></button>
             <button type="button" id="btn-style">Rider &amp; gear <kbd>O</kbd></button>
             <button type="button" id="btn-settings">Settings <kbd>G</kbd></button>
             <button type="button" id="btn-reset">Restart run <kbd>R</kbd></button>
+            <button type="button" id="btn-retry-approach" hidden>Retry approach</button>
             <button type="button" id="btn-marker" hidden>Back to marker <kbd class="for-keys">B</kbd><kbd class="for-pad" data-btn="dpad-up"></kbd></button>
             <div class="pause-toggles">
               <button type="button" id="btn-camera"><span id="camera-label">Camera · Follow</span> <kbd class="for-keys">C</kbd><kbd class="for-pad" data-btn="lb"></kbd></button>

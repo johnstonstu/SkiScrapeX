@@ -7,7 +7,10 @@ import { NATURAL } from '../src/world/naturalFeatures'
 import { EVENTS, buildEventCourse, raceTrack } from '../src/world/events'
 import { COURSE_DRESSING, courseDressing, laneCoords, lanePoint } from '../src/world/mogulCourse'
 import { mainLine } from '../src/world/challenges'
-import { nearestOnPolyline, pointAlong, polylineLength, runHalfWidth, type Point2, type Run } from '../src/world/resort'
+import { nearestOnPolyline, pointAlong, pointInRing, polylineLength, runHalfWidth, type Point2, type Run } from '../src/world/resort'
+import { GLADES } from '../src/world/glades'
+import { plantForest } from '../src/world/forest'
+import { RUN_DROPS, TOWER_DROP } from '../src/world/cliffs'
 import { createSurfaceSampler } from '../src/world/snow'
 import { FIXED_DT, createSkiState, stepSkier, type SampleTerrain, type SkiEnv } from '../src/sim'
 
@@ -316,5 +319,113 @@ describe.skipIf(!hasData)('run character off Quickdraw and the T-Bar', () => {
     const adrians = mainLine(run("Adrian's Alley"))
     const gap = Math.min(...stretch(adrians, 0, polylineLength(adrians)).map(([x, z]) => Math.sqrt(nearestOnPolyline(x, z, fence).distanceSq)))
     expect(gap).toBeGreaterThan(4)
+  })
+})
+
+/**
+ * The top of the hill after Stu's 2026-12-09 notes: Grouse Gulch is gladed tree skiing with little
+ * chutes and cliffs, West Bank's bumps run from the steep fall line to the Dude-Ney cat track, and
+ * the West Bank jump and its Quickdraw tower stand one rollover further down, the towers round it
+ * evenly spaced.
+ */
+describe.skipIf(!hasData)('top of the hill (Stu, 2026-12-09)', () => {
+  const world = hasData ? loadApexWorld() : null!
+  const snow = hasData ? buildSnowFeatures(world.grid, world.resort, world.surface, world.canopy) : null!
+  const env: SkiEnv = hasData ? { sampleSurface: createSurfaceSampler(world.grid, world.surface, world.canopy, { onMogul: snow.moguls.onMogul }) } : null!
+  const terrain = hasData ? snow.cliffs.sampleTerrain : null!
+  const run = (name: string): Run => world.resort.runs.find((r) => r.name === name && r.kind === 'line')!
+  const quickdraw = hasData ? world.resort.lifts.find((l) => /quickdraw/i.test(l.name))! : null!
+  const slopeAt = (x: number, z: number) => (Math.acos(Math.min(1, world.grid.sampleTerrain(x, z)!.normal.y)) * 180) / Math.PI
+
+  it('makes Grouse Gulch an ungroomed run through a glade from West Bank to the Tongue', () => {
+    const gulch = run('Grouse Gulch')
+    expect(gulch.groomed).toBe(false)
+    const glade = GLADES.find((g) => g.name === 'Grouse Gulch')!
+    expect(glade.fill).toBeDefined()
+    // The line runs inside the glade from 70 m down to where it levels off.
+    const line = mainLine(gulch)
+    for (let d = 80; d < 680; d += 20) expect(pointInRing(...pointAlong(line, d), glade.ring), `${d} m`).toBe(true)
+    // Off the line, the ground between the chair and the Tongue is named Grouse Gulch.
+    expect(world.surface.runNameAt(1600, 1400)).toBe('Grouse Gulch')
+    expect(world.surface.runNameAt(1660, 1460)).toBe('Grouse Gulch')
+    expect(world.surface.runNameAt(1880, 1260)).toBe('Grouse Gulch')
+  })
+
+  it('plants clumps where the summer LiDAR is open, leaving lanes and the line clear', () => {
+    const forest = plantForest(world.grid, world.resort, world.surface, world.canopy, { originElevation: 1600 })
+    const without = plantForest(world.grid, { ...world.resort, runs: world.resort.runs.filter((r) => r.name !== 'Grouse Gulch' || r.kind !== 'area') }, world.surface, world.canopy, { originElevation: 1600 })
+    // Where the summer LiDAR is open (cover under 0.1) inside the glade: a few trees before, clumps after.
+    const glade = GLADES.find((g) => g.name === 'Grouse Gulch')!
+    const { grid, canopy } = world
+    const open = (x: number, z: number) => pointInRing(x, z, glade.ring) && canopy.cover[Math.round(z / grid.step) * grid.columns + Math.round(x / grid.step)] < 0.1
+    const count = (f: typeof forest) => f.chunks.flatMap((c) => c.trees).filter((t) => open(t.x, t.z)).length
+    expect(count(forest)).toBeGreaterThan(count(without) * 3)
+    expect(count(forest)).toBeGreaterThan(300)
+    // Nothing stands on the line's path of open snow.
+    const line = mainLine(run('Grouse Gulch'))
+    for (const tree of forest.chunks.flatMap((c) => c.trees)) {
+      if (Math.abs(tree.x - 1850) > 400 || Math.abs(tree.z - 1300) > 300) continue
+      const n = nearestOnPolyline(tree.x, tree.z, line)
+      if (n.distanceSq < 3 * 3) expect(tree.height, `tree on the line at ${tree.x.toFixed(0)}, ${tree.z.toFixed(0)}`).toBeLessThan(3.5)
+    }
+  }, 120000)
+
+  it('puts two rocky chutes and three little cliffs on Grouse Gulch, and a bot skis it clean', () => {
+    const line = mainLine(run('Grouse Gulch'))
+    const rocks = snow.outcrops.filter((o) => Math.sqrt(nearestOnPolyline(o.x, o.z, line).distanceSq) < 16)
+    expect(rocks.length).toBe(RUN_DROPS['Grouse Gulch'].length)
+    for (const cap of [9, 12]) {
+      const result = ride(terrain, env, stretch(line, 12, 700), { cap, swing: 0.35, period: 1.2, seconds: 300 })
+      expect(result.crashes, `at ${cap} m/s`).toBe(0)
+      expect(result.reached, `at ${cap} m/s`).toBe(true)
+    }
+  })
+
+  it("starts West Bank's bumps at the steep fall line and stops them at the cat track", () => {
+    const line = mainLine(run('West Bank'))
+    const along = (b: Mogul) => project(line, b.x, b.z).along
+    const near = snow.moguls.bumps.filter((b) => nearestOnPolyline(b.x, b.z, line).distanceSq < 20 ** 2 && !snow.natural.bumps.includes(b))
+    expect(near.filter((b) => along(b) < 150).length).toBe(0)
+    expect(near.filter((b) => along(b) > 690).length).toBe(0)
+    expect(near.filter((b) => along(b) > 170 && along(b) < 665).length).toBeGreaterThan(400)
+    // The cat track it stops at.
+    const catTrack = mainLine(run('Dude-Ney Trail'))
+    expect(Math.sqrt(nearestOnPolyline(...pointAlong(line, 700), catTrack).distanceSq)).toBeLessThan(25)
+  })
+
+  it('moves the West Bank jump and its tower one rollover down, with even tower spacing round it', () => {
+    const drop = snow.outcrops.find((o) => Math.hypot(o.x - TOWER_DROP.at![0], o.z - TOWER_DROP.at![1]) < 1)!
+    expect(drop).toBeDefined()
+    // A rollover: the ground below the lip is much steeper than the run-in above it.
+    const above = slopeAt(drop.x - drop.dirX * 14, drop.z - drop.dirZ * 14)
+    const below = slopeAt(drop.x + drop.dirX * 8, drop.z + drop.dirZ * 8)
+    expect(below - above).toBeGreaterThan(6)
+    // A tower stands beside it, and the old spot (on the tower at 1930, 1372) is gone.
+    const nearest = Math.min(...quickdraw.towers.map(([x, z]) => Math.hypot(x - drop.x, z - drop.z)))
+    expect(nearest).toBeLessThan(20)
+    expect(quickdraw.towers.some(([x, z]) => Math.hypot(x - 1930, z - 1372) < 25)).toBe(false)
+    // From the tower at 1757, 1455 down to the one at 2170, 1259: four even spans, 100 to 130 m.
+    const stops = quickdraw.towers.filter(([x]) => x > 1750 && x < 2175).sort((a, b) => a[0] - b[0])
+    expect(stops).toHaveLength(5)
+    for (let i = 1; i < stops.length; i++) {
+      const span = Math.hypot(stops[i][0] - stops[i - 1][0], stops[i][1] - stops[i - 1][1])
+      expect(span).toBeGreaterThan(100)
+      expect(span).toBeLessThan(130)
+    }
+    // A bot down West Bank's line past it rides clean.
+    const line = mainLine(run('West Bank'))
+    const result = ride(terrain, env, stretch(line, 400, 640), { cap: 13, swing: 0.3, period: 1.1, seconds: 120 })
+    expect(result.crashes).toBe(0)
+    expect(result.reached).toBe(true)
+  })
+
+  it('jumps the West Bank drop from the bench above it and lands clean', () => {
+    const drop = snow.outcrops.find((o) => Math.hypot(o.x - TOWER_DROP.at![0], o.z - TOWER_DROP.at![1]) < 1)!
+    const path: Point2[] = []
+    for (let d = -40; d <= 50; d += 2) path.push([drop.x + drop.dirX * d, drop.z + drop.dirZ * d])
+    const result = ride(terrain, env, path, { cap: 14, speed: 9, seconds: 30 })
+    expect(result.crashes).toBe(0)
+    expect(result.reached).toBe(true)
+    expect(result.longestAir).toBeGreaterThan(0.3)
   })
 })

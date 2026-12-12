@@ -33,7 +33,8 @@ describe('event starts', () => {
     const world = loadApexWorld()
     const flat = (id: string) => buildEventCourse(world.resort, EVENTS.find((d) => d.id === id)!, undefined, world.grid.heightAt).startFlat
     expect(flat('shoot-the-chute')).toBeGreaterThan(150)
-    expect(flat('apex-downhill')).toBeGreaterThan(150)
+    // The Downhill drops straight down Juniper from the summit.
+    expect(flat('apex-downhill')).toBeLessThan(60)
     expect(flat('apex-slalom')).toBe(0)
     expect(flat('kristis-moguls')).toBe(0)
   })

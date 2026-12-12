@@ -3,7 +3,7 @@ import { addToBoard, BOARD_SIZE, type BoardEntry } from '../src/app/parkBoard'
 import { trickHighlights, type TrickHighlight } from '../src/app/tricks'
 import { createSession } from '../src/app/session'
 import type { SkiState } from '../src/sim'
-import { apexParkSites, FINISH_BOARD, parkFinishLine, parkFinishSpot, parkRideLine, placeFeatures, PARK_FINISH_SLACK, PARK_RUNOUT, trimFinish } from '../src/world/park'
+import { apexParkSites, FINISH_BOARD, parkFinishLine, parkFinishNames, parksBeside, parkFinishSpot, parkRideLine, placeFeatures, PARK_FINISH_SLACK, PARK_RUNOUT, trimFinish } from '../src/world/park'
 import { pointAlong, polylineLength } from '../src/world/resort'
 import { progressAlong } from '../src/world/challenges'
 import { parkTipsHtml } from '../src/ui/parkMode'
@@ -115,6 +115,59 @@ describe('Park mode finish', () => {
         expect(finishedAt, `${site.name} at ${across.toFixed(0)} m across`).toBeLessThan(1.5)
       }
     }
+  })
+
+  it('shows the finish lines a park run can end on: its own and the park beside it', () => {
+    const names = (name: string) => parkFinishNames(sites.find((s) => s.name === name)!, sites)
+    expect(names('Prospector')).toEqual(['Prospector', 'Claim Jumper'])
+    expect(names('Claim Jumper')).toEqual(['Claim Jumper', 'Prospector'])
+    // Every park that hands a run its neighbour's finish (app/goals.ts `park`) shows that finish, and no other.
+    for (const site of sites) {
+      const beside = sites.filter((other) => other !== site && parksBeside(site, other)).map((other) => other.name)
+      expect(parkFinishNames(site, sites)).toEqual([site.name, ...beside])
+    }
+  })
+
+  it("keeps a Prospector run going on Claim Jumper's jumps and ends it at Claim Jumper's finish (Stu, 2026-12-06)", () => {
+    const prospector = sites.find((s) => s.name === 'Prospector')!
+    const claim = sites.find((s) => s.name === 'Claim Jumper')!
+    expect(parksBeside(prospector, claim)).toBe(true)
+    const own = parkFinishLine(prospector, placeFeatures(prospector, prospector.layout, heightAt))
+    const next = parkFinishLine(claim, placeFeatures(claim, claim.layout, heightAt))
+    const challenge = { kind: 'park', id: 'park:Prospector', site: prospector, layout: prospector.layout, line: own, targets: { gold: 3, silver: 2, bronze: 1 } } as const
+    // Down Prospector's line to half way, across to Claim Jumper's left lane (23 m off its axis), then down that lane.
+    const ride = (session: ReturnType<typeof createSession>, laneOff: number) => {
+      const skier = { x: 0, y: 0, z: 0, speed: 15 } as unknown as SkiState
+      const half = polylineLength(own) / 2
+      const total = polylineLength(next)
+      for (let s = 0; s <= half; s += 0.5) {
+        ;[skier.x, skier.z] = pointAlong(own, s)
+        const events = session.step(skier, 1 / 60)
+        if (events.length) return { s, on: 'prospector', events: events.map((e) => e.type) }
+      }
+      for (let s = progressAlong(skier.x, skier.z, next).s; s <= total + 5; s += 0.5) {
+        const [x, z] = pointAlong(next, s)
+        const [ax, az] = pointAlong(next, s + 1)
+        const n = Math.hypot(ax - x, az - z) || 1
+        // Left of travel is (dirZ, -dirX).
+        skier.x = x + ((az - z) / n) * laneOff
+        skier.z = z - ((ax - x) / n) * laneOff
+        const events = session.step(skier, 1 / 60)
+        if (events.length) return { s, on: 'claim', events: events.map((e) => e.type), total }
+      }
+      return null
+    }
+    // Without the neighbour (live 0.9.85): Prospector's finish ends the run while the rider is in Claim Jumper's lanes.
+    const before = ride(createSession(challenge), 23)
+    expect(before?.on).toBe('claim')
+    expect(before!.s).toBeLessThan(polylineLength(next) - 40)
+    // With it: the run carries on down Claim Jumper and finishes on Claim Jumper's line.
+    const after = ride(createSession({ ...challenge, neighbours: [next] }), 23)
+    expect(after?.events).toEqual(['finish'])
+    expect(after!.s).toBeGreaterThan(polylineLength(next) - PARK_FINISH_SLACK - 1)
+    // And on Claim Jumper's main line, 54 m from Prospector, it is not off course.
+    const main = ride(createSession({ ...challenge, neighbours: [next] }), 0)
+    expect(main?.events).toEqual(['finish'])
   })
 })
 

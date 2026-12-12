@@ -37,6 +37,12 @@ export interface EventDef {
   legs: Leg[]
   /** Metres to drop off the top of the stitched line (to start clear of a lift terminal). */
   startTrim?: number
+  /**
+   * Round off each stretch of the stitched line between `from` and `to` metres (after the trim) with a moving average
+   * `window` metres either side: a racing line that sweeps through bends the run's mapped line takes
+   * as kinks, so the gates and the prepared track follow it.
+   */
+  racingLine?: { from: number; to: number; window: number }[]
   /** Replace the course with a straight lane this long from its start (the mogul comp). */
   straight?: number
   gates:
@@ -53,6 +59,8 @@ export interface EventDef {
         endGap: number
         /** Skip a gate where the course turns more than this many degrees over 60 m: racers swing wide there. */
         maxBend: number
+        /** Stretches (metres along) with no gates: a fast corner flagged as an open corridor instead. */
+        open?: [number, number][]
       }
   /** Share of the course length where the radar gun sits. */
   trap: [number, number] | null
@@ -83,6 +91,12 @@ export interface Leg {
 
 const SUMMIT: Point2 = [1554, 1551]
 
+// Apex Downhill knobs (shares and metres measured on the stitched Juniper + Old Mill line, about 1,790 m).
+const DOWNHILL_GATES = { kind: 'downhill', start: 380, spacing: 60, offset: 0, halfWidth: 7, endGap: 60, maxBend: 40, open: [[700, 860]] as [number, number][] } as const
+const DOWNHILL_RACING_LINE = [{ from: 330, to: 960, window: 70 }]
+const DOWNHILL_TRAP: [number, number] = [0.34, 0.4]
+const DOWNHILL_SPLITS = [0.5, 0.75]
+
 export const EVENTS: EventDef[] = [
   {
     id: 'shoot-the-chute',
@@ -110,28 +124,24 @@ export const EVENTS: EventDef[] = [
   {
     id: 'apex-downhill',
     name: 'Apex Downhill',
-    where: 'Summit start house, down Gunbarrel to the old upper lot',
+    where: 'Summit start house, down Juniper and Old Mill to Stock\'s Traverse',
     story:
-      'The FIS Gunbarrel downhill hosted Nor-Am and Canada Cup speed races from 1998 to 2013, the Mars Canadian Junior Championships in 2004 and the Mars BC Cup in 2005: 532 m of drop, winners near 1:20.',
-    rules: 'Pass every gate or you are disqualified. Two split clocks and a speed trap at the bottom of Gunbarrel. A crash is a DNF.',
+      'Apex hosted Nor-Am and Canada Cup speed races from 1998 to 2013, the Mars Canadian Junior Championships in 2004 and the Mars BC Cup in 2005: about 520 m of drop, winners near 1:20.',
+    rules: 'Pass every gate or you are disqualified. A speed trap on the fast pitch at the bottom of Juniper, split clocks where it meets Old Mill and on the Old Mill pitch. A crash is a DNF.',
     format: 'race',
-    legs: [
-      { run: "Grandfather's Trail", from: SUMMIT, to: [1069, 1234] },
-      { run: 'Gunbarrel' },
-      // The old Gunbarrel ended at the upper parking lot (Stu's local knowledge), so the finish is there.
-      { run: "Grandfather's Trail", from: [1161, 681], to: [1479, 506] },
-    ],
+    // Stu (2026-12-06): the downhill runs Juniper top to bottom, then Old Mill to where it meets Stock's Traverse.
+    legs: [{ run: 'Juniper', from: SUMMIT }, { run: 'Old Mill' }],
     startTrim: 35,
-    // Gates cover the Gunbarrel pitch only: above it the summit traverse is a side-hill cat track, below it a hard bend onto the
-    // cat track to the finish, and a gate on either would only punish drifting.
-    gates: { kind: 'downhill', start: 660, spacing: 45, offset: 0, halfWidth: 6, endGap: 400, maxBend: 40 },
-    // Split 1 at the top of Gunbarrel, split 2 and the radar at the bottom of its steep pitch (shares measured on the stitched line).
-    trap: [0.7, 0.76],
-    splits: [0.42, 0.76],
+    // Sweep the ridge bend on lower Juniper and the hook onto Old Mill so a tucked racer carries
+    // 110+ km/h through them instead of washing out (measured in tests/events.test.ts).
+    racingLine: DOWNHILL_RACING_LINE,
+    gates: DOWNHILL_GATES,
+    trap: DOWNHILL_TRAP,
+    splits: DOWNHILL_SPLITS,
     bailIsDnf: true,
     corridor: 36,
-    paceCap: 33,
-    finish: { crowd: 90, cars: 0, hut: true, banner: 'GUNBARREL DOWNHILL' },
+    paceCap: 36,
+    finish: { crowd: 90, cars: 0, hut: true, banner: 'APEX DOWNHILL' },
     benchmark: { label: 'Conrad Pridy (FIS, 2,002 m course)', seconds: 79.52 },
   },
   {
@@ -287,6 +297,7 @@ export function raceGates(line: Point2[], spec: Exclude<EventDef['gates'], { kin
     const turn = heading(s, s + 30) - heading(s - 30, s)
     const bend = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)))
     if (bend > (spec.maxBend * Math.PI) / 180) continue
+    if (spec.open?.some(([from, to]) => s >= from && s <= to)) continue
     const [ax, az] = pointAlong(line, s - 3)
     const [bx, bz] = pointAlong(line, s + 3)
     const length = Math.hypot(bx - ax, bz - az) || 1
@@ -380,8 +391,40 @@ export function raceTrack(course: EventCourse): { line: Point2[]; halfWidth: num
   return { line: course.line, halfWidth }
 }
 
+/**
+ * The line resampled every 5 m, with the stretch from `from` to `to` replaced by a moving average
+ * `window` metres either side. The window eases in and out over `window` metres at each end of
+ * the stretch so the swept line meets the mapped one without a step.
+ */
+export function sweepLine(line: Point2[], { from, to, window }: { from: number; to: number; window: number }): Point2[] {
+  const total = polylineLength(line)
+  const step = 5
+  const out: Point2[] = []
+  for (let s = 0; s < total; s += step) {
+    const ease = Math.min(1, Math.max(0, Math.min(s - from, to - s) / window + 0.5))
+    const reach = Math.min(window * ease, s, total - s)
+    if (reach < step) {
+      out.push(pointAlong(line, s))
+      continue
+    }
+    let x = 0
+    let z = 0
+    let n = 0
+    for (let d = -reach; d <= reach + 1e-6; d += step / 2) {
+      const [px, pz] = pointAlong(line, s + d)
+      x += px
+      z += pz
+      n++
+    }
+    out.push([x / n, z / n])
+  }
+  out.push(line[line.length - 1])
+  return out
+}
+
 export function buildEventCourse(resort: Pick<Resort, 'runs' | 'parks'>, def: EventDef, parks?: ParkSite[], heightAt?: (x: number, z: number) => number): EventCourse {
-  const stitched = trimLine(stitch(resort, def.legs, parks), def.startTrim ?? 0)
+  const trimmed = trimLine(stitch(resort, def.legs, parks), def.startTrim ?? 0)
+  const stitched = (def.racingLine ?? []).reduce((line, stretch) => sweepLine(line, stretch), trimmed)
   const line: Point2[] = def.straight ? [stitched[0], pointAlong(stitched, def.straight)] : stitched
   const length = polylineLength(line)
   const moguls = def.format === 'moguls' ? buildMogulCourse(line[0], line[line.length - 1]) : undefined

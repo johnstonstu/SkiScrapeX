@@ -38,10 +38,114 @@ export const FREESTYLE = {
   flipFinishFrom: 0.35,
   /** ...opening out to stop it this hard, rad/s²: a flip at full rate let go 45° short of upright still stops on it. */
   flipBrake: 22,
+  /**
+   * Rotation with momentum (`Feel.carry`, the regular controls), 0.9.86. Stu, 2026-12-03: spinning
+   * felt "a little bit awkward and a little kind of computery", and "how like the momentum works
+   * ... somewhat realistic, but somewhat video game-like as well". The stick held builds a spin (or
+   * flip) that eases in; let go, it carries on and slows onto the next landable stop, finishing
+   * the half turn it is in; pushed against, it checks onto the nearest one. A wind-up in the crouch
+   * throws a spin at the lip that rides on by itself. Near the landing a held stick spins on only
+   * while one more half turn still fits, then eases into the last. No change of rate is instant,
+   * so nothing snaps. All guesses, to tune in play.
+   */
+  /** Let go, a spin slows onto its stop at most this hard, rad/s²: from full rate in about 0.3 s and a fifth of a turn. */
+  spinSettle: 24,
+  flipSettle: 16,
+  /** Pushed against, it checks this hard. */
+  spinCheck: 40,
+  flipCheck: 26,
+  /** A thrown spin (the stick not yet used in the air) is aimed this gently, rad/s²: a full wind-up rides on to a 360. */
+  spinCarry: 3.5,
+  /** A stop passed by less than this (radians) when braking hardest is still the one it comes to rest on. */
+  stopSlack: 0.3,
+  /** Rotation is round this long before the predicted touchdown: the rider spots the landing, seconds. */
+  spotTime: 0.1,
+  /** The stick's push comes on over this long (seconds), from `driveStart` of it: a spin winds up rather than switching on. */
+  driveEase: 0.1,
+  driveStart: 0.5,
+  /** Pulled in (a grab) a spin driven by the stick turns this much faster at most. */
+  tuckSpin: 1.08,
+  /**
+   * Wind-up: a direction held in the crouch for `windupFull` seconds is a full one; less than
+   * `windupMinShare` of that throws nothing. It throws a spin of `throwMin` to `throwMax` rad/s at
+   * the lip. Within `windupLipTime` seconds of a lip the crouched stick sets the spin and the skis
+   * keep only `windupSteer` of it, so a wind-up no longer turns you off the jump.
+   */
+  windupFull: 0.25,
+  windupMinShare: 0.15,
+  throwMin: 4,
+  throwMax: 6.4,
+  windupLipTime: 0.5,
+  windupSteer: 0.05,
+  /** ...once the direction has been held this long (seconds): a quicker touch still steers. */
+  windupGrip: 0.08,
+  /**
+   * The stick still held the wind-up's way for this long after the lip (seconds) is the throw's
+   * follow-through, not a new push: nobody lets go on the exact frame of takeoff, and a thrown spin
+   * that died to a 180 because the thumb was 10 ms late read as the game changing its mind.
+   */
+  throwFollow: 0.25,
+  /**
+   * A flip wound up on the regular controls: forward or back pushed in the crouch (after the crouch
+   * began) for `windupFull` seconds throws a flip of `flipThrowMin` to `flipThrowMax` rad/s with the
+   * pop, when a whole one fits the air. Stick alone, a backflip needed 1.6 s of air (2026-12-08).
+   */
+  flipThrowMin: 3.6,
+  flipThrowMax: 5.2,
+  /**
+   * "Hold through" air controls (`SkiInput.airScheme: 'hold'`, a test scheme, 2026-12-09). Stu: "you're
+   * already ... holding back [when you go off the jump] and you want to think that would kind of pull you
+   * into a backflip". The trick stick as it is at a lip, crouched, is the trick: sideways past `holdDead`
+   * throws a spin of `holdThrowMin` to `holdThrowMax` by how far it is pushed, back or forward a flip.
+   * Second pass (Stu, after riding the first: "still too much ability to speed up and slow down the spin
+   * when in the air. also it feels hard to flip"): the rate is set once, at the throw, and stays
+   * (`stepHoldAxis`). Held on, it keeps turning at that rate while another stop fits; let go, it finishes
+   * the turn it is in at the same rate and stops crisply; the stick against it does nothing. A flip is
+   * `holdFlipBase` rad/s, or as much faster (up to `holdFlipMax`) as the air needs for one, and can be
+   * started at any moment of the air that still fits a whole one.
+   */
+  /**
+   * Set at the lip (regular controls, every air scheme). Stu, 2026-12-09: "i still dont like how u can stop
+   * and change direction of the spin or start a flip late in the jump u need to set more in the lip". A spin,
+   * a flip or a cork is started at the lip or within this long after it (seconds: nobody's thumb lands on
+   * the exact frame of takeoff), or not at all this air. After that the stick only says how long it goes on:
+   * held its way the rotation keeps turning at the rate it has while another stop fits, let go it finishes
+   * the turn it is in. The stick against a rotation does nothing, and one that has stopped does not start
+   * again, either way round. Steer + body is not changed.
+   */
+  lipSet: 0.3,
+  holdDead: 0.3,
+  holdThrowMin: 4.8,
+  holdThrowMax: 7.8,
+  /** A rotation comes onto its stop this hard, rad/s². */
+  holdSpinSettle: 40,
+  holdFlipSettle: 36,
+  /** ...and is up to its rate this fast when started in the air, rad/s². */
+  holdRamp: 60,
+  /** The most a landing that came early may hurry a spin, rad/s. */
+  holdSpinMax: 9.4,
+  holdFlipBase: 5.4,
+  holdFlipMax: 9,
+  /** Back or forward past this (and no less than sideways) asks for a flip. */
+  holdFlipPush: 0.4,
+  holdSquareUp: 5,
+  /** Spin and flip pushed together before the flip is turning this fast (rad/s) is a cork, whichever the thumb reached first. */
+  corkFlipRate: 2.5,
+  /** Share of the skis' turn on the snow at takeoff (rad/s) a spin carries into the air: carving into a lip twists the air a little. */
+  carveCarry: 0.8,
+  /** Let go of jump up to this long after leaving a lip crouched and it still pops (less the later), seconds. */
+  popLate: 0.12,
+  /** A landing slid into line turns this fast, rad/s (`Feel.lineUpDeg`). */
+  lineUpRate: 4.5,
+  /** A grab held this long counts, seconds; each different grab after the first in one air (a change) adds `grabChangePoints`. */
+  grabMinTime: 0.25,
+  grabChangePoints: 150,
   /** Rotation authority in the air without pre-wind (0..1). */
   airAuthority: 0.6,
-  /** In the last this-many seconds before landing, rotation snaps to a landable angle. */
+  /** In the last this-many seconds before landing, rotation comes round to a landable angle (steer + body; `Feel.carry` times every rotation instead). */
   assistWindow: 0.6,
+  /** ...changing its rate no faster than this, rad/s² (flips three quarters of it). */
+  assistAccel: 60,
   /** Equivalent fall height limits, metres: perfect, clean, sketchy. */
   efhPerfect: 1.0,
   efhClean: 2.4,
@@ -59,10 +163,8 @@ export const FREESTYLE = {
   railAlignDeg: 42,
   railFriction: 0.06,
   boxFriction: 0.04,
-  /** Balance is an unstable pendulum: b'' = λ² b − c b' + K·steer + noise. */
+  /** Balance is an unstable pendulum: b'' = λ² b − c b' + K·steer + noise (c and K are the rail feel's `damping` and `gain`). */
   balanceLambda: 1.9,
-  balanceDamping: 1.0,
-  balanceGain: 8,
   /**
    * Rail entry and balance feel, by control feel: regular controls are the forgiving 'arcade',
    * steer + body the touchier 'sim'. Stu, 2026-12-02: "you just clunk right onto the middle of
@@ -163,6 +265,10 @@ export const FREESTYLE = {
  * - `steerIn`: seconds over which the stick grows to full say over the balance after the catch;
  *   the steer that lined you up does not throw you straight off.
  * - `exitDrift`: m/s sideways a ride off the end carries per unit of lean (pops get half).
+ * - `save`: seconds an entry leaves you to catch it. Met leaning and tipping the same way, the tip
+ *   is no faster than would carry the lean off the side in this long with the stick untouched.
+ * - `damping`, `gain`: the balance's own damping (1/s) and what a full stick adds (1/s²). Their
+ *   ratio is how fast a held stick ends up throwing the balance over.
  */
 export interface RailFeel {
   lean: number
@@ -175,11 +281,14 @@ export interface RailFeel {
   wellDamping: number
   steerIn: number
   exitDrift: number
+  save: number
+  damping: number
+  gain: number
 }
 
 export const RAIL_FEEL: Record<'arcade' | 'sim', RailFeel> = {
-  arcade: { lean: 0.3, drift: 0.18, maxLean: 0.4, maxRate: 0.75, settle: 0.09, well: 0.22, hold: 0.75, wellDamping: 2.2, steerIn: 0.2, exitDrift: 1.1 },
-  sim: { lean: 0.5, drift: 0.38, maxLean: 0.6, maxRate: 1.5, settle: 0.07, well: 0.12, hold: 0.5, wellDamping: 1.2, steerIn: 0, exitDrift: 1.5 },
+  arcade: { lean: 0.3, drift: 0.18, maxLean: 0.4, maxRate: 0.75, settle: 0.09, well: 0.22, hold: 0.75, wellDamping: 2.2, steerIn: 0.2, exitDrift: 1.1, save: 1, damping: 3, gain: 8 },
+  sim: { lean: 0.5, drift: 0.38, maxLean: 0.6, maxRate: 1.5, settle: 0.07, well: 0.12, hold: 0.5, wellDamping: 1.2, steerIn: 0, exitDrift: 1.5, save: 0.6, damping: 1, gain: 8 },
 }
 
 export type GrabKind = 'mute' | 'safety' | 'japan' | 'tail' | 'nose' | 'critical' | 'truck'
@@ -201,6 +310,9 @@ export interface TrickEvent {
   grabTime: number
   switchLanding: boolean
   railMetres: number
+  /** An air's landing: degrees the skis were off the line of travel and tipped from upright (the ride report). */
+  spinErrDeg?: number
+  flipErrDeg?: number
   /** A hop 180 on plain snow: a small flat score that neither builds nor holds a combo. */
   hop?: boolean
   /** A rail trick that ended falling off the side. */
@@ -242,6 +354,44 @@ export interface AirState {
   bonus?: number
   /** Two-stick skis: the butter's swing on the snow before the pop, signed radians, named with the spin. */
   snowSpin?: number
+  /** Rotation with momentum (`Feel.carry`): the stop (radians) the spin or flip is coming to rest on, unset while the stick drives it. */
+  spinGoal?: number
+  flipGoal?: number
+  /** ...the stop was fixed because no more fits before the landing (a stick still held does not lift it). */
+  spinLocked?: boolean
+  flipLocked?: boolean
+  /** ...the goal is a check (the stick pushed against the rotation). */
+  spinCheck?: boolean
+  flipCheck?: boolean
+  /** ...the stick has driven the spin this air: let go it settles promptly, where a thrown spin rides on. */
+  spinDriven?: boolean
+  /** ...seconds the stick has been pushing the spin or flip, easing its push in. */
+  spinPush?: number
+  flipPush?: number
+  /** Body shape, 0 opened out (spotting the landing) to 1 pulled in (driving a rotation, or a grab), for the rider's look. */
+  shape?: number
+  /** Every grab this air, in order, with the seconds each was held (`grab` is the one held longest). */
+  grabs?: { kind: GrabKind; time: number }[]
+  /**
+   * The pop's lift (the up part of its push), m/s: off the lip, or just after it (a late pop). None
+   * rolling off a lip. The park's speed trim allows for it, so a pop at the lip lands in the sweet spot too.
+   */
+  popUp?: number
+  /** A wind-up threw this spin at the lip (`Feel.carry`): the stick held on its way just after takeoff is its follow-through. */
+  spinThrown?: boolean
+  /** ...and the stop that throw was coming to rest on by itself: the stick held on and let go never ends short of it. */
+  spinFloor?: number
+  /** A flip wound up in the crouch (rad/s, signed), thrown on the first step of the air if a whole one fits. */
+  flipThrow?: number
+  /** ...kept while a late pop may still come (left the lip crouched). */
+  flipWound?: number
+  /** Hold through: the rate each rotation was thrown at and keeps, rad/s signed (0 or none: not turning). */
+  spinCruise?: number
+  flipCruise?: number
+  /** Set at the lip (`FREESTYLE.lipSet`): the spin's rate when the window closed, which a held stick keeps (rad/s). */
+  spinSet?: number
+  /** ...and a cork was begun inside the window (one begun later does not tilt). */
+  corkSet?: boolean
 }
 
 /** An air that starts on a rail or is aimed at one. */
@@ -564,47 +714,470 @@ export function newAir(windup: number): AirState {
   }
 }
 
-/** Rotate in the air toward the stick, with a landing snap assist near touchdown. */
+/**
+ * The spin (rad/s, signed) a wind-up held `held` seconds in the crouch throws at the lip on the
+ * regular controls (`Feel.carry`): a light one about a 180's worth, a full one a 360's, on a
+ * kicker of any size. Less than a light one throws nothing.
+ */
+export function throwSpin(held: number): number {
+  const share = Math.min(1, Math.abs(held) / FREESTYLE.windupFull)
+  if (share < FREESTYLE.windupMinShare) return 0
+  const t = (share - FREESTYLE.windupMinShare) / (1 - FREESTYLE.windupMinShare)
+  return Math.sign(held) * (FREESTYLE.throwMin + (FREESTYLE.throwMax - FREESTYLE.throwMin) * t)
+}
+
+/** The flip (rad/s, signed) that forward or back held `held` seconds in the crouch throws with the pop on the regular controls. */
+export function throwFlip(held: number): number {
+  const share = Math.min(1, Math.abs(held) / FREESTYLE.windupFull)
+  if (share < FREESTYLE.windupMinShare) return 0
+  const t = (share - FREESTYLE.windupMinShare) / (1 - FREESTYLE.windupMinShare)
+  return Math.sign(held) * (FREESTYLE.flipThrowMin + (FREESTYLE.flipThrowMax - FREESTYLE.flipThrowMin) * t)
+}
+
+/** Hold through: the spin (rad/s, signed) the trick stick `x` (-1..1) throws at a lip, by how far it is pushed. */
+export function holdSpinThrow(x: number): number {
+  const push = Math.abs(x)
+  if (push < FREESTYLE.holdDead) return 0
+  const t = Math.min(1, (push - FREESTYLE.holdDead) / (1 - FREESTYLE.holdDead))
+  return Math.sign(x) * (FREESTYLE.holdThrowMin + (FREESTYLE.holdThrowMax - FREESTYLE.holdThrowMin) * t)
+}
+
+/** Hold through: seconds to turn `dist` from rest at a steady `rate` and stop on it. */
+function holdTime(dist: number, rate: number, brake: number): number {
+  return dist / rate + rate / (2 * brake) + rate / (2 * FREESTYLE.holdRamp)
+}
+
+/**
+ * Hold through: the flip's rate (rad/s), `holdFlipBase` or as much faster (to `holdFlipMax`) as it takes
+ * to get once round and stop in `left` seconds; 0 when none does (a small jump).
+ */
+export function holdFlipThrow(left: number): number {
+  for (let rate = FREESTYLE.holdFlipBase; rate <= FREESTYLE.holdFlipMax + 1e-6; rate += 0.2) {
+    if (holdTime(Math.PI * 2, rate, FREESTYLE.holdFlipSettle) <= left) return rate
+  }
+  return 0
+}
+
+/** One axis of a hold through rotation: where it is, the rate it was thrown at (0: none going) and its stop. */
+interface HoldAxis {
+  angle: number
+  rate: number
+  cruise: number
+  goal: number | undefined
+  locked: boolean
+}
+
+/**
+ * One step of one axis at a set rate (hold through). `stick`: signed while held past the dead zone, else 0.
+ * `start`: the rate a fresh push would start a rotation at now (0: none fits, or not allowed). Held its
+ * way the rotation carries on while one more stop fits in `left`; let go it finishes the turn it is in.
+ * The rate only changes to start, to stop, or when the landing comes sooner than the stop. Returns
+ * whether the stick is turning it.
+ */
+function stepHoldAxis(a: HoldAxis, stick: number, start: number, left: number, unit: number, brake: number, max: number, dt: number): boolean {
+  if (a.cruise === 0) {
+    // Let go since the last one stopped: a fresh push may start another.
+    if (stick === 0) a.locked = false
+    if (stick !== 0 && !a.locked && start > 0) {
+      a.cruise = Math.sign(stick) * start
+      a.goal = undefined
+    }
+  }
+  let turning = false
+  if (a.cruise !== 0) {
+    const dir = Math.sign(a.cruise)
+    const c = Math.abs(a.cruise)
+    const p = dir * a.angle
+    const done = Math.floor(p / unit + 1e-6) * unit
+    const ahead = done + unit
+    const held = stick * dir > 0
+    if (held && !a.locked) {
+      // Held on: round again while a whole one more still fits, then the stop ahead is the last.
+      if (Number.isFinite(left) && holdTime(ahead + unit - p, c, brake) - c / (2 * FREESTYLE.holdRamp) > left) {
+        a.goal = dir * ahead
+        a.locked = true
+      } else a.goal = undefined
+    }
+    if (a.goal === undefined && !held) {
+      // Let go: the turn it is in. Barely past a stop with no time for the next, back onto that one.
+      const short = done > 0 && p - done < 0.6 && (ahead - p) / c > left
+      a.goal = dir * (short ? done : ahead)
+    }
+    turning = a.goal === undefined
+    if (a.goal === undefined) a.rate = approach(a.rate, a.cruise, FREESTYLE.holdRamp * dt)
+  }
+  if (a.goal === undefined && a.cruise === 0) a.goal = Math.round(a.angle / unit) * unit
+  if (a.goal !== undefined) {
+    const d = a.goal - a.angle
+    const dist = Math.abs(d)
+    const way = Math.sign(d) || 1
+    const toward = a.rate * way > 0 ? Math.abs(a.rate) : 0
+    const braking = Math.sqrt(2 * brake * Math.max(0, dist - toward * dt))
+    // Only a landing that is coming sooner than the stop hurries it.
+    const need = Number.isFinite(left) ? Math.min(paceRate(dist, left, brake), max) : 0
+    const want = Math.min(Math.max(Math.abs(a.cruise), need, 1.2), braking)
+    a.rate = approach(a.rate, way * want, (want < toward || a.rate * way < 0 ? brake * 2 : FREESTYLE.holdRamp) * dt)
+    if (dist < 0.004 && Math.abs(a.rate) < 0.3) {
+      a.angle = a.goal
+      a.rate = 0
+      // Stopped: the stick must be let go before it starts another.
+      if (a.cruise !== 0) a.locked = true
+      a.cruise = 0
+    }
+  }
+  return turning
+}
+
+/**
+ * Steer + body's landing assist: the landable stop (a multiple of `unit`) that asks the least
+ * change of `rate` to be round in `left` seconds. It never asks for more than `max`, and turns back only when
+ * the stop ahead is further out of reach than the one behind.
+ * (It used to take the stop behind whenever the rotation was under a quarter of the way to the
+ * next, unwinding up to 45 degrees of spin backwards before the landing.)
+ */
+function easiestStop(angle: number, rate: number, unit: number, left: number, max: number): number {
+  if (Math.abs(rate) < 0.5) return Math.round(angle / unit) * unit
+  const dir = Math.sign(rate)
+  const coast = angle + rate * left
+  let best = Number.NaN
+  let cost = Infinity
+  for (let k = Math.floor(Math.min(angle, coast) / unit) - 1; k <= Math.ceil(Math.max(angle, coast) / unit) + 1; k++) {
+    // Signed along the rotation: a stop behind costs the whole of the rate and more, so it is only
+    // taken when the one ahead is out of reach (a hop over a bump with a little spin stays forward).
+    const want = (dir * (k * unit - angle)) / left
+    if (want > max) continue
+    const change = Math.abs(want - Math.abs(rate))
+    if (change < cost) {
+      cost = change
+      best = k * unit
+    }
+  }
+  return Number.isNaN(best) ? nearestMultiple(angle, unit, rate) : best
+}
+
+/** One axis of rotation with momentum: a spin (stops every half turn) or a flip (every whole one). */
+interface AxisTune {
+  unit: number
+  max: number
+  /** The stick's push, rad/s². */
+  drive: number
+  /** Coming to rest on a stop, and checked against the stick, rad/s². */
+  settle: number
+  check: number
+  /** How gently a thrown rotation is aimed and paced, rad/s². */
+  carry: number
+}
+
+/** Seconds to turn `dist` radians from `speed` (rad/s, toward it) and stop there, braking at `decel`; a slow rotation is taken to pick up. */
+function settleTime(dist: number, speed: number, decel: number, max: number): number {
+  if (dist <= 0) return 0
+  const stop = (speed * speed) / (2 * decel)
+  if (stop >= dist) return (2 * dist) / Math.max(speed, 1e-3)
+  const cruise = Math.max(speed, Math.min(max, Math.sqrt(decel * dist)))
+  return (dist - (cruise * cruise) / (2 * decel)) / cruise + cruise / decel
+}
+
+/** The steady rate (rad/s) that turns `dist` and stops on it at `decel` in `left` seconds; Infinity if it cannot. */
+function paceRate(dist: number, left: number, decel: number): number {
+  if (dist <= 0) return 0
+  const t = Math.max(left, 0.02)
+  const disc = t * t - (2 * dist) / decel
+  return disc >= 0 ? decel * (t - Math.sqrt(disc)) : Infinity
+}
+
+/**
+ * The stop (a multiple of `unit`) a rotation at `angle` turning at `rate` comes to rest on: the
+ * first one past where it would stop slowing at `aim` (a stop passed by no more than `stopSlack`
+ * is kept), stepping back while it cannot be reached in `left` seconds braking at `settle`, as
+ * long as it is not behind where braking that hard would stop it. Slow, the nearest one.
+ */
+function restingStop(angle: number, rate: number, aim: number, settle: number, unit: number, left: number, max: number): number {
+  if (Math.abs(rate) < 0.25) return Math.round(angle / unit) * unit
+  const dir = Math.sign(rate)
+  const natural = angle + (dir * rate * rate) / (2 * aim)
+  let goal = (dir > 0 ? Math.ceil(natural / unit - 1e-9) : Math.floor(natural / unit + 1e-9)) * unit
+  const before = goal - dir * unit
+  if (dir * (natural - before) < FREESTYLE.stopSlack && dir * (before - angle) > -FREESTYLE.stopSlack) goal = before
+  const hardest = angle + (dir * rate * rate) / (2 * settle)
+  while (settleTime(dir * (goal - angle), Math.abs(rate), settle, max) > left + 0.05) {
+    const back = goal - dir * unit
+    if (dir * (back - hardest) < -FREESTYLE.stopSlack) break
+    goal = back
+  }
+  return goal
+}
+
+/**
+ * Turn toward `goal` and come to rest on it: never faster than braking at `decel` can still stop
+ * on it. `pace` (a thrown or fixed rotation) times it to arrive as `left` runs out, slowing
+ * gently on the way. Otherwise (let go) it starts opening out at once and slows evenly onto the
+ * stop, no harder than `decel`, and only picks up if the landing needs it. Returns the new rate.
+ */
+function homeIn(angle: number, rate: number, goal: number, left: number, decel: number, pace: 'thrown' | 'fixed' | false, t: AxisTune, dt: number): number {
+  const d = goal - angle
+  const dist = Math.abs(d)
+  const dir = Math.sign(d) || Math.sign(rate) || 1
+  const toward = rate * dir > 0 ? Math.abs(rate) : 0
+  // Let go: the even slowing that just stops on it, between a thrown spin's and `decel`.
+  const brake = pace ? decel : clamp((toward * toward) / (2 * Math.max(dist, 1e-3)), t.carry, decel)
+  // Judged from where this step will leave it, so it does not run past.
+  const braking = Math.sqrt(2 * brake * Math.max(0, dist - toward * dt))
+  // Leftovers are finished gently, so a rotation never hangs short of its stop.
+  const homing = Math.min(1.2, braking)
+  const timed = Number.isFinite(left) ? paceRate(dist, left * (pace === 'thrown' ? 0.85 : 1), decel) : 0
+  const cruise = pace && Number.isFinite(left) ? timed : Math.max(toward, Math.min(timed, t.max * 1.2))
+  const want = Math.min(braking, Math.max(cruise, homing), t.max * 1.2)
+  let limit: number
+  // Faster than it can stop from on the goal: brake now, hard. Only a pace asking for less slows gently.
+  if (rate * dir < 0 || toward > braking) limit = 2 * Math.max(brake, t.carry)
+  else if (want < toward) limit = t.carry
+  else limit = t.drive
+  return approach(rate, dir * want, limit * dt)
+}
+
+/** Seconds of the push on one axis, how it builds and whether a stop has been fixed. */
+interface AxisState {
+  angle: number
+  rate: number
+  goal: number | undefined
+  locked: boolean
+  check: boolean
+  push: number
+}
+
+/**
+ * One step of one axis with momentum (`Feel.carry`). `stick` -1..1 along it; `thrown`: nothing has
+ * pushed it this air (a wind-up's spin), so it is aimed and paced gently; `left`: seconds to be
+ * round by (Infinity when nothing should be timed). Returns whether the stick drove it.
+ */
+function stepAxis(a: AxisState, stick: number, thrown: boolean, left: number, t: AxisTune, dt: number, boost: number, cap?: number): boolean {
+  const pushing = Math.abs(stick) > 0.15
+  const resting = Math.abs(a.rate) < 0.6 && (a.goal === undefined || Math.abs(a.goal - a.angle) < 0.05)
+  // A check held on after it has stopped the rotation stays a check: let go first to turn the other way.
+  if (resting && !pushing) a.check = false
+  const along = pushing && (stick * a.rate > 0 || (resting && !a.check))
+  if (along) {
+    if (!a.locked) {
+      a.goal = undefined
+      a.check = false
+    }
+    // Near the landing a held stick turns on only while one more stop still fits, then the last is fixed.
+    if (a.goal === undefined && Number.isFinite(left) && stick * a.rate > 0.5) {
+      const dir = Math.sign(a.rate)
+      const next = restingStop(a.angle, a.rate, t.settle, t.settle, t.unit, Infinity, t.max)
+      if (settleTime(dir * (next + dir * t.unit - a.angle), Math.abs(a.rate), t.settle, t.max) > left * 0.97) {
+        a.goal = next
+        a.locked = true
+      }
+    }
+    if (a.goal === undefined) {
+      a.push += dt
+      const ease = Math.min(1, FREESTYLE.driveStart + ((1 - FREESTYLE.driveStart) * a.push) / FREESTYLE.driveEase)
+      // Past the lip's window the stick only keeps the rate the rotation was set at (`cap`).
+      a.rate = approach(a.rate, cap === undefined ? stick * t.max * boost : Math.sign(stick) * cap, t.drive * ease * dt)
+      return true
+    }
+  } else a.push = 0
+  if (pushing && !along && !a.check) {
+    // Pushed against the rotation: checked onto the nearest stop it can still stop on.
+    a.goal = restingStop(a.angle, a.rate, t.check, t.check, t.unit, left, t.max)
+    a.check = true
+    a.locked = false
+  }
+  if (a.goal === undefined) a.goal = restingStop(a.angle, a.rate, thrown ? t.carry : t.settle, t.settle, t.unit, left, t.max)
+  a.rate = homeIn(a.angle, a.rate, a.goal, left, a.check ? t.check : t.settle, a.locked ? 'fixed' : thrown ? 'thrown' : false, t, dt)
+  if (Math.abs(a.goal - a.angle) < 0.003 && Math.abs(a.rate) < 0.2) {
+    a.angle = a.goal
+    a.rate = 0
+  }
+  return false
+}
+
+/**
+ * Rotate in the air. The regular controls (`Feel.carry`) turn with momentum (`stepAxis`); steer +
+ * body sets the rate with the stick, and in the last moments before landing a smooth assist
+ * brings it round to a landable angle. Grabs are kept in order (`AirState.grabs`).
+ */
 export function stepRotation(
   air: AirState,
-  input: { steer: number; pitch: number; grab: boolean; grabKind?: GrabKind; momentum?: boolean; feel?: Feel },
+  input: { steer: number; pitch: number; grab: boolean; grabKind?: GrabKind; momentum?: boolean; feel?: Feel; hold?: boolean },
   dt: number,
   assist: boolean,
 ): number {
   air.time += dt
   const feel = input.feel ?? FEEL.sim
-  const authority = Math.abs(air.spinRate) > 0.5 ? 1 : feel.airAuthority
-  // Two-stick skis: a spin keeps its momentum with the stick let go; the stick only speeds it up or slows it.
-  // Pulled straight back or pushed straight forward is asking for a flip, so the spin eases off as it
-  // does on one stick: a little spin carried off the lip must not turn every flip into a cork.
-  const coasting = input.momentum && Math.abs(input.steer) < 0.05 && Math.abs(input.pitch) < 0.05
-  const spinTarget = coasting ? air.spinRate : input.steer * FREESTYLE.spinRateMax * authority
+  const carry = feel.carry && !input.momentum
   // Pitch during an established spin tilts the spin axis (a cork) instead of
   // starting a flip. Letting go brings the axis back level for the landing.
-  const spinning = Math.abs(air.spinRate) > FREESTYLE.corkSpinRate
+  const holding = feel.carry && !input.momentum && Boolean(input.hold)
+  // Hold through: a cork is back or forward added to a spin that is going; with no spin it is a flip.
+  const spinning = holding ? (air.spinCruise ?? 0) !== 0 && (air.flipCruise ?? 0) === 0 : Math.abs(air.spinRate) > FREESTYLE.corkSpinRate
   // Two-stick skis: a cork is the stick held on the diagonal. Straight back or forward is a flip even
   // out of a thrown spin, which then eases off.
   const flipOnly = Boolean(input.momentum) && Math.abs(input.steer) < 0.05
-  const corking = spinning && !flipOnly && Math.abs(input.pitch) > 0.4 && Math.abs(air.flip) < 0.3
+  // Both pushed together from the start is a cork too, before the spin is up to speed: it used to be
+  // a race between the two rates, a cork off a small jump and a flip with a spin off a big one.
+  const together = !holding && Math.abs(input.steer) > 0.4 && Math.abs(air.flipRate) < FREESTYLE.corkFlipRate && !air.flipThrow
+  // Set at the lip: a cork is begun inside the window, and held; one asked for later does not tilt.
+  const late = carry && air.time > FREESTYLE.lipSet
+  const corkAsk = (spinning || together) && !flipOnly && Math.abs(input.pitch) > 0.4 && Math.abs(air.flip) < 0.3
+  if (corkAsk && !late) air.corkSet = true
+  const corking = corkAsk && (!late || Boolean(air.corkSet))
   const corkTarget = corking ? Math.sign(input.pitch) : 0
   air.cork = approach(air.cork, corkTarget, (corking ? FREESTYLE.corkIn : FREESTYLE.corkOut) * dt)
   if (Math.abs(air.cork) > 0.5) air.corkTime += dt
-  let flipAccel: number = FREESTYLE.flipAccel * feel.rotationAccel
-  let flipTarget = corking || (Math.abs(air.cork) > 0.05 && !flipOnly) ? 0 : input.pitch * FREESTYLE.flipRateMax
-  // Let go mid-flip, it carries on round to the next upright and settles there (or eases back, let go
-  // in the first quarter), rather than hanging where it was left or coasting past and rocking back.
-  if (Math.abs(input.pitch) < 0.05 && !corking && Math.abs(air.cork) <= 0.05 && Math.abs(air.flip) > FREESTYLE.flipFinishFrom) {
-    const left = nearestMultiple(air.flip, Math.PI * 2, air.flipRate) - air.flip
-    flipTarget = Math.abs(left) < 0.02 ? 0 : Math.sign(left) * Math.min(FREESTYLE.flipRateMax, Math.sqrt(2 * FREESTYLE.flipBrake * Math.abs(left)) * 0.85)
-    flipAccel = FREESTYLE.flipBrake
-  }
-  air.spinRate = approach(air.spinRate, spinTarget, FREESTYLE.spinAccel * feel.rotationAccel * dt)
-  air.flipRate = approach(air.flipRate, flipTarget, flipAccel * dt)
-
   // A hop that turns out to be a real jump is spun by hand, as any other air.
   if (air.quick && !air.quickRail && air.time <= dt && air.timeToLand > FREESTYLE.hop180MaxAir) air.quick = 0
   const quick = air.quick ?? 0
   const hop180 = quick !== 0
+  const accel = feel.rotationAccel
+  let pushed = false
+
+  if (carry) {
+    // Be round a moment before touchdown, spotting the landing. With the assist off nothing is timed.
+    const left = assist && Number.isFinite(air.timeToLand) ? Math.max(air.timeToLand - FREESTYLE.spotTime, 0.02) : Infinity
+    // Whether a whole flip fits is asked of the air itself, assist or not: with Spin finishing off a flip
+    // thrown at the lip must still not go off a hop it cannot get round on (it used to: `left` was Infinity).
+    const fits = Number.isFinite(air.timeToLand) ? Math.max(air.timeToLand - FREESTYLE.spotTime, 0.02) : Infinity
+    const hold = Boolean(input.hold)
+    const spinTune: AxisTune = { unit: Math.PI, max: FREESTYLE.spinRateMax, drive: FREESTYLE.spinAccel * accel, settle: FREESTYLE.spinSettle, check: FREESTYLE.spinCheck, carry: FREESTYLE.spinCarry }
+    const flipTune: AxisTune = { unit: Math.PI * 2, max: FREESTYLE.flipRateMax, drive: FREESTYLE.flipAccel * accel, settle: FREESTYLE.flipSettle, check: FREESTYLE.flipCheck, carry: FREESTYLE.spinCarry }
+    if (hold) {
+      // Hold through: each rotation keeps the rate it was thrown at.
+      const flipFree = !corking && Math.abs(air.cork) <= 0.05
+      const flipAsk = flipFree && Math.abs(input.pitch) >= FREESTYLE.holdFlipPush && Math.abs(input.pitch) >= Math.abs(input.steer)
+      const flip: HoldAxis = { angle: air.flip, rate: air.flipRate, cruise: air.flipCruise ?? 0, goal: air.flipGoal, locked: Boolean(air.flipLocked) }
+      if (air.flipThrow) {
+        // Asked for at the lip: goes at once, when a whole one fits.
+        const rate = flipFree && flip.cruise === 0 && holdFlipThrow(fits) > 0 ? holdFlipThrow(left) : 0
+        if (rate > 0) {
+          flip.cruise = Math.sign(air.flipThrow) * rate
+          flip.goal = undefined
+          flip.locked = false
+        }
+        air.flipThrow = undefined
+      }
+      const flipStick = flipFree && Math.abs(input.pitch) > 0.25 ? input.pitch : 0
+      if (stepHoldAxis(flip, flipStick, flipAsk && !late ? holdFlipThrow(left) : 0, left, Math.PI * 2, FREESTYLE.holdFlipSettle, FREESTYLE.holdFlipMax * 1.15, dt)) pushed = true
+      air.flip = flip.angle
+      air.flipRate = flip.rate
+      air.flipCruise = flip.cruise
+      air.flipGoal = flip.goal
+      air.flipLocked = flip.locked
+      if (!hop180) {
+        const spin: HoldAxis = { angle: air.spin, rate: air.spinRate, cruise: air.spinCruise ?? 0, goal: air.spinGoal, locked: Boolean(air.spinLocked) }
+        // A spin started in the air: sideways more than back or forward, no flip going, and half a turn must fit.
+        const throwNow = Math.abs(holdSpinThrow(input.steer))
+        const canStart = !late && flip.cruise === 0 && !flipAsk && throwNow > 0 && holdTime(Math.PI, throwNow, FREESTYLE.holdSpinSettle) <= left
+        const spinStick = Math.abs(input.steer) > 0.2 ? input.steer : 0
+        if (stepHoldAxis(spin, spinStick, canStart ? throwNow : 0, left, Math.PI, FREESTYLE.holdSpinSettle, FREESTYLE.holdSpinMax, dt)) pushed = true
+        air.spin = spin.angle
+        air.spinRate = spin.rate
+        air.spinCruise = spin.cruise
+        air.spinGoal = spin.goal
+        air.spinLocked = spin.locked
+        air.spinDriven = true
+      }
+    }
+    if (!hop180 && !hold) {
+      const spin: AxisState = { angle: air.spin, rate: air.spinRate, goal: air.spinGoal, locked: Boolean(air.spinLocked), check: Boolean(air.spinCheck), push: air.spinPush ?? 0 }
+      const boost = input.grab ? FREESTYLE.tuckSpin : 1
+      // The wind-up's follow-through: the stick still held its way just after the lip rides the throw.
+      const follow = Boolean(air.spinThrown) && air.time <= FREESTYLE.throwFollow && input.steer * air.spinRate > 0
+      const drivenWas = Boolean(air.spinDriven)
+      const goalWas = spin.goal
+      // Set at the lip: against a spin that is going the stick does nothing, and none starts once the window has closed.
+      const spinGoing = Math.abs(spin.rate) > 0.6 || (spin.goal !== undefined && Math.abs(spin.goal - spin.angle) > 0.05)
+      let spinStick = follow ? 0 : input.steer
+      if (spinGoing && spinStick * spin.rate < 0) spinStick = 0
+      if (late && !spinGoing) spinStick = 0
+      if (late && air.spinSet === undefined) air.spinSet = Math.abs(spin.rate)
+      if (stepAxis(spin, spinStick, !air.spinDriven, left, spinTune, dt, late ? 1 : boost, late ? air.spinSet : undefined)) {
+        air.spinDriven = true
+        pushed = true
+      } else if (!drivenWas && spin.goal !== undefined && !spin.check) {
+        // Where the throw alone was going to come to rest.
+        air.spinFloor = spin.goal
+      } else if (drivenWas && goalWas === undefined && spin.goal !== undefined && !spin.check && !spin.locked && air.spinFloor !== undefined) {
+        // Let go after spinning a thrown spin on with the stick: never fewer turns than the throw alone was good for.
+        if (Math.sign(spin.rate) * (air.spinFloor - spin.goal) > 0) spin.goal = air.spinFloor
+      }
+      air.spin = spin.angle
+      air.spinRate = spin.rate
+      air.spinGoal = spin.goal
+      air.spinLocked = spin.locked
+      air.spinCheck = spin.check
+      air.spinPush = spin.push
+    }
+    // A cork tilts the spin; a flip under way finishes on its own.
+    if (!hold) {
+      let flipStick = corking || Math.abs(air.cork) > 0.05 ? 0 : Math.abs(input.pitch) > 0.3 ? input.pitch : 0
+      if (air.flipThrow) {
+        // A wound-up flip goes with the pop, if a whole one fits: one that could not get round is not thrown.
+        const rate = Math.abs(air.flipThrow)
+        if (!corking && rate > 0 && settleTime(Math.PI * 2, rate, flipTune.settle, flipTune.max) <= fits) {
+          air.flipRate += Math.sign(air.flipThrow) * rate
+          // A late pop's throw comes after the flip had settled on staying upright.
+          air.flipGoal = undefined
+          air.flipLocked = false
+          air.flipCheck = false
+        }
+        air.flipThrow = undefined
+      }
+      const flip: AxisState = { angle: air.flip, rate: air.flipRate, goal: air.flipGoal, locked: Boolean(air.flipLocked), check: Boolean(air.flipCheck), push: air.flipPush ?? 0 }
+      // Set at the lip, as the spin is: no flip started late, none checked or turned back.
+      const flipGoing = Math.abs(flip.rate) > 0.6 || (flip.goal !== undefined && Math.abs(flip.goal - flip.angle) > 0.05)
+      if (flipGoing && flipStick * flip.rate < 0) flipStick = 0
+      if (late && !flipGoing) flipStick = 0
+      if (stepAxis(flip, flipStick, false, left, flipTune, dt, 1)) pushed = true
+      air.flip = flip.angle
+      air.flipRate = flip.rate
+      air.flipGoal = flip.goal
+      air.flipLocked = flip.locked
+      air.flipCheck = flip.check
+      air.flipPush = flip.push
+    }
+    // The cork levels out in time for the landing.
+    if (assist && air.timeToLand < 0.6) air.cork = approach(air.cork, 0, (Math.abs(air.cork) / Math.max(air.timeToLand, 0.05)) * dt * 1.2)
+  } else {
+    const authority = Math.abs(air.spinRate) > 0.5 ? 1 : feel.airAuthority
+    // Two-stick skis: a spin keeps its momentum with the stick let go; the stick only speeds it up or slows it.
+    // Pulled straight back or pushed straight forward is asking for a flip, so the spin eases off as it
+    // does on one stick: a little spin carried off the lip must not turn every flip into a cork.
+    const coasting = input.momentum && Math.abs(input.steer) < 0.05 && Math.abs(input.pitch) < 0.05
+    const spinTarget = coasting ? air.spinRate : input.steer * FREESTYLE.spinRateMax * authority
+    let flipAccel: number = FREESTYLE.flipAccel * accel
+    let flipTarget = corking || (Math.abs(air.cork) > 0.05 && !flipOnly) ? 0 : input.pitch * FREESTYLE.flipRateMax
+    // Let go mid-flip, it carries on round to the next upright and settles there (or eases back, let go
+    // in the first quarter), rather than hanging where it was left or coasting past and rocking back.
+    if (Math.abs(input.pitch) < 0.05 && !corking && Math.abs(air.cork) <= 0.05 && Math.abs(air.flip) > FREESTYLE.flipFinishFrom) {
+      const left = nearestMultiple(air.flip, Math.PI * 2, air.flipRate) - air.flip
+      flipTarget = Math.abs(left) < 0.02 ? 0 : Math.sign(left) * Math.min(FREESTYLE.flipRateMax, Math.sqrt(2 * FREESTYLE.flipBrake * Math.abs(left)) * 0.85)
+      flipAccel = FREESTYLE.flipBrake
+    }
+    pushed = Math.abs(input.steer) > 0.15 || Math.abs(input.pitch) > 0.3
+    const window = assist && air.timeToLand < feel.assistWindow
+    if (!window) {
+      air.spinRate = approach(air.spinRate, spinTarget, FREESTYLE.spinAccel * accel * dt)
+      air.flipRate = approach(air.flipRate, flipTarget, flipAccel * dt)
+      air.spinGoal = undefined
+      air.flipGoal = undefined
+    } else {
+      // The landing assist: the rotation comes round to the nearest landable angle, timed to the
+      // touchdown, as fast as `assistAccel` allows a change of rate (it used to jump there at once).
+      const left = Math.max(air.timeToLand, 0.05)
+      // An air that starts inside the window (a hop, a bump) keeps the old rule: it lands as it left.
+      const hop = hop180 || air.time < 0.05
+      air.spinGoal ??= hop ? nearestMultiple(air.spin, Math.PI, air.spinRate) : easiestStop(air.spin, air.spinRate, Math.PI, left, FREESTYLE.spinRateMax * 1.2)
+      air.flipGoal ??= hop ? nearestMultiple(air.flip, Math.PI * 2, air.flipRate) : easiestStop(air.flip, air.flipRate, Math.PI * 2, left, FREESTYLE.flipRateMax * 1.2)
+      const spinWant = clamp((air.spinGoal - air.spin) / left, -FREESTYLE.spinRateMax * 1.2, FREESTYLE.spinRateMax * 1.2)
+      const flipWant = clamp((air.flipGoal - air.flip) / left, -FREESTYLE.flipRateMax * 1.2, FREESTYLE.flipRateMax * 1.2)
+      if (!hop180) air.spinRate = approach(air.spinRate, spinWant, FREESTYLE.assistAccel * dt)
+      air.flipRate = approach(air.flipRate, flipWant, FREESTYLE.assistAccel * 0.75 * dt)
+      air.cork = approach(air.cork, 0, (Math.abs(air.cork) / left) * dt * 1.2)
+    }
+  }
+
   if (hop180) {
     // Half a turn (or a rail spin's quarters), paced to be round just before the skis touch; the stick is not needed.
     const early = air.quickRail ? FREESTYLE.railSpinEarly : FREESTYLE.hop180Early
@@ -612,29 +1185,59 @@ export function stepRotation(
     const left = Math.max(air.timeToLand - early, 0.03)
     air.spinRate = clamp((quick - air.spin) / left, -rateMax, rateMax)
   }
-  if (assist && air.timeToLand < feel.assistWindow) {
-    const left = Math.max(air.timeToLand, 0.05)
-    const spinGoal = nearestMultiple(air.spin, Math.PI, air.spinRate)
-    const flipGoal = nearestMultiple(air.flip, Math.PI * 2, air.flipRate)
-    if (!hop180) air.spinRate = clamp((spinGoal - air.spin) / left, -FREESTYLE.spinRateMax * 1.2, FREESTYLE.spinRateMax * 1.2)
-    air.flipRate = clamp((flipGoal - air.flip) / left, -FREESTYLE.flipRateMax * 1.2, FREESTYLE.flipRateMax * 1.2)
-    air.cork = approach(air.cork, 0, (Math.abs(air.cork) / left) * dt * 1.2)
-  }
   const dSpin = air.spinRate * dt
   air.spin += dSpin
   air.flip += air.flipRate * dt
   air.timeToLand -= dt
-
-  if (input.grab) {
-    // A second hand joining a grab makes it a truck driver.
-    if (!air.grab || (input.grabKind === 'truck' && air.grab !== 'truck')) air.grab = input.grabKind ?? 'mute'
-    air.grabTime += dt
-  } else if (air.grab && air.grabTime < 0.15) {
-    // A tap shorter than this does not count as a grab.
-    air.grab = null
-    air.grabTime = 0
-  }
+  stepGrabs(air, input.grab, input.grabKind, dt)
+  // The body: pulled in to drive a rotation or hold a grab, opened out to spot the landing.
+  const spotting = air.timeToLand < 0.45 || (!pushed && Math.abs(air.spinRate) < 1.2 && Math.abs(air.flipRate) < 1.2)
+  const shapeTarget = input.grab ? 1 : pushed ? 0.75 : spotting ? 0.1 : 0.35
+  air.shape = approach(air.shape ?? 0.3, shapeTarget, 4 * dt)
   return dSpin
+}
+
+/**
+ * Keep the grabs of one air in order. A grab is chosen when it starts (`grabKind`); a different
+ * one after it (another hand, another direction, or the second hand joining for a truck driver)
+ * is a change. A tap shorter than 0.15 s is not a grab. `grab` is the one held now (or last).
+ */
+function stepGrabs(air: AirState, grabbing: boolean, kind: GrabKind | undefined, dt: number): void {
+  // States built by hand (tests) carry only `grab` and `grabTime`: left as they are until a grab starts.
+  if (!air.grabs && !grabbing) return
+  const chain = (air.grabs ??= air.grab ? [{ kind: air.grab, time: air.grabTime }] : [])
+  let last = chain[chain.length - 1]
+  if (grabbing) {
+    const now = kind ?? 'mute'
+    if (!last || last.kind !== now) {
+      // A tap of another grab on the way is dropped, and the grab it interrupted carries on.
+      if (last && last.time < 0.15) {
+        chain.pop()
+        last = chain[chain.length - 1]
+      }
+      if (!last || last.kind !== now) {
+        last = { kind: now, time: 0 }
+        chain.push(last)
+      }
+    }
+    last.time += dt
+  } else if (last && last.time < 0.15) chain.pop()
+  air.grabTime = chain.reduce((sum, g) => sum + g.time, 0)
+  air.grab = chain.length ? chain[chain.length - 1].kind : null
+}
+
+/** The grabs of an air that count (held `grabMinTime` or more), in order. */
+export function grabChain(air: Pick<AirState, 'grabs' | 'grab' | 'grabTime'>): GrabKind[] {
+  if (!air.grabs) return air.grab && air.grabTime >= FREESTYLE.grabMinTime ? [air.grab] : []
+  return air.grabs.filter((g) => g.time >= FREESTYLE.grabMinTime).map((g) => g.kind)
+}
+
+/** The grab held longest this air, if it counts. */
+export function mainGrab(air: Pick<AirState, 'grabs' | 'grab' | 'grabTime'>): GrabKind | null {
+  if (!air.grabs) return air.grab && air.grabTime > 0.3 ? air.grab : null
+  let best: { kind: GrabKind; time: number } | null = null
+  for (const g of air.grabs) if (g.time >= FREESTYLE.grabMinTime && (!best || g.time > best.time)) best = g
+  return best && air.grabTime > 0.3 ? best.kind : null
 }
 
 /** Ballistic look-ahead for the assist and the camera. Returns seconds to touchdown or Infinity. */
@@ -647,6 +1250,7 @@ export function predictLanding(
 ): number {
   let { x, y, z } = position
   let vy = velocity.y
+  let gap = Infinity
   for (let t = step; t <= horizon; t += step) {
     x += velocity.x * step
     z += velocity.z * step
@@ -654,7 +1258,40 @@ export function predictLanding(
     y += vy * step
     const ground = sampleTerrain(x, z)
     if (!ground) return Infinity
-    if (y <= ground.height) return t
+    const now = y - ground.height
+    // Between the last step above the snow and this one: where the gap closed, so the timing is not up to a step late.
+    if (now <= 0) return Number.isFinite(gap) && gap > 0 ? t - step + (step * gap) / (gap - now) : t
+    gap = now
+  }
+  return Infinity
+}
+
+/**
+ * Seconds until a rider on the snow at `position`, moving at `velocity`, leaves it at a lip: where
+ * the snow ahead falls away faster than the skis can follow, as `stepGround` judges a takeoff. It
+ * walks the surface ahead for up to `horizon` seconds; Infinity when there is none (or under
+ * 4 m/s). Mogul crests do not count: the legs soak those up.
+ */
+export function lipAhead(sampleTerrain: SampleTerrain, position: Vec3, velocity: Vec3, horizon: number, step = 0.3): number {
+  const flat = Math.hypot(velocity.x, velocity.z)
+  if (flat < 4 || horizon <= 0) return Infinity
+  const ux = velocity.x / flat
+  const uz = velocity.z / flat
+  const speed = Math.hypot(velocity.x, velocity.y, velocity.z)
+  const reach = flat * horizon
+  let here = sampleTerrain(position.x, position.z)
+  for (let d = 0; here && d <= reach; d += step) {
+    const next = sampleTerrain(position.x + ux * (d + 0.25), position.z + uz * (d + 0.25))
+    if (!next) return Infinity
+    // The skis here run along the snow the way they are going.
+    const n = here.normal
+    const rise = -(n.x * ux + n.z * uz) / Math.max(n.y, 0.05)
+    const along = Math.hypot(1, rise)
+    const m = next.normal
+    const away = (speed * (ux * m.x + rise * m.y + uz * m.z)) / along
+    const bump = (next.mogulHeight ?? 0) > 0.06 && !next.ramp
+    if (!bump && away > FREESTYLE.takeoffNormalSpeed) return d / flat
+    here = sampleTerrain(position.x + ux * (d + step), position.z + uz * (d + step))
   }
   return Infinity
 }
@@ -720,8 +1357,14 @@ export function gradeLanding(
   return { grade, efh, spinErrDeg, flipErrDeg, switchLanding, keep }
 }
 
-/** Trick name such as "Switch 540 Mute" or "Backflip Japan"; two-stick skis add a leg pose ("360 Daffy") and a takeoff ("Nollie 360"). */
-export function trickName(spin: number, flip: number, grab: GrabKind | null, switchTakeoff: boolean, corkTime = 0, pose: LegPose | null = null, prefix = ''): string {
+/**
+ * Trick name such as "Switch 540 Mute" or "Backflip Japan"; two-stick skis add a leg pose ("360
+ * Daffy") and a takeoff ("Nollie 360"). Two or more grabs in one air (`grabs`, in order) are named
+ * as a change: "360 Mute to Japan", "Nose to Tail Grab". On a snowboard (`board`) the back hand's
+ * grabs take their snowboard names: "360 Indy", "Mute to Stalefish".
+ */
+export function trickName(spin: number, flip: number, grab: GrabKind | null, switchTakeoff: boolean, corkTime = 0, pose: LegPose | null = null, prefix = '', grabs: readonly GrabKind[] = [], board = false): string {
+  const names = board ? BOARD_GRAB_NAMES : GRAB_NAMES
   const spinDeg = Math.round(Math.abs(spin) / Math.PI) * 180
   const flips = Math.round(Math.abs(flip) / (Math.PI * 2))
   const parts: string[] = []
@@ -735,7 +1378,8 @@ export function trickName(spin: number, flip: number, grab: GrabKind | null, swi
   }
   if (spinDeg > 0) parts.push(String(spinDeg))
   if (pose) parts.push(POSE_NAMES[pose])
-  if (grab) parts.push(GRAB_NAMES[grab])
+  if (grabs.length >= 2) parts.push(grabs.map((g, i) => (i < grabs.length - 1 ? names[g].replace(/ Grab$/, '') : names[g])).join(' to '))
+  else if (grab) parts.push(names[grab])
   if (!parts.length || (parts.length === 1 && (switchTakeoff || prefix)) || (parts.length === 2 && switchTakeoff && prefix)) parts.push('Air')
   return parts.join(' ')
 }
@@ -759,6 +1403,12 @@ export const GRAB_NAMES: Record<GrabKind, string> = {
   truck: 'Truck Driver',
 }
 
+/**
+ * The same grabs on a snowboard, where the back hand's have their own names: on the toe edge
+ * between the feet an Indy (a Critical on skis), on the heel edge a Stalefish (a Safety on skis).
+ */
+export const BOARD_GRAB_NAMES: Record<GrabKind, string> = { ...GRAB_NAMES, critical: 'Indy', safety: 'Stalefish' }
+
 /** Harder or more stylish grabs score a little more per second held. */
 export const GRAB_STYLE: Record<GrabKind, number> = { mute: 1, safety: 1, tail: 1, nose: 1.1, japan: 1.15, critical: 1.15, truck: 1.3 }
 
@@ -776,9 +1426,26 @@ export function trickPoints(air: AirState, grade: LandingGrade): number {
   const flips = Math.round(Math.abs(air.flip) / (Math.PI * 2))
   const pose = heldPose(air)
   const posePoints = pose ? LEGS.posePoints * Math.min(pose.time, 2) * POSE_STYLE[pose.pose] : 0
-  const base = 120 * air.time + 280 * spinHalf + 900 * flips + 320 * Math.min(air.grabTime, 2) * (air.grab ? GRAB_STYLE[air.grab] : 1) + posePoints
+  const base = 120 * air.time + 280 * spinHalf + 900 * flips + grabPoints(air) + posePoints
   const cork = corkLevel(Math.round(Math.abs(air.spin) / Math.PI) * 180, air.corkTime)
   return Math.round(base * GRADE_FACTOR[grade] * (cork === 2 ? 1.7 : cork === 1 ? 1.35 : 1))
+}
+
+/**
+ * Points for the grabs of an air: each counted grab by the seconds held and its style (2 s in all
+ * at most, 2.4 s across a change), and `grabChangePoints` for every change.
+ */
+function grabPoints(air: AirState): number {
+  const chain = (air.grabs ?? []).filter((g) => g.time >= FREESTYLE.grabMinTime)
+  if (chain.length < 2) return 320 * Math.min(air.grabTime, 2) * (air.grab ? GRAB_STYLE[mainGrab(air) ?? air.grab] : 1)
+  let left = 2.4
+  let points = 0
+  for (const g of chain) {
+    const held = Math.min(g.time, left)
+    left -= held
+    points += 320 * held * GRAB_STYLE[g.kind]
+  }
+  return points + FREESTYLE.grabChangePoints * (chain.length - 1)
 }
 
 /** Snap onto a rail if position, height, vertical speed and direction all fit. */
@@ -846,6 +1513,11 @@ export function enterRail(rail: RailState, position: Vec3, velocity: Vec3, feel:
   const across = velocity.x * sideX + velocity.z * sideZ
   rail.balance = clamp((feel.lean * offset) / reach, -feel.maxLean, feel.maxLean)
   rail.balanceRate = clamp(feel.drift * across, -feel.maxRate, feel.maxRate)
+  // A lean to save, never a fall: already leaning the way it tips, it tips no faster than leaves time to catch it.
+  if (rail.balance * rail.balanceRate > 0 && feel.save > 0) {
+    const most = (1 - Math.abs(rail.balance)) / feel.save
+    rail.balanceRate = clamp(rail.balanceRate, -most, most)
+  }
   rail.age = 0
   rail.settle = { x: position.x - point.x, y: clamp(position.y - point.y, -0.4, 0.6), z: position.z - point.z }
 }
@@ -914,7 +1586,8 @@ export function stepRail(rail: RailState, steer: number, dt: number, noise: numb
   rail.metres += Math.abs(ds)
   if (rail.press !== 'none' && rail.pressTime >= FREESTYLE.pressMinTime) rail.pressMetres += Math.abs(ds)
 
-  const { balanceLambda: l, balanceDamping: c, balanceGain: k } = FREESTYLE
+  const { balanceLambda: l } = FREESTYLE
+  const { damping: c, gain: k } = feel
   // Boxes are wider and more forgiving.
   const box = rail.rail.kind === 'box'
   const width = box ? 0.55 : 1

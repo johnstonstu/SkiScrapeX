@@ -107,18 +107,17 @@ describe.skipIf(!hasData)('course markers on the Apex events', () => {
         }
       }
     }
-    // The Chute and Match Your Time have no gates: flagged top to bottom. The Downhill is flagged above and below its gates.
+    // The Chute and Match Your Time have no gates: flagged top to bottom. The Downhill is flagged above its gates and through the open corner onto Old Mill.
     const spansOf = (id: string) => openSpans(courses.find((c) => c.def.id === id)!.length, courses.find((c) => c.def.id === id)!.gates, 14, courses.find((c) => c.def.id === id)!.length - 100)
     expect(spansOf('shoot-the-chute').length).toBe(1)
     expect(spansOf('apex-downhill').length).toBe(2)
     expect(spansOf('apex-slalom').length).toBe(0)
   })
 
-  it('the Downhill has chevrons where it leaves the summit trail for Gunbarrel', () => {
+  it('the Downhill flags the open corner where Juniper sweeps round to Old Mill', () => {
     const course = courses.find((c) => c.def.id === 'apex-downhill')!
-    const boards = bendBoards(course.line, 12)
-    const firstGate = course.gates[0].s
-    expect(boards.some((board) => board.s > firstGate - 120 && board.s < firstGate + 20)).toBe(true)
+    const spans = openSpans(course.length, course.gates, 14, course.length - 100)
+    expect(spans.some(([from, to]) => from <= 720 && to >= 860)).toBe(true)
     expect(BEND_DEGREES).toBeLessThan(45)
   })
 })

@@ -4,6 +4,7 @@ import { aboutHtml } from '../ui/about'
 import type { ForestDetail } from '../render/scenery/forestView'
 import type { DetailOptions } from '../render/terrain/terrainView'
 import type { WeatherId } from '../render/weather'
+import { ASSIST_DEFAULTS, isAirCamera, isPaceAssist, type AirCamera, type PaceAssist } from './assists'
 
 export type QualityLevel = 'low' | 'medium' | 'high'
 
@@ -54,8 +55,15 @@ export interface Settings {
   /** Day conditions: snow density, fog and light. */
   weather: WeatherId
   landingRing: boolean
-  /** Rotation snap near touchdown. */
-  landingAssist: boolean
+  /**
+   * Parks: how much the speed into a jump is eased toward its sweet spot, on the run-in and at the lip
+   * (app/parkPace.ts). Was half of "Landing assist" until 2026-12-06.
+   */
+  paceAssist: PaceAssist
+  /** Spins and flips come round to a landable stop just before touchdown (`SkiEnv.assist`). The other half of the old "Landing assist". */
+  spinAssist: boolean
+  /** The follow camera in the air: follow the line of travel, or hold the heading it had at the takeoff. */
+  airCamera: AirCamera
   /** Other skiers on the hill. */
   npcs: boolean
   /** Race events: steering toward the next gate is pulled onto the racing line. */
@@ -88,7 +96,9 @@ export const DEFAULT_SETTINGS: Settings = {
   cameraHeight: 'standard',
   weather: 'snow',
   landingRing: true,
-  landingAssist: true,
+  paceAssist: ASSIST_DEFAULTS.paceAssist,
+  spinAssist: ASSIST_DEFAULTS.spinAssist,
+  airCamera: ASSIST_DEFAULTS.airCamera,
   npcs: true,
   raceAssist: true,
   hud: 'auto',
@@ -112,6 +122,15 @@ export function readSettings(): Settings {
   if (typeof settings.vibrate !== 'boolean') settings.vibrate = DEFAULT_SETTINGS.vibrate
   if (!settings.weather || !['clear', 'snow', 'storm', 'flat'].includes(settings.weather)) settings.weather = 'snow'
   settings.keys = cleanBindings(settings.keys)
+  // Saves before 0.9.86 had one "Landing assist": off turned off both the speed help and the spin finishing.
+  const loose0 = settings as unknown as Record<string, unknown>
+  if (loose0.landingAssist === false) {
+    settings.paceAssist = 'off'
+    settings.spinAssist = false
+  }
+  delete loose0.landingAssist
+  if (!isPaceAssist(settings.paceAssist)) settings.paceAssist = DEFAULT_SETTINGS.paceAssist
+  if (!isAirCamera(settings.airCamera)) settings.airCamera = DEFAULT_SETTINGS.airCamera
   if (!['standard', 'large', 'larger'].includes(settings.textSize)) settings.textSize = DEFAULT_SETTINGS.textSize
   // A damaged or hand-edited save: anything of the wrong type goes back to its default.
   const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>
@@ -147,8 +166,15 @@ export function shadowsOn(settings: Settings, quality: QualityProfile): boolean 
   return settings.shadows === 'on' || (settings.shadows === 'auto' && quality.shadows)
 }
 
-export function writeSettings(settings: Settings): void {
-  writeJson(KEYS.settings, settings)
+/** What is written instead of the live settings (a link's values for one visit are not saved: app/assists.ts). */
+let saveFilter: ((settings: Settings, changed?: keyof Settings) => Settings) | null = null
+export function filterSettingsSaves(filter: (settings: Settings, changed?: keyof Settings) => Settings): void {
+  saveFilter = filter
+}
+
+/** Save the settings. `changed`: the one the player just changed by hand, if any. */
+export function writeSettings(settings: Settings, changed?: keyof Settings): void {
+  writeJson(KEYS.settings, saveFilter ? saveFilter(settings, changed) : settings)
 }
 
 /** Everything a quality level decides at start-up. */
@@ -295,7 +321,7 @@ export function scaledForest(base: ForestDetail, viewDistance: number): ForestDe
 type Changed = (settings: Settings, key: keyof Settings) => void
 
 /** Settings panel: chip groups, sliders and toggles; calls `onChange` after every edit. */
-export function createSettingsPanel(panel: HTMLElement, settings: Settings, appliedQuality: QualityLevel, onChange: Changed, autoReason = ''): { showAbout(): void } {
+export function createSettingsPanel(panel: HTMLElement, settings: Settings, appliedQuality: QualityLevel, onChange: Changed, autoReason = '', linked: () => readonly string[] = () => []): { showAbout(): void } {
   /** The settings list, or the credits and privacy page. */
   let view: 'settings' | 'about' = 'settings'
   /** The key slot waiting for a press, if any. */
@@ -346,7 +372,9 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
       return element
     }
     const chips = <K extends keyof Settings>(title: string, key: K, options: [Settings[K], string][], note = '') => {
-      const element = row(title, note)
+      // A value set by a test link holds for this visit only; picking one here keeps it.
+      const byLink = linked().includes(key) ? 'Set by the link for this visit; pick one to keep it' : ''
+      const element = row(title, [byLink, note].filter(Boolean).join('. '))
       const group = document.createElement('div')
       group.className = 'chips'
       for (const [value, label] of options) {
@@ -416,6 +444,7 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     slider('Field of view', 'fov', 48, 75, 1, (v) => `${v}°`)
     chips('Camera follow', 'cameraStyle', [['steady', 'Steady'], ['tight', 'Tight']], 'Steady looks down the hill, tight turns with the skis')
     chips('Camera height', 'cameraHeight', [['low', 'Low'], ['standard', 'Standard'], ['high', 'High']], 'High looks further down onto the snow ahead; it lifts by itself on moguls and into jumps')
+    chips('Camera in the air', 'airCamera', [['travel', 'Follow travel'], ['hold', 'Hold heading']], 'Hold keeps the heading the camera had at the takeoff until you land, instead of turning to your line of travel')
     chips('Camera shake & rumble', 'cameraShake', [[true, 'On'], [false, 'Off']])
     heading('Controls')
     slider('Steering sensitivity', 'steering', 0.5, 1.5, 0.05, percent)
@@ -437,7 +466,8 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     }
     heading('Assists')
     chips('Landing marker', 'landingRing', [[true, 'On'], [false, 'Off']])
-    chips('Landing assist', 'landingAssist', [[true, 'On'], [false, 'Off']], 'Lines up rotation near touchdown')
+    chips('Speed into jumps', 'paceAssist', [['full', 'Full'], ['half', 'Half'], ['off', 'Off']], "Parks: eases your speed on the run-in and at the lip toward each jump's sweet spot. Off, tuck and brake decide where you land")
+    chips('Spin finishing', 'spinAssist', [[true, 'On'], [false, 'Off']], 'Spins and flips come round to a stop you can land just before touchdown. Off, a spin lands where you leave it')
     chips('Racing line assist', 'raceAssist', [[true, 'On'], [false, 'Off']], 'Steer toward a gate and it helps you carve round the pole')
     const reset = document.createElement('button')
     reset.type = 'button'

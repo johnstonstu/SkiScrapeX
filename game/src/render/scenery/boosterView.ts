@@ -7,15 +7,13 @@ const ARM = 6
 const THICKNESS = 3.2
 const SWEEP = 5
 const LIFT = 0.3
-/** The gate over the start of the zone: pole height and banner depth, metres. */
-const GATE_HEIGHT = 4.4
-const BANNER = 0.9
 
 /**
  * Booster zones on the glide tracks (world/glide.ts): a row of orange chevrons
- * painted on the snow, pointing the way the track runs, under an orange gate
- * you can see from up the track. One merged mesh for the paint (it pulses in
- * `update`) and instanced poles and banners for the gates.
+ * painted on the snow, pointing the way the track runs. One merged mesh for the
+ * paint, which pulses in `update`. The orange pole-and-banner gate that stood
+ * over each zone is gone (Stu, 2026-12-09: "they kind of just are an eyesore");
+ * the pulsing chevrons read from up the track on their own.
  */
 export function createBoosterView(boosters: readonly Booster[], heightAt: (x: number, z: number) => number) {
   const group = new THREE.Group()
@@ -31,8 +29,6 @@ export function createBoosterView(boosters: readonly Booster[], heightAt: (x: nu
     for (const [x, z] of corners) positions.push(x, y(x, z), z)
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
   }
-  const poleSpots: THREE.Vector3[] = []
-  const banners: { at: THREE.Vector3; yaw: number; width: number }[] = []
   for (const b of boosters) {
     const sideX = b.dirZ
     const sideZ = -b.dirX
@@ -47,14 +43,6 @@ export function createBoosterView(boosters: readonly Booster[], heightAt: (x: nu
         quad([at(s + SWEEP / 2, side * mid), at(s + SWEEP / 2 + THICKNESS, side * mid), at(s + THICKNESS, side * ARM), at(s, side * ARM)])
       }
     }
-    let top = -Infinity
-    for (const side of [-1, 1]) {
-      const [px, pz] = at(0, side * b.halfWidth)
-      const ground = y(px, pz) - LIFT
-      top = Math.max(top, ground)
-      poleSpots.push(new THREE.Vector3(px, ground, pz))
-    }
-    banners.push({ at: new THREE.Vector3(b.x, top + GATE_HEIGHT - BANNER / 2, b.z), yaw: Math.atan2(b.dirX, b.dirZ), width: b.halfWidth * 2 })
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -75,23 +63,6 @@ export function createBoosterView(boosters: readonly Booster[], heightAt: (x: nu
   chevrons.renderOrder = 2
   group.add(chevrons)
 
-  const orange = new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.6, emissive: 0x7a2c00, emissiveIntensity: 0.35 })
-  if (poleSpots.length) {
-    const pole = new THREE.CylinderGeometry(0.09, 0.09, GATE_HEIGHT, 6)
-    pole.translate(0, GATE_HEIGHT / 2, 0)
-    const poles = new THREE.InstancedMesh(pole, orange, poleSpots.length)
-    poles.name = 'booster-poles'
-    const m = new THREE.Matrix4()
-    poleSpots.forEach((p, i) => poles.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)))
-    poles.instanceMatrix.needsUpdate = true
-    const cloth = new THREE.InstancedMesh(new THREE.BoxGeometry(1, BANNER, 0.08), orange, banners.length)
-    cloth.name = 'booster-banners'
-    const q = new THREE.Quaternion()
-    const up = new THREE.Vector3(0, 1, 0)
-    banners.forEach((banner, i) => cloth.setMatrixAt(i, m.compose(banner.at, q.setFromAxisAngle(up, banner.yaw), new THREE.Vector3(banner.width, 1, 1))))
-    cloth.instanceMatrix.needsUpdate = true
-    group.add(poles, cloth)
-  }
 
   return {
     object: group,

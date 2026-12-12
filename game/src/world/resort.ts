@@ -18,6 +18,11 @@ export interface Run {
   mogulScale?: number
   /** The run's own kind of mogul field (world/moguls.ts BUMPS; corrections RUN_STYLE). */
   mogulShape?: 'heavy' | 'deep' | 'traffic'
+  /**
+   * Where the mogul field lies, metres along the run's first line (corrections RUN_STYLE). A bump on
+   * any of the run's lines stays only where it sits beside that stretch; without it the whole run is bumped.
+   */
+  mogulSpan?: { from: number; to: number }
   /** Ungroomed chop: lower, looser bumps than a mogul field (corrections RUN_STYLE). */
   chop?: boolean
   /** Packed and skier-tracked rather than freshly groomed: groomed snow without the corduroy. */

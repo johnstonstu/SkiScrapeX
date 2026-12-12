@@ -76,6 +76,8 @@ export interface TwoStickRead {
   legs: LegInput
   /** Mean sideways, the steer. */
   steer: number
+  /** The sideways that winds up a rail spin: the steer without the right stick's lean on a rail. */
+  spin: number
   /** Mean up/down, + forward. */
   fore: number
   /** Up/down for flips and rail presses (0 inside the dead band). Steer + body: the right stick, in the air and on a rail only. */
@@ -229,6 +231,7 @@ export function createTwoStick() {
       return {
         legs,
         steer: body ? clamp1(sideways + railLean) : (tip[0] + tip[1]) / 2,
+        spin: body ? sideways : (tip[0] + tip[1]) / 2,
         fore: mean,
         pitch: Math.abs(pitchFrom) > PITCH_LEVEL ? pitchFrom : 0,
         choose: Math.abs(chooseFrom) > PITCH_LEVEL ? Math.sign(chooseFrom) : 0,

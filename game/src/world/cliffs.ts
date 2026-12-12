@@ -64,14 +64,41 @@ export const RUN_DROPS: Record<string, DropSpec[]> = {
   ],
   // Sweet Sue: a rock left of the line where its 54-60° band starts, a drop beside the run.
   'Sweet Sue': [{ at: 29, offset: -10, width: 8, depth: 5, height: 2.8 }],
+  // Grouse Gulch (Stu, 2026-12-09): gladed tree skiing "with a couple neat little chutes in there
+  // and a couple little cliffs". From its LiDAR pitch profile: small drops off the skier's left
+  // (away from the chair) where the line tips over, at 95 m (26 to 30°), 250 m (23 to 29°) and,
+  // off its right, the roll at 565 m (15 to 23°); and two rocky gates where it steepens into the
+  // trees, at 275 m (33 to 38°) and 380 m (42°), each a rock either side of a 9 to 10 m slot.
+  'Grouse Gulch': [
+    { at: 95, offset: -12, width: 7, depth: 5, height: 2.2 },
+    { at: 250, offset: -13, width: 8, depth: 5, height: 2.8 },
+    { at: 275, offset: -8, width: 6, depth: 4.5, height: 2.4 },
+    { at: 277, offset: 8, width: 6, depth: 4.5, height: 2 },
+    { at: 380, offset: -7.5, width: 5, depth: 4.5, height: 2.6 },
+    { at: 382, offset: 7.5, width: 5, depth: 4.5, height: 2.2 },
+    { at: 565, offset: 11, width: 8, depth: 5, height: 2.6 },
+  ],
 }
 
 /**
  * West Bank's drop sits beside the Quickdraw tower closest to the run, on its downhill side,
  * at least `minAlong` metres down the run: since West Bank starts at the unload (0.9.50) the
  * closest tower of all is the one at the top station, which put the rock on the unload.
+ * Stu (2026-12-09): it was "one bump too high up on the hill". `at` now pins its lip to the next
+ * rollover down, where the ground between the chair and the run tips from 24 to 37-43 degrees
+ * (the tower moved down beside it, corrections.ts EXTRA_LIFT_TOWERS); the run-in above is a
+ * 23-26 degree bench and the landing is the steep pitch below.
  */
-export const TOWER_DROP = { run: 'West Bank', lift: /quickdraw/i, beside: 6, width: 6, depth: 6, height: 2.8, minAlong: 200 }
+export const TOWER_DROP: { run: string; lift: RegExp; beside: number; width: number; depth: number; height: number; minAlong: number; at?: [number, number] } = {
+  run: 'West Bank',
+  lift: /quickdraw/i,
+  beside: 6,
+  width: 6,
+  depth: 6,
+  height: 2.8,
+  minAlong: 200,
+  at: [1988, 1334],
+}
 
 /** Across-the-lip wobble, metres, so the edge is not ruled. */
 function lipWobble(o: Outcrop, u: number): number {
@@ -157,6 +184,7 @@ export function placeRunDrops(grid: TerrainGrid, runs: Run[], drops = RUN_DROPS)
 export function placeTowerDrop(grid: TerrainGrid, runs: Run[], towers: [number, number][], spec = TOWER_DROP): Outcrop | null {
   const run = runs.find((r) => r.name === spec.run && r.kind === 'line')
   if (!run || !towers.length) return null
+  if (spec.at) return makeOutcrop(grid, spec.at[0], spec.at[1], spec.width, spec.depth, spec.height, 3.1)
   let best: { tx: number; tz: number; d: number; px: number; pz: number } | null = null
   for (const [tx, tz] of towers) {
     for (const line of run.parts) {

@@ -42,6 +42,8 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
   const SKIP_LEAD = 2.2
   /** Seconds of chair ride shown when a free-ski session starts. */
   const ARRIVAL_SECONDS = 5.6
+  /** Seconds of chair ride left after a lift lane on a traverse. */
+  const LANE_ARRIVAL_SECONDS = 10
   /** Metres from the top where the opening cuts from the chair to the snow. */
   const OPENING_CUT = 9.5
   const shotPos = new THREE.Vector3()
@@ -122,6 +124,24 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     game.ride.opening = { t: 0, cut: false }
     onOpening?.(true, lift)
     arrivalShot(game.ride)
+    rig.snap()
+  }
+
+  /**
+   * A lift lane on a traverse (world/skipLanes.ts): straight onto `lift` a few
+   * seconds from the top, so the arrival and the step off still play. Skip
+   * (B, Enter, the touch button) steps off at once, as on any ride.
+   */
+  function arriveNearTop(lift: Lift, seconds = LANE_ARRIVAL_SECONDS) {
+    if (!game.stage.ride) return
+    game.stage.advanceLifts?.(0)
+    const path = game.stage.ride(lift)
+    if (!path) return
+    const at = Math.max(path.boardingDistance, path.total - path.speed * seconds)
+    game.stage.alignChair?.(lift, at)
+    startRide(lift)
+    if (!game.ride) return
+    game.ride.s = at
     rig.snap()
   }
 
@@ -367,7 +387,7 @@ export function createLiftRides(game: GameState, deps: LiftRideDeps) {
     return t < hold ? 'stand' : 'ski'
   }
 
-  return { startRide, arriveByChair, skipRide, arrivalShot, stepRide, rideSound }
+  return { startRide, arriveByChair, arriveNearTop, skipRide, arrivalShot, stepRide, rideSound }
 }
 
 export type LiftRides = ReturnType<typeof createLiftRides>

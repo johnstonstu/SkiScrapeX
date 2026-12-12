@@ -104,12 +104,22 @@ export interface DealContext {
   rank: number
   /** Named runs with their length; `skied` ones are picked last. */
   runs: { name: string; length: number; difficulty: string | null; skied: boolean }[]
-  /** Challenges a medal goal can ask for, with the medal already held. */
-  challenges: { id: string; name: string; medal: Medal | null }[]
+  /**
+   * Challenges a medal goal can ask for, with the medal already held. `difficulty` is the run's
+   * colour for a timed run or slalom; unset for parks and events.
+   */
+  challenges: { id: string; name: string; medal: Medal | null; difficulty?: string | null }[]
   /** Nuggets not found yet, with the run each is beside. */
   nuggets: { id: string; near: string }[]
   /** True when the map has park features to trick on. */
   parks: boolean
+  /**
+   * Runs that start close to where a new rider gets off the chair. The first goal of a new save
+   * is one of these when any fits, so it is in front of them and not on another lift.
+   */
+  home?: ReadonlySet<string>
+  /** True while the first ticket of a new save is being dealt. */
+  first?: boolean
 }
 
 const TRICK_TEXT: Record<TrickGoal, string> = {
@@ -136,7 +146,8 @@ export function makeGoal(kind: GoalSpec['kind'], ctx: DealContext, random: () =>
     // Short hops are not a trip, and the long traverses wait until the rider knows the hill.
     const named = ctx.runs.filter((run) => !/^(Unnamed|Unmapped)/.test(run.name) && run.length >= 250 && (rank >= 2 || run.length <= 1300) && fits(run.difficulty, rank))
     const fresh = named.filter((run) => !run.skied)
-    const pool = fresh.length ? fresh : named
+    const close = ctx.first && ctx.home ? fresh.filter((run) => ctx.home!.has(run.name)) : []
+    const pool = close.length ? close : fresh.length ? fresh : named
     if (!pool.length) return null
     const run = pick(pool, random)
     return { spec: { kind, run: run.name, metres: Math.round(Math.min(run.length * 0.5, 600)) }, text: `Ski ${run.name}`, stoke: fresh.length ? 150 : 100, amount: 0 }
@@ -160,7 +171,11 @@ export function makeGoal(kind: GoalSpec['kind'], ctx: DealContext, random: () =>
     return { spec: { kind, metres }, text: `Ski ${metres.toLocaleString()} m of vertical without a wipeout`, stoke: 120 + rank * 20, amount: 0 }
   }
   if (kind === 'medal') {
-    const open = ctx.challenges.filter((c) => c.medal !== 'gold')
+    // A Greenhorn's medal is on a park or a run of their colour: the Apex events and the black
+    // runs are dealt from Weekender up (a first medal goal should not be the Apex Downhill).
+    const open = ctx.challenges.filter(
+      (c) => c.medal !== 'gold' && (rank >= 1 || (c.id.startsWith('event:') ? false : c.difficulty === undefined || fits(c.difficulty, rank))),
+    )
     if (!open.length) return null
     // Mostly a first medal somewhere new; sometimes a better one where there is a medal already.
     const none = open.filter((c) => !c.medal)
