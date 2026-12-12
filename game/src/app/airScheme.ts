@@ -11,7 +11,8 @@
  * - `trick` ("Trick stick"): the same rules on the right stick, which needs no crouch. The left stick only
  *   ever steers, tucks and brakes, and in the air picks the grab. Controller only; keys and touch ride `hold`.
  *
- * The picker shows in test builds (`VITE_TEST_BUILD=1`) or on a link that names a scheme (`?air=hold`).
+ * The picker shows in test builds (`VITE_TEST_BUILD=1`) and on the local dev server, where a link can also
+ * name a scheme (`?air=hold`). The live game shows no picker and ignores the link (main.ts; Stu, 2026-12-12).
  * The choice is kept on this device under its own key, apart from the saved settings. Steer + body
  * controls are not changed by any of them.
  *
