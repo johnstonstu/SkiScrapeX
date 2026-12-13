@@ -780,7 +780,7 @@ function spinStop(air: AirState, left: number): number {
   // Leave a margin for drag on long flights. The ballistic estimate omits it.
   const room = Math.max(0, left - Math.max(0, left - 1.5) * 0.24 - rate / (2 * FREESTYLE.holdSpinSettle))
   const halves = Math.max(1, Math.floor(rate * room / Math.PI))
-  return Math.sign(air.spinRate) * halves * Math.PI
+  return Math.sign(air.spinRate) * Math.min(halves, air.leftPop?.spinLimit ?? Infinity) * Math.PI
 }
 
 /** Keep the launch rate until it is time to open out. Avoid reversing or

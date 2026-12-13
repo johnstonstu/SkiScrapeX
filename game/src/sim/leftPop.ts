@@ -1,8 +1,12 @@
 import { FREESTYLE, holdSpinThrow, type AirState } from './freestyle'
 import type { SkiInput, SkiState } from './skier'
 
-export const POP_WINDOW = 0.14
-const PREPARE = 0.3
+export const POP_WINDOW = 0.2
+export const GRAB_DELAY = 0.14
+const PREPARE = 0.42
+const MEMORY = 0.22
+const FOLLOW = 0.055
+const FIRM = 0.55
 const REST = 0.24
 const PUSH = 0.4
 
@@ -14,15 +18,18 @@ export interface PopSetup {
   aiming: boolean
   candidate?: PopStick
   sampled?: number
+  started?: number
   released?: PopStick
 }
 export interface PopWindow {
   approach: PopStick
   pending?: PopStick
+  started?: number
   closed: boolean
   moved?: boolean
   setAt?: number
   throw?: PopStick
+  spinLimit?: number
 }
 
 const size = (stick: PopStick) => Math.max(Math.abs(stick.x), Math.abs(stick.y))
@@ -33,7 +40,7 @@ function aim(setup: Pick<PopSetup, 'approach'>, stick: PopStick) {
   if (size(stick) < REST) setup.approach = { x: 0, y: 0 }
   const dx = stick.x - setup.approach.x
   const dy = stick.y - setup.approach.y
-  const x = Math.abs(stick.x) >= PUSH && dx * stick.x > 0 && Math.abs(dx) >= PUSH ? stick.x : 0
+  const x = Math.abs(stick.x) >= 0.33 && dx * stick.x > 0 && Math.abs(dx) >= 0.33 ? stick.x : 0
   const y = Math.abs(stick.y) >= PUSH && dy * stick.y > 0 && Math.abs(dy) >= PUSH ? stick.y : 0
   return x || y ? { x, y } : undefined
 }
@@ -56,11 +63,19 @@ export function preparePop(state: SkiState, input: SkiInput, lipIn: number): Ski
     setup.aiming = false
     return input
   }
-  if (push && !input.grab && !setup.released) {
-    setup.candidate = push
+  if (state.time - (setup.sampled ?? -Infinity) > MEMORY) setup.candidate = undefined
+  if (push && !input.grab) {
+    const last = setup.released ?? setup.candidate
+    const sameSide = last && push.x * last.x > 0
+    if (!setup.released && !sameSide) {
+      setup.started = state.time
+      setup.candidate = push
+    } else if (sameSide && Math.abs(push.x) > Math.abs(last.x) && state.time - (setup.started ?? 0) <= FOLLOW) {
+      if (setup.released) setup.released = push
+      else setup.candidate = push
+    }
     setup.sampled = state.time
   }
-  if (state.time - (setup.sampled ?? -Infinity) > 0.09) setup.candidate = undefined
   if (!input.jump && state.jumpHeld) setup.released = setup.candidate
   setup.aiming = Boolean(setup.released || setup.candidate || input.grab)
   return routedInput(state, input)
@@ -69,7 +84,7 @@ export function preparePop(state: SkiState, input: SkiInput, lipIn: number): Ski
 /** Use the same interpretation for the sim, pace assist and visible stance. */
 export function routedInput(state: SkiState, input: SkiInput): SkiInput {
   if (!input.popStick) return input
-  const setting = state.air?.leftPop && state.air.time < POP_WINDOW
+  const setting = state.air?.leftPop && (!state.air.leftPop.closed || state.air.time < GRAB_DELAY)
   if (setting || state.popSetup?.aiming || (state.air && input.grab)) {
     return { ...input, steer: 0, pitch: 0, brake: 0, tuck: false }
   }
@@ -80,7 +95,12 @@ function commit(air: AirState, window: PopWindow, stick: PopStick) {
   window.closed = true
   window.setAt = air.time
   window.throw = stick
-  throwFromStick(air, stick)
+  // Two broad effort bands let the thumb hit the rim without overspinning.
+  const firm = Math.abs(stick.x) >= FIRM
+  const x = Math.sign(stick.x) * (firm ? 0.8 : 0.4)
+  const lateral = Math.abs(stick.y) <= 0.5 && Math.abs(stick.x) > Math.abs(stick.y)
+  if (lateral) window.spinLimit = firm ? 2 : 1
+  throwFromStick(air, lateral ? { x, y: 0 } : stick)
 }
 
 /** One direction classification for every stick-based throw. */
@@ -93,11 +113,18 @@ export function throwFromStick(air: AirState, stick: PopStick, carry = 0) {
   if (diagonal && spin) air.lipCork = Math.sign(stick.y)
 }
 
-export function startPopWindow(air: AirState, setup: PopSetup, popped: boolean) {
+export function startPopWindow(air: AirState, setup: PopSetup, popped: boolean, now: number) {
   const pending = setup.released ?? setup.candidate
-  const window: PopWindow = { approach: setup.approach, pending, closed: false }
+  const started = pending && setup.started !== undefined ? setup.started - now : undefined
+  const window: PopWindow = { approach: setup.approach, pending, closed: false, started }
   air.leftPop = window
-  if (popped && pending) commit(air, window, pending)
+  if (popped && pending && !gathering(window, air.time)) commit(air, window, pending)
+}
+
+// Allow one continuous outward stroke to finish crossing the light band.
+function gathering(window: PopWindow, time: number) {
+  const push = window.pending
+  return push && !push.y && Math.abs(push.x) < FIRM && time - (window.started ?? time) < FOLLOW
 }
 
 /** A grab closes an empty window. Once the throw is set there is no path
@@ -106,14 +133,25 @@ export function stepPopWindow(air: AirState, input: SkiInput) {
   const window = air.leftPop
   if (!window || air.rail || air.quick) return
   const stick = input.popStick
-  if (!stick || input.noPop || input.grab || air.time >= POP_WINDOW) window.closed = true
+  if (!stick || input.noPop) window.closed = true
   if (!window.closed && stick) {
-    window.pending ??= aim(window, stick)
-    if (window.pending && air.popUp) commit(air, window, window.pending)
+    const end = input.grab || air.time >= POP_WINDOW
+    const push = end ? undefined : aim(window, stick)
+    if (!window.pending && push) {
+      window.pending = push
+      window.started = air.time
+    }
+    const pending = window.pending
+    if (pending && air.popUp) {
+      const continuing = push && push.x * pending.x > 0 && gathering(window, air.time)
+      if (continuing && Math.abs(push.x) > Math.abs(pending.x)) window.pending = push
+      if (!continuing || !gathering(window, air.time)) commit(air, window, window.pending ?? pending)
+    }
+    if (end) window.closed = true
   }
   // Holding the throw is neutral for posing until the thumb moves again.
   const x = stick?.x ?? 0
   if (window.throw && Math.abs(x - window.throw.x) > 0.23) window.moved = true
   const posing = !window.throw || window.moved
-  air.tweak = posing && window.closed && air.time >= POP_WINDOW ? x : 0
+  air.tweak = posing && window.closed && air.time >= GRAB_DELAY ? x : 0
 }

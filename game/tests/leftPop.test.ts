@@ -57,7 +57,7 @@ it('allows one early throw after popping, never one late or off an unpopped jump
   const early = ride((_, t) => ({ x: t > 0.09 ? 0.65 : 0 }))
   expect(early.setAt).toBeCloseTo(0.09, 2)
   expect(early.trick.spinDeg).toBe(360)
-  expect(ride((_, t) => ({ x: t > 0.15 ? 1 : 0 })).trick.spinDeg).toBe(0)
+  expect(ride((_, t) => ({ x: t > 0.21 ? 1 : 0 })).trick.spinDeg).toBe(0)
   expect(ride((_, t) => ({ jump: false, x: t >= 0 ? 1 : 0 })).trick.spinDeg).toBe(0)
 })
 
@@ -111,4 +111,34 @@ it('steering held before loading stays steering and a small correction remains a
     expect(preparePop(s, { ...held, jump: true, steer: x, popStick: { x, y: 0 } }, 0.12).steer).toBe(x)
   }
   expect(s.popSetup?.candidate).toBeUndefined()
+})
+
+it.each(['kickerL', 'kickerXL'] as const)('keeps gradual pushes consistent across takeoff on %s', (id) => {
+  for (const strength of [0.4, 0.5, 0.6, 0.75, 1]) {
+    for (const start of [-1, 0, 0.08, 0.14]) {
+      const run = ride((d, t) => ({
+        x: start < 0 ? (d < 3 ? strength : 0) : Math.min(strength, Math.max(0, (t - start) / 0.085)),
+      }), id)
+      expect(run.trick.spinDeg).toBe(strength < 0.55 ? 180 : 360)
+    }
+  }
+})
+
+it('remembers a sideways flick through a gradual return to center before release', () => {
+  const run = ride((d) => ({ x: d < 5 && d > 2 ? -Math.min(1, d - 2) : 0 }))
+  expect(run.setAt).toBe(0)
+  expect(run.trick.spinDeg).toBe(360)
+  expect(run.rates.every(rate => rate <= 0)).toBe(true)
+})
+
+it.each([0.04, 0.11, 0.17])('accepts release %s seconds after the lip with a prepared spin', (release) => {
+  const run = ride((d, t) => ({ jump: d < 7 && t < release, x: d < 3 && t < 0 ? 1 : 0 }))
+  expect(run.setAt).toBeGreaterThanOrEqual(release)
+  expect(run.trick.spinDeg).toBe(360)
+})
+
+it('does not turn a light push into a full spin on a later opposite input', () => {
+  const run = ride((_, t) => ({ x: t < 0 ? 0 : t < 0.025 ? 0.45 : -1 }))
+  expect(run.trick.spinDeg).toBe(180)
+  expect(run.rates.every(rate => rate >= 0)).toBe(true)
 })

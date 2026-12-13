@@ -42,7 +42,7 @@ describe('air control schemes (test builds)', () => {
     expect(AIR_SCHEMES[0].how.join(' ')).toContain('How long you hold it sets how hard it throws at the lip')
     for (const scheme of AIR_SCHEMES) expect(scheme.how.join(' ')).toContain('tucks for a slightly faster rotation')
     for (const scheme of AIR_SCHEMES.slice(1, 4)) expect(scheme.how.join(' ')).toContain('How far you push at the lip sets the spin speed')
-    expect(AIR_SCHEMES[4].how.join(' ')).toContain('within 140 ms')
+    expect(AIR_SCHEMES[4].how.join(' ')).toContain('within 200 ms')
   })
   it('falls back for controller-only schemes and keeps E on the left stick', () => {
     expect(effectiveAirScheme('bumper', false)).toBe('hold')

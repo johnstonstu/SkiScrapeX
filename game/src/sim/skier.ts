@@ -54,7 +54,7 @@ import {
   type TrickEvent,
 } from './freestyle'
 import { FEEL, type Feel, type FeelName } from './feel'
-import { routedInput, throwFromStick, preparePop, startPopWindow, stepPopWindow, POP_WINDOW, type PopSetup, type PopStick } from './leftPop'
+import { routedInput, throwFromStick, preparePop, startPopWindow, stepPopWindow, POP_WINDOW, GRAB_DELAY, type PopSetup, type PopStick } from './leftPop'
 import {
   clamp,
   dot,
@@ -1104,7 +1104,7 @@ function stepGround(
         // Thrown up crouched (a take-on's lip) before letting go: the pop can still come.
         else if (!pop && state.jumpHeld) state.air.coyote = charge
         if (state.popSetup?.near && !state.air.rail && !hop180 && (pop || state.jumpHeld)) {
-          startPopWindow(state.air, state.popSetup, pop)
+          startPopWindow(state.air, state.popSetup, pop, state.time)
         }
         // Two-stick skis: a butter's swivel carries into the spin, and a butter popped out of
         // names the trick and brings its points (it does not also score on the snow).
@@ -1233,7 +1233,7 @@ function stepAir(
     }
   }
   // Begin a held grab after the takeoff gesture.
-  const setting = air.leftPop && air.time < POP_WINDOW
+  const setting = air.leftPop && air.time < GRAB_DELAY
   const dSpin = stepRotation(
     air,
     { steer: railAir ? 0 : spinIn, pitch: state.flipLock ? 0 : pitchIn, grab: !setting && Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: feelNow, hold, posture: input.tuck ? 1 : -clamp(input.brake, 0, 1) },

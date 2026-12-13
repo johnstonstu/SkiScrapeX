@@ -10,7 +10,7 @@
  *   ever steers, tucks and brakes, and in the air picks the grab. Controller only; keys and touch ride `hold`.
  * - `bumper` ("Bumper pop"): `trick` with an extra pop button on LB / L1. Y / △ cycles the camera.
  * - `left` ("Left stick"): steer through the approach, then set the trick with the left stick as
- *   you release crouch at the lip or within 140 ms after takeoff. Keys and touch ride `hold`.
+ *   you release crouch at the lip or within 200 ms after takeoff. Keys and touch ride `hold`.
  * In flight the left stick's vertical axis adjusts rotation
  * speed slightly, except while that axis is being used to pick a grab.
  *
@@ -87,9 +87,9 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     name: 'E · Left stick',
     short: 'Steer in, set the trick with the left stick',
     how: [
-      'Steer with the left stick on the approach. Hold A / × to crouch, then aim the left stick as you release at the lip.',
-      'If the stick is centered at takeoff, you can set the trick within 140 ms. Sideways spins, up or down flips, and a diagonal corks.',
-      'How far you push sideways sets spin speed. Once set, the rotation direction is locked and left or right tweaks the pose.',
+      'Hold A / × to crouch. Push the left stick sideways on the ramp, then release A / × near the lip.',
+      'With assist on large jumps, try half stick for 180 or full for 360. Up or down flips, and a diagonal corks.',
+      'You can still start within 200 ms of takeoff. Once set, left or right tweaks the pose.',
       AIR_POSTURE,
       'Grab with either trigger. Left stick up or down changes the grab.',
       'LB / L1 cycles the camera.',
