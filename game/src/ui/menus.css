@@ -811,6 +811,7 @@ button.challenge.next-up .target { grid-column: 4; grid-row: 1 / 3; font-size: 0
 .air-picker h3 small { margin-left: 0.4rem; color: var(--faint); letter-spacing: 0.08em; }
 .air-picker .air-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
 .air-picker .air-picks button { display: grid; gap: 0.15rem; padding: 0.5rem 0.6rem; text-align: left; white-space: normal; }
+.air-picker .air-picks button:nth-child(5):last-child { grid-column: 1 / -1; }
 .air-picker .air-picks button small { font-weight: 400; opacity: 0.8; }
 .air-picker .air-how { margin: 0.6rem 0 0; display: grid; gap: 0.3rem; font-size: 0.82rem; line-height: 1.35; }
 .air-picker .air-how p { margin: 0; }

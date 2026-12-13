@@ -327,6 +327,9 @@ export interface AirState {
   spinTrim?: number
   /** Direction of tilt set by a diagonal throw. */
   lipCork?: number
+  /** Shared left stick. A short, one-shot pop window, followed by pose only. */
+  leftPop?: import('./leftPop').PopWindow
+  tweak?: number
   /** Body shape, 0 opened out (spotting the landing) to 1 pulled in (driving a rotation, or a grab), for the rider's look. */
   shape?: number
   /** Every grab this air, in order, with the seconds each was held (`grab` is the one held longest). */

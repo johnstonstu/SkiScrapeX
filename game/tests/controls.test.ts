@@ -76,6 +76,27 @@ it.each(['trick', 'bumper'] as const)('%s keeps a partial throw independent of s
   expect(tuned.trick?.x).toBeCloseTo((-slow.trick!.x) * 1.25)
 })
 
+it('layout E routes only the left stick to the throw and uses it for grab selection', () => {
+  const { controls, pad, read } = testControls()
+  controls.setOptions({ airScheme: 'left', steering: 1.5 })
+  pad.buttons[0].pressed = true
+  pad.axes = [0.56, 0, -1, 1]
+  const pop = read()
+  expect(pop.jump).toBe(true)
+  expect(pop.popStick?.x).toBeCloseTo(0.5)
+  expect(pop.steer).toBeCloseTo(0.75)
+  expect(pop.trick).toBeUndefined()
+  pad.axes = [0.56, 0, 1, -1]
+  expect(read().popStick).toEqual(pop.popStick)
+  controls.setWhere('air')
+  pad.buttons[0].pressed = false
+  pad.buttons[6] = { pressed: true, value: 1 }
+  pad.axes = [0, -1, 0, 1]
+  expect(read()).toMatchObject({ jump: false, grab: true, grabKind: 'nose' })
+  pad.axes[1] = 1
+  expect(read().grabKind).toBe('japan')
+})
+
 it('keeps the pad scheme through key and mouse events during a loaded throw, then switches on the snow', () => {
   const { controls, pad, win, send, read } = testControls()
   controls.setOptions({ airScheme: 'bumper' })

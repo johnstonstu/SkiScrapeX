@@ -444,6 +444,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   const windTwist = new Spring()
   /** The body in the air: pulled in (1) driving a spin or holding a grab, opened out (0) spotting the landing. */
   const airShape = new Spring()
+  let airTweak = 0
   /** The legs reaching for the snow in the last moments of an air (0..1). */
   let reach = 0
   let gearAir = 0
@@ -1150,6 +1151,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const air = pose === 'ski' && !crashed ? state.air : null
       const rail = pose === 'ski' && !crashed ? state.rail : null
       const flying = Boolean(air) && !state.grounded
+      airTweak = flying && !rail ? THREE.MathUtils.lerp(airTweak, air?.tweak ?? 0, ease(12, dt)) : 0
       const snowUp = ground && pose === 'ski' ? (flying ? ground.baseNormal ?? ground.normal : ground.normal) : { x: 0, y: 1, z: 0 }
       upGoal.set(snowUp.x, snowUp.y, snowUp.z).normalize()
       if (rail) {
@@ -1513,6 +1515,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       airShape.step(air ? air.shape ?? 0.35 : 0.35, dt, 4, 0.9)
       const contactIn = air?.rail?.catches ? air.rail.last - air.time : air?.timeToLand ?? Infinity
       const toLand = Math.max(0, contactIn)
+      const tweak = airTweak * THREE.MathUtils.smoothstep(toLand, 0.025, 0.18) * (1 - grabBlend * 0.55)
       reach += ((toLand < REACH_TIME ? 1 - toLand / REACH_TIME : 0) - reach) * ease(14, dt)
       const wantSpot = smooth(1 - THREE.MathUtils.clamp((toLand - 0.1) / 0.5, 0, 1)) * (1 - grabBlend)
       spotLook += (wantSpot - spotLook) * ease(14, dt)
@@ -1759,6 +1762,17 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         if (fromGrab) skisForGrab(fromGrab, grabBlend * (1 - swap))
       }
 
+      if (!boarding && tweak !== 0) {
+        // Pull one knee up and lead with the other ski, keeping the skis parallel.
+        for (let i = 0; i < skis.length; i++) {
+          const side = legs[i].side
+          skis[i].position.z += side * tweak * 0.11
+          skis[i].position.y += Math.max(0, side * tweak) * 0.07
+          skis[i].rotation.y += tweak * 0.12
+          skis[i].rotation.x -= side * tweak * 0.12
+        }
+      }
+
       if (Math.abs(legsIn.x) > 0.005 || Math.abs(legsTwist.x) > 0.005) {
         // Two-stick skis: tips in is a stem or wedge on the snow and an Iron Cross in the air,
         // tips out a splay or Spread Eagle; one ski ahead of the other a lead change, or a Daffy.
@@ -1790,12 +1804,13 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         const grabTilt = (tiltFor(lastGrab) * swap + tiltFor(fromGrab) * (1 - swap)) * grabBlend
         // Roll about the engaged edge (the physics edge) and let the nose lead the ollie.
         boardRoll = THREE.MathUtils.lerp(boardEdge, boardRoll, edgeEase * Math.exp(-9 * dt))
-        const roll = boardRoll
+        const roll = boardRoll + tweak * 0.1
         const ollie = air && air.rail?.kind !== 'off' ? -0.24 * Math.max(0, 1 - air.time / 0.27) * stance * (1 - reach) : 0
         olliePitch += (ollie - olliePitch) * ease(24, dt)
         placeBoard(
           shift * 0.6, 0.02 + 0.13 * Math.abs(Math.sin(roll)) + boardLift + Math.abs(shownPress) * 0.07,
-          -shownPress * 0.1, roll, wiggle + hopUp * 0.12, olliePitch + grabTilt + shownPress * (0.28 + MANUAL_PITCH * manualOn.x) - hopUp * 0.1,
+          -shownPress * 0.1, roll, wiggle + hopUp * 0.12 + tweak * 0.15,
+          olliePitch + grabTilt + shownPress * (0.28 + MANUAL_PITCH * manualOn.x) - hopUp * 0.1 + tweak * 0.14,
         )
       }
 
@@ -1875,8 +1890,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const upperTwist = boarding
         ? 0.45 - switchLook * 0.78 + look.x * 0.28 + spinLead * 0.5 + windTwist.x * WIND_TWIST - boardLead.x - wiggle * 1.4 + tuckTurn * 0.45 + leanOut * BOARD_SKID_OPEN * (1 - 2 * switchLook) + bSkate * (0.2 + 0.12 * Math.sin(boardSkatePhase * Math.PI * 2))
         : counter.x * 0.7 + spinLead * 0.5 + windTwist.x * WIND_TWIST + switchLook * 0.25 + railLook * 0.55 - stride * 0.12
-      spine.rotation.y = upperTwist * 0.55
-      chest.rotation.y = upperTwist * 0.45
+      // The shoulders counter the turn of the gear while the rider root keeps its air heading.
+      const chestTwist = upperTwist - tweak * 0.2
+      spine.rotation.y = chestTwist * 0.55
+      chest.rotation.y = chestTwist * 0.45
       // Head looks where the skier is going; up the hill in a tuck.
       head.rotation.x = boarding
         ? -Math.max(0, hips.rotation.x + spine.rotation.x + chest.rotation.x) * 0.8 - tuck.x * 0.22

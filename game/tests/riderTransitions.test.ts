@@ -36,6 +36,56 @@ function startAir(state: SkiState): NonNullable<SkiState['air']> {
 }
 
 describe.each(['allMountain', 'snowboard'] as const)('rider transitions on %s', (model) => {
+  it.each(['snow', 'rail'])('eases a mirrored air tweak in and straightens the gear before %s contact', (contact) => {
+    const neutral = setup(model)
+    const left = setup(model)
+    const right = setup(model)
+    const rigs = [neutral, left, right]
+    const airs = rigs.map(({ state }) => startAir(state))
+    const advance = (remaining: number, tweak: number) => {
+      airs.forEach((air, i) => {
+        air.time += frame
+        air.timeToLand = contact === 'snow' ? remaining : 1
+        if (contact === 'rail') {
+          air.rail = { kind: 'on', from: rail, catches: true, dir: 0, full: false, rel: 0, spinOn: false, last: air.time + remaining }
+        }
+        air.tweak = (i === 0 ? 0 : i === 1 ? -1 : 1) * tweak
+      })
+      rigs.forEach(({ step }) => step())
+    }
+    const yawDelta = (rider: typeof neutral) => rider.gear.rotation.y - neutral.gear.rotation.y
+    advance(0.8, 0)
+    expect(yawDelta(right)).toBeCloseTo(0, 6)
+    advance(0.78, 1)
+    expect(yawDelta(right)).toBeGreaterThan(0)
+    expect(yawDelta(right)).toBeLessThan(0.03)
+    for (let i = 0; i < 26; i++) advance(0.76 - i * frame, 1)
+    expect(yawDelta(right)).toBeGreaterThan(0.1)
+    expect(yawDelta(left)).toBeCloseTo(-yawDelta(right), 5)
+    expect(right.view.object.quaternion.angleTo(neutral.view.object.quaternion)).toBeLessThan(0.001)
+
+    advance(0.15, 1)
+    const startingYaw = yawDelta(right)
+    for (let i = 8; i >= 0; i--) advance(i * frame, 1)
+    expect(startingYaw).toBeGreaterThan(0.08)
+    expect(yawDelta(right)).toBeCloseTo(0, 6)
+    expect(right.gear.position.distanceTo(neutral.gear.position)).toBeLessThan(0.001)
+    expect(right.gear.quaternion.angleTo(neutral.gear.quaternion)).toBeLessThan(0.001)
+
+    for (const { state, step } of rigs) {
+      state.air = null
+      state.grounded = contact === 'snow'
+      if (contact === 'rail') {
+        state.rail = {
+          rail, s: 0, vs: 8, balance: 0, balanceRate: 0, style: '5050',
+          headingOffset: 0, entrySpeed: 8, metres: 0, ...newPressState(true),
+        }
+      }
+      step()
+    }
+    expect(yawDelta(right)).toBeCloseTo(0, 6)
+  })
+
   it('raises the equipment over several frames and reaches down to land', () => {
     const { gear, state, step } = setup(model)
     const restHeight = gear.position.y

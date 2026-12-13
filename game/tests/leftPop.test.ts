@@ -1,0 +1,114 @@
+import { expect, it } from 'vitest'
+import { practiceStart } from '../src/app/practice'
+import { createParkPace } from '../src/app/parkPace'
+import { buildParkOverlay, DEMO_LINEUP, placeLineup } from '../src/world/park'
+import { createSteadySlope, FIXED_DT, stepSkier, SURFACES, type SkiInput } from '../src/sim'
+import { preparePop } from '../src/sim/leftPop'
+
+const base = createSteadySlope(12, { width: 600, depth: 2600, originX: -9000, originZ: 0 })
+const line = placeLineup([[-8700, 40], [-8700, 2560]], DEMO_LINEUP, 30)
+const park = buildParkOverlay(line, base.sampleTerrain, (x, z) => base.sampleTerrain(x, z)!.height)
+const slope = { ...base, sampleTerrain: park.sampleTerrain }
+
+function ride(script: (distance: number, air: number) => { x?: number; y?: number; grab?: boolean; jump?: boolean }, id: 'kickerL' | 'kickerXL' = 'kickerXL') {
+  const run = practiceStart(slope, park.features, id)
+  const lip = park.features.find((f) => f.spec.label === run.what)!.lip!
+  const s = run.state
+  const pace = createParkPace()
+  const env = { rails: park.rails, sampleSurface: () => SURFACES.park }
+  let takeoffX = NaN, speed = 0, tweak = 0, setAt, grabAt
+  const rates = []
+  for (let t = 0; t < 8 && !s.trick; t += FIXED_DT) {
+    const d = lip.z - s.z
+    const { x = 0, y = 0, grab = false, jump = !s.air && d < 7 && d > 0.6 } = script(d, s.air?.time ?? -1)
+    const input: SkiInput = { jump, grab, grabKind: 'mute', steer: x, pitch: y, brake: y < -0.5 ? 1 : 0, tuck: y > 0.5,
+      feel: 'arcade', airScheme: 'hold', popStick: { x, y } }
+    stepSkier(s, input, slope.sampleTerrain, FIXED_DT, env)
+    const before = s.speed
+    pace.step(s, input, park.features, park.rails, FIXED_DT, 1)
+    if (s.air?.leftPop && s.air.time > 0) expect(s.speed).toBe(before)
+    if (s.air) {
+      if (!rates.length) { takeoffX = s.x; speed = s.speed }
+      rates.push(s.air.spinRate)
+      setAt ??= s.air.leftPop?.setAt
+      if (s.air.grab) grabAt ??= s.air.time
+      if (Math.abs(s.air.tweak ?? 0) > Math.abs(tweak)) tweak = s.air.tweak ?? 0
+    }
+  }
+  expect(s.trick?.kind).toBe('air')
+  return { rates, takeoffX, speed, tweak, setAt, grabAt, trick: s.trick! }
+}
+
+it('commits the release direction once and reserves later movement for a tweak', () => {
+  const straight = ride(() => ({}))
+  const thrown = (after: number) => ride((d, t) => ({ x: t >= 0 ? after : d < 2 ? 0.65 : 0 }))
+  const clean = thrown(0)
+  const opposite = thrown(-1)
+  expect(clean.trick.spinDeg).toBe(360)
+  expect(clean.takeoffX).toBeCloseTo(straight.takeoffX, 4)
+  expect(clean.speed).toBeCloseTo(straight.speed, 4)
+  expect(opposite.rates).toEqual(clean.rates)
+  expect(opposite.tweak).toBe(-1)
+  expect(thrown(1).rates).toEqual(clean.rates)
+  expect(thrown(0.65).tweak).toBe(0)
+})
+
+it('allows one early throw after popping, never one late or off an unpopped jump', () => {
+  const early = ride((_, t) => ({ x: t > 0.09 ? 0.65 : 0 }))
+  expect(early.setAt).toBeCloseTo(0.09, 2)
+  expect(early.trick.spinDeg).toBe(360)
+  expect(ride((_, t) => ({ x: t > 0.15 ? 1 : 0 })).trick.spinDeg).toBe(0)
+  expect(ride((_, t) => ({ jump: false, x: t >= 0 ? 1 : 0 })).trick.spinDeg).toBe(0)
+})
+
+it.each([30, 60, 120])('at %i Hz an early lateral push can be followed by a grab without restarting rotation', (hz) => {
+  const run = ride((_, time) => {
+    const frame = Math.floor((time + 1e-6) * hz) / hz
+    return { x: frame < 0.07 ? 0 : frame < 0.17 ? 0.65 : -1, grab: frame >= 0.17 && frame < 1 }
+  })
+  expect(run.setAt).toBeGreaterThanOrEqual(0.07)
+  expect(run.setAt).toBeLessThan(0.14)
+  expect(run.rates.every((rate) => rate >= 0)).toBe(true)
+  expect(run.trick).toMatchObject({ spinDeg: 360, grab: 'mute' })
+  expect(run.tweak).toBe(-1)
+})
+
+it('preserves the push at release through a queued pop even if the stick changes sides', () => {
+  const run = ride((d, time) => ({
+    jump: time < 0 && d < 7 && d > 1.5,
+    x: d > 2 ? 0 : d > 1.25 ? 0.65 : -1,
+  }))
+  expect(run.setAt).toBe(0)
+  expect(run.rates.some((rate) => rate > 4)).toBe(true)
+  expect(run.rates.every((rate) => rate >= 0)).toBe(true)
+})
+
+it('remembers a pre-pop throw when the thumb relaxes, including a pop released over the lip', () => {
+  const r = ride((d, t) => ({ jump: d < 7 && t < 0.07, x: d < 1.6 && t < 0 ? 0.45 : 0 }), 'kickerL')
+  expect(r.trick.spinDeg).toBe(180)
+  expect(r.setAt).toBeCloseTo(0.07, 2)
+})
+
+it('uses a fresh back pull for a flip without braking or changing lip speed', () => {
+  const back = ride((d, t) => ({ y: d < 2 && t < 0 ? -1 : 0 }))
+  expect(back.speed).toBeCloseTo(ride(() => ({})).speed, 5)
+  expect(back.trick.name).toContain('Backflip')
+  expect(ride(() => ({ y: 1 })).trick.flips).toBe(0)
+})
+
+it('a trigger takes priority over a new throw and an early held grab comes in after the pop', () => {
+  const r = ride((_, t) => ({ grab: t >= 0.04 && t < 0.8, x: t >= 0.04 && t < 0.5 ? 1 : 0 }))
+  expect(r.trick.spinDeg).toBe(0)
+  expect(r.grabAt).toBeGreaterThanOrEqual(0.14)
+  expect(r.trick.grab).toBe('mute')
+})
+
+it('steering held before loading stays steering and a small correction remains available at the lip', () => {
+  const s = practiceStart(slope, park.features, 'kickerXL').state
+  const held = { steer: 0.6, brake: 0, tuck: false, popStick: { x: 0.6, y: 0 } }
+  preparePop(s, held, 0.4)
+  for (const x of [0.6, 0.1, 0.25]) {
+    expect(preparePop(s, { ...held, jump: true, steer: x, popStick: { x, y: 0 } }, 0.12).steer).toBe(x)
+  }
+  expect(s.popSetup?.candidate).toBeUndefined()
+})

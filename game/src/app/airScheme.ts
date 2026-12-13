@@ -9,7 +9,9 @@
  * - `trick` ("Trick stick"): the same rules on the right stick, which needs no crouch. The left stick only
  *   ever steers, tucks and brakes, and in the air picks the grab. Controller only; keys and touch ride `hold`.
  * - `bumper` ("Bumper pop"): `trick` with an extra pop button on LB / L1. Y / △ cycles the camera.
- * All four set the rotation at takeoff. In flight the left stick's vertical axis adjusts rotation
+ * - `left` ("Left stick"): steer through the approach, then set the trick with the left stick as
+ *   you release crouch at the lip or within 140 ms after takeoff. Keys and touch ride `hold`.
+ * In flight the left stick's vertical axis adjusts rotation
  * speed slightly, except while that axis is being used to pick a grab.
  *
  * The picker shows in test builds (`VITE_TEST_BUILD=1`) and on the local dev server, where a link can also
@@ -19,12 +21,12 @@
  *
  * Pure but for the storage it is handed.
  */
-export type AirScheme = 'classic' | 'hold' | 'trick' | 'bumper'
+export type AirScheme = 'classic' | 'hold' | 'trick' | 'bumper' | 'left'
 
 export const usesTrickStick = (scheme: AirScheme) => scheme === 'trick' || scheme === 'bumper'
 
 export const effectiveAirScheme = (scheme: AirScheme, pad: boolean): AirScheme =>
-  !pad && usesTrickStick(scheme) ? 'hold' : scheme
+  !pad && (usesTrickStick(scheme) || scheme === 'left') ? 'hold' : scheme
 
 export interface AirSchemeInfo {
   id: AirScheme
@@ -80,16 +82,30 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     short: 'Right-stick tricks with LB / L1 pop',
     how: ['Hold LB / L1 or A / × to crouch, then release to pop. Y / △ cycles the camera.', ...TRICK_HOW],
   },
+  {
+    id: 'left',
+    name: 'E · Left stick',
+    short: 'Steer in, set the trick with the left stick',
+    how: [
+      'Steer with the left stick on the approach. Hold A / × to crouch, then aim the left stick as you release at the lip.',
+      'If the stick is centered at takeoff, you can set the trick within 140 ms. Sideways spins, up or down flips, and a diagonal corks.',
+      'How far you push sideways sets spin speed. Once set, the rotation direction is locked and left or right tweaks the pose.',
+      AIR_POSTURE,
+      'Grab with either trigger. Left stick up or down changes the grab.',
+      'LB / L1 cycles the camera.',
+      'Keys and touch use B · Hold through.',
+    ],
+  },
 ]
 
 export const isAirScheme = (value: unknown): value is AirScheme => AIR_SCHEMES.some((scheme) => scheme.id === value)
 
 const KEY = 'skiscrapex.airScheme'
 
-/** The scheme a link names for this visit (`?air=classic|hold|trick|bumper`, or `a`, `b`, `c`, `d`). */
+/** The scheme a link names for this visit (`?air=classic|hold|trick|bumper|left`, or `a` through `e`). */
 export function linkAirScheme(search: URLSearchParams): AirScheme | undefined {
   const value = search.get('air')?.toLowerCase()
-  const byLetter: Partial<Record<string, AirScheme>> = { a: 'classic', b: 'hold', c: 'trick', d: 'bumper' }
+  const byLetter: Partial<Record<string, AirScheme>> = { a: 'classic', b: 'hold', c: 'trick', d: 'bumper', e: 'left' }
   if (value && Object.hasOwn(byLetter, value)) return byLetter[value]
   return isAirScheme(value) ? value : undefined
 }

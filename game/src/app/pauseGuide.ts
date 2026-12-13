@@ -84,9 +84,11 @@ export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings 
     const layout = gear ? 'classic' : effectiveAirScheme(scheme(), mode === 'pad')
     const adapt = (row: ControlRow): ControlRow => {
       if (layout === 'classic') return row
+      if (layout === 'left' && row.name === 'Spins and flips') return { ...row, detail: 'Steer normally on the approach. Aim the left stick as you release A / × at the lip, or within 140 ms after takeoff if the direction is still unset. Left or right spins, up or down flips, and a diagonal corks. How far you push sets the rotation speed.' }
+      if (layout === 'left' && row.name === 'Air posture') return { ...row, binding: pad('Left stick'), detail: 'Once the rotation direction is set, left and right tweak the pose. Up tucks for a slightly faster rotation, down extends for a slightly slower rotation, and center gives your normal rate. Up and down pick the grab while you hold a trigger.' }
       const trick = usesTrickStick(layout)
       if (row.name === 'Spins and flips') return { ...row, binding: trick ? pad('Right stick') : row.binding, detail: `${trick ? 'Aim the right stick' : 'Crouch and hold a direction'} at the lip. Left or right spins, up or down flips, and a diagonal corks. How far you push sets the rotation speed for the jump.` }
-      if (row.name === 'Grabs' && mode === 'pad') return { ...row, detail: `Pick with the ${trick ? 'left' : 'right'} stick. ${row.detail}` }
+      if (row.name === 'Grabs' && mode === 'pad') return { ...row, detail: `Pick with the ${trick || layout === 'left' ? 'left' : 'right'} stick. ${row.detail}` }
       if (row.name === 'Boxes and rails' && trick) return { ...row, binding: pad('Left balance · Right trick'), detail: 'Use the left stick to balance. Hold the right stick sideways at the pop to spin on, switch up, or spin off.' }
       if (layout !== 'bumper') return row
       if (row.name === 'Camera and map') return { ...row, binding: pad('Y / △ · D-pad ↓') }

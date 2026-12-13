@@ -57,6 +57,16 @@ describe('pinned practice', () => {
     expect(padDiagram('trick')).toContain('Right stick · trick at takeoff')
   })
 
+  it('shows E with left-stick tricks, standard pop and camera, and trigger grabs', () => {
+    const diagram = padDiagram('left')
+    expect(diagram).toContain('Set trick at pop · air pose')
+    expect(diagram).toContain('Choose grab with ↑ or ↓')
+    expect(diagram).toContain('A, Crouch, release to jump')
+    expect(diagram).toContain('LB, Camera')
+    expect(diagram).toContain('LT, Left-hand grab')
+    expect(diagram).toContain('RT, Right-hand grab')
+  })
+
   it('can switch off both takeoff corrections independently of full run-in help', () => {
     const feature = { spec: FEATURES.kickerXL, dirX: 0, dirZ: 1, lip: { x: 0, y: 0, z: 0 }, window: [11, 15] } as PlacedFeature
     for (const trim of [false, true]) {

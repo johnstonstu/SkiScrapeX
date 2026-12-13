@@ -10,6 +10,10 @@ export type LabOptions = typeof LAB_DEFAULTS
 
 export function inputLine(input: SkiInput): string {
   const percent = (v = 0) => Math.round(v * 100)
+  if (input.popStick) {
+    const { x, y } = input.popStick
+    return [`Left stick ${percent(x)} / ${percent(y)}`, input.jump ? 'loading' : '', input.grab ? input.grabKind ?? 'grab' : ''].filter(Boolean).join(' · ')
+  }
   const turn = input.trick?.x ?? input.spin ?? input.steer
   const pitch = input.trick?.y ?? input.pitch
   return [
@@ -92,6 +96,11 @@ export function createFreestyleLab() {
       } else if (s.air && active) {
         active.lateTrim += s.speed - before
         if (release === s.time && release - lip <= 0.15) active.release = Math.round((release - lip) * 1000)
+      }
+      const pop = s.air?.leftPop
+      if (pop?.throw && active && pop.setAt !== undefined) {
+        const { x, y } = pop.throw
+        active.input = `Left stick ${Math.round(100 * x)} / ${Math.round(100 * y)} · set +${Math.round(1000 * pop.setAt)} ms`
       }
       if (air && air !== previous && active) {
         attempts.unshift({ ...active, result: air, exit: s.speed })

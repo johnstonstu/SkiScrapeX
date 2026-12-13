@@ -499,7 +499,7 @@ export function createControls(root: HTMLElement): Controls {
       const scheme = effectiveAirScheme(options.airScheme, padOnly)
       const trickStick = !legs && usesTrickStick(scheme)
       const freeStick = options.airScheme === 'hold' && padOnly
-      const liveGrab = !legs && (freeStick || trickStick)
+      const liveGrab = !legs && (freeStick || trickStick || scheme === 'left')
       const leftVertical = Math.abs(pad.y) >= STICK_VERTICAL_SHARE * Math.abs(pad.x) * (grabZoneWas === 0 ? 1 : 0.8)
       const grabPitch = freeStick ? -pad.ry : leftVertical ? -pad.y : 0
       const grabZone = liveGrab
@@ -570,6 +570,7 @@ export function createControls(root: HTMLElement): Controls {
         // The regular controls ride the arcade feel; steer + body (above) the simulated one.
         feel: 'arcade',
         airScheme: scheme === 'classic' ? 'classic' : 'hold',
+        popStick: scheme === 'left' ? { x: pad.x, y: -pad.y * (options.invertPitch ? -1 : 1) } : undefined,
         trick: trickStick ? { x: Math.max(-1, Math.min(1, pad.rx * options.trickSensitivity)), y: (Math.abs(pad.ry) > 0.3 ? -pad.ry : 0) * (options.invertPitch ? -1 : 1) } : undefined,
       }
     },

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { chromium } from 'playwright-core'
 
+const left = process.env.LAB_LAYOUT === 'e'
 const server = await preview({ build: { outDir: process.env.LAB_DIST || 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false } })
 let browser
 try {
@@ -18,7 +19,8 @@ try {
       buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] })
   })
-  await page.goto(server.resolvedUrls.local[0] + '?practice=kickerM&test&air=d')
+  await page.goto(server.resolvedUrls.local[0] + '?practice=kickerM&test&air=' + (left ? 'e' : 'd'))
+  await page.evaluate(left => { window.leftLayout = left }, left)
   await page.waitForFunction(() => window.__game?.skier && document.querySelector('#status').textContent === '', null, { timeout: 90000 })
   const button = (i, on) => page.evaluate(([i, on]) => {
     window.testPad.buttons[i] = { pressed: on, value: Number(on) }
@@ -32,12 +34,12 @@ try {
   }
   await pause()
   assert.equal(await page.locator('[data-drill="kickerM"]').getAttribute('aria-pressed'), 'true')
-  assert.equal(await page.locator('#lab-picker .on strong').innerText(), 'D · Bumper pop')
+  assert.equal(await page.locator('#lab-picker .on strong').innerText(), left ? 'E · Left stick' : 'D · Bumper pop')
   await page.evaluate(() => { window.testPad.axes[2] = 0.72 })
   await page.waitForFunction(() => document.querySelectorAll('.lab-meters meter')[2].value === 0.72)
   await page.evaluate(() => { window.testPad.axes[2] = 0 })
   await page.locator('#lab-picker .air-picks button').nth(2).click()
-  await page.locator('#lab-picker .air-picks button').nth(3).click()
+  await page.locator('#lab-picker .air-picks button').nth(left ? 4 : 3).click()
   await page.locator('.lab-switches button').first().click()
   assert.equal(await page.locator('.lab-switches button').first().getAttribute('aria-pressed'), 'true')
   await page.getByText('Reset adjustments', { exact: true }).click()
@@ -61,13 +63,17 @@ try {
       const s = g.skier
       const lip = (s.x - f.lip.x) * f.dirX + (s.z - f.lip.z) * f.dirZ
       const down = !s.air && lip > -10 && lip < -0.6
-      window.testPad.buttons[4] = { pressed: down, value: Number(down) }
-      window.testPad.axes[2] = s.air ? -1 : lip > -6 ? 0.7 : 0
+      window.testPad.buttons[window.leftLayout ? 0 : 4] = { pressed: down, value: Number(down) }
+      // E pops straight, pushes just over the lip and then tweaks the other way.
+      if (window.leftLayout) {
+        window.testPad.axes[0] = !s.air ? 0 : s.air.time < 0.16 ? 0.7 : -1
+        if (s.air?.tweak < -0.5) window.tweaked = true
+      } else window.testPad.axes[2] = s.air ? -1 : lip > -6 ? 0.7 : 0
       if (s.jumpHeld) window.loadedWithBumper = true
       if (s.air) window.thrown = Math.max(window.thrown ?? 0, Math.abs(s.air.spin))
       if (!window.thrown || s.air) requestAnimationFrame(ride)
       else {
-        window.testPad.axes[2] = 0
+        window.testPad.axes[window.leftLayout ? 0 : 2] = 0
         window.touchdown = true
       }
     }
@@ -78,7 +84,11 @@ try {
   await pause()
   const report = await page.locator('.lab-history').innerText()
   assert.match(report, /XL gap jump/)
-  assert.match(report, /Bumper pop/)
+  assert.match(report, left ? /Left stick/ : /Bumper pop/)
+  if (left) {
+    assert.match(report, /set \+\d+ ms/)
+    assert.ok(await page.evaluate(() => window.tweaked))
+  }
   assert.match(report, /360 · (perfect|clean)/)
   assert.equal(await page.locator('#lab-pin').innerText(), 'Unpin approach')
   await page.locator('#lab-pin').click()
@@ -98,7 +108,7 @@ try {
   await button(10, true)
   await page.waitForFunction(() => Math.abs(window.__game.skier.z - window.runIn[1]) < 0.01)
   await button(10, false)
-  // Take the same bumper layout onto the flat rail. A late right-stick push
+  // Take the same layout onto the flat rail. A late stick push
   // must leave a straight catch, with no airborne switch-up credited.
   await pause()
   await page.locator('[data-drill="rail"]').click()
@@ -111,8 +121,8 @@ try {
       const s = g.skier
       const distance = (f.x - s.x) * f.dirX + (f.z - s.z) * f.dirZ
       const load = !s.air && !s.rail && distance < 7 && distance > 2.5
-      window.testPad.buttons[4] = { pressed: load, value: Number(load) }
-      window.testPad.axes[2] = s.air && distance > 0 ? 1 : 0
+      window.testPad.buttons[window.leftLayout ? 0 : 4] = { pressed: load, value: Number(load) }
+      window.testPad.axes[window.leftLayout ? 0 : 2] = s.air && distance > 0 ? 1 : 0
       if (s.air && distance > 0) window.lateThrow = true
       if (s.rail) window.entryStyle ??= s.rail.style
       if (s.trick && s.trick.seq !== previous) window.railResult = s.trick

@@ -8,6 +8,7 @@
  *
  * Pure: no DOM, so the park bots in the tests ride with the same assist.
  */
+import { routedInput } from '../sim/leftPop'
 import { nearestRail, railAt, type Rail, type SkiInput, type SkiState } from '../sim'
 import { coastTo, featureAhead, jumpOutcome, lipUnder, popTop, type JumpOutcome, type PlacedFeature } from '../world/park'
 
@@ -99,8 +100,9 @@ export function stepParkPace(skier: SkiState, input: SkiInput, features: PlacedF
   if (want === null) return cue
   let change = (want - skier.speed) * EASE * dt
   // The rider's own input wins: a tuck keeps the extra speed, the brake keeps scrubbing.
-  if (change > 0 && input.brake > 0.1) change = 0
-  if (change < 0 && input.tuck) change = 0
+  const riding = routedInput(skier, input)
+  if (change > 0 && riding.brake > 0.1) change = 0
+  if (change < 0 && riding.tuck) change = 0
   change = Math.max(-MAX_SCRUB * dt, Math.min(MAX_PUSH * dt, change)) * strength
   const speed = skier.speed + change
   if (speed > 0.5 && skier.speed > 0.5) {
@@ -180,7 +182,8 @@ export function createParkPace() {
       }
       // A late pop (jump let go just after the lip) lifts the air after that trim: trim it again for the pop.
       const popUp = skier.air?.popUp ?? 0
-      if (trimLip && flight && !onSnow && strength > 0 && popUp > flight.popUp + 0.05 && skier.time - flight.at < 0.25) {
+      // Layout E resolves speed once at the lip. A delayed release adds lift only.
+      if (trimLip && !skier.air?.leftPop && flight && !onSnow && strength > 0 && popUp > flight.popUp + 0.05 && skier.time - flight.at < 0.25) {
         flight.popUp = popUp
         snapLipSpeed(skier, flight.feature.window!, strength, popTop(flight.feature, popUp))
         flight.lipSpeed = skier.speed

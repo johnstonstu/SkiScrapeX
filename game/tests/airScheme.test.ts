@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AIR_SCHEMES, airPickerOn, effectiveAirScheme, linkAirScheme, readAirScheme, writeAirScheme } from '../src/app/airScheme'
+import { AIR_SCHEMES, airPickerOn, effectiveAirScheme, linkAirScheme, readAirScheme, usesTrickStick, writeAirScheme } from '../src/app/airScheme'
 
 const store = () => {
   const data = new Map<string, string>()
@@ -12,6 +12,8 @@ describe('air control schemes (test builds)', () => {
     expect(linkAirScheme(q('air=hold'))).toBe('hold')
     expect(linkAirScheme(q('air=C'))).toBe('trick')
     expect(linkAirScheme(q('air=D'))).toBe('bumper')
+    expect(linkAirScheme(q('air=E'))).toBe('left')
+    expect(linkAirScheme(q('air=left'))).toBe('left')
     expect(linkAirScheme(q('air=bumper'))).toBe('bumper')
     expect(linkAirScheme(q('air=a'))).toBe('classic')
     expect(linkAirScheme(q('air=nope'))).toBeUndefined()
@@ -29,22 +31,26 @@ describe('air control schemes (test builds)', () => {
   it('a test build remembers the pick, and a link wins over it', () => {
     const s = store()
     expect(readAirScheme(q(''), true, s)).toBe('classic')
-    writeAirScheme('hold', s)
-    expect(readAirScheme(q(''), true, s)).toBe('hold')
+    writeAirScheme('left', s)
+    expect(readAirScheme(q(''), true, s)).toBe('left')
     expect(readAirScheme(q('air=c'), true, s)).toBe('trick')
     expect(airPickerOn(q(''), true)).toBe(true)
   })
   it('every scheme says how to ride it', () => {
-    expect(AIR_SCHEMES.map((x) => x.id)).toEqual(['classic', 'hold', 'trick', 'bumper'])
+    expect(AIR_SCHEMES.map((x) => x.id)).toEqual(['classic', 'hold', 'trick', 'bumper', 'left'])
     for (const scheme of AIR_SCHEMES) expect(scheme.how.length).toBeGreaterThan(1)
     expect(AIR_SCHEMES[0].how.join(' ')).toContain('How long you hold it sets how hard it throws at the lip')
     for (const scheme of AIR_SCHEMES) expect(scheme.how.join(' ')).toContain('tucks for a slightly faster rotation')
-    for (const scheme of AIR_SCHEMES.slice(1)) expect(scheme.how.join(' ')).toContain('How far you push at the lip sets the spin speed')
+    for (const scheme of AIR_SCHEMES.slice(1, 4)) expect(scheme.how.join(' ')).toContain('How far you push at the lip sets the spin speed')
+    expect(AIR_SCHEMES[4].how.join(' ')).toContain('within 140 ms')
   })
-  it('falls back only for a scheme that needs a right stick', () => {
+  it('falls back for controller-only schemes and keeps E on the left stick', () => {
     expect(effectiveAirScheme('bumper', false)).toBe('hold')
     expect(effectiveAirScheme('bumper', true)).toBe('bumper')
     expect(effectiveAirScheme('trick', false)).toBe('hold')
+    expect(effectiveAirScheme('left', false)).toBe('hold')
+    expect(effectiveAirScheme('left', true)).toBe('left')
+    expect(usesTrickStick('left')).toBe(false)
     expect(effectiveAirScheme('classic', false)).toBe('classic')
   })
 })

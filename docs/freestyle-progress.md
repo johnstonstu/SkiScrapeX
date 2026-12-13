@@ -4,14 +4,29 @@ Branch `codex/freestyle-lab` from main `0f1319d` (0.9.86). Terrain `49e2e20` in 
 
 ## Play the build
 
-The December 13 preview uses [large jump](http://127.0.0.1:4175/?practice=kickerL&air=d), [XL gap](http://127.0.0.1:4175/?practice=kickerXL&air=d), [box](http://127.0.0.1:4175/?practice=box&air=d), [rail](http://127.0.0.1:4175/?practice=rail&air=d) or [whole mountain](http://127.0.0.1:4175/). Port 4174 is the previous build. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+Start with [large jump](http://127.0.0.1:4176/?practice=kickerL&air=e), [XL gap](http://127.0.0.1:4176/?practice=kickerXL&air=e), [box](http://127.0.0.1:4176/?practice=box&air=e), [rail](http://127.0.0.1:4176/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4176/?park=prospector&air=e). Port 4175 has the earlier strict takeoff experiment. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
 
-1. In layout D hold LB/L1 or A/× to crouch. Release near the lip. Steer with the left stick and throw a spin or flip with the right. Grab with either trigger. Y/triangle cycles cameras.
+1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Try half stick sideways on the large jump and two thirds on XL. LB/L1 cycles cameras.
 2. Press L3 or V to retry a pinned approach in free ski. Open Pause > Freestyle lab to change the drill or unpin. Try a straight air, grab, 180, 360, 5 m box and 7 m rail. A clean or perfect landing earns the check.
-3. Repeat the same jump with A (current), B (hold through), C (trick stick) and D (bumper pop). Use standard steering for this comparison. Keyboard and touch use hold-through in C and D. Mouse grabs are optional.
+3. Repeat the same E pop with the directional push just before, at and just after takeoff. Test a deliberately straight pop and grab. Use standard steering. Keyboard and touch use B in C, D and E.
 4. Check idle stick drift before adjusting the two dead zones. Change one setting at a time. Compare lip trim on and off, raised chase view and first-person landing view. Copy ride report includes the latest four airs and settings. Lab adjustments and goals last for the session. The air layout can be saved locally.
 
-## December 13 controller pass
+## December 13 follow-up, layout E
+
+The [Amped manual, pp. 4–5](https://www.gamesdatabase.org/Media/SYSTEM/Microsoft_Xbox/Manual/formated/Amped-_Freestyle_Snowboarding_-_Microsoft_Game_Studios.pdf#page=4) puts preparation on the left stick with jump on A. The [SSX Tricky PS2 booklet, pp. 7–8](https://manualzz.com/doc/22380004/ea-sports-ssx-tricky-video-game-user-manual) sequences crouch, directional input and release, with separate shoulder grabs and preparation to land. [GameSpot's Shaun White Snowboarding hands-on](https://www.gamespot.com/articles/shaun-white-snowboarding-updated-hands-on/1100-6200159/) also stresses approach angle and a left-stick/jump pairing. These are control references. The timing and limits below are local tuning choices.
+
+| Phase | Left stick | Other inputs |
+| --- | --- | --- |
+| Approach | Normal steering, tuck and brake. A held turn or tuck stays part of the approach. | Hold A/× to load. |
+| Pop | Fresh sideways movement spins, vertical flips, diagonal corks. A push at release survives a queued pop. | Release A/× near the lip. If still unset, the first push in the next 140 ms can set the throw. |
+| Flight | Left and right tweak the pose. Up and down make a small speed adjustment. | LT/RT choose hands. With a trigger held, up/down select the grab. A grab closes an empty throw window. |
+| Touchdown | The pose eases out ahead of contact. The existing landing grader uses the actual orientation. | Let go of the grab before contact. |
+
+`src/sim/leftPop.ts` separates approach from trick input. Steering gain does not multiply the throw. The sim, pace assist and visible stance share the same interpretation. E trims speed once at takeoff with help on. A late release adds lift without a second speed trim. Rail entries retain the dedicated rail rules. No new rotation points or landing score rules. The lab records the accepted direction and time relative to takeoff. Run the browser check below with `$env:LAB_LAYOUT = 'e'` for the left-stick version.
+
+Keep the 140 ms window provisional. If a throw is missing, check the recorded direction and timing before changing spin rates. If a turn becomes a trick, compare the stick position before the crouch with its position at release.
+
+## Earlier December 13 controller pass
 
 - Standard layouts A through D commit rotation at takeoff. A uses the wind-up. B through D use the stick at the lip. The experimental Steer + body mode keeps its separate controls.
 - For D, try roughly half right stick on the large jump and two thirds on the XL. Compare releasing, holding and reversing the right stick after the same throw. Then leave straight and push only once airborne. This should stay straight.
@@ -32,6 +47,10 @@ The December 13 preview uses [large jump](http://127.0.0.1:4175/?practice=kicker
 - [x] Build, test, compare with main and have a separate tester examine the browser report. Leave actual grip comfort, vibration and hardware frame pacing for the maintainer.
 
 ## Verification
+
+The layout E build also ran the Prospector and classic keyboard comparison against main. Both had zero errors, stuck periods, crashes and washouts. The first classic 360 scored clean (779) instead of perfect (962). The other 360 was perfect. This is the earlier timing variation to investigate separately from the E controller run. The last classic input deliberately waited until airborne and stayed straight.
+
+December 13, layout E. Both builds passed with the usual bundle size warning. All 1,103 tests passed with two workers and the optional world export. Timing checks include 30, 60 and 120 Hz stick samples. In the browser a simulated standard controller popped with A, set a 360 at +58 ms with 66% sideways input, tweaked in the opposite direction and landed perfect. The pace assist made no further speed corrections in flight. The same layout completed the full flat rail in a 50-50. Try it on a physical controller before choosing a default.
 
 December 13, 2026. Production and local test builds succeeded. All 1,087 tests passed with the optional export, two workers and a 60 second timeout. Five failures during concurrent browser testing passed separately and in the full rerun. The simulated standard pad in layout D landed a perfect 360 despite opposite right-stick input after takeoff, retried the pin, and rode a straight 50-50 for the full flat rail after a late throw attempt. The independent reviewer cleared the three-scenario comparison against main. Claim Jumper, Prospector and the keyboard trick sequence had no crashes, stuck windows or browser errors. Both wound-up 360s scored perfect, and a late spin request stayed straight. Keyframes only, no new full mode smoke pass. Next check is physical controller feel, particularly the transition into rail balance and the release to snow.
 
@@ -57,4 +76,4 @@ Remove-Item Env:VITE_TEST_BUILD
 
 ## Next decisions
 
-Keep the four-way picker and drill links in development and test builds. Before promoting a layout, record the physical pad model, intended move, actual move, hand comfort, rumble, audio balance and frame pacing on the target machine. Compare the line two seconds after touchdown with the same pop and entry speed. A clean trick can still leave a poor approach to the next lip. Defer custom remapping, new park materials and recorded sound assets until this pass identifies a need.
+Keep the layout picker and drill links in development and test builds. Before promoting a layout, record the physical pad model, intended move, actual move, hand comfort, rumble, audio balance and frame pacing on the target machine. Compare the line two seconds after touchdown with the same pop and entry speed. A clean trick can still leave a poor approach to the next lip. Defer custom remapping, new park materials and recorded sound assets until this pass identifies a need.

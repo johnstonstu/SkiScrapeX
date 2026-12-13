@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "practice": "vite --host 127.0.0.1 --port 4173 --open \"/?practice=kickerM&air=d\"",
+    "practice": "vite --host 127.0.0.1 --port 4173 --open \"/?practice=kickerL&air=e\"",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "preview": "vite preview",

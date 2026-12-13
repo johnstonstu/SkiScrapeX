@@ -68,6 +68,7 @@ import { classifyHardware, probeHardware } from './app/hardware'
 import { setForestShadeRange, setSnowDetail } from './fx'
 import { setTextureAnisotropy } from './render/textureBudget'
 import { QUALITY, TEXT_SCALE, createSettingsPanel, filterSettingsSaves, lighterQuality, minimalHud, readSettings, resolveQuality, shadowsOn, TOUCH_SCALE, writeSettings, type Settings } from './app/settings'
+import { routedInput } from './sim/leftPop'
 import { createPitchLock } from './app/pitchLock'
 import { PACE_STRENGTH, assistQuery, assistWords, createLinkOverrides, linkAssists } from './app/assists'
 import { lowerAutoCap, readAutoCap } from './app/autoCap'
@@ -1585,7 +1586,7 @@ const GOAL_TOLD_AFTER_NEW = 40
 function present(dt: number, frameMs: number, input: ReturnType<typeof controls.read>, pose: SkierPose, steps: number) {
   const ground = game.ride ? null : game.stage.slope.sampleTerrain(game.skier.x, game.skier.z)
   const view = skierForView()
-  skierView.update(view, input, game.ride ? null : game.stage.slope.sampleTerrain(view.x, view.z), pose, dt)
+  skierView.update(view, routedInput(game.skier, input), game.ride ? null : game.stage.slope.sampleTerrain(view.x, view.z), pose, dt)
   if (!game.pause) {
     gearDrops.update(
       game.skier,

@@ -78,6 +78,7 @@ export function padDiagram(layout: AirScheme = 'classic', body = false): string 
     if (body && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nSpin in the air' }
     if (body && item.name[0] === 'R3 (click)') return { ...item, does: 'Music player\nRight stick · lean and flip' }
     if (layout === 'bumper' && item.name[0] === 'LB') return { ...item, does: 'Crouch, release to jump' }
+    if (layout === 'left' && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nSet trick at pop · air pose\nChoose grab with ↑ or ↓' }
     if (usesTrickStick(layout) && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nAir posture and grab choice' }
     if (usesTrickStick(layout) && item.name[0] === 'R3 (click)') return { ...item, does: 'Music player\nRight stick · trick at takeoff' }
     if (layout === 'bumper' && item.name[0] === 'B') return { ...item, y: 155 }
