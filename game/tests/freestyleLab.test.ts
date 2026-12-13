@@ -54,7 +54,7 @@ describe('pinned practice', () => {
     expect(padDiagram('bumper')).toContain('Y, Camera')
     expect(padDiagram('bumper')).toContain('LB, Crouch')
     expect(padDiagram('classic')).toContain('LB, Camera')
-    expect(padDiagram('trick')).toContain('Right stick · spin and flip')
+    expect(padDiagram('trick')).toContain('Right stick · trick at takeoff')
   })
 
   it('can switch off both takeoff corrections independently of full run-in help', () => {

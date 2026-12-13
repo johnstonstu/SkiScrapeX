@@ -119,7 +119,7 @@ export function keyboardDiagram(bindings: KeyBindings = {}): string {
     { x: 160, y: R1, align: 'start', name: name('C · M · B'), does: 'Camera · map · marker', from: [200, R1 - 14], to: at(under, ['KeyC', 'KeyB', 'KeyM']) },
     { x: 380, y: R1, align: 'start', name: name('J · K'), does: 'Left-hand · right-hand grab', from: [396, R1 - 14], to: at(under, ['KeyJ', 'KeyK']) },
     { x: 574, y: R1, align: 'start', name: 'Enter', does: 'Skip a lift ride', from: [590, R1 - 14], to: [under('Enter')] },
-    { x: 8, y: R2, align: 'start', name: name('W A S D'), does: `Steer · ${name('W')} tuck · ${name('S')} brake\nIn the air: spin and flip`, from: [130, R2 - 14], to: at(under, ['KeyA', 'KeyS', 'KeyD', ...(swaps.has('KeyW') ? ['KeyW'] : [])]) },
+    { x: 8, y: R2, align: 'start', name: name('W A S D'), does: `Steer · ${name('W')} tuck · ${name('S')} brake\nSpin and flip at takeoff`, from: [130, R2 - 14], to: at(under, ['KeyA', 'KeyS', 'KeyD', ...(swaps.has('KeyW') ? ['KeyW'] : [])]) },
     { x: 270, y: R2, align: 'start', name: name('Space'), does: 'Crouch, release to jump', from: [c('Space')[0], R2 - 14], to: at(under, ['Space']) },
     { x: 574, y: R2, align: 'start', name: name('↑ ↓ ← →'), does: `Same as ${name('W A S D')}`, from: [c('ArrowDown')[0], R2 - 14], to: at(under, ['ArrowDown', ...['ArrowUp', 'ArrowLeft', 'ArrowRight'].filter((code) => swaps.has(code))]) },
   ]
@@ -134,7 +134,7 @@ export function keyboardDiagram(bindings: KeyBindings = {}): string {
 
 /** The touch layout's parts, in phone units (see touchDiagram), with what each does. */
 const TOUCH_PARTS: { n: number; at: Point; name: string; does: string }[] = [
-  { n: 1, at: [248, 238], name: 'Steering side', does: 'Press anywhere for a stick that follows your thumb: steer, up to tuck, down to brake. In the air it spins and flips.' },
+  { n: 1, at: [248, 238], name: 'Steering side', does: 'Press anywhere for a stick that follows your thumb. Steer, push up to tuck or down to brake. Spin and flip at takeoff.' },
   { n: 2, at: [596, 268], name: 'Jump', does: 'Hold to crouch, let go to jump. Slide your thumb straight onto a grab. On a lift it is Skip.' },
   { n: 3, at: [575, 230], name: 'Grabs, in the air', does: 'L left hand, R right hand, the gap between them both. Add up or down on the stick for a different grab.' },
   { n: 4, at: [585, 82], name: 'Pause and ⚑', does: 'Pause has menus and runs. Tap ⚑ to go back to your marker, hold it to drop one.' },
@@ -177,7 +177,7 @@ export function touchDiagram(): string {
   const t = (x: number, y: number): Point => [Math.round(x * K + TX), Math.round(y * K + TY)]
   const right = (y: number, name: string, does: string, at: Point[]): Label => ({ x: 590, y, align: 'start', name, does, from: [584, y - 4], to: at })
   const labels: Label[] = [
-    { x: 18, y: 20, align: 'start', name: 'Steering side', does: 'Press anywhere for a stick: steer · ↑ tuck · ↓ brake · in the air, spin and flip', from: [120, 46], to: [t(248, 238)] },
+    { x: 18, y: 20, align: 'start', name: 'Steering side', does: 'Steer · ↑ tuck · ↓ brake · spin and flip at takeoff', from: [120, 46], to: [t(248, 238)] },
     right(64, 'Pause · ⚑', 'Menus · tap ⚑: back to your marker,\nhold ⚑: drop one', [t(600, 82), t(570, 82)]),
     right(150, 'Grabs (in the air)', 'L left hand · R right hand ·\nthe gap: both · + stick picks it', [t(593, 206), t(552, 252)]),
     right(236, 'Jump', 'Hold to crouch, let go to jump ·\nslide onto a grab · Skip on lifts', [t(596, 268)]),

@@ -1,5 +1,5 @@
 import { padDiagram } from '../ui/padDiagram'
-import { usesTrickStick, type AirScheme } from './airScheme'
+import { effectiveAirScheme, usesTrickStick, type AirScheme } from './airScheme'
 import { keyboardDiagram, touchDiagram, touchDiagramCompact } from '../ui/controlDiagrams'
 import type { KeyBindings } from '../player/keyBindings'
 import { swapKeyText } from '../ui/keyLabels'
@@ -22,9 +22,10 @@ const movement: ControlRow[] = [
 
 const park: ControlRow[] = [
   { name: 'Rollers and jumps', binding: { keys: 'Space', pad: 'A / ×', touch: 'Jump' }, detail: 'Ride rollers with soft knees. For a jump, line up straight, use the speed hint, and release crouch at the lip. A step-down lands below takeoff.' },
-  { name: 'Spins and flips', binding: { keys: 'A / D · W / S', pad: 'Left stick ← / → · ↑ / ↓', touch: 'Stick ← / → · ↑ / ↓ in air' }, detail: 'Left and right spin. Up and down flip or cork a spin. Ease off before touchdown and line up with the landing.' },
+  { name: 'Spins and flips', binding: { keys: 'A / D · W / S', pad: 'Left stick ← / → · ↑ / ↓', touch: 'Stick ← / → · ↑ / ↓' }, detail: 'While crouched, hold left or right to wind up a spin. For a flip, crouch first, then press up or down and hold through takeoff. Wind up both to cork.' },
+  { name: 'Air posture', binding: { keys: 'W / S', pad: 'Left stick ↑ / ↓', touch: 'Stick ↑ / ↓' }, detail: 'Up tucks for a slightly faster rotation. Down extends for a slightly slower rotation. Center gives your normal rate. A grab takes priority when it uses the same control.' },
   { name: 'Grabs', binding: { keys: 'J left hand · K right hand', pad: 'LT / L2 left hand · RT / R2 right hand', touch: 'L / R in the air + stick' }, detail: 'Left hand: mute, up nose, down Japan. Right hand: safety, up critical, down tail (on a board the first two are a stalefish and an indy). Both hands: truck driver. Release before landing.' },
-  { name: 'Boxes and rails', binding: { keys: 'Space · A / D · W / S', pad: 'A / × · Left stick', touch: 'Jump · stick' }, detail: 'Start on a wide box. Steer against the lean, and up or down for a nose or tail press. Crouch on the take-on with left or right and let go to spin on (hold the direction for a 270). Pop on the rail to switch up, or near the end to spin off. With no direction, a pop turns you forward.' },
+  { name: 'Boxes and rails', binding: { keys: 'Space · A / D · W / S', pad: 'A / × · Left stick', touch: 'Jump · stick' }, detail: 'Start on a wide box. Steer against the lean, and use up or down for a nose or tail press. Hold left or right as you pop to spin on, switch up, or spin off. Center the direction at a rail pop to turn forward.' },
 ]
 
 const shortcuts: ControlRow[] = [
@@ -80,22 +81,22 @@ export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings 
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
     const gear = mode === 'pad' ? twoStick() : null
     const shownGroups = gear ? [['Steer + body (experimental, on)', gear === 'board' ? bodyRows.filter((row) => row !== airRow).concat(boardAirRow, manualRow, butterRow) : bodyRows.concat(manualRow, butterRow)] as const, ...groups] : groups
-    const layout = mode === 'pad' && !gear ? scheme() : 'classic'
+    const layout = gear ? 'classic' : effectiveAirScheme(scheme(), mode === 'pad')
     const adapt = (row: ControlRow): ControlRow => {
       if (layout === 'classic') return row
       const trick = usesTrickStick(layout)
-      if (row.name === 'Spins and flips') return { ...row, binding: pad(trick ? 'Right stick' : 'Left stick'), detail: 'Throw at takeoff or within 0.30 s. Left or right spins, up or down flips, diagonal corks. Release to finish.' }
-      if (row.name === 'Grabs') return { ...row, detail: `Pick with the ${trick ? 'left' : 'right'} stick. ${row.detail}` }
-      if (row.name === 'Boxes and rails' && trick) return { ...row, binding: pad('Left balance · Right trick'), detail: 'Use the left stick to balance. Hold the right stick sideways as you pop for a switch-up.' }
+      if (row.name === 'Spins and flips') return { ...row, binding: trick ? pad('Right stick') : row.binding, detail: `${trick ? 'Aim the right stick' : 'Crouch and hold a direction'} at the lip. Left or right spins, up or down flips, and a diagonal corks. How far you push sets the rotation speed for the jump.` }
+      if (row.name === 'Grabs' && mode === 'pad') return { ...row, detail: `Pick with the ${trick ? 'left' : 'right'} stick. ${row.detail}` }
+      if (row.name === 'Boxes and rails' && trick) return { ...row, binding: pad('Left balance · Right trick'), detail: 'Use the left stick to balance. Hold the right stick sideways at the pop to spin on, switch up, or spin off.' }
       if (layout !== 'bumper') return row
       if (row.name === 'Camera and map') return { ...row, binding: pad('Y / △ · D-pad ↓') }
       if (row.name === 'Crouch and pop' || row.name === 'Rollers and jumps') return { ...row, binding: pad('LB / L1 or A / ×') }
       return row
     }
-    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram(layout) : mode === 'keys' ? keyboardDiagram(keys) : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + shownGroups.map(([title, rows]) => `
+    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram(layout, Boolean(gear)) : mode === 'keys' ? keyboardDiagram(keys) : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + shownGroups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>
-        <dl>${rows.map(adapt).map(({ name, binding, detail }) => `
+        <dl>${rows.filter((row) => !gear || title !== 'Terrain park' || !['Spins and flips', 'Air posture', 'Boxes and rails'].includes(row.name)).map(adapt).map(({ name, binding, detail }) => `
           <div class="control-row">
             <dt>${name}<kbd class="key-fixed">${mode === 'keys' ? swapKeyText(binding.keys, keys) : binding[mode]}</kbd></dt>
             <dd>${mode === 'touch' && name === 'Grabs' ? 'In the air, L grabs with the left hand (mute, up nose, down Japan) and R with the right (safety, up critical, down tail; on a board a stalefish and an indy). Your thumb on the gap between them is both hands: truck driver. Slide straight off Jump onto a grab.' : typeof detail === 'string' ? detail : detail[mode]}</dd>

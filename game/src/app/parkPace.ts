@@ -141,6 +141,7 @@ export function createParkPace() {
     },
     reset() {
       flight = null
+      sideHit = null
       wasOnSnow = true
       landing = null
       cue = null
@@ -194,7 +195,7 @@ export function createParkPace() {
         }
       }
       if (sideHit && (onSnow || skier.crashed > 0 || skier.time - sideHit.at > 2.5)) sideHit = null
-      if (sideHit) steerOntoRail(skier, sideHit.rail, lineUp)
+      if (sideHit) steerOntoRail(skier, sideHit.rail, dt, lineUp)
       wasOnSnow = onSnow
       cue = stepParkPace(skier, input, features, rails, dt, strength) ?? (onSnow ? paceCue(skier, features) : null)
     },
@@ -232,14 +233,18 @@ function keepAirInPipe(skier: SkiState, pipe: PlacedFeature): void {
 const SIDE_HIT_REACH = 6
 /** The most the side-hit assist moves you sideways, m/s. */
 const SIDE_HIT_MAX = 4
+/** Maximum lateral correction, m/s². */
+const SIDE_HIT_ACCEL = 5
+/** Correct only near misses, measured across the rail at the predicted touchdown, m. */
+const SIDE_HIT_MISS = 2.2
 
 /**
  * In the air off a rail side hit (Stu, 2026-12-02: miss the start of the long
- * rail and get back on it): set the speed across the rail so the rider comes
- * over the rail just as they drop to its height, where the rail catches them.
+ * rail and get back on it): ease small corrections into a line the rider is already
+ * setting on approach. Keep a line headed away from the rail or outside its reach.
  */
-export function steerOntoRail(skier: SkiState, rail: Rail, strength = 1): void {
-  const here = nearestRail([rail], skier.x, skier.z, 50)
+export function steerOntoRail(skier: SkiState, rail: Rail, dt: number, strength = 1): void {
+  const here = nearestRail([rail], skier.x, skier.z, SIDE_HIT_REACH)
   if (!here) return
   const { tangent } = here
   const th = Math.hypot(tangent.x, tangent.z) || 1
@@ -251,7 +256,7 @@ export function steerOntoRail(skier: SkiState, rail: Rail, strength = 1): void {
   let t = 0
   for (; t < 2.5; t += 1 / 60) {
     const y = skier.y + skier.vy * t - 0.5 * 9.81 * t * t
-    const top = here.top + grade * vAlong * t + 0.15
+    const top = here.top + grade * vAlong * t
     if (skier.vy - 9.81 * t < 0 && y <= top) break
   }
   if (t >= 2.5 || t < 1 / 30) return
@@ -262,7 +267,9 @@ export function steerOntoRail(skier: SkiState, rail: Rail, strength = 1): void {
   const offsetRight = (skier.x - point.x) * rightX + (skier.z - point.z) * rightZ
   const want = Math.max(-SIDE_HIT_MAX, Math.min(SIDE_HIT_MAX, -offsetRight / t))
   const now = skier.vx * rightX + skier.vz * rightZ
-  const change = (want - now) * strength
+  if (now * offsetRight >= 0 || Math.abs(offsetRight + now * t) > SIDE_HIT_MISS) return
+  const maxChange = SIDE_HIT_ACCEL * dt
+  const change = Math.max(-maxChange, Math.min(maxChange, want - now)) * strength
   skier.vx += rightX * change
   skier.vz += rightZ * change
 }

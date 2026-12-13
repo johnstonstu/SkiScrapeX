@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIXED_DT, createSkiState, createSteadySlope, stepSkier, type SkiInput } from '../src/sim'
-import { RAIL_FEEL, captureRail, enterRail, stepRail } from '../src/sim/freestyle'
+import { RAIL_FEEL, captureRail, enterRail, railCatchAt, stepRail, tryCaptureRail } from '../src/sim/freestyle'
 import { railLength, type Rail } from '../src/sim/rails'
 import { createTwoStick } from '../src/player/twoStick'
 import { buildParkOverlay, FEATURES, footprintOf, type PlacedFeature } from '../src/world/park'
@@ -84,6 +84,44 @@ const ENTRIES: [number, number][] = [
 ]
 
 describe('rail entries', () => {
+  const flatRail: Rail = { id: 'flat', kind: 'rail', width: 0.08, points: [{ x: 200, y: 1, z: 100 }, { x: 200, y: 1, z: 110 }] }
+
+  it('keeps position, velocity and heading continuous as an air meets a rail', () => {
+    const slope = createSteadySlope(0, { width: 400, depth: 300 })
+    const state = createSkiState({ x: 199.65, z: 103, heading: 0.25 })
+    Object.assign(state, { y: 1.08, vx: -1.2, vy: -1, vz: 8, grounded: false })
+    const input = { steer: 0, brake: 0, tuck: false }
+    const env = { rails: [flatRail] }
+    stepSkier(state, input, slope.sampleTerrain, FIXED_DT, env)
+    expect(state.rail?.style).toBe('5050')
+    expect(state.heading).toBeCloseTo(0.25, 6)
+    expect(state.vx).toBeCloseTo(-1.2, 2)
+    expect(state.vy).toBeLessThan(-1)
+    expect(state.x).toBeCloseTo(199.65 + state.vx * FIXED_DT, 6)
+    expect(state.y).toBeCloseTo(1.08 + state.vy * FIXED_DT, 6)
+    expect(state.z).toBeCloseTo(103 + state.vz * FIXED_DT, 6)
+
+    for (let i = 0; i < 80; i++) stepSkier(state, input, slope.sampleTerrain, FIXED_DT, env)
+    expect(state.rail).not.toBeNull()
+    expect(state.heading).toBeCloseTo(0, 2)
+    expect(state.x).toBeCloseTo(200, 2)
+    expect(state.y).toBeCloseTo(1, 2)
+    expect(state.vx).toBeCloseTo(0, 1)
+  })
+
+  it('needs a line that meets the rail, including from the far end', () => {
+    const edge = { x: 199.28, y: 1.02, z: 103 }
+    const inward = { x: 3, y: -1, z: 8 }
+    const outward = { ...inward, x: -3 }
+    expect(tryCaptureRail([flatRail], edge, inward, 0)).not.toBeNull()
+    expect(railCatchAt([flatRail], edge, inward)).not.toBeNull()
+    expect(tryCaptureRail([flatRail], edge, outward, 0)).toBeNull()
+    expect(railCatchAt([flatRail], edge, outward)).toBeNull()
+    expect(tryCaptureRail([flatRail], { x: 200, y: 1.4, z: 103 }, inward, 0)).toBeNull()
+    expect(tryCaptureRail([flatRail], { x: 200, y: 1.02, z: 99.8 }, inward, 0)).toBeNull()
+    expect(tryCaptureRail([flatRail], { x: 200, y: 1.02, z: 109.9 }, { ...inward, z: -8 }, Math.PI)?.vs).toBeLessThan(0)
+  })
+
   it('slides onto the rail from where you met it instead of snapping to its middle', () => {
     for (const feel of ['arcade', 'sim'] as Feel[])
       for (const [offset, angle] of ENTRIES) {

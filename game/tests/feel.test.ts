@@ -26,15 +26,15 @@ describe('feel: the regular controls ride arcade, steer + body the simulated bas
     expect(hop('arcade')).toBeGreaterThan(hop('sim') * 1.4)
   })
 
-  it('arcade air answers sooner from a standing start', () => {
+  it('a fresh airborne push only rotates the experimental sim controls', () => {
     const spun = (feel: FeelName) => {
       const air = newAir(0)
       air.timeToLand = 5
       for (let t = 0; t < 0.3; t += FIXED_DT) stepRotation(air, { steer: 1, pitch: 0, grab: false, feel: FEEL[feel] }, FIXED_DT, false)
       return air.spin
     }
-    // Since 0.9.86 the arcade push eases in over its first 0.1 s (a spin winds up rather than switching on).
-    expect(spun('arcade')).toBeGreaterThan(spun('sim') * 1.15)
+    expect(spun('arcade')).toBe(0)
+    expect(spun('sim')).toBeGreaterThan(0.5)
   })
 
   it('arcade forgives a landing the sim calls a crash, and a sketchy one costs less speed', () => {

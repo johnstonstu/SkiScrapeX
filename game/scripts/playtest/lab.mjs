@@ -62,7 +62,7 @@ try {
       const lip = (s.x - f.lip.x) * f.dirX + (s.z - f.lip.z) * f.dirZ
       const down = !s.air && lip > -10 && lip < -0.6
       window.testPad.buttons[4] = { pressed: down, value: Number(down) }
-      window.testPad.axes[2] = lip > -6 && (!s.air || Math.abs(s.air.spin) < 4.65) ? 1 : 0
+      window.testPad.axes[2] = s.air ? -1 : lip > -6 ? 0.7 : 0
       if (s.jumpHeld) window.loadedWithBumper = true
       if (s.air) window.thrown = Math.max(window.thrown ?? 0, Math.abs(s.air.spin))
       if (!window.thrown || s.air) requestAnimationFrame(ride)
@@ -74,11 +74,12 @@ try {
     ride()
   })
   await page.waitForFunction(() => window.touchdown, null, { timeout: 90000 })
-  assert.ok(await page.evaluate(() => window.loadedWithBumper && window.thrown > 3))
+  assert.ok(await page.evaluate(() => window.loadedWithBumper && window.thrown > 6 && window.thrown < 6.5))
   await pause()
   const report = await page.locator('.lab-history').innerText()
   assert.match(report, /XL gap jump/)
   assert.match(report, /Bumper pop/)
+  assert.match(report, /360 · (perfect|clean)/)
   assert.equal(await page.locator('#lab-pin').innerText(), 'Unpin approach')
   await page.locator('#lab-pin').click()
   assert.equal(await page.locator('#lab-pin').innerText(), 'Pin approach')
@@ -97,6 +98,33 @@ try {
   await button(10, true)
   await page.waitForFunction(() => Math.abs(window.__game.skier.z - window.runIn[1]) < 0.01)
   await button(10, false)
+  // Take the same bumper layout onto the flat rail. A late right-stick push
+  // must leave a straight catch, with no airborne switch-up credited.
+  await pause()
+  await page.locator('[data-drill="rail"]').click()
+  await page.locator('#freestyle-lab').waitFor({ state: 'hidden' })
+  await page.evaluate(() => {
+    const g = window.__game
+    const f = g.stage.features().find((feature) => feature.spec.label === 'Flat rail')
+    const previous = g.skier.trick?.seq
+    const ride = () => {
+      const s = g.skier
+      const distance = (f.x - s.x) * f.dirX + (f.z - s.z) * f.dirZ
+      const load = !s.air && !s.rail && distance < 7 && distance > 2.5
+      window.testPad.buttons[4] = { pressed: load, value: Number(load) }
+      window.testPad.axes[2] = s.air && distance > 0 ? 1 : 0
+      if (s.air && distance > 0) window.lateThrow = true
+      if (s.rail) window.entryStyle ??= s.rail.style
+      if (s.trick && s.trick.seq !== previous) window.railResult = s.trick
+      else if (distance < -30 || s.crashed) window.railResult = { missed: true }
+      else requestAnimationFrame(ride)
+    }
+    ride()
+  })
+  await page.waitForFunction(() => window.railResult, null, { timeout: 90000 })
+  const rail = await page.evaluate(() => ({ late: window.lateThrow, style: window.entryStyle, result: window.railResult }))
+  assert.ok(rail.late && rail.style === '5050' && rail.result.kind === 'rail' && rail.result.railMetres >= 7 && !rail.result.slipped, JSON.stringify(rail))
+  console.log('Straight rail catch', rail.result.railMetres, 'm')
   assert.deepEqual(errors, [])
   console.log(report, '\nLab, pad input and pinned retry passed.')
 } finally {

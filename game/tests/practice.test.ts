@@ -27,8 +27,8 @@ describe('freestyle drills on the demo terrain', () => {
         input.grab = id === 'kickerM' && Boolean(s.air && s.air.time > 0.08 && s.air.timeToLand > 0.16)
         input.grabKind = 'mute'
         if (id === 'kickerL' || id === 'kickerXL') {
-          const target = id === 'kickerL' ? 90 : 270
-          input.trick!.x = distance < 4 && Math.abs(s.air?.spin ?? 0) * 180 / Math.PI < target ? 1 : 0
+          const throwAtLip = id === 'kickerL' ? 0.42 : 0.65
+          input.trick!.x = distance < 4 && !s.air ? throwAtLip : 0
         }
         stepSkier(s, input, slope.sampleTerrain, FIXED_DT, env)
         pace.step(s, input, park.features, park.rails, FIXED_DT, 1)

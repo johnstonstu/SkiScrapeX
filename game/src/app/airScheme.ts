@@ -2,15 +2,15 @@
  * Air control schemes for the regular controls, to ride one after another (Stu, 2026-12-09: "the end of
  * each run on the menu, choose a different control scheme ... just for the test previews").
  *
- * - `classic`: 0.9.86 as it was. A direction held in the crouch winds up a spin by how long it is held;
- *   back or forward flips only when pushed after the crouch began, and needs a fresh push in the air.
+ * - `classic`: a direction held in the crouch winds up a spin by how long it is held;
+ *   back or forward flips only when pushed after the crouch begins.
  * - `hold` ("Hold through"): crouched at a lip, the stick as it stands is the trick, and how far it is
- *   pushed sets the speed for the whole air. Held on it keeps turning at that speed; let go, it finishes
- *   the turn it is in. New rotations must begin within 0.30 s of takeoff. On a controller the right
- *   stick picks the grab.
+ *   pushed sets its spin speed. On a controller the right stick picks the grab.
  * - `trick` ("Trick stick"): the same rules on the right stick, which needs no crouch. The left stick only
  *   ever steers, tucks and brakes, and in the air picks the grab. Controller only; keys and touch ride `hold`.
  * - `bumper` ("Bumper pop"): `trick` with an extra pop button on LB / L1. Y / △ cycles the camera.
+ * All four set the rotation at takeoff. In flight the left stick's vertical axis adjusts rotation
+ * speed slightly, except while that axis is being used to pick a grab.
  *
  * The picker shows in test builds (`VITE_TEST_BUILD=1`) and on the local dev server, where a link can also
  * name a scheme (`?air=hold`). The live game shows no picker and ignores the link (main.ts; Stu, 2026-12-12).
@@ -35,10 +35,11 @@ export interface AirSchemeInfo {
   how: string[]
 }
 
+const AIR_POSTURE = 'In flight, left stick up tucks for a slightly faster rotation, down extends for a slightly slower rotation, and center gives your normal rate.'
 const TRICK_HOW = [
-  'The left stick steers, tucks and brakes. The right stick spins and flips, even when you ride off the lip standing tall.',
-  'How far you push the right stick sets the spin speed. Keep holding to keep turning, or let go to finish the turn you are in.',
-  'Start spins, flips and corks at the lip or within 0.30 s of takeoff. A flip also needs enough airtime for a full turn.',
+  'At the lip, push the right stick sideways to spin, forward or back to flip, or diagonally to cork. You can do this while standing tall.',
+  'How far you push at the lip sets the spin speed. The rotation carries through the jump after you release the stick.',
+  AIR_POSTURE,
   'Grab with either trigger. Left stick up or down changes the grab.',
   'Keys and touch use B · Hold through.',
 ]
@@ -49,8 +50,9 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     name: 'A · Current',
     short: 'Wind up by timing',
     how: [
-      'Spin: hold a direction in the crouch. How long you hold it sets how hard it throws.',
-      'Flip: push back or forward after you crouch. Held from before the crouch it does nothing, and in the air it needs a fresh push.',
+      'Spin: hold a direction in the crouch. How long you hold it sets how hard it throws at the lip.',
+      'Flip: start the crouch, then push back or forward and hold through takeoff. Wind up a spin and flip together to cork.',
+      AIR_POSTURE,
       'Grab: a trigger, with the left stick up or down to pick which.',
     ],
   },
@@ -60,8 +62,8 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     short: 'The stick at the lip is the trick',
     how: [
       'Crouch, and whatever the left stick is doing as you leave the lip is the trick: sideways spins, back is a backflip, forward a front flip, a corner corks.',
-      'The spin speed is set at the lip by how far the stick is pushed, and stays. In the air you only choose when it stops: keep holding to keep turning, let go and it finishes the turn it is in.',
-      'Start spins, flips and corks at the lip or within 0.30 s of takeoff. A flip also needs enough airtime for a full turn.',
+      'How far you push at the lip sets the spin speed. The rotation carries through the jump after you release the stick.',
+      AIR_POSTURE,
       'Near a park jump, holding back can set up a backflip without crouching.',
       'Grab: a trigger. The right stick up or down picks which, and moving it changes the grab.',
     ],

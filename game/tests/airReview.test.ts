@@ -39,6 +39,11 @@ describe('throwFlip', () => {
 describe('cork from both sticks together (regular controls)', () => {
   const run = (steps: Array<{ t: number; steer: number; pitch: number }>, total: number) => {
     const air = newAir(0)
+    const lip = steps[0]
+    if (lip.steer) {
+      air.spinRate = lip.steer * 6
+      air.lipCork = lip.pitch
+    } else air.flipThrow = lip.pitch
     for (let t = 0; t < total; t += DT) {
       const last = [...steps].reverse().find((x) => t >= x.t)
       stepRotation(air, { steer: last?.steer ?? 0, pitch: last?.pitch ?? 0, ...ARC }, DT, false)
@@ -57,6 +62,7 @@ describe('cork from both sticks together (regular controls)', () => {
   })
   it('steer added once the flip is well under way stays a flip', () => {
     const air = newAir(0)
+    air.flipThrow = -1
     let t = 0
     while (Math.abs(air.flipRate) < FREESTYLE.corkFlipRate * 1.3 && t < 2) {
       stepRotation(air, { steer: 0, pitch: -1, ...ARC }, DT, false)
@@ -70,7 +76,7 @@ describe('cork from both sticks together (regular controls)', () => {
 })
 
 describe('follow-through of a thrown spin (regular controls)', () => {
-  const thrown = (): AirState => ({ ...newAir(0), spinRate: 5, spinThrown: true, timeToLand: 1.2 })
+  const thrown = (): AirState => ({ ...newAir(0), spinRate: 5, timeToLand: 1.2 })
   const final = (hold: number) => {
     const air = thrown()
     for (let t = 0; air.timeToLand > 0 && t < 3; t += DT) {
@@ -82,11 +88,10 @@ describe('follow-through of a thrown spin (regular controls)', () => {
     const none = final(0)
     const held = final(0.1)
     expect(held.spin).toBeCloseTo(none.spin, 3)
-    expect(held.spinDriven).toBeFalsy()
   })
-  it('held for 0.6 s it drives the spin', () => {
+  it('held for 0.6 s it cannot add another half turn', () => {
     const air = final(0.6)
-    expect(air.spinDriven).toBe(true)
+    expect(air.spin).toBeCloseTo(final(0).spin, 6)
   })
   it('held on past the follow-through and let go, it never ends on fewer turns than letting go at the lip', () => {
     const none = final(0)

@@ -6,8 +6,7 @@ import { snapLipSpeed } from '../src/app/parkPace'
 
 /**
  * The test air schemes on the regular controls (`SkiInput.airScheme: 'hold'`, with or without a trick
- * stick of its own): the stick as it stands at the lip is the trick, held on it keeps turning, let go it
- * finishes. Ridden over each kicker at its intended speed, as tests/airReview.test.ts rides the classic one.
+ * stick of its own): the stick as it stands at the lip is the trick, independent of release timing. Ridden over each kicker at its intended speed, as tests/airReview.test.ts rides the classic one.
  */
 const deg = (r: number) => (r * 180) / Math.PI
 const FRAME = 1 / 60
@@ -148,21 +147,20 @@ describe('hold through: back held into the lip is a backflip', () => {
   it('prints', () => console.log(lines.join('\n')))
 })
 
-describe('hold through: a direction held into the lip is a spin, by how long it is held', () => {
+describe('hold through: the lip sets the spin', () => {
   const lines: string[] = []
   for (const [label, spec] of KICKERS) {
     const runs = [0.02, 0.3, 0.6, 1, 9].map((hold) => ride(spec, (c) => ({ jump: crouch(c), steer: (c.air === 0 && c.tLip < 0.3) || (c.air > 0 && c.air < hold) ? 1 : 0 })))
     runs.forEach((r, i) => lines.push(row(`${label} right, held ${[0.02, 0.3, 0.6, 1, 9][i]} s of air`, r)))
-    it(`${label}: every hold lands on a half turn, more hold never less spin, and the run-in stays straight`, () => {
-      let last = 0
+    it(`${label}: every release time yields the same spin, and the run-in stays straight`, () => {
+      const initial = runs[0]
       for (const r of runs) {
         expect(r.crashed, row(label, r)).toBe(false)
         expect(['clean', 'perfect'], row(label, r)).toContain(r.grade)
-        expect(r.spin, row(label, r)).toBeGreaterThanOrEqual(last - 5)
+        expect(r.spinRates).toEqual(initial.spinRates)
         expect(Math.abs(r.drift), row(label, r)).toBeLessThan(1)
-        last = r.spin
       }
-      expect(Math.abs(runs[0].spin - 180), row(label, runs[0])).toBeLessThan(15)
+      expect(Math.abs(initial.spin - Math.round(initial.spin / 180) * 180), row(label, runs[0])).toBeLessThan(15)
       expect(runs[4].spin, row(label, runs[4])).toBeGreaterThanOrEqual(label === 'S' ? 175 : 345)
     })
   }
@@ -228,10 +226,10 @@ describe('hold through: the rate is set at the throw', () => {
     const s = steady(r.flipRates)
     expect(s.share).toBeGreaterThan(0.45)
   })
-  it('back pushed just after the lip (inside the window the trick is set in) still flips when a whole one fits', () => {
+  it('back pushed just after the lip cannot add a flip', () => {
     const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.air > 0.1 && c.air < 0.4 ? -1 : 0 }))
     expect(r.crashed).toBe(false)
-    expect(Math.abs(r.flip + 360)).toBeLessThan(20)
+    expect(Math.abs(r.flip)).toBeLessThan(1)
   })
   it('back pushed once the window has closed does nothing, though a whole flip would still fit (Stu, 2026-12-09)', () => {
     const r = ride(FEATURES.kickerXL, (c) => ({ jump: crouch(c), pitch: c.air > 0.45 && c.air < 0.8 ? -1 : 0 }))
@@ -267,6 +265,13 @@ describe('trick stick: the right stick alone spins and flips', () => {
     expect(r.crashed).toBe(false)
     expect(Math.abs(r.flip + 360)).toBeLessThan(20)
     expect(r.name).toMatch(/Backflip/)
+  })
+  it('a fresh right-stick input on the first airborne frame cannot initiate any rotation', () => {
+    for (const [x, y] of [[1, 0], [0, -1], [-1, 1]]) {
+      const r = ride(xl, (c) => ({ jump: crouch(c), trick: c.air ? { x, y } : { x: 0, y: 0 } }))
+      expect([r.spin, r.flip]).toEqual([0, 0])
+      expect(r.name).not.toMatch(/Cork/)
+    }
   })
   it('the steering stick held over or back through the air does nothing', () => {
     const r = ride(xl, (c) => ({ jump: crouch(c), steer: c.air > 0 ? 1 : 0, pitch: c.air > 0 ? -1 : 0, trick: { x: 0, y: 0 } }))

@@ -17,6 +17,10 @@ const offStop = (angle: number, unit = HALF) => Math.abs(angle - Math.round(angl
 function fly(seconds: number, sticks: (t: number, air: AirState) => { steer?: number; pitch?: number; grab?: boolean; grabKind?: SkiInput['grabKind'] }, start?: (air: AirState) => void) {
   const air = newAir(0)
   air.timeToLand = seconds
+  // Seed the throw on the ground. Later samples are airborne attempts to redirect it.
+  const lip = sticks(0, air)
+  if (lip.steer) air.spinRate = air.spinCruise = lip.steer * 6
+  if (lip.pitch) air.flipThrow = lip.pitch
   start?.(air)
   const spinRates: number[] = []
   const flipRates: number[] = []
@@ -50,7 +54,7 @@ describe('rotation with momentum (regular controls)', () => {
     // Push, push against it (which does nothing since the trick is set at the lip), let go: no single step
     // changes the rate by more than a hard brake would (the old landing assist set it outright, up to 1,000 rad/s² in one step).
     const r = fly(2, (t) => ({ steer: t < 0.3 ? 1 : t < 0.5 ? -1 : 0 }))
-    expect(r.jerk).toBeLessThan(2 * FREESTYLE.spinCheck + 1)
+    expect(r.jerk).toBeLessThan(2 * FREESTYLE.holdSpinSettle + 1)
     expect(offStop(r.air.spin)).toBeLessThan(1e-3)
   })
 
@@ -64,7 +68,7 @@ describe('rotation with momentum (regular controls)', () => {
     expect(throwSpin(FREESTYLE.windupFull * FREESTYLE.windupMinShare * 0.5)).toBe(0)
   })
 
-  it('the stick held the whole air spins more the longer the air, and always lands on a stop', () => {
+  it('the same takeoff spins more the longer the air, and always lands on a stop', () => {
     let last = 0
     for (const seconds of [0.8, 1.2, 1.6, 2.0, 2.6]) {
       const r = fly(seconds, () => ({ steer: 1 }))
@@ -77,12 +81,12 @@ describe('rotation with momentum (regular controls)', () => {
     expect(last).toBeGreaterThanOrEqual(3)
   })
 
-  it('set at the lip: a spin or a flip asked for after the window does not start', () => {
-    const spin = fly(1.8, (t) => ({ steer: t > FREESTYLE.lipSet + 0.1 ? 1 : 0 }))
+  it('set at the lip: a spin or a flip asked for after takeoff does not start', () => {
+    const spin = fly(1.8, (t) => ({ steer: t > 0 ? 1 : 0 }))
     expect(Math.abs(spin.air.spin)).toBeLessThan(1e-6)
-    const flip = fly(2.4, (t) => ({ pitch: t > FREESTYLE.lipSet + 0.1 ? -1 : 0 }))
+    const flip = fly(2.4, (t) => ({ pitch: t > 0 ? -1 : 0 }))
     expect(Math.abs(flip.air.flip)).toBeLessThan(1e-6)
-    // Inside the window both still start from the stick alone.
+    // At takeoff both still start from the stick alone.
     expect(fly(1.8, () => ({ steer: 1 })).air.spin).toBeGreaterThan(HALF * 0.99)
     expect(fly(2.4, () => ({ pitch: -1 })).air.flip).toBeLessThan(-2 * Math.PI * 0.99)
   })
@@ -101,16 +105,16 @@ describe('rotation with momentum (regular controls)', () => {
 
   it('set at the lip: a spin that has stopped does not start again, either way round', () => {
     for (const again of [1, -1]) {
-      const r = fly(2.4, (t) => ({ steer: t < 0.25 ? 1 : t > 1.4 ? again : 0 }))
+      const r = fly(2.4, (t) => ({ steer: t < 0.25 ? 0.4 : t > 1.4 ? again : 0 }))
       expect(Math.round(r.air.spin / HALF)).toBe(1)
       expect(offStop(r.air.spin)).toBeLessThan(1e-3)
     }
   })
 
-  it('set at the lip: held on, a spin keeps the rate it had when the window closed (a grab does not hurry it)', () => {
+  it('set at the lip: held on, a spin keeps the launch rate (a grab does not hurry it)', () => {
     const r = fly(3, (t) => ({ steer: 1, grab: t > 0.5 }))
     const at = (t: number) => r.spinRates[Math.round(t / FIXED_DT)]
-    const set = at(FREESTYLE.lipSet + 0.02)
+    const set = at(0.02)
     for (const t of [0.5, 0.8, 1.2, 1.6]) expect(at(t)).toBeLessThan(set + 0.05)
     expect(r.air.spin).toBeGreaterThan(HALF * 2.99)
   })
@@ -118,7 +122,7 @@ describe('rotation with momentum (regular controls)', () => {
   it('the stick against a spin does nothing: it comes to rest on the stop it was going to and stays there', () => {
     const r = fly(1.8, (t, air) => ({ steer: air.spin < (200 * Math.PI) / 180 && t < 0.9 ? 1 : -1 }))
     expect(offStop(r.air.spin)).toBeLessThan(1e-3)
-    expect(Math.round(r.air.spin / HALF)).toBe(2)
+    expect(r.spinRates).toEqual(fly(1.8, () => ({ steer: 1 })).spinRates)
     expect(r.reversals).toBe(0)
   })
 
@@ -127,6 +131,32 @@ describe('rotation with momentum (regular controls)', () => {
     expect(offStop(r.air.flip, 2 * Math.PI)).toBeLessThan(1e-3)
     expect(Math.round(r.air.flip / (2 * Math.PI))).toBe(-1)
     expect(r.reversals).toBe(0)
+  })
+
+  it.each([true, false])('tucking and extending trim an existing spin smoothly and never start one, assist %s', (assist) => {
+    function ride(rate: number, posture: number) {
+      const a = newAir(0)
+      a.timeToLand = 1.75
+      a.spinRate = a.spinCruise = rate
+      const rates = []
+      while (a.timeToLand > 0) {
+        stepRotation(a, { steer: -1, pitch: 1, grab: false, posture, feel: ARCADE }, FIXED_DT, assist)
+        rates.push(a.spinRate)
+      }
+      return { spin: a.spin, rates }
+    }
+    for (const direction of [-1, 1]) {
+      const neutral = ride(direction * 5, 0)
+      for (const pose of [-1, 1]) {
+        const adjusted = ride(direction * 5, pose)
+        const delta = (adjusted.spin - neutral.spin) * direction * pose
+        expect(delta).toBeGreaterThan(0.05)
+        expect(delta).toBeLessThan(0.21)
+        expect(adjusted.rates.every((v) => v * direction >= 0 && Math.abs(v) <= 5 * 1.045)).toBe(true)
+        expect(Math.abs(adjusted.rates[0] - neutral.rates[0])).toBeLessThan(0.02)
+        expect(ride(0, pose).spin).toBe(0)
+      }
+    }
   })
 
   it('a change of grabs is named and scores the change', () => {

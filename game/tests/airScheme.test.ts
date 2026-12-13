@@ -37,7 +37,9 @@ describe('air control schemes (test builds)', () => {
   it('every scheme says how to ride it', () => {
     expect(AIR_SCHEMES.map((x) => x.id)).toEqual(['classic', 'hold', 'trick', 'bumper'])
     for (const scheme of AIR_SCHEMES) expect(scheme.how.length).toBeGreaterThan(1)
-    for (const scheme of AIR_SCHEMES.slice(1)) expect(scheme.how.join(' ')).toContain('within 0.30 s of takeoff')
+    expect(AIR_SCHEMES[0].how.join(' ')).toContain('How long you hold it sets how hard it throws at the lip')
+    for (const scheme of AIR_SCHEMES) expect(scheme.how.join(' ')).toContain('tucks for a slightly faster rotation')
+    for (const scheme of AIR_SCHEMES.slice(1)) expect(scheme.how.join(' ')).toContain('How far you push at the lip sets the spin speed')
   })
   it('falls back only for a scheme that needs a right stick', () => {
     expect(effectiveAirScheme('bumper', false)).toBe('hold')

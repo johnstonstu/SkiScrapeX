@@ -36,6 +36,8 @@ interface Plan {
   lean?: number
   /** Off the rail, steer toward forward in the air as a player trying to face down the hill again. */
   airSteer?: boolean
+  /** Trick input first pressed in the air after the pop. */
+  lateDir?: number
   channel?: 'body' | 'trick'
   steerScale?: number
 }
@@ -113,6 +115,8 @@ function ride(plan: Plan): Ride {
           else input.steer = plan.on.dir
         }
       }
+    } else if (plan.lateDir && input.trick && s.air?.rail?.kind === 'pop') {
+      input.trick.x = plan.lateDir
     } else if (plan.airSteer && catches.length && !s.grounded) {
       const off = wrap(Math.atan2(-s.vx, s.vz) - s.heading)
       input.steer = Math.abs(off) > 0.15 ? Math.sign(off) : 0
@@ -207,6 +211,13 @@ describe('leaving a rail', () => {
 })
 
 describe('popping on a rail', () => {
+  it('keeps a straight pop straight when the trick stick is first pressed in the air', () => {
+    const r = ride({ id: 'rail', channel: 'trick', lateDir: 1, pops: [{ at: 3, dir: 0, wind: 0.08 }] })
+    expect(r.catches.map((c) => c.offset)).toEqual([0, 0])
+    expect(r.popYaw).toBeLessThan(2)
+    expect(r.trick?.name).toBe('50-50 Rail')
+  })
+
   it('keeps its heading and plain ride score when a strong balance input carries through a hop', () => {
     for (const channel of [undefined, 'body', 'trick'] as const) {
       const plain = ride({ id: 'rail', channel, pops: [{ at: 3, dir: 0, wind: 0.08, balance: 0 }] })

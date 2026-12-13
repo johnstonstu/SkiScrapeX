@@ -1975,7 +1975,7 @@
   },
   {
    "name": "park-tricks-skis",
-   "about": "The demo park's XL gap jump on the regular controls (keyboard), skis: a wound-up 360, the same popped a beat early, a tuck into the jump, a change of grabs, a back flip and right held the whole air, each from 25 m up the run-in (park-tricks.js).",
+   "about": "The demo park's XL gap jump on the regular controls (keyboard), skis: a wound-up 360, the same popped a beat early, a tuck into the jump, a change of grabs, a backflip wound before the lip and a straight air with right pressed only after takeoff, each from 25 m up the run-in (park-tricks.js).",
    "query": "?demo",
    "seconds": 36,
    "init": "park-tricks.js",
@@ -1984,7 +1984,7 @@
   },
   {
    "name": "park-tricks-board",
-   "about": "The demo park's XL gap jump on the regular controls (keyboard), on a snowboard: a wound-up 360, the same popped a beat early, a tuck into the jump, a change of grabs, a back flip and right held the whole air, each from 25 m up the run-in (park-tricks.js).",
+   "about": "The demo park's XL gap jump on the regular controls (keyboard), on a snowboard: a wound-up 360, the same popped a beat early, a tuck into the jump, a change of grabs, a backflip wound before the lip and a straight air with right pressed only after takeoff, each from 25 m up the run-in (park-tricks.js).",
    "query": "?demo",
    "seconds": 36,
    "storage": {

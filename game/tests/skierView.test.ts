@@ -102,10 +102,16 @@ it('rolls the snowboard across both edges and lifts its nose at takeoff', () => 
 
   state.grounded = false
   state.air = {
-    time: 0.05, spin: 0, spinRate: 0, flip: 0, flipRate: 0, grab: null,
+    time: 0, spin: 0, spinRate: 0, flip: 0, flipRate: 0, grab: null,
     grabTime: 0, timeToLand: 0.5, predictedFrom: 0, cork: 0, corkTime: 0,
   }
   view.update(state, idle, null)
+  expect(board.rotation.x).toBeLessThan(0)
+  expect(board.rotation.x).toBeGreaterThan(-0.12)
+  for (let frame = 0; frame < 4; frame++) {
+    state.air.time += 1 / 60
+    view.update(state, idle, null)
+  }
   expect(board.rotation.x).toBeLessThan(-0.15)
   state.air.time = 0.3
   state.air.grab = 'nose'

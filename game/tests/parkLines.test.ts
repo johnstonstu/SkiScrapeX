@@ -275,7 +275,7 @@ describe.skipIf(!hasData)('Apex park lines', () => {
     expect(along(bus) / axisLength).toBeLessThan(0.85)
   }, 60000)
 
-  it('puts riders who take the side hit back on the long rail', () => {
+  it('catches side hits aimed at the long rail while parallel approaches miss it safely', () => {
     const claim = sites.find((s) => s.name === 'Claim Jumper')!
     const overlay = buildParkOverlay(placeFeatures(claim, claim.layout, world.grid.heightAt), world.grid.sampleTerrain, world.grid.heightAt)
     const hit = overlay.features.find((f) => f.companion)!
@@ -284,6 +284,7 @@ describe.skipIf(!hasData)('Apex park lines', () => {
     const env: SkiEnv = { rails: overlay.rails, sampleSurface: () => SURFACES.park }
     for (const speed of [7, 10, 13]) {
       for (const [dirX, dirZ] of [[hit.dirX, hit.dirZ], [rail.dirX, rail.dirZ]]) {
+        const aimed = dirX === hit.dirX
         const x = hit.x - dirX * 14
         const z = hit.z - dirZ * 14
         const s = createSkiState({ x, z, heading: Math.atan2(-dirX, dirZ) })
@@ -302,7 +303,7 @@ describe.skipIf(!hasData)('Apex park lines', () => {
           caught ||= Boolean(s.rail)
           crashed ||= s.crashed > 0
         }
-        expect(caught, `${speed} m/s`).toBe(true)
+        expect(caught, `${speed} m/s ${aimed ? 'aimed in' : 'parallel'}`).toBe(aimed)
         expect(crashed, `${speed} m/s`).toBe(false)
       }
     }

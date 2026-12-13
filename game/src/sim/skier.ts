@@ -458,7 +458,7 @@ export function stepSkier(
       if (wind !== 0) balanceWind = steer
     }
   }
-  trackRailWindup(state, wind, jump, released, dt)
+  if (state.grounded) trackRailWindup(state, wind, jump, released, dt)
   // Two-stick skis: a flick that swings sideways throws the spin that way (the wind-up).
   if (state.legs && released && input.legs?.throw) state.windup = clamp(input.legs.throw, -1, 1)
   if (state.rail) {
@@ -1084,7 +1084,7 @@ function stepGround(
       if (state.air) {
         if (pop && popVec) state.air.popUp = Math.max(0, popVec.y)
         state.air.quick = hop180
-        state.air.quickArmed = hop180Armed
+        state.air.quickArmed = hop180Armed && !feel.carry
         // A pop that comes down on a rail (off its take-on): a spin on, in quarter turns.
         if (pop && env.rails?.length) beginRailAir(state, 'on', null, sampleTerrain, env.rails, popVec)
         // Thrown up crouched (a take-on's lip) before letting go: the pop can still come.
@@ -1133,21 +1133,23 @@ function beginAir(state: SkiState, feel: Feel = FEEL.sim, popped = false): void 
   if (feel.carry && !state.legs && state.airHold) {
     const trick = state.lipTrick
     const thrown = holdSpinThrow(trick?.x ?? 0)
-    // Both together is a cork, by the stick in the air; straight back or forward is a flip, with no twist from the run-in.
+    // Both together is a cork, by the stick at the lip; straight back or forward is a flip, with no twist from the run-in.
     const both = trick !== undefined && Math.abs(trick.x) > 0.5 && Math.abs(trick.y) > 0.5
     const flipping = trick !== undefined && !both && Math.abs(trick.y) >= FREESTYLE.holdFlipPush && Math.abs(trick.y) >= Math.abs(trick.x)
     // The rate is set here and kept; a carve into the lip adds a little its way.
     const carried = (state.yawRate ?? 0) * FREESTYLE.carveCarry
     state.air.spinCruise = flipping || thrown === 0 ? 0 : thrown + (carried * thrown > 0 ? carried : 0)
-    state.air.spinRate = flipping ? 0 : thrown !== 0 ? state.air.spinCruise : carried
-    // Let go, it finishes the half turn it is in, as a spin driven in the air does.
-    state.air.spinDriven = thrown !== 0
+    state.air.spinRate = state.air.spinCruise
+    if (both && thrown) state.air.lipCork = Math.sign(trick.y)
     if (flipping) state.air.flipThrow = Math.sign(trick.y)
   } else if (feel.carry && !state.legs) {
     const thrown = throwSpin(state.windupHeld ?? 0)
-    state.air.spinRate = thrown + (state.yawRate ?? 0) * FREESTYLE.carveCarry
-    state.air.spinThrown = thrown !== 0
-    // A flip wound up goes with the pop (a spin wound up as well makes it a cork, by the sticks in the air).
+    state.air.spinRate = thrown === 0 ? 0 : thrown + clamp((state.yawRate ?? 0) * FREESTYLE.carveCarry, -0.5, 0.5)
+    if (thrown && throwFlip(state.flipWind ?? 0)) {
+      state.air.lipCork = Math.sign(state.flipWind!)
+      state.air.spinCruise = state.air.spinRate
+    }
+    // A flip wound up goes with the pop (a spin wound up as well makes it a cork, by the sticks at takeoff).
     const flip = thrown === 0 ? throwFlip(state.flipWind ?? 0) : 0
     if (flip !== 0) {
       if (popped) state.air.flipThrow = flip
@@ -1193,7 +1195,7 @@ function stepAir(
         state.vy += lift
         air.popUp = (air.popUp ?? 0) + lift
         air.predictedFrom = -1
-        air.flipThrow = air.flipWound
+        if (air.flipWound) air.flipThrow = air.flipWound
       }
     }
     air.coyote = undefined
@@ -1203,22 +1205,13 @@ function stepAir(
   // Re-predict the landing a few times a second for the snap assist.
   if (air.time - air.predictedFrom > 0.05 || air.time === 0) {
     if (railAir) repredictRailAir(state, air, railAir, sampleTerrain, env.rails ?? [])
-    else air.timeToLand = predictLanding(state, { x: state.vx, y: state.vy, z: state.vz }, sampleTerrain)
+    // The first estimate fixes the throw. Include the longest park gaps in that estimate.
+    else air.timeToLand = predictLanding(state, { x: state.vx, y: state.vy, z: state.vz }, sampleTerrain, feelNow.carry && air.time === 0 ? 5 : 3)
     air.predictedFrom = air.time
   }
   // Hop 180, a beat late: the direction pressed just after the pop still counts.
   if (air.quickArmed && !air.quick && air.time <= FREESTYLE.hop180Late && Math.abs(steer) > 0.3 && air.timeToLand <= FREESTYLE.hop180MaxAir) {
     air.quick = Math.sign(steer) * Math.PI
-  }
-  if (railAir && railAir.kind !== 'off' && railAir.dir === 0 && air.time <= FREESTYLE.railLate) {
-    // The same throw that works while crouched still counts just after the release.
-    const deflection = clamp(input.railSteer ?? steer, -1, 1)
-    if (railAir.balanceInput !== undefined && Math.abs(deflection) <= FREESTYLE.railThrowRest) railAir.balanceInput = 0
-    const wind = railTrickStick(input) ?? input.spin ?? railThrow(railAir.kind === 'pop' ? deflection : steer, railAir.balanceInput)
-    if (Math.abs(wind) >= FREESTYLE.railWindupSteer) {
-      railAir.dir = Math.sign(wind)
-      air.quick = railSpinTarget(railAir.rel, railAir.dir, false, railAir.catches, railAir.spinOn, railTimeLeft(air, railAir), air.spin)
-    }
   }
   // Two-stick skis: the sticks pulled apart pose the legs (Iron Cross, Spread Eagle, Daffy).
   if (state.legs) {
@@ -1232,7 +1225,7 @@ function stepAir(
   }
   const dSpin = stepRotation(
     air,
-    { steer: railAir ? 0 : spinIn, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: feelNow, hold },
+    { steer: railAir ? 0 : spinIn, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: feelNow, hold, posture: input.tuck ? 1 : -clamp(input.brake, 0, 1) },
     dt,
     env.assist ?? true,
   )
@@ -1261,7 +1254,10 @@ function stepAir(
       // skis about to drop below the top or run off the end); the last of the turn is the catch's.
       const left = (air.quick ?? 0) - air.spin
       const hit = railCatchAt(env.rails, next, velocity, railAir.kind === 'off' ? railAir.from : null)
-      if (hit && (Math.abs(left) < 0.05 || air.time >= railAir.last - dt * 1.5)) caught = captureRail(hit, velocity, state.heading + left)
+      if (hit && (Math.abs(left) < 0.05 || air.time >= railAir.last - dt * 1.5)) {
+        caught = captureRail(hit, velocity, state.heading + left)
+        caught.headingRemainder = wrapAngle((caught.headingRemainder ?? 0) - left)
+      }
     }
     if (caught) {
       enterRail(caught, next, velocity, railFeel(state, env))
@@ -1635,14 +1631,15 @@ function placeOnRail(state: SkiState): void {
   const { point, tangent } = railAt(rail.rail, rail.s)
   // Just caught, the skis are still sliding over onto the top from where they met it.
   const settle = rail.settle
+  const rate = rail.settleRate
   state.x = point.x + (settle?.x ?? 0)
   state.y = point.y + (settle?.y ?? 0)
   state.z = point.z + (settle?.z ?? 0)
-  state.vx = tangent.x * rail.vs
-  state.vy = tangent.y * rail.vs
-  state.vz = tangent.z * rail.vs
+  state.vx = tangent.x * rail.vs + (rate?.x ?? 0)
+  state.vy = tangent.y * rail.vs + (rate?.y ?? 0)
+  state.vz = tangent.z * rail.vs + (rate?.z ?? 0)
   const railHeading = Math.atan2(-tangent.x, tangent.z)
-  state.heading = wrapAngle(railHeading + rail.headingOffset)
+  state.heading = wrapAngle(railHeading + rail.headingOffset + (rail.headingRemainder ?? 0))
   state.grounded = true
 }
 
@@ -1689,8 +1686,7 @@ function stepOnRail(
   state.grounded = false
   // Short dismount air is graded as a hop so step-offs do not false-bail.
   state.air = newAir(0)
-  const balance = input.spin === undefined && railTrickStick(input) === undefined ? rail.balanceInput : undefined
-  beginRailAir(state, pop ? 'pop' : 'off', rail.rail, sampleTerrain, env.rails ?? [rail.rail], pop ? { x: 0, y: lift, z: 0 } : undefined, balance)
+  beginRailAir(state, pop ? 'pop' : 'off', rail.rail, sampleTerrain, env.rails ?? [rail.rail], pop ? { x: 0, y: lift, z: 0 } : undefined)
   state.popCharge = 0
   const ground = readSample(sampleTerrain, state.x, state.z)
   if (!ground) holdOffMap(state)
@@ -1758,7 +1754,6 @@ function beginRailAir(
   sampleTerrain: SampleTerrain,
   rails: readonly Rail[],
   pop?: Vec3,
-  balanceInput?: number,
 ): void {
   const air = state.air
   if (!air) return
@@ -1776,9 +1771,7 @@ function beginRailAir(
   const full = popped && state.spinHeld >= FREESTYLE.railWindupFull
   const rel = wrapAngle(state.heading - Math.atan2(-state.vx, state.vz))
   if (pop && near.length) {
-    // The smallest share of the pop that comes down on a rail with the air for the spin wound
-    // up (at least a quarter, for a direction pushed late), or for the stop before it. Popped
-    // too hard to stay on (carried off the end), a pop with rail left is still a switch-up.
+    // Choose the smallest share of the pop that leaves enough air to finish the wound-up spin.
     const whole = predicted
     const quarter = Math.PI / 2
     let fitted = false
@@ -1810,7 +1803,6 @@ function beginRailAir(
     full,
     rel,
     spinOn,
-    balanceInput,
     last: air.time + predicted.time,
   }
   // Paced to meet the rail as it first can (or the snow); a long spin may run on to the last moment.
@@ -1819,11 +1811,6 @@ function beginRailAir(
   air.quick = railSpinTarget(rel, dir, full, catches, spinOn, predicted.time)
   air.quickArmed = false
   air.quickRail = true
-}
-
-/** Seconds left for a rail air's spin: to the last moment a rail can catch it, or to the snow. */
-function railTimeLeft(air: AirState, railAir: RailAir): number {
-  return railAir.catches ? Math.max(0, railAir.last - air.time) : air.timeToLand
 }
 
 /** Re-predict a rail air; if it now comes down somewhere else (a rail or the snow), aim the spin at a stop that lands there. */

@@ -26,7 +26,7 @@ interface Callout {
 export const PAD_CALLOUTS: Callout[] = [
   { side: 'left', y: 34, at: [262, 64], name: ['LT', 'L2'], does: 'Left-hand grab' },
   { side: 'left', y: 84, at: [258, 96], name: ['LB', 'L1'], does: 'Camera' },
-  { side: 'left', y: 150, at: [292, 168], name: ['Left stick', 'Left stick'], does: 'Steer · ↑ tuck · ↓ brake\nIn the air: spin and flip' },
+  { side: 'left', y: 150, at: [292, 168], name: ['Left stick', 'Left stick'], does: 'Steer · ↑ tuck · ↓ brake\nSpin and flip at takeoff' },
   { side: 'left', y: 222, at: [318, 224], name: ['D-pad', 'D-pad'], does: '↑ marker · ↓ map\n← → skip songs' },
   { side: 'below', x: 352, y: 292, at: [362, 150], name: ['View', 'Share'], does: 'Runs & parks' },
   { side: 'right', y: 34, at: [498, 64], name: ['RT', 'R2'], does: 'Right-hand grab' },
@@ -73,11 +73,13 @@ function callout(c: Callout): string {
 }
 
 /** The pad drawing with every callout, as an SVG string. */
-export function padDiagram(layout: AirScheme = 'classic'): string {
+export function padDiagram(layout: AirScheme = 'classic', body = false): string {
   const labels = PAD_CALLOUTS.map((item) => {
+    if (body && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nSpin in the air' }
+    if (body && item.name[0] === 'R3 (click)') return { ...item, does: 'Music player\nRight stick · lean and flip' }
     if (layout === 'bumper' && item.name[0] === 'LB') return { ...item, does: 'Crouch, release to jump' }
-    if (usesTrickStick(layout) && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nPick grab in air' }
-    if (usesTrickStick(layout) && item.name[0] === 'R3 (click)') return { ...item, does: 'Music player\nRight stick · spin and flip' }
+    if (usesTrickStick(layout) && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nAir posture and grab choice' }
+    if (usesTrickStick(layout) && item.name[0] === 'R3 (click)') return { ...item, does: 'Music player\nRight stick · trick at takeoff' }
     if (layout === 'bumper' && item.name[0] === 'B') return { ...item, y: 155 }
     return item
   })

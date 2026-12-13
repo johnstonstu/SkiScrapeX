@@ -16,6 +16,7 @@ export interface LabPose {
 }
 
 export const idle: SkiInput = { steer: 0, brake: 0, tuck: false }
+const labRail: Rail = { id: 'lab-rail', kind: 'rail', points: [{ x: 0, y: 0.5, z: 0 }, { x: 0, y: 0.5, z: 5 }], width: 0.08 }
 
 export const LAB_POSES: LabPose[] = [
   { label: 'Standing', setup: (s) => ((s.speed = 0), idle) },
@@ -70,8 +71,7 @@ export const LAB_POSES: LabPose[] = [
     animated: true,
     setup: (s, t) => {
       s.speed = 5
-      const rail = { kind: 'rail', points: [[0, 0, 0], [0, 0, 5]] } as unknown as Rail
-      s.rail = { rail, s: 1, vs: 5, balance: Math.sin(t * 1.7) * 0.6, balanceRate: 0, style: 'slide', headingOffset: Math.PI / 2, entrySpeed: 5, metres: 1, ...newPressState(true) }
+      s.rail = { rail: labRail, s: 1, vs: 5, balance: Math.sin(t * 1.7) * 0.6, balanceRate: 0, style: 'slide', headingOffset: Math.PI / 2, entrySpeed: 5, metres: 1, ...newPressState(true) }
       return idle
     },
   },
@@ -80,8 +80,7 @@ export const LAB_POSES: LabPose[] = [
     animated: true,
     setup: (s: SkiState, t: number) => {
       s.speed = 5
-      const rail = { kind: 'rail', points: [[0, 0, 0], [0, 0, 5]] } as unknown as Rail
-      s.rail = { rail, s: 1, vs: 5, balance: Math.sin(t * 1.7) * 0.4, balanceRate: 0, style: '5050', headingOffset: 0, entrySpeed: 5, metres: 1, ...newPressState(true), press, pressTime: 1 }
+      s.rail = { rail: labRail, s: 1, vs: 5, balance: Math.sin(t * 1.7) * 0.4, balanceRate: 0, style: '5050', headingOffset: 0, entrySpeed: 5, metres: 1, ...newPressState(true), press, pressTime: 1 }
       return idle
     },
   })),

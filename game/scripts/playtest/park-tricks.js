@@ -29,9 +29,9 @@
     tuckPop: (c) => ({ ArrowUp: true, Space: pop(c) }),
     // A straight air with a change of grabs: the left hand (a mute), then the right (a safety).
     grabChange: (c) => ({ Space: pop(c), KeyJ: c.air > 0.25 && c.air < 0.8, KeyK: c.air > 0.9 && c.air < 1.5 }),
-    // A back flip: down for half a second after the pop.
-    backflip: (c) => ({ Space: pop(c), ArrowDown: c.air > 0 && c.air < 0.5 }),
-    // Right held the whole air: as much spin as there is.
+    // A backflip must be wound up before takeoff.
+    backflip: (c) => ({ Space: pop(c), ArrowDown: c.air === 0 && c.toLip > -4 }),
+    // Negative control: right pressed only in the air must leave this jump straight.
     holdSpin: (c) => ({ Space: pop(c), ArrowRight: c.air > 0 }),
   }
   let index = -1
