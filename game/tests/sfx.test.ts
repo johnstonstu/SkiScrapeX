@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSkiState, SURFACES, type SkiState, type SurfaceKind } from '../src/sim'
 import { cardSound } from '../src/player/sfx/cards'
-import { chimeHz, crashImpact, DEFAULT_KEY, landingImpact, sceneMix, snowCharacter, snowMix, windMix } from '../src/player/sfx/mix'
+import { chimeHz, crashImpact, DEFAULT_KEY, landingImpact, sceneMix, snowCharacter, snowLanding, snowMix, windMix } from '../src/player/sfx/mix'
 
 const riding = (on: SurfaceKind, over: Partial<SkiState> = {}): SkiState => ({ ...createSkiState(), grounded: true, mode: 'carving', speed: 16, surface: SURFACES[on], ...over })
 const carving = (on: SurfaceKind) => riding(on, { edgeAngle: 0.8, carveLoad: 2.4, skid: 0.05 })
@@ -109,6 +109,30 @@ describe('wind', () => {
 })
 
 describe('impacts', () => {
+  const graded: NonNullable<SkiState['trick']> = {
+    seq: 1, kind: 'air', name: 'Straight Air', points: 100, grade: 'clean', efh: 1.5, airTime: 1,
+    spinDeg: 0, flips: 0, grab: null, grabTime: 0, switchLanding: false, railMetres: 0,
+  }
+
+  it('picks the actual snow contact for sound even when the graded air and contact arrive on the same update', () => {
+    const snow = riding('groomed')
+    const landing = snowLanding(snow, false, 0, graded)
+    expect(landing?.level).toBeGreaterThan(0.4)
+    expect(snowLanding(snow, true, 11, graded)).toEqual(landing)
+    expect(snowLanding({ ...snow, rail: {} as SkiState['rail'] }, true, 11, graded)).toBeNull()
+    expect(snowLanding({ ...snow, grounded: false }, true, 11, graded)).toBeNull()
+    expect(snowLanding({ ...snow, crashed: 2 }, true, 11, null)).toBeNull()
+    expect(snowLanding(snow, true, 11, { ...graded, grade: 'crash' })).toBeNull()
+  })
+
+  it('uses the speed absorbed at an ungraded touchdown and skips light terrain chatter', () => {
+    const snow = riding('groomed')
+    expect(snowLanding({ ...snow, vy: -5.6 }, true, 6, null)).toBeNull()
+    expect(snowLanding({ ...snow, vy: -4 }, true, 6, null)).toEqual(landingImpact(2, SURFACES.groomed, null))
+    expect(snowLanding(snow, true, 6, null)).toEqual(landingImpact(6, SURFACES.groomed, null))
+    expect(snowLanding(snow, false, 6, null)).toBeNull()
+  })
+
   it('bigger drops land harder, powder lands soft and long, ice slaps', () => {
     expect(landingImpact(8, SURFACES.groomed, 'clean').level).toBeGreaterThan(landingImpact(2, SURFACES.groomed, 'clean').level)
     const powder = landingImpact(6, SURFACES.powder, 'clean')

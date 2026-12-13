@@ -1,4 +1,4 @@
-import type { SkiState } from '../../sim'
+import { PHYSICS, type SkiState } from '../../sim'
 
 /**
  * What the ski sounds are made of, worked out from the sim state each frame.
@@ -205,6 +205,14 @@ export function landingImpact(descent: number, surface: SfxSkier['surface'], gra
     },
     slap: (1 - loose) * (0.25 + icy * 0.6) * (sketchy ? 1.3 : 1),
   }
+}
+
+/** A graded landing carries the normal impact from the sim. For small hops, use the vertical speed lost at contact. */
+export function snowLanding(s: SfxSkier, airborne: boolean, descent: number, fresh: SfxSkier['trick']): Impact | null {
+  if (!s.grounded || s.rail || s.crashed > 0 || fresh?.grade === 'crash') return null
+  if (fresh?.kind === 'air') return landingImpact(Math.sqrt(2 * PHYSICS.gravity * Math.max(0, fresh.efh)), s.surface, fresh.grade)
+  const caught = descent + s.vy
+  return airborne && caught > 0.6 ? landingImpact(caught, s.surface, null) : null
 }
 
 /** A fall: heavier and longer than any landing, with tumbles to follow. */

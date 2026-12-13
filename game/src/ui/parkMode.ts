@@ -103,7 +103,7 @@ interface ParkTip {
 
 const PARK_TIPS: ParkTip[] = [
   { name: 'Pop', keys: ['Space'], pad: ['a'], touch: ['Jump'], tip: 'Hold to crouch on the run-in, let go at the lip.' },
-  { name: 'Spin and flip', keys: ['A', 'D', 'W', 'S'], pad: ['stick'], touch: ['Stick'], tip: 'In the air, left or right spins and up or down flips. Let go before you land.' },
+  { name: 'Spin and flip', keys: ['A', 'D', 'W', 'S'], pad: ['stick'], touch: ['Stick'], tip: 'Set the trick at takeoff. Left or right spins and up or down flips. Release to finish.' },
   { name: 'Grab', keys: ['J', 'K'], pad: ['lt', 'rt'], touch: ['L', 'R'], tip: 'Hold one in the air, one hand each. Up or down with it changes the grab.' },
   { name: 'Rails and boxes', keys: ['Space'], pad: ['a'], touch: ['Jump'], tip: 'Pop on, steer against the lean, and pop again to come off with a spin.' },
   { name: 'Back to the top', keys: ['R'], pad: ['view'], touch: ['Pause'], tip: 'Start the run again at any time.' },
@@ -117,7 +117,7 @@ const PARK_TIPS: ParkTip[] = [
 export function parkTipsHtml(twoStick = false): string {
   const caps = (tip: ParkTip) =>
     tip.keys.map((cap) => `<kbd class="for-keys">${cap}</kbd>`).join('') +
-    tip.pad.map((button) => padKey(button)).join('') +
+    tip.pad.map((button) => button === 'stick' ? '<kbd class="for-pad" data-btn="stick" data-air-stick></kbd>' : padKey(button)).join('') +
     tip.touch.map((label) => `<kbd class="for-touch">${label}</kbd>`).join('')
   return (
     '<h3>Park tricks</h3><ul>' +

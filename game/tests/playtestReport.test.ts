@@ -49,6 +49,10 @@ describe('playtest summarize', () => {
 })
 
 describe('playtest console', () => {
+  it('reports request errors on the first run even without a baseline comparison', () => {
+    const log = classifyConsole([{ type: 'requestfailed', text: 'net::ERR_ABORTED /data/hillshade.png' }])
+    expect(verdict([{ console: log }], null, false)).toMatch(/^BROKEN/)
+  })
   it('keeps capture noise out of the counts, groups repeats and counts a failed texture upload as an error', () => {
     const c = classifyConsole([
       { type: 'warning', text: '[.WebGL-0x1a2b]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels' },

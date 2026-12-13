@@ -157,6 +157,7 @@ export function createRideLog() {
     /** A new start on the same stage: the run-up copies go, the last approach and air stay. */
     reset() {
       ring.length = 0
+      retried = null
       lastSample = -Infinity
       groundSince = -Infinity
       wasOnSnow = true
@@ -175,6 +176,7 @@ export function createRideLog() {
     restored(at: Approach) {
       this.reset()
       retried = at
+      approach = at
     },
     /** After the physics step, before the park pace trims the lip speed. */
     beforePace(skier: SkiState) {
@@ -185,6 +187,13 @@ export function createRideLog() {
       const onSnow = skier.grounded && !skier.rail && skier.crashed <= 0
       if (onSnow && !wasOnSnow) groundSince = skier.time
       if (onSnow && skier.time - lastSample >= SAMPLE - 1e-6) {
+        // A relocated rider needs a new run-up even when the stage has not changed.
+        const last = ring.at(-1)
+        if (last && wasOnSnow && Math.hypot(skier.x - last.state.x, skier.z - last.state.z) >
+          2 + Math.max(last.state.speed, skier.speed) * (skier.time - last.time)) {
+          ring.length = 0
+          retried = null
+        }
         lastSample = skier.time
         ring.push({ time: skier.time, state: approachCopy(skier) })
         while (ring.length && ring[0].time < skier.time - KEEP) ring.shift()

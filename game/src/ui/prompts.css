@@ -26,6 +26,7 @@ kbd[data-btn="dpad-up"]::before { content: "D-pad ↑"; }
 kbd[data-btn="dpad-down"]::before { content: "D-pad ↓"; }
 kbd[data-btn="dpad-sides"]::before { content: "D-pad ← →"; }
 kbd[data-btn="stick"]::before { content: "L stick"; }
+.trick-stick kbd[data-air-stick]::before { content: "R stick"; }
 kbd[data-btn="stick-up"]::before { content: "L stick ↑"; }
 .pad-ps kbd[data-btn="a"]::before { content: "✕"; }
 .pad-ps kbd[data-btn="b"]::before { content: "○"; }

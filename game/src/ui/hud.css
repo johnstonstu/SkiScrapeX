@@ -196,6 +196,12 @@
 #map-panel:has(.map-hover-tip) { overflow: visible; }
 .map-hover-tip--hud { font-size: 0.72rem; }
 .touch #map-panel { top: calc(var(--safe-t) + 3.4rem); bottom: auto; transform: scale(0.8); transform-origin: top right; }
+body.park-line:not(.paused) #map-panel :is(#minimap, .map-hover-tip) { display: none; }
+body.park-line:not(.paused) #map-location {
+  max-width: min(10rem, 28vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-top: 0; padding: 0.32rem 0.55rem;
+}
+body.park-line:not(.paused) #map-panel:has(#map-location:empty) { display: none; }
 
 /* Loading and status pill. */
 #status {
@@ -255,7 +261,8 @@ body:has(#title-screen:not([hidden])) #status { display: none; }
 #help kbd { margin: 0 0.12em; }
 #help b { color: var(--accent); }
 .touch #help { bottom: auto; top: calc(var(--safe-t) + 14.5rem); max-width: calc(100vw - 2rem); white-space: normal; text-align: center; font-size: 0.84rem; border-radius: var(--radius-sm); }
-body:has(#ride:not([hidden])) #help, body:has(#coach:not([hidden])) #help, .touch:has(#hint:not([hidden])) #help { display: none; }
+body:has(#ride:not([hidden]), #coach:not([hidden])) #help,
+body.park-line :is(#help, #coach.tip) { display: none; }
 @media (prefers-reduced-motion: reduce) { #help[data-state="show"] { animation: none; } }
 
 #credits {
@@ -370,18 +377,27 @@ body:has(#ride:not([hidden])) #credits { display: none; }
   --cue-tone: var(--good);
   position: fixed; z-index: 3; left: 50%; transform: translateX(-50%);
   top: var(--safe-t);
-  width: min(18rem, calc(100vw - 2rem));
+  width: min(13.5rem, calc(100vw - 2rem));
   pointer-events: none;
-  padding: 0.55rem 0.8rem 0.75rem;
+  padding: 0.38rem 0.55rem 0.48rem;
   background: rgba(8, 18, 28, 0.6); border: 1px solid var(--line); border-radius: var(--radius);
 }
 #hint[data-tone="caution"] { --cue-tone: var(--warn); }
 #hint[data-tone="danger"] { --cue-tone: var(--bad); }
-.park-cue-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.35rem 0.65rem; }
-.park-cue-heading:first-child { font-size: 0.62rem; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-.park-cue-title { font-size: 0.98rem; font-weight: 600; }
-.park-cue-status { color: var(--cue-tone); font-size: 0.78rem; font-weight: 650; text-align: right; }
-.park-cue-gauge { position: relative; height: 4px; margin: 0.55rem 0 0; background: rgba(255, 255, 255, 0.16); border-radius: 4px; }
+body.park-focus #hint.park-cue { border-color: var(--cue-tone); }
+.park-cue-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.45rem; }
+.park-cue-heading:first-child { font-size: 0.65rem; font-weight: 650; color: var(--muted); }
+.park-cue-title { display: flex; align-items: center; gap: 0.35rem; font-size: 0.83rem; font-weight: 650; }
+.park-cue-title::before {
+  content: ''; flex: 0 0 1.15rem; height: 0.8rem; background: var(--text);
+  clip-path: polygon(0 77%, 19% 77%, 70% 17%, 93% 17%, 93% 33%, 77% 33%, 29% 91%, 0 91%);
+}
+#hint[data-kind="rail"] .park-cue-title::before {
+  clip-path: polygon(0 23%, 100% 23%, 100% 43%, 84% 43%, 84% 85%, 72% 85%, 72% 43%, 28% 43%, 28% 85%, 16% 85%, 16% 43%, 0 43%);
+}
+.park-cue-status { color: var(--cue-tone); font-size: 0.73rem; font-weight: 650; text-align: right; }
+.park-cue-gauge { position: relative; height: 4px; margin: 0.35rem 0 0; background: rgba(255, 255, 255, 0.16); border-radius: 4px; }
+#hint[data-phase="approach"]:not(.with-gauge) .park-cue-gauge { display: none; }
 .park-cue-gauge::before, .park-cue-gauge::after { content: ""; position: absolute; }
 .park-cue-gauge::before { inset: 0 auto 0 var(--band-start, 35%); width: var(--band-width, 30%); border-radius: inherit; background: var(--cue-tone); opacity: 0.75; }
 .park-cue-gauge::after { left: var(--cursor, 50%); top: -4px; width: 4px; height: 12px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px rgba(8, 18, 28, 0.7); transform: translateX(-50%); transition: left 80ms linear; }
@@ -430,10 +446,10 @@ body:has(#title-screen:not([hidden])) :is(#hud, #buttons, #map-panel, #help, #to
   .touch #run-name { font-size: 0.82rem; }
   .touch #hint.park-cue { left: var(--safe-l); transform: none; top: calc(var(--safe-t) + 8.6rem); width: min(15rem, calc(100vw - 11rem)); }
   .touch .park-cue-title { font-size: 0.84rem; }
-  .touch:has(#coach:not([hidden])) #trick { top: max(40%, 18rem); }
+  body.touch:not(.park-line):has(#coach:not([hidden])) #trick:not(.score) { top: max(40%, 18rem); }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  #hint.park-cue { top: var(--safe-t); width: min(14rem, 38vw); padding: 0.4rem 0.55rem 0.55rem; }
+  #hint.park-cue { top: var(--safe-t); width: min(13.5rem, 38vw); }
   .park-cue-title { font-size: 0.8rem; }
   #speed { font-size: 3rem; }
   .touch #speedo { top: calc(var(--safe-t) + 4.4rem); padding-block: 0.2rem; }

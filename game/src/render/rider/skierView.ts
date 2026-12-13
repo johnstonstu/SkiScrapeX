@@ -1465,9 +1465,15 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       plantBite.step(0, dt, 5.5, 0.72)
 
       // Takeoff extends; landing kicks the crouch spring down and it rebounds.
-      if (air && !wasAir) crouch.v -= boarding ? 1.6 : 2.2
+      if (air && !wasAir) {
+        // Coasting off a roller is quieter through the knees than releasing a loaded pop.
+        const extension = 0.55 + 0.55 * THREE.MathUtils.smoothstep(air.popUp ?? 0, 0, 2.5)
+        crouch.v -= (boarding ? 1.6 : 2.2) * extension
+      }
       if (!air && wasAir) {
-        const hit = Math.min(10, Math.max(0, -lastVy))
+        // Match the landing sound and spray. A steep downslope absorbs vertical speed.
+        const freshAir = state.trick?.kind === 'air' && state.trick.seq !== lastTrickSeq ? state.trick : null
+        const hit = Math.min(10, freshAir ? Math.sqrt(2 * PHYSICS.gravity * Math.max(0, freshAir.efh)) : Math.max(0, state.vy - lastVy))
         crouch.v += 1.4 + hit * 0.4
         armFlare.v += 1.2 + Math.min(4, hit) * 0.35
         // A big hit folds the hips back and the chest down over the knees, then the legs push back up.

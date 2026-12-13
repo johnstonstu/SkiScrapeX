@@ -22,6 +22,7 @@ export interface RideReport {
   link: string
   approach: Approach | null
   air: AirReport | null
+  practice?: string[]
 }
 
 const kmh = (ms: number) => `${Math.round(ms * 3.6)} km/h`
@@ -68,6 +69,7 @@ export function rideReport(r: RideReport): string {
   ]
   if (r.approach) lines.push(`Run-up to retry: ${approachLink(r.approach)} (x, z, heading°, km/h), ${r.approach.lead.toFixed(1)} s before ${r.approach.what}`)
   lines.push(`Same assists: ?${r.link}`)
+  if (r.practice) lines.push(...r.practice)
   lines.push('What happened: ')
   return lines.join('\n')
 }

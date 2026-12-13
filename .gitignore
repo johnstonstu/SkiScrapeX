@@ -35,3 +35,4 @@ pt-*/
 # Stray screenshots and captures from local checks (keep them outside the repo)
 /game/*.png
 /game/*.jpg
+/game/debug.log

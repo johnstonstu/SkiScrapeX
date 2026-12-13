@@ -1,5 +1,6 @@
 import type { GrabKind, SkiInput } from '../sim'
-import { createGamepadInput, type MenuCommand } from './gamepad'
+import { effectiveAirScheme, usesTrickStick, type AirScheme } from '../app/airScheme'
+import { createGamepadInput, DEFAULT_GAMEPAD_OPTIONS, type GamepadOptions, type MenuCommand } from './gamepad'
 import { createHoldTap } from './holdTap'
 import { rampKeySteer, type KeyChange } from './keySteer'
 import { createKeyMap, type KeyBindings } from './keyBindings'
@@ -7,7 +8,7 @@ import { touchModeAfter } from './touchMode'
 import { dragStick, holdsAt, type HoldTarget } from './touchStick'
 import { createTwoStick } from './twoStick'
 
-export interface ControlOptions {
+export interface ControlOptions extends GamepadOptions {
   /** 0.5 to 1.5: how quickly keys and sticks reach full edge. */
   steering: number
   invertPitch: boolean
@@ -17,17 +18,16 @@ export interface ControlOptions {
   touchSize: number
   /** Touch: short buzzes on landings, rails and crashes where the phone can (Android). */
   vibrate: boolean
-  /** Two-stick skis (experimental): on a controller, each stick is one ski. Only set on skis, never the board. */
-  twoStick: boolean
   /** Leg poses in the air on the right stick (skis only). */
   twoStickPoses: boolean
   /** Steer + body: the right stick held partway up or down is a manual (snowboard). */
   twoStickManuals: boolean
-  /**
-   * How the regular controls read the air (app/airScheme.ts, test builds): 'classic' the 0.9.86 wind-up,
-   * 'hold' the stick as it stands at the lip, 'trick' the same on the right stick (controller only).
-   */
-  airScheme: 'classic' | 'hold' | 'trick'
+  /** Right-stick spin gain for schemes C and D, independent of ground steering. */
+  trickSensitivity: number
+  /** 0 disables controller vibration, 1 uses its full configured strength. */
+  rumbleStrength: number
+  /** Optional left and right mouse buttons for grabs on the play canvas. */
+  mouseGrabs: boolean
 }
 
 type Hold = 'jump' | 'grabL' | 'grabR'
@@ -47,6 +47,10 @@ export interface Controls {
   readonly gamepad: boolean
   /** The active pad's id string, for naming its buttons (ui/prompts.ts). */
   readonly padId: string
+  /** Raw left X/Y and right X/Y from the Gamepad API, including while menus are open. */
+  readonly padAxes: readonly [number, number, number, number]
+  /** Effective scheme for regular controls, including C/D's keyboard and touch fallback. */
+  readonly airScheme: AirScheme
   /** Dual-rumble on the active pad when supported. */
   rumble(weak: number, strong: number, durationMs?: number): void
   /** Edge-triggered actions, cleared on read. */
@@ -74,7 +78,7 @@ export interface Controls {
   dispose(): void
 }
 
-export type Action = 'reset' | 'camera' | 'debug' | 'map' | 'runs' | 'skip' | 'style' | 'settings' | 'challenges' | 'title' | 'pause' | 'player' | 'prevTrack' | 'nextTrack' | 'markerSet' | 'markerBack' | `slope${number}`
+export type Action = 'reset' | 'retryPin' | 'camera' | 'debug' | 'map' | 'runs' | 'skip' | 'style' | 'settings' | 'challenges' | 'title' | 'pause' | 'player' | 'prevTrack' | 'nextTrack' | 'markerSet' | 'markerBack' | `slope${number}`
 
 /** Full stick deflection, CSS pixels (position control: offset maps straight to edge). */
 const STICK_RANGE_PX = 60
@@ -85,6 +89,12 @@ const STICK_VERTICAL_SHARE = 0.7
 /** Keyboard steering ramps like an analog stick: a tap is a light edge, a hold commits. */
 const KEY_RISE = 11
 const KEY_RELEASE = 10
+
+function grabDirection(pitch: number, previous: number, threshold: number): number {
+  if (pitch > threshold - (previous === 1 ? 0.12 : 0)) return 1
+  if (pitch < -threshold + (previous === -1 ? 0.12 : 0)) return -1
+  return 0
+}
 
 /**
  * Keyboard everywhere. On touch screens: a floating stick on the left
@@ -120,6 +130,7 @@ export function createControls(root: HTMLElement): Controls {
   }
   const keyActions: Record<string, Action> = {
     KeyR: 'reset',
+    KeyV: 'retryPin',
     KeyC: 'camera',
     Backquote: 'debug',
     KeyI: 'debug',
@@ -137,18 +148,22 @@ export function createControls(root: HTMLElement): Controls {
   let keySteer = 0
   let lastRead = performance.now()
   let lastStickRead = 0
-  const options: ControlOptions = { steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStick: false, twoStickPoses: true, twoStickManuals: false, airScheme: 'classic' }
+  const options: ControlOptions = { ...DEFAULT_GAMEPAD_OPTIONS, steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStickPoses: true, twoStickManuals: false, trickSensitivity: 1, rumbleStrength: 1, mouseGrabs: false }
   const twoStick = createTwoStick()
   let where: 'snow' | 'air' | 'rail' = 'snow'
   let padJumpWas = false
   let padJumpLetGo = -Infinity
+  let jumpCancelled = false
   const gamepad = createGamepadInput()
   const pad = gamepad.state
   let usingPad = false
+  let inMenu = false
+  const padLocked = () => usingPad && !inMenu && !options.twoStick && options.airScheme !== 'classic' && (pad.jump || padJumpWas || where === 'air')
   let grabKind: GrabKind = 'mute'
-  let grabWasHeld = false
   let handsWere = 0
   let grabZoneWas = 0
+  const playCanvas = root.querySelector<HTMLCanvasElement>('#view')
+  let mouseHands = 0
   // B on the keyboard and the touch flag: tap to go back to the marker, hold to drop one.
   const keyMarker = createHoldTap()
   const touchMarker = createHoldTap()
@@ -160,6 +175,11 @@ export function createControls(root: HTMLElement): Controls {
     if (event.target instanceof HTMLInputElement && event.code !== 'Escape') return
     const code = keyMap(event.code)
     if (code === null) return
+    const action = keyActions[code]
+    if (padLocked()) {
+      if (!event.repeat && action) actions.add(action)
+      return
+    }
     usingPad = false
     setTouch(touchModeAfter(touch, { kind: 'key', code }))
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
@@ -171,7 +191,6 @@ export function createControls(root: HTMLElement): Controls {
     tapped.add(code)
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) event.preventDefault()
     if (event.repeat) return
-    const action = keyActions[code]
     if (action) actions.add(action)
     if (/^Digit[1-9]$/.test(code)) actions.add(`slope${Number(code.slice(5))}`)
   }
@@ -182,8 +201,21 @@ export function createControls(root: HTMLElement): Controls {
     noteSteerKey(code)
   }
   const onPointer = (event: PointerEvent) => {
+    if (padLocked()) return
     usingPad = false
     setTouch(touchModeAfter(touch, { kind: 'pointer', pointerType: event.pointerType }))
+  }
+  const pressMouse = (event: MouseEvent) => {
+    if (!options.mouseGrabs || inMenu) return
+    if (event.button === 0) mouseHands |= 1
+    if (event.button === 2) mouseHands |= 2
+  }
+  const releaseMouse = (event: MouseEvent) => {
+    // A pair of buttons on one mouse produces only one pointerup. Use the whole MouseEvent mask.
+    mouseHands &= event.buttons
+  }
+  const mouseMenu = (event: MouseEvent) => {
+    if (options.mouseGrabs && !inMenu) event.preventDefault()
   }
   const onBlur = () => {
     twoStick.reset()
@@ -192,8 +224,13 @@ export function createControls(root: HTMLElement): Controls {
     steerChanges = []
     readWant = 0
     keySteer = 0
-    grabWasHeld = false
     handsWere = 0
+    grabZoneWas = 0
+    mouseHands = 0
+    padJumpWas = false
+    padJumpLetGo = -Infinity
+    jumpCancelled = true
+    gamepad.rearm()
     keyMarker.cancel()
     touchMarker.cancel()
     touchMarkerDown = false
@@ -203,11 +240,16 @@ export function createControls(root: HTMLElement): Controls {
     thumb.classList.remove('on')
     thumbs.clear()
     showHeld()
+    releaseLift()
+    releaseMarker()
   }
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('blur', onBlur)
   window.addEventListener('pointerdown', onPointer)
+  window.addEventListener('mouseup', releaseMouse)
+  playCanvas?.addEventListener('mousedown', pressMouse)
+  playCanvas?.addEventListener('contextmenu', mouseMenu)
 
   // Touch layer: a floating stick, Jump, a grab button per hand (in the air) and the marker flag.
   const stick = { pointer: null as number | null, ox: 0, oy: 0, x: 0, y: 0 }
@@ -393,10 +435,13 @@ export function createControls(root: HTMLElement): Controls {
       riding = next
       layer.classList.toggle('riding', riding)
     },
-    pollGamepad(inMenu) {
+    pollGamepad(menu) {
+      inMenu = menu
       const now = performance.now()
-      const { commands, used } = gamepad.poll(now, inMenu, actions)
+      const { commands, used, changed } = gamepad.poll(now, inMenu, actions, options)
+      if (changed && padJumpWas) jumpCancelled = true
       if (used) usingPad = true
+      else if (!gamepad.connected && !padLocked()) usingPad = false
       if (inMenu) {
         keyMarker.cancel()
         touchMarker.cancel()
@@ -438,11 +483,11 @@ export function createControls(root: HTMLElement): Controls {
       const stickPitch = Math.abs(stickY) > 0.45 ? -stickY : 0
       const keyPitch = (has('ArrowUp') || has('KeyW') ? 1 : 0) - (has('ArrowDown') || has('KeyS') ? 1 : 0)
       // One hand each (Stu, 2026-11-29): LT or J (or Shift) grabs with the left hand, RT or K with the right.
-      const leftHand = has('KeyJ') || has('ShiftLeft') || has('ShiftRight') || pad.left > 0.3
+      const leftHand = has('KeyJ') || has('ShiftLeft') || has('ShiftRight') || pad.leftGrab
       const rightHand = has('KeyK') || pad.right
       // Touch: a grab button for each hand, the same grabs as the triggers.
-      const leftAny = leftHand || held.has('grabL')
-      const rightAny = rightHand || held.has('grabR')
+      const leftAny = leftHand || held.has('grabL') || (mouseHands & 1) !== 0
+      const rightAny = rightHand || held.has('grabR') || (mouseHands & 2) !== 0
       const grab = leftAny || rightAny
       const hands = (leftAny ? 1 : 0) | (rightAny ? 2 : 0)
       // The grab is chosen when it starts, from the hand and the direction held. Both hands is a
@@ -450,23 +495,27 @@ export function createControls(root: HTMLElement): Controls {
       // The test air schemes on a controller: the stick that is not spinning picks the grab, and moving it
       // while holding changes the grab. Hold through spins on the left stick, so the right one picks;
       // with a trick stick it is the other way round.
-      const padOnly = usingPad && stick.pointer === null && keyMean === 0
-      const trickStick = options.airScheme === 'trick' && padOnly
+      const padOnly = usingPad && (padLocked() || (stick.pointer === null && keyMean === 0))
+      const scheme = effectiveAirScheme(options.airScheme, padOnly)
+      const trickStick = !legs && usesTrickStick(scheme)
       const freeStick = options.airScheme === 'hold' && padOnly
-      const grabUp = freeStick ? pad.ry < -0.5 : up
-      const grabDown = freeStick ? pad.ry > 0.5 : down
-      const grabZone = grabUp ? 1 : grabDown ? -1 : 0
-      const rezone = (freeStick || trickStick) && grabWasHeld && grabZone !== grabZoneWas
-      if (grab && (!grabWasHeld || rezone || (hands === 3 && handsWere !== 3))) {
+      const liveGrab = !legs && (freeStick || trickStick)
+      const leftVertical = Math.abs(pad.y) >= STICK_VERTICAL_SHARE * Math.abs(pad.x) * (grabZoneWas === 0 ? 1 : 0.8)
+      const grabPitch = freeStick ? -pad.ry : leftVertical ? -pad.y : 0
+      const grabZone = liveGrab
+        ? grabDirection(grabPitch, grabZoneWas, freeStick ? 0.5 : STICK_VERTICAL_PX / STICK_RANGE_PX)
+        : up ? 1 : down ? -1 : 0
+      const handChanged = hands !== handsWere && (liveGrab || options.mouseGrabs || hands === 3)
+      const directionChanged = liveGrab && grabZone !== grabZoneWas
+      if (grab && (handsWere === 0 || handChanged || directionChanged)) {
         grabKind = hands === 3
           ? 'truck'
           : hands === 1
-            ? grabUp ? 'nose' : grabDown ? 'japan' : 'mute'
-            : grabUp ? 'critical' : grabDown ? 'tail' : 'safety'
+            ? grabZone > 0 ? 'nose' : grabZone < 0 ? 'japan' : 'mute'
+            : grabZone > 0 ? 'critical' : grabZone < 0 ? 'tail' : 'safety'
       }
-      grabWasHeld = grab
       handsWere = hands
-      grabZoneWas = grabZone
+      grabZoneWas = grab ? grabZone : 0
       const brakeKey = has('ArrowDown') || has('KeyS')
       // On a lift the touch Jump button is Skip, so it must not also crouch on the snow after.
       if (!held.has('jump')) skipFired = false
@@ -486,7 +535,9 @@ export function createControls(root: HTMLElement): Controls {
       }
       lastStickRead = stick.pointer !== null ? now : 0
       tapped.clear()
-      if (padJumpWas && !pad.jump) padJumpLetGo = now
+      const noPop = jumpCancelled
+      jumpCancelled = false
+      if (padJumpWas && !pad.jump && !noPop) padJumpLetGo = now
       padJumpWas = pad.jump
       if (legs) {
         // A let go of within the last moment pops even if the sticks just stood up.
@@ -498,32 +549,39 @@ export function createControls(root: HTMLElement): Controls {
           brake: padBrake > 0.3 ? padBrake : 0,
           tuck: legs.tuck || pad.tuck,
           jump: jump || legs.jump,
-          noPop: legs.noPop && !pad.jump && now - padJumpLetGo > 150,
+          noPop: noPop || (legs.noPop && !pad.jump && now - padJumpLetGo > 150),
           grab,
-          grabKind,
+          grabKind: grab ? grabKind : undefined,
           pitch,
           legs: legs.legs,
         }
       }
       return {
         steer: keyMean !== 0 ? keyMean : stickX,
+        railSteer: keyMean !== 0 ? Math.sign(keyMean) : rawX,
         directionalSteering: keyMean !== 0,
         brake: down ? Math.max(padBrake > 0.3 ? padBrake : 0, brakeKey || (vertical && stickY > 0) ? 1 : 0) : 0,
         tuck: up && !down,
         jump,
+        noPop,
         grab,
-        grabKind,
+        grabKind: grab ? grabKind : undefined,
         pitch: (keyPitch !== 0 ? keyPitch : stickPitch) * (options.invertPitch ? -1 : 1),
         // The regular controls ride the arcade feel; steer + body (above) the simulated one.
         feel: 'arcade',
-        airScheme: options.airScheme === 'classic' ? 'classic' : 'hold',
-        trick: trickStick ? { x: analog(pad.rx), y: (Math.abs(pad.ry) > 0.3 ? -pad.ry : 0) * (options.invertPitch ? -1 : 1) } : undefined,
+        airScheme: scheme === 'classic' ? 'classic' : 'hold',
+        trick: trickStick ? { x: Math.max(-1, Math.min(1, pad.rx * options.trickSensitivity)), y: (Math.abs(pad.ry) > 0.3 ? -pad.ry : 0) * (options.invertPitch ? -1 : 1) } : undefined,
       }
     },
     setWhere(next) {
       where = next
+      if (next === 'snow' && !gamepad.connected && !padLocked()) usingPad = false
     },
     setOptions(next) {
+      const changingScheme = next.airScheme !== undefined && next.airScheme !== options.airScheme
+      const changingMode = next.twoStick !== undefined && next.twoStick !== options.twoStick
+      if (changingScheme || changingMode) onBlur()
+      if (next.mouseGrabs === false) mouseHands = 0
       Object.assign(options, next)
       applyLayout()
     },
@@ -537,9 +595,15 @@ export function createControls(root: HTMLElement): Controls {
     get padId() {
       return gamepad.id
     },
+    get padAxes() {
+      return gamepad.rawAxes
+    },
+    get airScheme() {
+      return effectiveAirScheme(options.airScheme, usingPad)
+    },
     rumble(weak, strong, durationMs = 80) {
       if (usingPad || !touch) {
-        gamepad.rumble(weak, strong, durationMs)
+        if (options.rumbleStrength > 0) gamepad.rumble(weak * options.rumbleStrength, strong * options.rumbleStrength, durationMs)
         return
       }
       // Phones have one motor and no strength: buzz only for the bigger moments, shorter for softer ones.
@@ -563,6 +627,9 @@ export function createControls(root: HTMLElement): Controls {
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('pointerdown', onPointer)
+      window.removeEventListener('mouseup', releaseMouse)
+      playCanvas?.removeEventListener('mousedown', pressMouse)
+      playCanvas?.removeEventListener('contextmenu', mouseMenu)
       layer.remove()
     },
   }

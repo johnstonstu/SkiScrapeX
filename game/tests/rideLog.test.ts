@@ -86,6 +86,21 @@ describe('the ride log', () => {
     expect(log.lastAir!.airTime).toBeCloseTo(firstAir.airTime, 2)
   })
 
+  it('discards stale samples when a rider moves directly from the spawn to a short run-up', () => {
+    const log = createRideLog()
+    const s = start()
+    for (let i = 0; i < 36; i++) {
+      s.time += 0.1
+      log.step(s, () => ({ what: 'spawn' }))
+    }
+    s.z = 59
+    s.y = ledge(0, s.z)!.height
+    s.vz = s.speed = 14
+    ride(s, log)
+    expect(log.approach!.state.z).toBeGreaterThanOrEqual(59)
+    expect(log.approach!.state.speed).toBeGreaterThan(12)
+  })
+
   it('ignores a hop, and a new stage drops everything', () => {
     const log = createRideLog()
     log.setStage('apex')

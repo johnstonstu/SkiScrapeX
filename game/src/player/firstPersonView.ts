@@ -223,6 +223,19 @@ export function wantedLookDown(input: FirstPersonInput, knobs = FIRST_PERSON): n
   return (input.board ? knobs.boardLookDown : knobs.lookDown) - knobs.speedLift * t * t * (3 - 2 * t)
 }
 
+/** A stable heading along travel and a modest downward angle toward the landing.
+ * Ignore the body's roll and yaw entirely, even halfway around a cork. */
+export function airSight(vx: number, vy: number, vz: number, remaining: number, gravity: number) {
+  const horizontal = Math.hypot(vx, vz)
+  if (horizontal < 2) return null
+  const time = Number.isFinite(remaining) ? Math.min(4, Math.max(0, remaining)) : 0
+  const fall = 0.5 * gravity * time - vy
+  return {
+    yaw: Math.atan2(-vx, -vz),
+    down: Math.min(0.65, Math.max(0.22, Math.atan2(fall, horizontal) + 0.15)),
+  }
+}
+
 export function createFirstPersonView(knobs = FIRST_PERSON) {
   let down = knobs.lookDown
   /** The skis' pitch with the bumps taken out, radians. */

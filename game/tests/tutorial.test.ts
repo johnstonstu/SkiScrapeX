@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { STEPS } from '../src/app/tutorial'
+import { describe, expect, it, vi } from 'vitest'
+import { createCoach, STEPS } from '../src/app/tutorial'
 import type { SkiInput, SkiState } from '../src/sim'
 
 const skier = (over: Partial<SkiState>) => ({ speed: 0, grounded: true, skid: 0, edgeAngle: 0, air: null, ...over }) as unknown as SkiState
@@ -44,5 +44,50 @@ describe('tutorial lessons', () => {
     expect(step('Jump').check(skier({ air: { time: 0.3 } as SkiState['air'] }), input(), 0.1, {})).toBe(true)
     expect(step('Grab').check(skier({ air: { time: 0.3, grab: null } as unknown as SkiState['air'] }), input(), 0.1, {})).toBe(false)
     expect(step('Grab').check(skier({ air: { time: 0.3, grab: 'safety' } as unknown as SkiState['air'] }), input(), 0.1, {})).toBe(true)
+  })
+})
+
+describe('one-time tips', () => {
+  it('queues unseen tips and resumes an interrupted tip with the rest of its display time', () => {
+    const card = { className: '', classList: { contains: () => false }, hidden: true, innerHTML: '' }
+    const save = vi.fn()
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: save })
+    try {
+      const coach = createCoach(card as unknown as HTMLElement, () => 'keys', { onExit() {}, toTop() {} })
+      coach.tip('steep', 'Steep pitch', 'Finish your turn.')
+      coach.updateTips(8, true)
+      expect(card.hidden).toBe(true)
+      expect(save).not.toHaveBeenCalled()
+      coach.updateTips(0.1, false)
+      coach.updateTips(4, false)
+      expect(card.innerHTML).toContain('Steep pitch')
+      expect(save).toHaveBeenCalledTimes(1)
+
+      coach.tip('rail', 'On a rail', 'Steer gently.')
+      coach.tip('rail', 'Duplicate', 'This should never show.')
+      coach.updateTips(8, true)
+      expect(card.hidden).toBe(true)
+      coach.updateTips(0.1, false)
+      expect(card.hidden).toBe(false)
+      expect(card.innerHTML).toContain('Steep pitch')
+      coach.updateTips(3, false)
+      expect(card.hidden).toBe(true)
+      coach.updateTips(0.1, false)
+      expect(card.innerHTML).toContain('On a rail')
+      expect(save).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows the lift tip during the ride and leaves the pending skiing tip for the snow', () => {
+    const card = { className: '', classList: { contains: () => false }, hidden: true, innerHTML: '' }
+    const coach = createCoach(card as unknown as HTMLElement, () => 'keys', { onExit() {}, toTop() {} })
+    coach.tip('steep', 'Steep pitch', 'Finish your turn.')
+    coach.tip('lift', 'Lift ride', 'Hold W to speed up.')
+    coach.updateTips(0.1, false, true)
+    expect(card.innerHTML).toContain('Lift ride')
+    coach.updateTips(0.1, false)
+    expect(card.innerHTML).toContain('Steep pitch')
   })
 })

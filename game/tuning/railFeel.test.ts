@@ -22,6 +22,7 @@ import { buildParkOverlay, FEATURES, footprintOf, type PlacedFeature } from '../
 type Feel = 'arcade' | 'sim'
 type Driver = 'hands' | 'pd' | 'stick' | 'hot' | 'key'
 type Exit = 'end' | 'leanEnd' | 'pop' | 'popLean' | 'fall'
+type SpinChannel = 'shared' | 'trick' | 'body'
 
 const lines: string[] = []
 const out = (s = '') => {
@@ -55,6 +56,8 @@ interface Opts {
   carry?: number
   /** Steer + body: balance with the right stick (the body), so the left stick winds nothing. */
   body?: boolean
+  channel?: SpinChannel
+  throwDir?: number
 }
 
 function ride(o: Opts) {
@@ -100,9 +103,15 @@ function ride(o: Opts) {
   let style = ''
   let kmhOn = 0
   let catchS = 0
+  let switchHeading = NaN
   const lean = o.exit === 'leanEnd' || o.exit === 'popLean' ? 0.45 : 0
   for (let t = 0; t < 14; t += FIXED_DT) {
     const input: SkiInput = { steer: 0, brake: 0, tuck: false, feel: o.feel }
+    if (o.body || o.channel === 'body') input.spin = 0
+    if (o.channel === 'trick') {
+      input.airScheme = 'hold'
+      input.trick = { x: 0, y: 0 }
+    }
     if (s.rail) {
       seen.push({ b: s.rail.balance, r: s.rail.balanceRate })
       const lag = Math.round(delay / FIXED_DT)
@@ -131,9 +140,15 @@ function ride(o: Opts) {
         const lead = 0.25 * Math.abs(s.rail.vs)
         jumpHeld = s.rail.s > at - lead && s.rail.s < at
         input.jump = jumpHeld
+        if (o.throwDir && jumpHeld && s.rail.s > at - 0.08 * Math.abs(s.rail.vs)) {
+          if (input.trick) input.trick.x = o.throwDir * 0.6
+          else if (input.spin !== undefined) {
+            input.spin = o.throwDir * 0.6
+            input.steer = clamp(input.steer + input.spin, -1, 1)
+          } else input.steer = o.throwDir
+        }
       }
     }
-    if (o.body && s.rail) input.spin = 0
     const before = s.rail?.balance ?? 0
     stepSkier(s, input, park.sampleTerrain, FIXED_DT, env)
     if (s.crashed > 0) crashed = true
@@ -159,6 +174,7 @@ function ride(o: Opts) {
     if (left) {
       if (s.rail) {
         // Caught again (a pop that came back down on the rail): keep riding.
+        switchHeading = s.rail.headingOffset
         left = false
         leftT = 0
       } else if (s.grounded) {
@@ -187,6 +203,7 @@ function ride(o: Opts) {
     name: trick?.kind === 'rail' ? trick.name : '',
     grade: trick?.kind === 'rail' ? trick.grade : '',
     points: trick?.kind === 'rail' ? trick.points : 0,
+    switchHeading,
     /** Metres sideways from the rail's line where the ride ended up. */
     side: Math.abs(s.x - 200),
     exitSide: Math.abs(exitX - 200),
@@ -293,6 +310,24 @@ it('rail feel probe', () => {
         const rs = [0, 0.4].flatMap((offset) => PHASES.map((phase) => ride({ feel: 'sim', id, kmh: 28, offset, angle: 0, driver: 'stick', phase, exit: 'pop', body })))
         const on = rs.filter((r) => r.caught)
         out(`| ${id} | ${body ? 'right (body)' : 'left (steer)'} | ${pct(on.filter((r) => /Switch-Up|swap|Out/.test(r.name)).length, on.length)} | ${[...new Set(on.map((r) => r.name || '(none)'))].slice(0, 3).join('; ')} |`)
+      }
+  }
+
+  if (want('exit')) {
+    out('\n### Deliberate switch-ups')
+    out('A 0.08 s throw before the same midpoint pop. Both directions from 8 phases, split between centered and 0.4 m off-center entries.')
+    out('| feature | spin channel | clean switch-ups at requested heading | mean points gained over plain pop |')
+    out('| --- | --- | --- | --- |')
+    for (const id of ['box', 'rail', 'downRail', 'flatDownRail'])
+      for (const channel of ['shared', 'trick', 'body'] as SpinChannel[]) {
+        const results = PHASES.flatMap((phase, i) => [-1, 1].map((throwDir) => {
+          const opts: Opts = { feel: channel === 'body' ? 'sim' : 'arcade', id, kmh: 28, offset: i < 4 ? 0 : 0.4, angle: 0, driver: 'stick', phase, exit: 'pop', channel }
+          const plain = ride(opts)
+          const r = ride({ ...opts, throwDir })
+          const rightHeading = Math.abs(r.switchHeading - throwDir * Math.PI / 2) < 0.05
+          return { turned: rightHeading && r.grade === 'clean' && r.name.endsWith(', Switch-Up'), gain: r.points - plain.points }
+        }))
+        out(`| ${id} | ${channel} | ${results.filter((r) => r.turned).length}/${results.length} | ${f(mean(results.map((r) => r.gain)), 0)} |`)
       }
   }
 

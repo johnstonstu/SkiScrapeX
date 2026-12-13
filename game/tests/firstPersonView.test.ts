@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PERSON, createFirstPersonView, createGlance, firstPersonFov, levelShare, wantedLookDown } from '../src/player/firstPersonView'
+import { FIRST_PERSON, airSight, createFirstPersonView, createGlance, firstPersonFov, levelShare, wantedLookDown } from '../src/player/firstPersonView'
 
 const riding = { speed: 8, airTime: null, grab: false }
 
 describe('first-person view', () => {
+  it('spots along travel in all four quadrants and limits steep late landing pitch', () => {
+    for (const vx of [-5, 5]) for (const vz of [-12, 12]) {
+      const view = airSight(vx, -30, vz, 0.1, 9.81)!
+      expect(-Math.sin(view.yaw)).toBeCloseTo(vx / 13)
+      expect(-Math.cos(view.yaw)).toBeCloseTo(vz / 13)
+      expect(view.down).toBe(0.65)
+    }
+    expect(airSight(0, 3, 12, Infinity, 9.81)?.down).toBe(0.22)
+    expect(airSight(0, -8, 0, 1, 9.81)).toBeNull()
+  })
   it('looks far enough down on the snow that the ski tips are inside the picture', () => {
     // Tips are about 0.9 m ahead of the boots and the camera about 1.6 m up, 0.1 m behind them.
     const toTips = Math.atan2(1.6, 1.0)

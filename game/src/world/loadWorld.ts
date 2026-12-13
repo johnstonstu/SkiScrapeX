@@ -239,8 +239,12 @@ async function fetchBuffer(url: string): Promise<ArrayBuffer> {
 async function probe(url: string): Promise<boolean> {
   try {
     const response = await fetch(url, { method: 'HEAD' })
+    // Finish the empty response stream. Chromium can otherwise abort this request
+    // when the map starts its image GET, even with a successful HEAD status.
+    await response.arrayBuffer()
     return response.ok
-  } catch {
+  } catch (error) {
+    console.warn('Map background unavailable', url, error)
     return false
   }
 }

@@ -7,6 +7,37 @@
 /* A card under the trick feed fades while the trick shows, when there is no room to move it. */
 .hud-yield { opacity: 0.1 !important; transition: opacity 0.15s var(--ease) !important; }
 
+/* Scores and park notices sit beside the run. The HUD slots keep them clear of the controls. */
+body #trick.score, body.park-line #trick {
+  left: auto; right: var(--safe-r); top: calc(var(--safe-t) + 4.75rem); transform: none;
+  grid-template-columns: minmax(0, 1fr) auto; justify-items: start; align-items: baseline;
+  gap: 0.18rem 0.48rem; width: min(12rem, 31vw); max-width: none; padding: 0.45rem 0.55rem;
+  text-align: left; text-shadow: none; background: rgba(8, 18, 28, 0.72);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+body #trick.score.on, body.park-line #trick.on { animation: score-in 0.2s var(--ease); }
+@keyframes score-in { from { opacity: 0; } to { opacity: 1; } }
+body #trick.score strong, body.park-line #trick strong { font-size: 0.9rem; font-weight: 650; }
+body #trick.score .trick-detail, body.park-line #trick .trick-detail {
+  grid-area: 2 / 1 / auto / -1; padding: 0; background: none; color: var(--muted);
+  font: 550 0.73rem/1.22 var(--font); letter-spacing: normal; text-transform: none; white-space: normal;
+}
+body #trick.score.perfect .trick-detail { color: var(--good); }
+body #trick.score.sketchy .trick-detail { color: var(--warn); }
+body #trick.score .trick-points, body.park-line #trick .trick-points {
+  grid-area: 1 / 2; justify-self: end; gap: 0.25rem; margin: 0; font-size: 0.85rem;
+}
+body #trick.score .trick-combo { padding: 0.03rem 0.28rem; font-size: 0.68rem; }
+#trick .trick-takeoff { grid-column: 1 / -1; color: var(--muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 540px) and (orientation: portrait) {
+  body #trick.score, body.park-line #trick { grid-template-columns: 1fr; }
+  body.hud-min #trick.score, body.hud-min.park-line #trick { top: calc(var(--below-row) + 5rem); }
+  body #trick.score .trick-points, body.park-line #trick .trick-points { grid-area: auto; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body #trick.score.on, body.park-line #trick.on { animation: none; }
+}
+
 /* The lift bar never runs off the screen: it wraps on narrow screens. */
 #ride { max-width: calc(100vw - var(--safe-l) - var(--safe-r)); }
 @media (max-width: 540px) {

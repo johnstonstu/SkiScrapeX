@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import type { SampleTerrain, SkiState, TrickEvent } from '../sim'
+import { PHYSICS, type SampleTerrain, type SkiState, type TrickEvent } from '../sim'
 import { createFollowCamera, speedLens, type CameraStyle } from './followCamera'
-import { FIRST_PERSON, createFirstPersonView, createGlance, firstPersonFov, firstPersonSpeedFov, levelShare, type FirstPersonInput } from './firstPersonView'
+import { FIRST_PERSON, airSight, createFirstPersonView, createGlance, firstPersonFov, firstPersonSpeedFov, levelShare, type FirstPersonInput } from './firstPersonView'
 
 export { followHeading, steadyHeading, type CameraStyle } from './followCamera'
 
@@ -42,6 +42,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   let style: CameraStyle = 'steady'
   /** Hold the follow heading through an air (the Camera in the air setting). */
   let airHold = false
+  let landingView = false
+  let steadyEyes = false
   const eyeQuat = new THREE.Quaternion()
   const firstPerson = createFirstPersonView()
   /** Riding switch the head turns over a shoulder toward where you are going. */
@@ -117,6 +119,12 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     /** The follow camera in the air: hold the takeoff heading (true) or turn to the line of travel. */
     setAirHold(on: boolean) {
       airHold = on
+    },
+    setLandingView(on: boolean) {
+      landingView = on
+    },
+    setSteadyEyes(on: boolean) {
+      steadyEyes = on
     },
     /** Skis or a snowboard: the first-person view frames them differently. */
     setBoard(on: boolean) {
@@ -295,6 +303,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         // Looking back, the skis' nod over a bump shows the other way up (cos of the turn).
         lookDown.setFromAxisAngle(pitchAxis, -(down + (FIRST_PERSON.glanceLookDown - down) * back + settle * Math.cos(turn)))
         eyeQuat.multiply(lookDown)
+        if (steadyEyes && flying && state.air && !state.air.quick && state.air.time + state.air.timeToLand > 0.4) {
+          const view = airSight(state.vx, state.vy, state.vz, state.air.timeToLand, PHYSICS.gravity)
+          if (view) eyeQuat.setFromAxisAngle(upAxis, view.yaw).multiply(lookDown.setFromAxisAngle(pitchAxis, -view.down))
+        }
         // Smoothed so body sway does not jitter, a touch looser through a spin.
         if (snap) smoothQuat.copy(eyeQuat)
         else smoothQuat.slerp(eyeQuat, 1 - Math.exp(-firstPerson.followRate(seen) * dt))
@@ -323,6 +335,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         snap,
         snapHeading: ease && easeTime === 0,
         airHold,
+        landingView,
       })
       camera.position.set(frame.x, frame.y, frame.z)
       target.set(frame.lookX, frame.lookY, frame.lookZ)

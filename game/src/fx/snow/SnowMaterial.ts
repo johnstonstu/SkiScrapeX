@@ -465,7 +465,10 @@ void main() {
 #else
   float worn = 0.0;
 #endif
-  float cordMask = groomed * snowMask * step(0.0001, uCordDepth) * aa * (1.0 - broken) * (1.0 - 0.75 * worn) * (1.0 - packedSnow);
+  // Near the horizon the repeating ridges merge into a continuous snow surface.
+  float dist = length(cameraPosition - vWorld);
+  float visibleRidges = (1.0 - smoothstep(12.0, 42.0, dist)) * mix(0.38, 0.9, smoothstep(0.05, 0.50, dot(N, V)));
+  float cordMask = groomed * snowMask * step(0.0001, uCordDepth) * aa * visibleRidges * (1.0 - broken) * (1.0 - 0.75 * worn) * (1.0 - packedSnow);
   float cordJitter = phase - dot(vWorld.xz, perp) * freq;
   float wave = sin(phase) * 0.78 + sin(phase * 0.5 + 1.3) * 0.22;
   vec2 tilt = perp * cos(phase);
@@ -582,7 +585,6 @@ void main() {
   float fres = pow(1.0 - clamp(dot(Np, V), 0.0, 1.0), 3.0);
   vec3 sheen = uSkyColor * fres * 0.16 * snowMask * (1.0 - ice * 0.3);
 
-  float dist = length(cameraPosition - vWorld);
   float sparkle = 0.0;
   if (uSparkle > 0.001) {
     float scale = mix(26.0, 11.0, powder);

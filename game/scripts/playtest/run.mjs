@@ -83,7 +83,7 @@ async function play(sc) {
   const dir = join(outDir, sc.name)
   const frames = join(dir, 'frames')
   mkdirSync(frames, { recursive: true })
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const browser = await chromium.launch({ executablePath: process.env.PLAYTEST_CHROMIUM || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
   const lines = []
   let renderer = 'unknown'
   try {

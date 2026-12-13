@@ -1,0 +1,24 @@
+#freestyle-lab.menu-shell { overflow-y: auto; overscroll-behavior: contain; }
+#freestyle-lab > * { width: min(51rem, 100%); margin-inline: auto; }
+#freestyle-lab section { padding: 1rem 0; border-top: 1px solid #ffffff30; }
+#freestyle-lab h3 { margin: 0 0 .6rem; color: var(--accent); font-size: .9rem; }
+#freestyle-lab p { margin: .45rem 0; font-size: .88rem; color: var(--muted); line-height: 1.45; }
+#freestyle-lab .air-how p { margin: 0; }
+#freestyle-lab .air-picks { border: 0; background: transparent; padding: 0; border-radius: 0; }
+#freestyle-lab button { padding: .55rem .8rem; background: var(--glass); border: 1px solid #ffffff40; border-radius: .65rem; color: var(--text); }
+#freestyle-lab button:is(:hover, :focus-visible) { background: var(--glass-press); }
+#freestyle-lab button[aria-pressed=true], #freestyle-lab button.primary:enabled { color: var(--accent); border-color: currentColor; }
+#freestyle-lab button:disabled { opacity: .55; }
+.lab-actions, .lab-switches { display: flex; flex-wrap: wrap; gap: .45rem; }
+#lab-drills:not(:empty) { margin-top: 1rem; }
+#lab-drills > div { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .4rem; }
+#freestyle-lab [data-drill] { display: grid; gap: .2rem; padding: .6rem .25rem; }
+#lab-drills small { font-size: .74rem; color: var(--muted); }
+@media (max-width: 730px) { #lab-drills > div { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+.lab-meters, .lab-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .75rem 1.5rem; margin-top: 1rem; }
+#freestyle-lab label { display: flex; gap: .6rem; align-items: center; font-size: .85rem; }
+#freestyle-lab :is(meter, input) { flex: 1; min-width: 3rem; width: 5rem; accent-color: var(--accent); }
+#freestyle-lab label :is(span, output) { text-align: right; font: .8rem var(--mono); width: 3rem; }
+.lab-history p { white-space: pre-line; border-left: 2px solid var(--accent); padding-left: .8rem; }
+#lab-inputs { position: fixed; z-index: 4; pointer-events: none; bottom: 12%; left: 1rem; max-width: 45vw; background: #061529db; padding: .5rem; border-radius: .5rem; color: white; font: .78rem var(--mono); }
+.paused #lab-inputs { display: none; }

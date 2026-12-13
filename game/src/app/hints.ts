@@ -146,8 +146,9 @@ export function createHints(line: HTMLElement, mode: () => InputMode, storageKey
     get allDone() {
       return HINTS.every(finished)
     },
-    /** Per frame. `active`: free skiing with nothing else on screen asking for attention. */
-    update(skier: SkiState, input: SkiInput, dt: number, active: boolean) {
+    /** Per frame. Pause the current prompt while a park feature needs attention. */
+    update(skier: SkiState, input: SkiInput, dt: number, active: boolean, blocked = false) {
+      if (blocked) return
       if (!finished(SWITCH_HINT)) {
         const seq = skier.trick?.seq ?? 0
         const hoppedOut = trickSeq >= 0 && seq !== trickSeq && Boolean(skier.trick?.hop) && !skier.trick?.switchLanding

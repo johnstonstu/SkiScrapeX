@@ -172,7 +172,7 @@ export function compareScenario(base, cur) {
 export function verdict(scenarios, smoke, hasBaseline = true) {
   const levels = scenarios.flatMap((s) => (s.flags ?? []).map((f) => f.level))
   if (smoke && smoke.ok === false) levels.push('broken')
-  if (scenarios.some((s) => s.failed)) levels.push('broken')
+  if (scenarios.some((s) => s.failed || s.console?.errors > 0)) levels.push('broken')
   if (levels.includes('broken')) return 'BROKEN: something errors or fails to run; fix before anyone plays it'
   if (levels.includes('regressed')) return 'CHECK: no errors, but some numbers got worse than the baseline'
   return hasBaseline ? 'OK: no errors and no regressions against the baseline' : 'OK: no errors (no baseline to compare with)'

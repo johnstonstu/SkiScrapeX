@@ -4,6 +4,8 @@ Practical notes for anyone (human or agent) picking up the code. Read them with 
 
 ## Workflow
 
+For the controller and park milestone, start with the [freestyle log](freestyle-progress.md). It records the matching terrain, direct practice links, test commands and remaining hands-on checks.
+
 - Feature work happens on branches. `main` only moves at milestones the maintainer has played; each merge bumps `game/package.json`, adds a `CHANGELOG.md` entry and gets a `vX.Y.Z` tag. The `Tag release` workflow creates the tag on the merge commit when the version changes, with the changelog heading as its message.
 - Run `npm test` and `npm run build` in `game/` before pushing.
 - Generated terrain is never on `main`. The **Build Apex data** workflow builds LidarBC terrain and canopy, the NRCan MRDEM horizon and the OSM export, and force-pushes them to the orphan `data` branch. The OSM step retries public Overpass mirrors, then the main OSM map API. If that export is not usable the job fails and the data branch keeps its last good build. The Pages build will not deploy unless the built `features.json` has buildings and four lifts. Fetch the data branch for local work:
@@ -157,7 +159,7 @@ A build made with `VITE_TELEMETRY=1` records how it is played (inputs, rider sta
 
 ## HUD slots
 
-The corners hold fixed pieces: run and clock, speed, pause, map, and the touch buttons. Cards that come and go stack in two centre columns, laid out by `game/src/ui/hudLayout.ts` a few times a second. From the top: park cue, marker note, course cue, coaching card, trick feed. From the bottom: lift bar, run card, controls hint, beat strip, sing-along. A card keeps its CSS spot when that is free and otherwise drops below (or rises above) whatever is in its way. The trick feed is the exception: when there is no room for it above the rider, the cards under it fade (`.hud-yield`) until it goes. A new HUD element joins this by adding its selector to `FIXED`, `TOP` or `BOTTOM`. Rules that go with it are in `ui/hudSlots.css`.
+The corners hold the run and clock, speed, pause, map and touch buttons. `game/src/ui/hudLayout.ts` stacks temporary cards around them a few times a second. The park cue leads the top stack, followed by the marker note, course cue, coaching card and notifications. The lift bar, run card, controls hint, beat strip and sing-along stack from the bottom. Scores and park notices sit at the right edge. The minimap collapses to its location label during a linked park line, and general coaching waits until the line clears. Centred notices may fade overlapping cards (`.hud-yield`) when space above the rider runs out. A new HUD element joins by adding its selector to `FIXED`, `TOP` or `BOTTOM`. The accompanying rules are in `ui/hudSlots.css`.
 
 Check it with `node scripts/hud-overlaps.mjs dist [shots-dir]` after `npm run build` (or pass the `npm run dev` URL). It opens 1280x720, 1920x1080, 760x560, minimal desktop, and phone landscape and portrait with both screens, shows a tip, a lift ride and a trick over the park cue, and exits 1 when two HUD boxes overlap.
 

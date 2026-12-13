@@ -76,8 +76,6 @@ body.hud-min #hint.park-cue {
   top: var(--below-row);
   left: 50%;
   transform: translateX(-50%);
-  width: min(17rem, calc(100vw - 2rem));
-  padding: 0.4rem 0.7rem 0.55rem;
   background: rgba(8, 18, 28, 0.66);
 }
 body.hud-min .park-cue-title { font-size: 0.86rem; }

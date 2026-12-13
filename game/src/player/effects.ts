@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { SkiTracks, SnowPuff, SnowSpray, Snowfall, SpeedStreaks, type SnowMaterial, type SprayInput } from '../fx'
-import { skiFrame, type SkiState, type SurfaceSample } from '../sim'
+import { PHYSICS, skiFrame, type SkiState, type SurfaceSample } from '../sim'
 import type { Lighting } from '../render/lighting'
 
 /** Pool sizes per quality level (see QUALITY in app/settings.ts). */
@@ -45,22 +45,27 @@ export function createSnowEffects(
   const right = new THREE.Vector3()
   const centre = new THREE.Vector3()
   const velocity = new THREE.Vector3()
+  const airVelocity = new THREE.Vector3()
   const lateral = new THREE.Vector3()
   const normal = new THREE.Vector3()
   const side = new THREE.Vector3()
+  const plumeAt = new THREE.Vector3()
 
   let wasAirborne = false
-  let descent = 0
+  let lastTrick = 0
+  let board = false
   // Tallest mogul under the rider lately, held a moment so a hop between two
   // bumps still counts as landing in the moguls (same idea as the follow camera).
   let bumpPeak = 0
   let wasCrashed = false
-  // Reused every frame: two skis, plus the body during a crash.
+  // Reused every frame: a board edge, two skis, or the body during a crash.
   const leftInput: SprayInput = { position: left, velocity, skid: 0, carving: 0, lateral }
   const rightInput: SprayInput = { position: right, velocity, skid: 0, carving: 0, lateral }
   const bodyInput: SprayInput = { position: centre, velocity, skid: 0, carving: 0, lateral }
+  const oneContact = [leftInput]
   const twoContacts = [leftInput, rightInput]
-  const threeContacts = [leftInput, rightInput, bodyInput]
+  const crashContact = [bodyInput]
+  const noContacts: readonly SprayInput[] = []
   function setSpray(input: SprayInput, skid: number, carving: number, grounded: boolean, powder: number, impact: number) {
     input.skid = skid
     input.carving = carving
@@ -87,8 +92,8 @@ export function createSnowEffects(
   }
 
   /** Powder clouds: a landing bloom, a crash burst and a plume behind deep turns. */
-  function updatePuffs(dt: number, state: SkiState, powder: number, skid: number, impact: number, crashStart: boolean, tumble: number, moguls: number) {
-    const loose = Math.max(powder, state.surface.depth > 0.05 ? 0.4 : 0)
+  function updatePuffs(dt: number, state: SkiState, loose: number, turn: number, skid: number, impact: number, crashStart: boolean, tumble: number, moguls: number) {
+    const { speed, crashSpeed } = state
     if (impact > 0.12) {
       // In a mogul field every crest is a small landing, and a full bloom would
       // hide the next bumps: keep a low, short puff at the feet there instead.
@@ -98,7 +103,7 @@ export function createSnowEffects(
       puffs.burst(centre, velocity, {
         count: (2 + impact * (4 + loose * 5)) * (1 - 0.45 * moguls),
         size: (0.24 + impact * 0.24 + loose * 0.18) * keep,
-        spread: (0.8 + impact * 1.6 + state.speed * 0.04) * (1 - 0.35 * moguls),
+        spread: (0.8 + impact * 1.6 + speed * 0.04) * (1 - 0.35 * moguls),
         rise: (0.5 + impact * 0.9) * (1 - 0.8 * moguls),
         life: (0.7 + impact * 0.45 + loose * 0.45) * (1 - 0.45 * moguls),
         opacity: (0.55 + impact * 0.25 + loose * 0.1) * (1 - 0.3 * moguls),
@@ -107,7 +112,7 @@ export function createSnowEffects(
       })
     }
     if (crashStart) {
-      const hit = Math.min(1, state.crashSpeed / 14)
+      const hit = Math.min(1, crashSpeed / 14)
       puffs.burst(centre, velocity, {
         count: 6 + hit * 10,
         size: 0.65 + hit * 0.5,
@@ -119,15 +124,20 @@ export function createSnowEffects(
       })
     }
     // Plumes: deep snow at speed, the crash slide, and a little on a hard skidded stop.
-    const fast = THREE.MathUtils.smoothstep(state.speed, 3, 14)
-    const plume = state.grounded && state.crashed <= 0 ? powder * fast * (5 + skid * 6) + skid * fast * 1.5 : 0
-    puffs.trail(dt, centre, velocity, plume + tumble * 12, 0.35 + powder * 0.3 + tumble * 0.25, 0.22 + powder * 0.18 + tumble * 0.2)
+    const fast = THREE.MathUtils.smoothstep(speed, 3, 14)
+    const hardSkid = THREE.MathUtils.smoothstep(skid, 0.35, 0.9)
+    const plume = fast * (loose * (0.5 + turn * 4.5 + skid * 4) + hardSkid)
+    plumeAt.copy(centre).addScaledVector(lateral, loose * 0.36)
+    if (impact <= 0.12 && !crashStart) {
+      puffs.trail(dt, plumeAt, velocity, plume + tumble * 10, 0.22 + loose * (0.22 + turn * 0.16) + tumble * 0.25, 0.18 + loose * (0.08 + turn * 0.12) + tumble * 0.2)
+    }
     puffs.update(dt)
   }
 
   return {
     /** One wide track for a snowboard, two narrow ones for skis. */
     setBoard(on: boolean) {
+      board = on
       tracks.stance = on ? 0 : 0.28
       tracks.skiWidth = on ? 0.27 : 0.11
     },
@@ -150,7 +160,6 @@ export function createSnowEffects(
     },
     clear() {
       wasAirborne = false
-      descent = 0
       bumpPeak = 0
       wasCrashed = false
       spray.clear()
@@ -172,9 +181,9 @@ export function createSnowEffects(
       shadow.visible = false
       if (!ground || state.offMap) {
         wasAirborne = false
-        descent = 0
+        lastTrick = state.trick?.seq ?? lastTrick
         wasCrashed = false
-        spray.update(dt, [])
+        spray.update(dt, noContacts)
         puffs.update(dt)
         tracks.update(dt, null)
         return
@@ -191,44 +200,48 @@ export function createSnowEffects(
       }
       side.set(frame.side.x, frame.side.y, frame.side.z)
       centre.set(state.x, state.y, state.z)
-      left.copy(centre).addScaledVector(side, -0.16)
+      const outsideLeft = state.edgeAngle >= 0
+      left.copy(centre).addScaledVector(side, board ? (outsideLeft ? -0.12 : 0.12) : -0.16)
       right.copy(centre).addScaledVector(side, 0.16)
       normal.set(ground.normal.x, ground.normal.y, ground.normal.z)
-      // Carve spray grows with edge angle: a whisper on a shallow edge, a fan when laid over.
-      const carving = state.mode === 'carving' ? THREE.MathUtils.smoothstep(Math.abs(state.edgeAngle), 0.08, 0.75) : 0
-      // Outside of the turn: away from the edged side.
-      lateral.copy(side).multiplyScalar(state.edgeAngle >= 0 ? -1 : 1)
+      const edge = THREE.MathUtils.smoothstep(Math.abs(state.edgeAngle), 0.08, 0.75)
+      const load = THREE.MathUtils.smoothstep(state.carveLoad, 1.05, 2.25)
+      const carving = state.mode === 'carving' ? edge * (0.35 + 0.65 * load) : 0
       const fast = Math.min(1, state.speed / 6)
-      // The buried area and travel speed drive displaced snow; side slips push more aside.
-      // Face-shot energy: buried area × speed × slip throws a Steep-style plume.
-      const powder = Math.min(
-        1,
-        state.sink * (2.8 + state.skid * 2.6) + Math.min(state.sink, state.surface.depth) * fast * 1.35 + state.unweight * 0.45,
-      )
-      spray.amount = 0.85 + powder * 0.55
       const skid = Math.min(1, (state.mode === 'braking' ? Math.max(state.skid, 0.7) : state.skid) * fast)
+      // A strong loaded edge or side slip throws snow out of the turn. Straight powder spray trails the rider.
+      lateral.copy(side).multiplyScalar((outsideLeft ? -1 : 1) * Math.max(carving, skid * edge))
+      const powder = Math.min(1, state.sink * fast * (2.4 + skid * 2.6 + carving * 1.8) + state.unweight * 0.35)
+      spray.amount = (0.85 + powder * 0.35) * (board ? 1.35 : 1)
       const grounded = state.grounded && !state.rail && state.crashed <= 0
-      const impact = wasAirborne && state.grounded ? Math.min(1, descent / 9) : 0
+      const landing = state.trick?.kind === 'air' && state.trick.seq !== lastTrick ? state.trick : null
+      let impact = 0
+      if (wasAirborne && grounded) {
+        const intoSnow = landing ? Math.sqrt(2 * PHYSICS.gravity * Math.max(0, landing.efh)) : Math.max(0, -airVelocity.dot(normal))
+        impact = Math.min(1, intoSnow / 9)
+      }
+      lastTrick = state.trick?.seq ?? lastTrick
       const bump = ground.mogulHeight ?? 0
       bumpPeak = Math.max(bumpPeak * Math.exp(-dt / 1.2), state.grounded || impact > 0 ? bump : 0)
       // 0 off the bumps, 1 in a proper mogul field (crests of 0.35 m or more).
       const moguls = THREE.MathUtils.smoothstep(bumpPeak, 0.06, 0.35)
       wasAirborne = !state.grounded
-      descent = wasAirborne ? Math.max(0, -state.vy) : 0
+      if (wasAirborne) airVelocity.copy(velocity)
       // Weight the outside ski in a carve: it throws most of the fan.
-      const outsideLeft = state.edgeAngle >= 0
       const carveFast = carving * fast
       const crashing = state.crashed > 0
       const crashStart = crashing && !wasCrashed
       wasCrashed = crashing
       const tumble = crashing && state.crashAge < 1.4 && state.speed > 1.5 ? Math.min(1, state.speed / 10) : 0
-      const contact = grounded || impact > 0
-      setSpray(leftInput, skid, carveFast * (outsideLeft ? 1.25 : 0.7), contact, powder, impact)
-      setSpray(rightInput, skid, carveFast * (outsideLeft ? 0.7 : 1.25), contact, powder, impact)
+      const softness = Math.min(1, state.surface.depth / 0.4)
+      const flakeImpact = impact * (1 - softness * 0.65)
+      setSpray(leftInput, skid, carveFast * (outsideLeft || board ? 1.25 : 0.7), grounded, powder, flakeImpact)
+      setSpray(rightInput, skid, carveFast * (outsideLeft ? 0.7 : 1.25), grounded, powder, flakeImpact)
       // A crash ploughs the body through the snow.
-      setSpray(bodyInput, tumble, 0, true, Math.max(powder, 0.4) * tumble, crashStart ? 1 : 0)
-      spray.update(dt, tumble > 0 ? threeContacts : twoContacts)
-      updatePuffs(dt, state, powder, skid, impact, crashStart, tumble, moguls)
+      setSpray(bodyInput, tumble, 0, tumble > 0 || crashStart, Math.max(powder, 0.4) * tumble, crashStart ? 1 : 0)
+      spray.update(dt, crashing ? crashContact : board ? oneContact : twoContacts)
+      const loose = grounded ? powder : 0
+      updatePuffs(dt, state, Math.max(loose, impact > 0 ? softness : 0), carveFast, grounded ? skid : 0, impact * (0.22 + softness * 0.78), crashStart, tumble, moguls)
       tracks.update(dt, { position: centre, direction: velocity, normal, skid, carving, powder, grounded })
       material?.setTrackMap(tracks.stampTexture, tracks.originX, tracks.originZ, tracks.windowMetres, tracks.resolution)
     },

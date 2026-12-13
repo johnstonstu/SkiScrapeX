@@ -225,8 +225,13 @@ export const FREESTYLE = {
    * forward, so riding or popping off sideways no longer lands sideways. All guesses, tune
    * in play.
    */
-  /** The stick past this while crouched (jump held) winds up a rail spin that way. */
+  /** The dedicated spin stick or the stick on a rail approach winds up a spin past this. */
   railWindupSteer: 0.5,
+  /** A shared balance stick must make a strong push and move this far beyond its crouch baseline. */
+  railThrowSteer: 0.95,
+  railThrowDelta: 0.35,
+  /** Returning a shared stick to the middle clears the balance it held when the crouch began. */
+  railThrowRest: 0.2,
   /**
    * The stick held that way this long while crouched (seconds) goes one stop further: 270 on,
    * a swap, a 270 out. Only the crouch counts: a player steering in the air toward forward
@@ -411,8 +416,8 @@ export interface RailAir {
   spinOn: boolean
   /** Coming down on a rail: the air time (from the pop) by which it must be caught. */
   last: number
-  /** With no wind-up, a direction pushed after the stick has been near the middle still picks the spin. */
-  lateArmed: boolean
+  /** Shared-stick balance at crouch, kept through the late throw window. */
+  balanceInput?: number
 }
 
 export interface RailState {
@@ -446,6 +451,8 @@ export interface RailState {
   age?: number
   /** Where the skis still are from the rail's top, world metres: eases to zero after the catch. */
   settle?: Vec3
+  /** Shared-stick balance just before the crouch began. */
+  balanceInput?: number
 }
 
 export type RailPress = 'none' | 'nose' | 'tail'

@@ -22,6 +22,7 @@ export function createHud(game: GameState, deps: HudDeps) {
   const { ui, renderer, parkHud, hudPeek, quality, qualityReason, hardware } = deps
   /** Last speed shown in the HUD, so the readout and bar only change when it does. */
   let shownKmh = -1
+  let parkLine = false
 
   function update(frameMs: number, steps: number) {
     const kmh = Math.round(game.skier.speed * 3.6)
@@ -30,9 +31,12 @@ export function createHud(game: GameState, deps: HudDeps) {
       ui.speed.textContent = `${kmh}`
       ui.speedo.style.setProperty('--speed', Math.min(1, kmh / 100).toFixed(2))
     }
-    parkHud.update(game.skier, game.stage.features(), !game.ride && !game.pause, game.stage.env.rails ?? [], game.paceCue)
-    ui.time.textContent = formatTime(game.session.total)
     const now = performance.now()
+    const park = parkHud.update(game.skier, game.stage.features(), !game.ride && !game.pause, game.stage.env.rails, game.paceCue, now)
+    parkLine = park.line
+    document.body.classList.toggle('park-line', parkLine)
+    document.body.classList.toggle('park-focus', park.priority)
+    ui.time.textContent = formatTime(game.session.total)
     hudPeek.update(ui.title.textContent ?? '', now)
     // Timed runs, parks and events keep the clock up; free skiing shows it on a change.
     document.body.classList.toggle('hud-peek', hudPeek.visible(now, game.challenge.kind !== 'free' || !game.stage.world))
@@ -52,7 +56,8 @@ export function createHud(game: GameState, deps: HudDeps) {
         `v${VERSION}`,
       ].join('\n')
     }
+    return parkLine
   }
 
-  return { update }
+  return { update, get parkLine() { return parkLine } }
 }

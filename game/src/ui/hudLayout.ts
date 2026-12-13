@@ -7,9 +7,8 @@
  * land on something already on screen it drops below it (or rises above it at
  * the bottom), so nothing draws over anything else at any window size.
  *
- * The trick feed is the one exception: it is short-lived and must stay near
- * the rider, so when there is no room for it above the rider it keeps its spot
- * and the cards under it fade out (`.hud-yield`) until it has gone.
+ * Scores keep their horizontal slot at the side. Centred notices can stay in
+ * place when there is no room above the rider, with overlapping cards fading.
  */
 
 export interface Box {
@@ -53,8 +52,9 @@ export const FIXED = ['#hud', '#speedo', '#legs-hud', '#buttons', '#map-panel', 
 export const TOP = ['#hint', '#marker-note', '#course-cue', '#coach', '#trick']
 /** Bottom centre column, in stacking order from the bottom edge up. */
 export const BOTTOM = ['#ride', '#run-card', '#help', '#beat-strip', '.sing-line']
-/** Lowest the trick feed may be pushed, as a share of the screen height, before cards yield to it instead. */
+/** Lowest a centred notice may be pushed before cards yield to it instead. */
 export const TRICK_FLOOR = 0.4
+const sideFeed = (el: HTMLElement) => el.matches('#trick.score, body.park-line #trick')
 
 function shown(el: HTMLElement): boolean {
   if (el.hidden) return false
@@ -70,7 +70,7 @@ function shown(el: HTMLElement): boolean {
 /** The painted box: border box less padding for the unboxed readouts whose padding is only a soft scrim. */
 function ink(el: HTMLElement): Box {
   const rect = el.getBoundingClientRect()
-  if (!el.matches('#hud, #speedo, #trick')) return { l: rect.left, t: rect.top, r: rect.right, b: rect.bottom }
+  if (!el.matches('#hud, #speedo, #trick') || sideFeed(el)) return { l: rect.left, t: rect.top, r: rect.right, b: rect.bottom }
   const style = getComputedStyle(el)
   const px = (v: string) => parseFloat(v) || 0
   return { l: rect.left + px(style.paddingLeft), t: rect.top + px(style.paddingTop), r: rect.right - px(style.paddingRight), b: rect.bottom - px(style.paddingBottom) }
@@ -111,8 +111,8 @@ export function createHudLayout(every = 100) {
       if (!el || !shown(el)) continue
       const box = ink(el)
       const dy = dropBelow(box, placed)
-      if (sel === '#trick' && box.t + dy > innerHeight * TRICK_FLOOR) {
-        // No room above the rider: the trick keeps its spot and the cards under it fade.
+      if (sel === '#trick' && !sideFeed(el) && box.t + dy > innerHeight * TRICK_FLOOR) {
+        // No room above the rider: the centred notice keeps its spot and cards under it fade.
         for (const card of topCards) if (overlaps(box, card.box)) yieldNow.add(card.el)
         placed.push(box)
         continue

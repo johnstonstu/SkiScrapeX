@@ -156,7 +156,7 @@ export function createParkPace() {
      * rail side hit putting the air back where it belongs, 0 to 1 (with the speed help unless given: the game
      * keeps it on when the speed help is off, so the two can be judged apart, Stu 2026-12-06).
      */
-    step(skier: SkiState, input: SkiInput, features: PlacedFeature[], rails: readonly Rail[], dt: number, strength: number, lineUp = strength): void {
+    step(skier: SkiState, input: SkiInput, features: PlacedFeature[], rails: readonly Rail[], dt: number, strength: number, lineUp = strength, trimLip = true): void {
       const onSnow = skier.grounded || Boolean(skier.rail)
       if (wasOnSnow && !onSnow && skier.crashed <= 0) {
         // Anywhere across the lip: the wide tables used to count only within 3.5 m of the middle, so a takeoff
@@ -173,13 +173,13 @@ export function createParkPace() {
         } else if (feature) {
           // For the pop it took off with: a pop carries further, so a fast one keeps a little less speed.
           const lift = skier.air?.popUp ?? 0
-          if (strength > 0) snapLipSpeed(skier, feature.window!, strength, popTop(feature, lift))
+          if (trimLip && strength > 0) snapLipSpeed(skier, feature.window!, strength, popTop(feature, lift))
           flight = { feature, lipSpeed: skier.speed, at: skier.time, popUp: lift }
         } else flight = null
       }
       // A late pop (jump let go just after the lip) lifts the air after that trim: trim it again for the pop.
       const popUp = skier.air?.popUp ?? 0
-      if (flight && !onSnow && strength > 0 && popUp > flight.popUp + 0.05 && skier.time - flight.at < 0.25) {
+      if (trimLip && flight && !onSnow && strength > 0 && popUp > flight.popUp + 0.05 && skier.time - flight.at < 0.25) {
         flight.popUp = popUp
         snapLipSpeed(skier, flight.feature.window!, strength, popTop(flight.feature, popUp))
         flight.lipSpeed = skier.speed

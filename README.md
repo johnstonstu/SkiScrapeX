@@ -1,5 +1,7 @@
 # SkiScrapex
 
+**Local playtest** · From `game/`, run `npm run practice` for a rolling start at the medium jump. [Freestyle lab controls and verification](docs/freestyle-progress.md) cover this development branch.
+
 A browser skiing game set at Apex Mountain Resort near Penticton, BC, built from real LiDAR elevation, forest canopy and OpenStreetMap data. Three.js and TypeScript, no install needed to play.
 
 The aim is an Apex that locals recognise, and skiing that feels good on groomers, in powder and in the terrain park.

@@ -103,6 +103,8 @@ export interface FollowOptions {
    * (the Camera in the air setting, Stu 2026-12-06). Rails and crashes still follow travel.
    */
   airHold?: boolean
+  /** Lab comparison. Lift the chase view earlier and carry the extra height through the jump. */
+  landingView?: boolean
 }
 
 export interface FollowFrame {
@@ -139,6 +141,7 @@ export function createFollowCamera() {
   let airTime = 0
   let air = 0
   let approach = 0
+  let parkRise = 0
   let reach = 0
   let landX = 0, landY = 0, landZ = 0
   let leanX = 0, leanY = 0, leanZ = 0
@@ -242,10 +245,14 @@ export function createFollowCamera() {
       const aim = options.aim && options.motion !== false && state.grounded && !state.rail && state.crashed <= 0 ? options.aim : null
       const wantApproach = aim?.jump ? smooth(1 - (aim.distance ?? 30) / 30) : 0
       approach = snap ? wantApproach : mix(approach, wantApproach, toward(2.5, dt))
+      const preview = options.landingView && options.motion !== false
+      const rise = preview && aim?.jump ? smooth(1 - (aim.distance ?? 40) / 40) * smooth((state.speed - 10) / 9) : 0
+      if (snap || !preview) parkRise = rise
+      else if (!real || state.crashed > 0) parkRise = mix(parkRise, rise, toward(rise > parkRise ? 4 : 2, dt))
 
       let back = FOLLOW.back + Math.min(FOLLOW.backSpeedMax, state.speed * FOLLOW.backPerSpeed) + FOLLOW.bumpBack * bumps + FOLLOW.airBack * air
       const height =
-        FOLLOW.height +
+        FOLLOW.height + 1.6 * parkRise +
         Math.min(FOLLOW.heightSpeedMax, state.speed * FOLLOW.heightPerSpeed) +
         (options.lift ?? 0) +
         FOLLOW.bumpLift * bumps +

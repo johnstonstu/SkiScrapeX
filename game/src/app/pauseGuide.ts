@@ -1,4 +1,5 @@
 import { padDiagram } from '../ui/padDiagram'
+import { usesTrickStick, type AirScheme } from './airScheme'
 import { keyboardDiagram, touchDiagram, touchDiagramCompact } from '../ui/controlDiagrams'
 import type { KeyBindings } from '../player/keyBindings'
 import { swapKeyText } from '../ui/keyLabels'
@@ -68,7 +69,7 @@ const menuHint: Record<InputMode, string> = {
  * `bindings`: the keys from Settings > Controls > Keys, so the Keyboard tab shows the player's own.
  * `twoStick`: 'skis' or 'board' while steer + body controls are on, to add their page to the Controller tab.
  */
-export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings = () => ({}), twoStick: () => 'skis' | 'board' | null = () => null) {
+export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings = () => ({}), twoStick: () => 'skis' | 'board' | null = () => null, scheme: () => AirScheme = () => 'classic') {
   const tabs = [...menu.querySelectorAll<HTMLButtonElement>('button[data-guide]')]
   const guide = menu.querySelector<HTMLElement>('#control-guide')!
   const groups: readonly (readonly [string, ControlRow[]])[] = [['On the snow', movement], ['Terrain park', park], ['Shortcuts', shortcuts]]
@@ -79,10 +80,22 @@ export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings 
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.guide === mode))
     const gear = mode === 'pad' ? twoStick() : null
     const shownGroups = gear ? [['Steer + body (experimental, on)', gear === 'board' ? bodyRows.filter((row) => row !== airRow).concat(boardAirRow, manualRow, butterRow) : bodyRows.concat(manualRow, butterRow)] as const, ...groups] : groups
-    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram() : mode === 'keys' ? keyboardDiagram(keys) : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + shownGroups.map(([title, rows]) => `
+    const layout = mode === 'pad' && !gear ? scheme() : 'classic'
+    const adapt = (row: ControlRow): ControlRow => {
+      if (layout === 'classic') return row
+      const trick = usesTrickStick(layout)
+      if (row.name === 'Spins and flips') return { ...row, binding: pad(trick ? 'Right stick' : 'Left stick'), detail: 'Throw at takeoff or within 0.30 s. Left or right spins, up or down flips, diagonal corks. Release to finish.' }
+      if (row.name === 'Grabs') return { ...row, detail: `Pick with the ${trick ? 'left' : 'right'} stick. ${row.detail}` }
+      if (row.name === 'Boxes and rails' && trick) return { ...row, binding: pad('Left balance · Right trick'), detail: 'Use the left stick to balance. Hold the right stick sideways as you pop for a switch-up.' }
+      if (layout !== 'bumper') return row
+      if (row.name === 'Camera and map') return { ...row, binding: pad('Y / △ · D-pad ↓') }
+      if (row.name === 'Crouch and pop' || row.name === 'Rollers and jumps') return { ...row, binding: pad('LB / L1 or A / ×') }
+      return row
+    }
+    guide.innerHTML = `<figure class="pad-figure">${mode === 'pad' ? padDiagram(layout) : mode === 'keys' ? keyboardDiagram(keys) : matchMedia('(max-width: 600px)').matches ? touchDiagramCompact() : touchDiagram()}</figure>` + shownGroups.map(([title, rows]) => `
       <section class="guide-group" aria-label="${title}">
         <h4>${title}</h4>
-        <dl>${rows.map(({ name, binding, detail }) => `
+        <dl>${rows.map(adapt).map(({ name, binding, detail }) => `
           <div class="control-row">
             <dt>${name}<kbd class="key-fixed">${mode === 'keys' ? swapKeyText(binding.keys, keys) : binding[mode]}</kbd></dt>
             <dd>${mode === 'touch' && name === 'Grabs' ? 'In the air, L grabs with the left hand (mute, up nose, down Japan) and R with the right (safety, up critical, down tail; on a board a stalefish and an indy). Your thumb on the gap between them is both hands: truck driver. Slide straight off Jump onto a grab.' : typeof detail === 'string' ? detail : detail[mode]}</dd>

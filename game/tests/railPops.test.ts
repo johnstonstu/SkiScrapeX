@@ -21,6 +21,8 @@ interface Pop {
   dir: number
   /** Seconds the stick is held before letting go (0.05 a tap, 0.3 a full wind-up). */
   wind: number
+  /** Balance input held from before the crouch to release. */
+  balance?: number
 }
 
 interface Plan {
@@ -34,6 +36,8 @@ interface Plan {
   lean?: number
   /** Off the rail, steer toward forward in the air as a player trying to face down the hill again. */
   airSteer?: boolean
+  channel?: 'body' | 'trick'
+  steerScale?: number
 }
 
 interface Ride {
@@ -45,6 +49,7 @@ interface Ride {
   /** Back on the snow: skis off the direction of travel (degrees), and riding switch. */
   offTravel: number
   ridingSwitch: boolean
+  popYaw: number
   state: SkiState
 }
 
@@ -71,8 +76,15 @@ function ride(plan: Plan): Ride {
   let landedFor = -1
   let trick: TrickEvent | null = null
   let crashed = false
+  let popYaw = 0
   for (let t = 0; t < 8; t += FIXED_DT) {
     const input: SkiInput = { steer: 0, brake: 0, tuck: false }
+    if (plan.channel === 'body') input.spin = 0
+    if (plan.channel === 'trick') {
+      input.feel = 'arcade'
+      input.airScheme = 'hold'
+      input.trick = { x: 0, y: 0 }
+    }
     if (s.rail) {
       // Balance as a player would, then crouch, wind up and let go at each pop.
       input.steer = plan.lean ?? Math.max(-1, Math.min(1, -(1.5 * s.rail.balance + 0.4 * s.rail.balanceRate)))
@@ -80,10 +92,15 @@ function ride(plan: Plan): Ride {
       if (next) {
         const at = next.at < 0 ? length + next.at : next.at
         const speed = Math.abs(s.rail.vs)
+        if (next.balance !== undefined && s.rail.s >= at - (next.wind + 0.16) * speed) input.steer = next.balance
         if (s.rail.s >= at) popIndex++
         else if (s.rail.s >= at - (next.wind + 0.08) * speed) {
           input.jump = true
-          if (next.dir && s.rail.s >= at - next.wind * speed) input.steer = next.dir
+          if (next.dir && s.rail.s >= at - next.wind * speed) {
+            if (input.trick) input.trick.x = next.dir * 0.6
+            else if (input.spin !== undefined) input.spin = next.dir * 0.6
+            else input.steer = next.dir
+          }
         }
       }
     } else if (s.grounded && plan.on && !s.railLine) {
@@ -91,13 +108,21 @@ function ride(plan: Plan): Ride {
       const release = plan.on.release ?? 0.3
       if (d > release && d <= release + (plan.on.wind + 0.1) * v) {
         input.jump = true
-        if (plan.on.dir && d <= release + plan.on.wind * v) input.steer = plan.on.dir
+        if (plan.on.dir && d <= release + plan.on.wind * v) {
+          if (input.trick) input.trick.x = plan.on.dir * 0.6
+          else input.steer = plan.on.dir
+        }
       }
     } else if (plan.airSteer && catches.length && !s.grounded) {
       const off = wrap(Math.atan2(-s.vx, s.vz) - s.heading)
       input.steer = Math.abs(off) > 0.15 ? Math.sign(off) : 0
     }
+    if (plan.steerScale !== undefined) {
+      input.railSteer = input.steer
+      input.steer *= plan.steerScale
+    }
     stepSkier(s, input, park.sampleTerrain, FIXED_DT, { rails: park.rails })
+    if (s.air?.rail?.kind === 'pop') popYaw = Math.max(popYaw, Math.abs(deg(s.air.spin)))
     if (s.rail && !wasOn) catches.push({ s: s.rail.s, style: s.rail.style, offset: Math.round(deg(s.rail.headingOffset)) })
     wasOn = Boolean(s.rail)
     if (s.trick && s.trick !== trick && s.trick.kind === 'rail') trick = s.trick
@@ -112,7 +137,7 @@ function ride(plan: Plan): Ride {
     }
   }
   const travel = Math.atan2(-s.vx, s.vz)
-  return { rail, catches, trick, crashed, offTravel: Math.abs(deg(wrap(s.heading - travel))), ridingSwitch: s.ridingSwitch, state: s }
+  return { rail, catches, trick, crashed, offTravel: Math.abs(deg(wrap(s.heading - travel))), ridingSwitch: s.ridingSwitch, popYaw, state: s }
 }
 
 const RAILS = ['rail', 'box', 'downRail', 'flatDownRail']
@@ -182,6 +207,33 @@ describe('leaving a rail', () => {
 })
 
 describe('popping on a rail', () => {
+  it('keeps its heading and plain ride score when a strong balance input carries through a hop', () => {
+    for (const channel of [undefined, 'body', 'trick'] as const) {
+      const plain = ride({ id: 'rail', channel, pops: [{ at: 3, dir: 0, wind: 0.08, balance: 0 }] })
+      const leaning = ride({ id: 'rail', channel, pops: [{ at: 3, dir: 0, wind: 0.08, balance: 0.97 }] })
+      expect(leaning.catches.map((c) => c.offset), channel).toEqual([0, 0])
+      expect(leaning.popYaw, channel).toBeLessThan(2)
+      expect(leaning.trick?.name, channel).toBe('50-50 Rail')
+      expect(leaning.trick?.grade, channel).toBe('clean')
+      expect(leaning.trick!.points, channel).toBeLessThan(plain.trick!.points + 20)
+    }
+  })
+
+  it('turns and scores a deliberate throw while leaving steering sensitivity and separate balance available', () => {
+    for (const channel of [undefined, 'body', 'trick'] as const) {
+      for (const dir of [-1, 1]) {
+        const setup = { id: 'rail', channel, steerScale: 0.5 }
+        const pop = { at: 3, wind: 0.08, balance: dir * 0.55 }
+        const plain = ride({ ...setup, pops: [{ ...pop, dir: 0 }] })
+        const thrown = ride({ ...setup, pops: [{ ...pop, dir }] })
+        expect(thrown.catches.map((c) => c.offset), channel).toEqual([0, 90 * dir])
+        expect(thrown.trick?.name, channel).toBe('50-50 Rail, Switch-Up')
+        expect(thrown.trick?.grade, channel).toBe('clean')
+        expect(thrown.trick!.points, channel).toBeGreaterThan(plain.trick!.points + 150)
+      }
+    }
+  })
+
   it('switches up with rail left: a tap turns a quarter, a held push half a turn', () => {
     for (const id of RAILS) {
       const tap = ride({ id, pops: [{ at: 3, dir: 1, wind: 0.05 }] })
@@ -229,6 +281,12 @@ describe('popping on a rail', () => {
 })
 
 describe('spinning onto a rail', () => {
+  it('takes the rail spin-on from the trick stick with separate steering', () => {
+    const r = ride({ id: 'rail', channel: 'trick', on: { dir: 1, wind: 0.05 } })
+    expect(r.catches[0]).toMatchObject({ style: 'slide', offset: 90 })
+    expect(r.trick?.grade).toBe('clean')
+  })
+
   it('spins 90 on with a tap and 270 on with a held push, from either side', () => {
     for (const id of RAILS) {
       for (const dir of [-1, 1]) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AIR_SCHEMES, airPickerOn, linkAirScheme, readAirScheme, writeAirScheme } from '../src/app/airScheme'
+import { AIR_SCHEMES, airPickerOn, effectiveAirScheme, linkAirScheme, readAirScheme, writeAirScheme } from '../src/app/airScheme'
 
 const store = () => {
   const data = new Map<string, string>()
@@ -11,8 +11,11 @@ describe('air control schemes (test builds)', () => {
   it('a link names one by id or letter, and anything else is ignored', () => {
     expect(linkAirScheme(q('air=hold'))).toBe('hold')
     expect(linkAirScheme(q('air=C'))).toBe('trick')
+    expect(linkAirScheme(q('air=D'))).toBe('bumper')
+    expect(linkAirScheme(q('air=bumper'))).toBe('bumper')
     expect(linkAirScheme(q('air=a'))).toBe('classic')
     expect(linkAirScheme(q('air=nope'))).toBeUndefined()
+    expect(linkAirScheme(q('air=__proto__'))).toBeUndefined()
     expect(linkAirScheme(q(''))).toBeUndefined()
   })
   it('the live game always rides the current one unless a link names another', () => {
@@ -32,7 +35,14 @@ describe('air control schemes (test builds)', () => {
     expect(airPickerOn(q(''), true)).toBe(true)
   })
   it('every scheme says how to ride it', () => {
-    expect(AIR_SCHEMES.map((x) => x.id)).toEqual(['classic', 'hold', 'trick'])
+    expect(AIR_SCHEMES.map((x) => x.id)).toEqual(['classic', 'hold', 'trick', 'bumper'])
     for (const scheme of AIR_SCHEMES) expect(scheme.how.length).toBeGreaterThan(1)
+    for (const scheme of AIR_SCHEMES.slice(1)) expect(scheme.how.join(' ')).toContain('within 0.30 s of takeoff')
+  })
+  it('falls back only for a scheme that needs a right stick', () => {
+    expect(effectiveAirScheme('bumper', false)).toBe('hold')
+    expect(effectiveAirScheme('bumper', true)).toBe('bumper')
+    expect(effectiveAirScheme('trick', false)).toBe('hold')
+    expect(effectiveAirScheme('classic', false)).toBe('classic')
   })
 })

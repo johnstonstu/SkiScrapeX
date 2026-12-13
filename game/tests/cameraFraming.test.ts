@@ -48,9 +48,9 @@ function legacyRig(): Rig {
   }
 }
 
-function newRig(lift = 0, airHold = false): Rig {
+function newRig(lift = 0, airHold = false, landingView = false): Rig {
   const cam = createFollowCamera()
-  return (state, terrain, dt, snap, aim) => cam.step(state, terrain, dt, { style: 'steady', aim, snap, lift, airHold })
+  return (state, terrain, dt, snap, aim) => cam.step(state, terrain, dt, { style: 'steady', aim, snap, lift, airHold, landingView })
 }
 
 interface Sample { seen?: boolean; riderSeen?: boolean; onto?: number; t: number; camY: number; pitch: number; yaw: number; clear: number; graze: number; grounded: boolean; air: number; landOff: number | null; riderOff: number }
@@ -237,6 +237,16 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
     process.stdout.write(`${name}: ${jumps.length} airs (${jumps.map((j) => (j.length * FRAME).toFixed(1)).join(', ')} s) | landing below centre 0.2 s after the lip ${early.map((v) => v.toFixed(0)).join(', ')}°, a third in ${landAt.map((v) => v.toFixed(0)).join(', ')}° | landing in sight ${seen.map((v) => (v * 100).toFixed(0)).join(', ')}% of the air, looked onto at ${onto.map((v) => v.toFixed(1)).join(', ')}° | pitch twitch ${twitch.toFixed(2)}° bob ${(jitter(samples.map((s) => s.camY)) * 100).toFixed(1)} cm | min clearance ${clear.toFixed(2)} m | rider max ${Math.max(...samples.map((s) => s.riderOff)).toFixed(0)}° min ${Math.min(...samples.map((s) => s.riderOff)).toFixed(0)}°\n`)
     return { jumps, landAt, early, twitch, clear, seen, onto, rider: samples.map((s) => s.riderOff) }
   }
+
+  it('the optional raised chase view exposes the landing sooner without clipping the rider or ground', () => {
+    const normal = report('Claim baseline', ride('Claim Jumper', newRig()))
+    const raised = report('Claim raised', ride('Claim Jumper', newRig(0, false, true)))
+    expect(raised.seen).toHaveLength(3)
+    expect(mean(raised.seen)).toBeGreaterThan(mean(normal.seen) + 0.03)
+    expect(raised.clear).toBeGreaterThan(2)
+    expect(Math.max(...raised.rider)).toBeLessThan(HALF_FOV - 4)
+    expect(raised.twitch).toBeLessThan(normal.twitch + 0.1)
+  })
 
   for (const name of ['Claim Jumper', 'Okanagan Park', 'Aerial Site']) {
     it(`${name}: the landing is in the picture through each air`, () => {

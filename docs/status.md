@@ -1,5 +1,7 @@
 # Status
 
+December 12, 2026 · [Freestyle lab](freestyle-progress.md) is a local playtest branch based on 0.9.86 and terrain `49e2e20`. The published version is unchanged.
+
 Updated 2026-11-27 for v0.9.38. Older measurement sections below stay dated. Open work is tracked as GitHub issues with phase labels. Release history is in `CHANGELOG.md`, the plan in `docs/roadmap.md`.
 
 ## How the pieces fit

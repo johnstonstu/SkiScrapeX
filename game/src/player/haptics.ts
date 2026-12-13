@@ -5,6 +5,8 @@ export function createHaptics(rumble: (weak: number, strong: number, durationMs?
   let enabled = true
   let nextPulse = 0
   let airborne = false
+  let popFelt = false
+  let gradedLanding = false
   let onRail = false
   let crashed = false
   let descent = 0
@@ -18,12 +20,14 @@ export function createHaptics(rumble: (weak: number, strong: number, durationMs?
     },
     reset() {
       airborne = onRail = crashed = false
+      popFelt = gradedLanding = false
       descent = 0
       lastPress = 'none'
       nextPulse = 0
     },
     landing(trick: TrickEvent) {
       if (!enabled || motion?.matches) return
+      gradedLanding = true
       const hard = trick.grade === 'crash' || trick.grade === 'sketchy'
       const impact = Math.min(1, 0.2 + Math.sqrt(Math.max(0, trick.efh) * 19.6) * 0.05)
       rumble(hard ? 0.35 : 0.2 * impact, hard ? 0.85 : 0.35 + impact * 0.45, hard ? 140 : 70)
@@ -41,12 +45,19 @@ export function createHaptics(rumble: (weak: number, strong: number, durationMs?
         descent = Math.max(0, -s.vy)
         return
       }
+      if (!s.air) popFelt = false
       if (s.crashed > 0 && !crashed) rumble(0.55, 1, 180)
       else if (s.rail && !onRail) rumble(0.2, 0.45, 60)
-      else if (airborne && s.grounded && !s.rail && s.crashed <= 0) {
+      else if (!popFelt && s.air && (s.air.popUp ?? 0) > 0.1 && s.air.time < 0.2) {
+        popFelt = true
+        rumble(0.25, Math.min(0.48, 0.14 + (s.air.popUp ?? 0) * 0.08), 45)
+        nextPulse = now + 100
+      } else if (!gradedLanding && airborne && s.grounded && !s.rail && s.crashed <= 0) {
         const impact = Math.min(1, descent / 7)
         if (impact > 0.12) rumble(0.15 * impact, 0.25 + impact * 0.5, 50 + impact * 60)
       }
+      if (gradedLanding || (airborne && s.grounded)) nextPulse = now + 150
+      gradedLanding = false
       const press = s.rail?.press ?? 'none'
       if (s.rail && press !== 'none' && press !== lastPress) rumble(0.18, 0.38, 55)
       lastPress = press

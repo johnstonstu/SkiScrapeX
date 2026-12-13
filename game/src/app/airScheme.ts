@@ -6,10 +6,11 @@
  *   back or forward flips only when pushed after the crouch began, and needs a fresh push in the air.
  * - `hold` ("Hold through"): crouched at a lip, the stick as it stands is the trick, and how far it is
  *   pushed sets the speed for the whole air. Held on it keeps turning at that speed; let go, it finishes
- *   the turn it is in. Back or forward flips at any moment a whole flip still fits. On a controller the
- *   right stick picks the grab.
+ *   the turn it is in. New rotations must begin within 0.30 s of takeoff. On a controller the right
+ *   stick picks the grab.
  * - `trick` ("Trick stick"): the same rules on the right stick, which needs no crouch. The left stick only
  *   ever steers, tucks and brakes, and in the air picks the grab. Controller only; keys and touch ride `hold`.
+ * - `bumper` ("Bumper pop"): `trick` with an extra pop button on LB / L1. Y / △ cycles the camera.
  *
  * The picker shows in test builds (`VITE_TEST_BUILD=1`) and on the local dev server, where a link can also
  * name a scheme (`?air=hold`). The live game shows no picker and ignores the link (main.ts; Stu, 2026-12-12).
@@ -18,7 +19,12 @@
  *
  * Pure but for the storage it is handed.
  */
-export type AirScheme = 'classic' | 'hold' | 'trick'
+export type AirScheme = 'classic' | 'hold' | 'trick' | 'bumper'
+
+export const usesTrickStick = (scheme: AirScheme) => scheme === 'trick' || scheme === 'bumper'
+
+export const effectiveAirScheme = (scheme: AirScheme, pad: boolean): AirScheme =>
+  !pad && usesTrickStick(scheme) ? 'hold' : scheme
 
 export interface AirSchemeInfo {
   id: AirScheme
@@ -28,6 +34,14 @@ export interface AirSchemeInfo {
   /** How to ride it, a line each. */
   how: string[]
 }
+
+const TRICK_HOW = [
+  'The left stick steers, tucks and brakes. The right stick spins and flips, even when you ride off the lip standing tall.',
+  'How far you push the right stick sets the spin speed. Keep holding to keep turning, or let go to finish the turn you are in.',
+  'Start spins, flips and corks at the lip or within 0.30 s of takeoff. A flip also needs enough airtime for a full turn.',
+  'Grab with either trigger. Left stick up or down changes the grab.',
+  'Keys and touch use B · Hold through.',
+]
 
 export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
   {
@@ -47,8 +61,8 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     how: [
       'Crouch, and whatever the left stick is doing as you leave the lip is the trick: sideways spins, back is a backflip, forward a front flip, a corner corks.',
       'The spin speed is set at the lip by how far the stick is pushed, and stays. In the air you only choose when it stops: keep holding to keep turning, let go and it finishes the turn it is in.',
-      'Backflip: hold back into the lip (crouched or not), or pull back any time in the air. It goes if a whole flip fits, from the Medium jump up.',
-      'Near a jump, back is not the brake.',
+      'Start spins, flips and corks at the lip or within 0.30 s of takeoff. A flip also needs enough airtime for a full turn.',
+      'Near a park jump, holding back can set up a backflip without crouching.',
       'Grab: a trigger. The right stick up or down picks which, and moving it changes the grab.',
     ],
   },
@@ -56,14 +70,13 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     id: 'trick',
     name: 'C · Trick stick',
     short: 'Tricks on the right stick',
-    how: [
-      'The left stick only steers, tucks and brakes. In the air it does not spin or flip you.',
-      'The right stick is the trick: held as you leave the lip (no crouch needed) it throws the spin or flip. How far it is pushed sets the spin speed, which stays. Keep holding to keep turning, let go and it finishes.',
-      'Flip: right stick back or forward, at the lip or any time in the air that a whole flip still fits, from the Medium jump up.',
-      'Jump still pops for height.',
-      'Grab: a trigger. The left stick up or down picks which, and moving it changes the grab.',
-      'Controller only. Keys and touch ride B.',
-    ],
+    how: ['Hold A / × to crouch, then release to pop. LB / L1 cycles the camera.', ...TRICK_HOW],
+  },
+  {
+    id: 'bumper',
+    name: 'D · Bumper pop',
+    short: 'Right-stick tricks with LB / L1 pop',
+    how: ['Hold LB / L1 or A / × to crouch, then release to pop. Y / △ cycles the camera.', ...TRICK_HOW],
   },
 ]
 
@@ -71,11 +84,11 @@ export const isAirScheme = (value: unknown): value is AirScheme => AIR_SCHEMES.s
 
 const KEY = 'skiscrapex.airScheme'
 
-/** The scheme a link names for this visit (`?air=classic|hold|trick`, or `a`, `b`, `c`). */
+/** The scheme a link names for this visit (`?air=classic|hold|trick|bumper`, or `a`, `b`, `c`, `d`). */
 export function linkAirScheme(search: URLSearchParams): AirScheme | undefined {
   const value = search.get('air')?.toLowerCase()
-  const byLetter: Record<string, AirScheme> = { a: 'classic', b: 'hold', c: 'trick' }
-  if (value && value in byLetter) return byLetter[value]
+  const byLetter: Partial<Record<string, AirScheme>> = { a: 'classic', b: 'hold', c: 'trick', d: 'bumper' }
+  if (value && Object.hasOwn(byLetter, value)) return byLetter[value]
   return isAirScheme(value) ? value : undefined
 }
 

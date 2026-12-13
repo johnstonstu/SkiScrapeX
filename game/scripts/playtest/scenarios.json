@@ -1188,10 +1188,11 @@
    "name": "prospector-park",
    "about": "Prospector park main line, hands off from the drop-in: jumps, boxes and rails down the axis.",
    "query": "?park=prospector",
-   "seconds": 22,
+   "seconds": 23,
    "keyframes": [
     8,
-    14
+    14,
+    22.8
    ],
    "from": 4
   },

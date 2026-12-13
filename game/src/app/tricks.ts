@@ -16,6 +16,11 @@ export const SWEET_SPOT_BONUS = 0.25
 /** Where a park jump came down, for the trick card. */
 export type LandingSpot = 'sweet' | 'cased' | 'overshot'
 const SPOT_NOTE: Record<LandingSpot, string> = { sweet: 'sweet spot', cased: 'cased', overshot: 'overshot' }
+const SPOT_RESULT: Record<LandingSpot, { name: string; detail: string }> = {
+  sweet: { name: 'Sweet spot', detail: 'Landed on the slope' },
+  cased: { name: 'Cased the deck', detail: 'Build speed next time' },
+  overshot: { name: 'Overshot', detail: 'Scrub before the lip' },
+}
 
 /** The highest combo multiplier. */
 export const MAX_MULTIPLIER = 5
@@ -86,25 +91,38 @@ export function createTrickFeed(
 ) {
   let lastSeq = 0
   let timer = 0
+  let landingVisible = false
+  let deferredNotice: (() => void) | undefined
   // Race formats are timed, not judged: tricks still happen but score nothing and pop nothing.
   let muted = false
   const combo = { tricks: [] as string[], counted: 0, multiplier: 1, points: 0, groundTime: 0, total: 0 }
   const stats = { landed: 0, perfect: 0, clean: 0, railMetres: 0, bestName: '', bestPoints: 0, repeats: 0, repeatLoss: 0, bestMultiplier: 1 }
   /** Every trick landed since `resetTotal`, in order: Park mode's results pick the best few. */
   const landed: TrickHighlight[] = []
-  /** Pop a card: title, a small grade line, then points and the combo multiplier. */
-  /** `ms`: how long the card stays up (a line to read, not a trick name, wants longer). */
-  const show = (title: string, detail: string, kind: string, points = '', multiplier = 1, ms = 2200) => {
+  /** Live scores use the side feed. Other notices keep their usual spot. */
+  const showCard = (title: string, detail: string, kind: string, options: {
+    points?: string; multiplier?: number; ms?: number; score?: boolean; takeoffSpeed?: number
+  } = {}) => {
+    const { points, multiplier = 1, ms = 2200, score, takeoffSpeed } = options
+    landingVisible = takeoffSpeed !== undefined
+    const classes = score ? `${kind} score` : kind
+    const takeoff = takeoffSpeed === undefined ? '' : `<span class="trick-takeoff">Takeoff ${Math.round(takeoffSpeed * 3.6)} km/h</span>`
     hooks.onCard?.(title, detail, kind)
     element.innerHTML =
       `<strong>${escapeHtml(title)}</strong><span class="trick-detail">${escapeHtml(detail)}</span>` +
-      (points ? `<span class="trick-points">${escapeHtml(points)}${multiplier > 1 ? `<span class="trick-combo">×${multiplier}</span>` : ''}</span>` : '')
+      (points ? `<span class="trick-points">${escapeHtml(points)}${multiplier > 1 ? `<span class="trick-combo">×${multiplier}</span>` : ''}</span>` : '') + takeoff
     // Restart the entry animation for every new card.
     element.className = ''
     void element.offsetWidth
-    element.className = `on ${kind}`
+    element.className = `on ${classes}`
     window.clearTimeout(timer)
-    timer = window.setTimeout(() => (element.className = `out ${kind}`), ms)
+    timer = window.setTimeout(() => {
+      element.className = `out ${classes}`
+      landingVisible = false
+      const notice = deferredNotice
+      deferredNotice = undefined
+      notice?.()
+    }, ms)
   }
   const drop = () => {
     combo.tricks = []
@@ -113,7 +131,14 @@ export function createTrickFeed(
     combo.multiplier = 1
   }
   return {
-    show,
+    show(title: string, detail: string, kind: string, points?: string, multiplier?: number, ms?: number) {
+      if (landingVisible && kind === 'bank') {
+        deferredNotice = () => showCard(title, detail, kind, { points, multiplier, ms })
+        return
+      }
+      deferredNotice = undefined
+      showCard(title, detail, kind, { points, multiplier, ms })
+    },
     stats,
     /** Tricks landed this run, in order (Park mode's highlights). */
     landed,
@@ -128,6 +153,8 @@ export function createTrickFeed(
       Object.assign(stats, { landed: 0, perfect: 0, clean: 0, railMetres: 0, bestName: '', bestPoints: 0, repeats: 0, repeatLoss: 0, bestMultiplier: 1 })
       landed.length = 0
       window.clearTimeout(timer)
+      landingVisible = false
+      deferredNotice = undefined
       element.className = ''
     },
     /** Lose the combo without banking it (a crash or a restart). */
@@ -149,14 +176,20 @@ export function createTrickFeed(
     skip(trick: TrickEvent) {
       lastSeq = trick.seq
     },
-    /** `spot`: where a park jump came down; the sweet spot scores a bonus. */
-    onTrick(trick: TrickEvent | null, spot: LandingSpot | null = null) {
-      if (!trick || trick.seq === lastSeq) return false
+    /** `spot` and `takeoffSpeed` describe a park landing, including an unscored short air. */
+    onTrick(trick: TrickEvent | null, spot: LandingSpot | null = null, takeoffSpeed?: number) {
+      if (!trick || trick.seq === lastSeq) {
+        if (!muted && spot && takeoffSpeed !== undefined) {
+          const { name, detail } = SPOT_RESULT[spot]
+          showCard(name, detail, 'landing', { score: true, takeoffSpeed })
+        }
+        return false
+      }
       lastSeq = trick.seq
       if (muted) return true
       navigator.vibrate?.(trick.grade === 'crash' ? 120 : trick.grade === 'perfect' ? [20, 40, 20] : 25)
       if (trick.grade === 'crash') {
-        show('Bail!', trick.name, 'crash')
+        showCard('Bail!', trick.name, 'crash', { score: true })
         drop()
         return true
       }
@@ -187,7 +220,10 @@ export function createTrickFeed(
         : trick.grade === 'perfect' ? 'Perfect landing' : trick.grade === 'sketchy' ? 'Sketchy landing' : 'Clean landing'
       const note = trick.kind === 'air' && spot ? ` · ${SPOT_NOTE[spot]}${sweet ? ` +${Math.round(SWEET_SPOT_BONUS * 100)}%` : ''}` : ''
       landed.push({ name: trick.name, points, grade: trick.grade, sweet, multiplier: combo.multiplier })
-      show(trick.name, grade + note + (repeat ? ' · repeat, half points' : ''), trick.grade, `+${points.toLocaleString()}`, combo.multiplier)
+      showCard(trick.name, grade + note + (repeat ? ' · repeat, half points' : ''), trick.grade, {
+        points: `+${points.toLocaleString()}`, multiplier: combo.multiplier, score: true,
+        takeoffSpeed: trick.kind === 'air' ? takeoffSpeed : undefined,
+      })
       return true
     },
     /**
@@ -202,7 +238,9 @@ export function createTrickFeed(
         const banked = combo.points * combo.multiplier
         combo.total += banked
         hooks.onBank?.(banked)
-        show(combo.multiplier > 1 ? `Combo ×${combo.multiplier}` : 'Banked', `${combo.total.toLocaleString()} total`, 'bank', `+${banked.toLocaleString()}`)
+        showCard(combo.multiplier > 1 ? `Combo ×${combo.multiplier}` : 'Banked', `${combo.total.toLocaleString()} total`, 'bank', {
+          points: `+${banked.toLocaleString()}`, score: true,
+        })
         drop()
       }
     },

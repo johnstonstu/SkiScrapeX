@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { parkSpeedCue, railCue } from '../src/app/parkHud'
+import { createParkHud, parkSpeedCue, railCue } from '../src/app/parkHud'
 import { applyCorrections } from '../src/world/corrections'
 import { emptyProgress, renameRuns } from '../src/app/progress'
 import { DEFAULT_SETTINGS, QUALITY, shadowsOn } from '../src/app/settings'
 import { createTrickFeed } from '../src/app/tricks'
-import type { TrickEvent } from '../src/sim'
+import type { SkiState, TrickEvent } from '../src/sim'
 import { KICKERS, approachAim, featureAhead, type PlacedFeature } from '../src/world/park'
 import type { Resort } from '../src/world/resort'
 
@@ -71,6 +71,34 @@ describe('terrain park feedback', () => {
     expect(railCue(0.6)).toEqual({ position: 80, label: 'Steer left', tone: 'caution' })
   })
 
+  it('prioritizes the nearer box for the last two seconds and keeps the map reduced through the air', () => {
+    const nodes = new Map<string, { textContent: string; style: { setProperty: () => void } }>()
+    const panel = {
+      hidden: true,
+      dataset: {} as Record<string, string>,
+      classList: { toggle() {} },
+      querySelector(selector: string) {
+        const node = { textContent: '', style: { setProperty() {} } }
+        nodes.set(selector, node)
+        return node
+      },
+    }
+    const hud = createParkHud(panel as unknown as HTMLElement)
+    const box: PlacedFeature = { spec: { kind: 'box', label: 'Flat box' }, x: 0, z: 36, dirX: 0, dirZ: 1, footprint: 7, halfWidth: 3 }
+    const jump: PlacedFeature = { ...box, spec: KICKERS.M, z: 45, window: [16, 22] }
+    const cue = { feature: jump, distance: 50, predicted: 20, target: 19 }
+    const skier = { x: 0, z: 0, vx: 0, vz: 12, grounded: true, crashed: 0, rail: null, surface: { kind: 'park' } } as unknown as SkiState
+
+    expect(hud.update(skier, [box, jump], true, [], cue, 0)).toEqual({ line: true, priority: false })
+    expect(hud.update({ ...skier, vz: 21 }, [box, jump], true, [], cue, 100)).toEqual({ line: true, priority: true })
+    expect(panel.dataset.kind).toBe('rail')
+    expect(nodes.get('.park-cue-title')?.textContent).toBe('Flat box')
+    expect(hud.update({ ...skier, grounded: false }, [box, jump], true, [], null, 500)).toEqual({ line: true, priority: true })
+    expect(panel.hidden).toBe(true)
+    expect(hud.update(skier, [], true, [], null, 1500)).toEqual({ line: true, priority: false })
+    expect(hud.update(skier, [], true, [], null, 3200)).toEqual({ line: false, priority: false })
+  })
+
   it('counts each event once and accepts the same sequence number after a restart', () => {
     vi.stubGlobal('window', { setTimeout: vi.fn(), clearTimeout: vi.fn() })
     vi.stubGlobal('navigator', {})
@@ -81,16 +109,45 @@ describe('terrain park feedback', () => {
         seq: 1, kind: 'air', name: '360', points: 280, grade: 'perfect', efh: 0.4, airTime: 1,
         spinDeg: 360, flips: 0, grab: null, grabTime: 0, switchLanding: false, railMetres: 0,
       }
-      expect(feed.onTrick(air)).toBe(true)
+      expect(feed.onTrick(air, 'sweet', 19.2)).toBe(true)
+      expect(popup.className).toContain('score')
+      expect(popup.innerHTML).toContain('Takeoff 69 km/h')
+      expect(popup.innerHTML).toContain('+350')
       expect(feed.onTrick(air)).toBe(false)
       feed.onTrick({ ...air, seq: 2, kind: 'rail', name: '50/50', grade: 'clean', points: 110, railMetres: 6 })
-      expect(feed.stats).toMatchObject({ perfect: 1, clean: 0, railMetres: 6, bestName: '360', bestPoints: 280 })
+      expect(popup.innerHTML).not.toContain('Takeoff')
+      expect(feed.stats).toMatchObject({ perfect: 1, clean: 0, railMetres: 6, bestName: '360', bestPoints: 350 })
       feed.resetTotal()
       expect(feed.total).toBe(0)
       expect(popup.className).toBe('')
       expect(feed.onTrick({ ...air, grade: 'clean' })).toBe(true)
       expect(feed.stats).toMatchObject({ perfect: 0, clean: 1, railMetres: 0, bestName: '360', bestPoints: 280 })
     } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps a short park air debrief on screen before a goal notice and adds no points', () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', { setTimeout, clearTimeout })
+    try {
+      const popup = { className: '', innerHTML: '' } as HTMLElement
+      const feed = createTrickFeed(popup)
+      expect(feed.onTrick(null, 'cased', 13)).toBe(false)
+      expect(feed.total).toBe(0)
+      expect(popup.innerHTML).toContain('Cased the deck')
+      expect(popup.innerHTML).toContain('Takeoff 47 km/h')
+      expect(popup.innerHTML).not.toContain('trick-points')
+      feed.show('Goal done', '+120 Stoke', 'bank')
+      vi.advanceTimersByTime(2100)
+      expect(popup.innerHTML).toContain('Takeoff 47 km/h')
+      vi.advanceTimersByTime(100)
+      expect(popup.innerHTML).toContain('Goal done')
+      expect(popup.innerHTML).not.toContain('Takeoff')
+      vi.advanceTimersByTime(2200)
+      expect(popup.className).toBe('out bank')
+    } finally {
+      vi.useRealTimers()
       vi.unstubAllGlobals()
     }
   })

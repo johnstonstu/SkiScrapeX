@@ -123,6 +123,8 @@ export interface SkiInput {
    * stick, so the right stick's lean balances on a rail without a crouch reading it as a switch-up.
    */
   spin?: number
+  /** Shared-stick deflection before steering sensitivity, used to distinguish a rail throw from balance. */
+  railSteer?: number
   /**
    * How the regular controls read the air (test schemes, 2026-12-09). 'hold' ("hold through"): crouched at
    * a lip the trick stick is the trick as it stands (`FREESTYLE.holdDead`), and held on it keeps turning.
@@ -131,7 +133,7 @@ export interface SkiInput {
   airScheme?: 'classic' | 'hold'
   /**
    * 'hold' only: a stick of its own for tricks ("trick stick": the right one), x spins right, y flips
-   * forward. With it `steer` and `pitch` never spin or flip, on the snow or in the air.
+   * forward. With it `steer` and `pitch` never spin or flip, including during a rail pop.
    */
   trick?: { x: number; y: number }
   /**
@@ -440,8 +442,22 @@ export function stepSkier(
   if (nollie && state.grounded) state.popCharge = Math.max(state.popCharge, LEGS.nollieCharge)
   const released = (state.jumpHeld && !jump && !input.noPop) || nollie
   state.jumpHeld = jump
-  // On a rail the wind-up may be one stick of two (`input.spin`); everywhere else it is the steer.
-  const wind = state.rail && input.spin !== undefined ? clamp(input.spin, -1, 1) : steer
+  const trickSpin = railTrickStick(input)
+  let wind = trickSpin ?? steer
+  let balanceWind = 0
+  if (state.rail && trickSpin === undefined) {
+    if (input.spin !== undefined) {
+      wind = balanceWind = clamp(input.spin, -1, 1)
+    } else {
+      const rail = state.rail
+      const deflection = clamp(input.railSteer ?? steer, -1, 1)
+      // Keep balancing through the crouch. Only a new throw past the balance input winds up a spin.
+      if ((!jump && !released) || rail.balanceInput === undefined) rail.balanceInput = deflection
+      if (Math.abs(deflection) <= FREESTYLE.railThrowRest) rail.balanceInput = 0
+      wind = railThrow(deflection, rail.balanceInput)
+      if (wind !== 0) balanceWind = steer
+    }
+  }
   trackRailWindup(state, wind, jump, released, dt)
   // Two-stick skis: a flick that swings sideways throws the spin that way (the wind-up).
   if (state.legs && released && input.legs?.throw) state.windup = clamp(input.legs.throw, -1, 1)
@@ -450,7 +466,7 @@ export function stepSkier(
       endPress(state)
       scorePending(state)
     }
-    stepOnRail(state, input, steer, wind, jump, released, sampleTerrain, dt, env)
+    stepOnRail(state, input, steer, balanceWind, jump, released, sampleTerrain, dt, env)
     finish(state, steer, brake)
     return
   }
@@ -525,7 +541,7 @@ export function stepSkier(
     ? lipAhead(sampleTerrain, state, { x: state.vx, y: state.vy, z: state.vz }, Math.max(FREESTYLE.windupLipTime, feel.popBuffer))
     : Infinity
   const windLip = feel.carry && (jump || released || queued || trickLive || backLive) && !state.legs && lipIn < FREESTYLE.windupLipTime
-  let groundSteer = takeOn ? 0 : steer
+  let groundSteer = takeOn && trickSpin === undefined ? 0 : steer
   let groundBrake = brake
   state.airHold = hold
   // The lip's last steps can read as no lip ahead: the stick still counts for a moment after the last one that did.
@@ -1070,7 +1086,7 @@ function stepGround(
         state.air.quick = hop180
         state.air.quickArmed = hop180Armed
         // A pop that comes down on a rail (off its take-on): a spin on, in quarter turns.
-        if (pop && env.rails?.length) beginRailAir(state, 'on', null, sampleTerrain, env.rails, steer, popVec)
+        if (pop && env.rails?.length) beginRailAir(state, 'on', null, sampleTerrain, env.rails, popVec)
         // Thrown up crouched (a take-on's lip) before letting go: the pop can still come.
         else if (!pop && state.jumpHeld) state.air.coyote = charge
         // Two-stick skis: a butter's swivel carries into the spin, and a butter popped out of
@@ -1168,7 +1184,7 @@ function stepAir(
       // Let go a beat after the take-on's lip threw you up: still the pop onto the rail, if it comes down on one.
       if (env.rails?.length) {
         state.vy += pop
-        beginRailAir(state, 'on', null, sampleTerrain, env.rails, steer, { x: 0, y: pop, z: 0 })
+        beginRailAir(state, 'on', null, sampleTerrain, env.rails, { x: 0, y: pop, z: 0 })
         if (!air.rail) state.vy -= pop
       }
       // Off any other lip a late pop still pops, a little less the later it comes.
@@ -1194,15 +1210,14 @@ function stepAir(
   if (air.quickArmed && !air.quick && air.time <= FREESTYLE.hop180Late && Math.abs(steer) > 0.3 && air.timeToLand <= FREESTYLE.hop180MaxAir) {
     air.quick = Math.sign(steer) * Math.PI
   }
-  if (railAir && railAir.kind !== 'off') {
-    const pushed = Math.abs(steer) >= FREESTYLE.railWindupSteer ? Math.sign(steer) : 0
-    if (railAir.dir === 0 && air.time <= FREESTYLE.railLate) {
-      // No wind-up: a direction pushed just after the pop (from the middle) picks the spin.
-      if (pushed === 0) railAir.lateArmed = true
-      else if (railAir.lateArmed) {
-        railAir.dir = pushed
-        air.quick = railSpinTarget(railAir.rel, pushed, false, railAir.catches, railAir.spinOn, railTimeLeft(air, railAir), air.spin)
-      }
+  if (railAir && railAir.kind !== 'off' && railAir.dir === 0 && air.time <= FREESTYLE.railLate) {
+    // The same throw that works while crouched still counts just after the release.
+    const deflection = clamp(input.railSteer ?? steer, -1, 1)
+    if (railAir.balanceInput !== undefined && Math.abs(deflection) <= FREESTYLE.railThrowRest) railAir.balanceInput = 0
+    const wind = railTrickStick(input) ?? input.spin ?? railThrow(railAir.kind === 'pop' ? deflection : steer, railAir.balanceInput)
+    if (Math.abs(wind) >= FREESTYLE.railWindupSteer) {
+      railAir.dir = Math.sign(wind)
+      air.quick = railSpinTarget(railAir.rel, railAir.dir, false, railAir.catches, railAir.spinOn, railTimeLeft(air, railAir), air.spin)
     }
   }
   // Two-stick skis: the sticks pulled apart pose the legs (Iron Cross, Spread Eagle, Daffy).
@@ -1217,7 +1232,7 @@ function stepAir(
   }
   const dSpin = stepRotation(
     air,
-    { steer: spinIn, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: feelNow, hold },
+    { steer: railAir ? 0 : spinIn, pitch: state.flipLock ? 0 : pitchIn, grab: Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: feelNow, hold },
     dt,
     env.assist ?? true,
   )
@@ -1252,6 +1267,7 @@ function stepAir(
       enterRail(caught, next, velocity, railFeel(state, env))
       caught.pressArmed = Math.abs(input.pitch ?? 0) <= FREESTYLE.pressThreshold
       caught.fromAir = Boolean(railAir) || air.time > 0.15
+      caught.balanceInput = clamp(input.railSteer ?? steer, -1, 1)
       if (railAir) noteRailCatch(state, caught, railAir, Math.round((air.quick || air.spin) / (Math.PI / 2)))
       else {
         finishAir(state, 'clean', false, 0, false, Boolean(env.ski?.board))
@@ -1634,7 +1650,7 @@ function stepOnRail(
   state: SkiState,
   input: SkiInput,
   steer: number,
-  wind: number,
+  balanceWind: number,
   jump: boolean,
   pop: boolean,
   sampleTerrain: SampleTerrain,
@@ -1643,13 +1659,12 @@ function stepOnRail(
 ): void {
   const rail = state.rail
   if (!rail) return
-  // Crouch to charge the pop, as on the snow. A push past the wind-up threshold is winding up a
-  // spin, so it leans the balance less.
+  // Crouch to charge the pop, as on the snow. A throw that also feeds balance leans less.
   if (jump) state.popCharge = Math.min(1, state.popCharge + dt / FREESTYLE.chargeTime)
   const noise = Math.sin(state.time * 7.3) * 0.9 + Math.sin(state.time * 13.1 + 1.7) * 0.6
   const pitch = clamp(input.pitch ?? 0, -1, 1)
   const feel = railFeel(state, env)
-  const outcome = pop ? 'end' : stepRail(rail, jump ? clamp(steer - wind + crouchedBalance(wind), -1, 1) : steer, dt, noise, pitch, feel)
+  const outcome = pop ? 'end' : stepRail(rail, jump ? clamp(steer - balanceWind + crouchedBalance(balanceWind), -1, 1) : steer, dt, noise, pitch, feel)
   placeOnRail(state)
   state.edgeAngle = 0
   state.skid = rail.style === 'slide' ? 1 : 0
@@ -1674,10 +1689,22 @@ function stepOnRail(
   state.grounded = false
   // Short dismount air is graded as a hop so step-offs do not false-bail.
   state.air = newAir(0)
-  beginRailAir(state, pop ? 'pop' : 'off', rail.rail, sampleTerrain, env.rails ?? [rail.rail], wind, pop ? { x: 0, y: lift, z: 0 } : undefined)
+  const balance = input.spin === undefined && railTrickStick(input) === undefined ? rail.balanceInput : undefined
+  beginRailAir(state, pop ? 'pop' : 'off', rail.rail, sampleTerrain, env.rails ?? [rail.rail], pop ? { x: 0, y: lift, z: 0 } : undefined, balance)
   state.popCharge = 0
   const ground = readSample(sampleTerrain, state.x, state.z)
   if (!ground) holdOffMap(state)
+}
+
+function railTrickStick(input: SkiInput): number | undefined {
+  return input.airScheme === 'hold' && input.trick ? clamp(input.trick.x, -1, 1) : undefined
+}
+
+/** Filter out shared-stick balance before reading a rail spin. */
+function railThrow(steer: number, balanceInput: number | undefined): number {
+  if (balanceInput === undefined) return steer
+  const increase = (steer - balanceInput) * Math.sign(steer)
+  return Math.abs(steer) >= FREESTYLE.railThrowSteer && increase >= FREESTYLE.railThrowDelta ? steer : 0
 }
 
 /**
@@ -1730,8 +1757,8 @@ function beginRailAir(
   from: Rail | null,
   sampleTerrain: SampleTerrain,
   rails: readonly Rail[],
-  steer: number,
   pop?: Vec3,
+  balanceInput?: number,
 ): void {
   const air = state.air
   if (!air) return
@@ -1783,7 +1810,7 @@ function beginRailAir(
     full,
     rel,
     spinOn,
-    lateArmed: popped && dir === 0 && Math.abs(steer) < FREESTYLE.railWindupSteer,
+    balanceInput,
     last: air.time + predicted.time,
   }
   // Paced to meet the rail as it first can (or the snow); a long spin may run on to the last moment.

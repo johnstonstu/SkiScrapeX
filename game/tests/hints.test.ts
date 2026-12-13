@@ -76,6 +76,17 @@ describe('free-ski control prompts', () => {
     expect(third.showing).toBe('speed')
   })
 
+  it('keeps the pending control prompt for after a park approach', () => {
+    const hints = createHints(line(), () => 'keys')
+    run(hints, 2)
+    expect(hints.showing).toBe('steer')
+    for (let time = 0; time < SHOW_SECONDS + 1; time++) hints.update(skier(), input(), 1, true, true)
+    expect(hints.showing).toBe('steer')
+    run(hints, 0.6, skier(), input({ steer: -1 }))
+    run(hints, 0.6, skier(), input({ steer: 1 }))
+    expect(hints.showing).toBeNull()
+  })
+
   it('stays out of the way of rides, challenges and crashes, and waits for speed before the jump', () => {
     const hints = createHints(line(), () => 'pad')
     run(hints, 3, skier(), input(), false)

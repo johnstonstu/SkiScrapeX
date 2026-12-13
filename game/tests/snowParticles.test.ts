@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { InstancedBufferGeometry, Vector3 } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import { InstancedBufferGeometry, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { createSnowEffects } from '../src/player/effects'
+import { createLighting } from '../src/render/lighting'
+import { createSkiState, SURFACES, type SkiState } from '../src/sim'
 import { SnowPuff } from '../src/fx/particles/SnowPuff'
 import { SnowSpray } from '../src/fx/particles/SnowSpray'
 import { SpeedStreaks } from '../src/fx/particles/SpeedStreaks'
@@ -29,6 +32,72 @@ describe('snow spray', () => {
       return spray.alive
     }
     expect(count(1)).toBeGreaterThan(count(0.1) * 2)
+  })
+})
+
+describe('rider snow effects', () => {
+  const movingSkier = { ...createSkiState(), speed: 16, vz: 16 }
+  const ground = { height: 0, normal: { x: 0, y: 1, z: 0 } }
+
+  function rider() {
+    const camera = new PerspectiveCamera()
+    vi.stubGlobal('window', {})
+    try {
+      const effects = createSnowEffects(new Scene(), createLighting(), 1, {
+        sprayParticles: 512, snowflakes: 16, trackResolution: 16, powderClouds: 24, speedStreaks: 0,
+      })
+      return { effects, update: (state: SkiState) => effects.update(1 / 60, state, ground, camera, null, false) }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+
+  it('loads a firmer groomer edge and leaves powder clouds concentrated in turns', () => {
+    const groomed = (carveLoad: number) => ({ ...movingSkier, mode: 'carving' as const, edgeAngle: 0.73, carveLoad })
+    const powder = { ...groomed(2.4), surface: SURFACES.powder, sink: 0.14 }
+    const run = (state: SkiState) => {
+      const { effects, update } = rider()
+      for (let frame = 0; frame < 36; frame++) update(state)
+      return effects.stats
+    }
+    expect(run(groomed(2.4)).spray).toBeGreaterThan(run(groomed(1)).spray * 2)
+    expect(run({ ...powder, edgeAngle: 0, mode: 'straight' }).clouds).toBe(0)
+    expect(run(powder).clouds).toBeGreaterThan(0)
+  })
+
+  it('kicks up firm flakes or a softer bloom once when touching down on snow', () => {
+    const touchdown = (surface: SkiState['surface']) => {
+      const { effects, update } = rider()
+      update({ ...movingSkier, surface, grounded: false, vy: -4 })
+      expect(effects.stats).toMatchObject({ spray: 0, clouds: 0 })
+      update({ ...movingSkier, surface })
+      const first = effects.stats
+      update({ ...movingSkier, surface })
+      expect(effects.stats.clouds).toBe(first.clouds)
+      return first
+    }
+    const firm = touchdown(SURFACES.groomed)
+    const soft = touchdown(SURFACES.powder)
+    expect(firm.spray).toBeGreaterThan(soft.spray)
+    expect(firm.clouds).toBe(0)
+    expect(soft.clouds).toBeGreaterThan(0)
+  })
+
+  it('keeps snow off a rail catch and uses only the crash burst when a landing fails', () => {
+    const airborne = { ...movingSkier, grounded: false, vy: -8 }
+    const rail = rider()
+    rail.update(airborne)
+    rail.update({ ...movingSkier, rail: {} as SkiState['rail'] })
+    expect(rail.effects.stats).toMatchObject({ spray: 0, clouds: 0 })
+
+    const crash = { ...movingSkier, crashed: 1, crashSpeed: 16 }
+    const groundCrash = rider()
+    const airCrash = rider()
+    groundCrash.update(crash)
+    airCrash.update(airborne)
+    airCrash.update(crash)
+    expect(groundCrash.effects.stats.clouds).toBeGreaterThan(0)
+    expect(airCrash.effects.stats).toEqual(groundCrash.effects.stats)
   })
 })
 

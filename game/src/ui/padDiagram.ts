@@ -7,6 +7,7 @@
  * names under `body.pad-ps`) and what it does on the snow.
  */
 
+import { usesTrickStick, type AirScheme } from '../app/airScheme'
 type Side = 'left' | 'right'
 interface Callout {
   /** Where the line ends on the pad. */
@@ -72,10 +73,18 @@ function callout(c: Callout): string {
 }
 
 /** The pad drawing with every callout, as an SVG string. */
-export function padDiagram(): string {
+export function padDiagram(layout: AirScheme = 'classic'): string {
+  const labels = PAD_CALLOUTS.map((item) => {
+    if (layout === 'bumper' && item.name[0] === 'LB') return { ...item, does: 'Crouch, release to jump' }
+    if (usesTrickStick(layout) && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nPick grab in air' }
+    if (usesTrickStick(layout) && item.name[0] === 'R3 (click)') return { ...item, does: 'Music player\nRight stick · spin and flip' }
+    if (layout === 'bumper' && item.name[0] === 'B') return { ...item, y: 155 }
+    return item
+  })
+  if (layout === 'bumper') labels.push({ side: 'right', y: 119, at: [499, 140], name: ['Y', '△'], does: 'Camera' })
   const face = (cx: number, cy: number, xbox: string, ps: string, cls: string) =>
     `<circle class="pd-face ${cls}" cx="${cx}" cy="${cy}" r="11" /><text class="pd-glyph pd-xbox" x="${cx}" y="${cy + 4}">${xbox}</text><text class="pd-glyph pd-ps" x="${cx}" y="${cy + 4}">${ps}</text>`
-  return `<svg class="pad-diagram" viewBox="0 0 760 330" role="img" aria-label="Controller layout: ${PAD_CALLOUTS.map((c) => `${c.name[0]}, ${c.does}`).join('; ')}">
+  return `<svg class="pad-diagram" viewBox="0 0 760 330" role="img" aria-label="Controller layout: ${labels.map((c) => `${c.name[0]}, ${c.does}`).join('; ')}">
   <g class="pd-pad">
     <rect class="pd-trigger" x="240" y="52" width="48" height="26" rx="10" />
     <rect class="pd-trigger" x="472" y="52" width="48" height="26" rx="10" />
@@ -95,6 +104,6 @@ export function padDiagram(): string {
     ${face(512, 166, 'B', '○', 'pd-b')}
     ${face(488, 192, 'A', '×', 'pd-a')}
   </g>
-  ${PAD_CALLOUTS.map(callout).join('')}
+  ${labels.map(callout).join('')}
 </svg>`
 }

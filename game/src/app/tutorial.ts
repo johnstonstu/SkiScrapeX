@@ -100,10 +100,18 @@ const FINISH: Record<InputMode, string> = {
 
 /** Seconds on one step before Next appears. */
 const NEXT_AFTER = 20
+const TIP_SECONDS = 7
 
 interface Saved {
   done: boolean
   tips: string[]
+}
+
+interface Tip {
+  id: string
+  title: string
+  text: string
+  remaining: number
 }
 
 export function readCoach(): Saved {
@@ -115,8 +123,16 @@ export function createCoach(card: HTMLElement, mode: () => InputMode, actions: {
   let index = -1
   let stepTime = 0
   let memo: Record<string, number> = {}
-  let tipTimer = 0
+  let finishTimer = 0
+  const tips: Tip[] = []
+  let shownTip: Tip | undefined
   const save = () => writeJson(KEYS.coach, saved)
+
+  const hideTip = () => {
+    if (!shownTip) return
+    card.hidden = true
+    shownTip = undefined
+  }
 
   const renderStep = () => {
     const step = STEPS[index]
@@ -162,8 +178,8 @@ export function createCoach(card: HTMLElement, mode: () => InputMode, actions: {
       card.hidden = true
       actions.onExit()
     })
-    window.clearTimeout(tipTimer)
-    tipTimer = window.setTimeout(() => {
+    window.clearTimeout(finishTimer)
+    finishTimer = window.setTimeout(() => {
       if (card.classList.contains('done')) {
         card.hidden = true
         actions.onExit()
@@ -185,7 +201,8 @@ export function createCoach(card: HTMLElement, mode: () => InputMode, actions: {
       return saved.done
     },
     start() {
-      window.clearTimeout(tipTimer)
+      window.clearTimeout(finishTimer)
+      hideTip()
       index = -1
       advance()
     },
@@ -207,18 +224,34 @@ export function createCoach(card: HTMLElement, mode: () => InputMode, actions: {
       }
       if (stepTime > NEXT_AFTER) showNext()
     },
-    /** A one-time tip, shown once ever per id (not during the tutorial). */
+    /** Queue a one-time tip (outside the tutorial). */
     tip(id: string, title: string, text: string) {
-      if (index >= 0 || saved.tips.includes(id)) return
-      saved.tips.push(id)
-      save()
-      card.className = 'coach tip'
-      card.innerHTML = `<h3>${escapeHtml(title)}</h3><p>${text}</p>`
-      card.hidden = false
-      window.clearTimeout(tipTimer)
-      tipTimer = window.setTimeout(() => {
-        if (card.classList.contains('tip')) card.hidden = true
-      }, 7000)
+      if (index >= 0 || saved.tips.includes(id) || tips.some((tip) => tip.id === id)) return
+      tips.push({ id, title, text, remaining: TIP_SECONDS })
+    },
+    /** A feature takes priority. Count time only while its queued tip is visible. */
+    updateTips(dt: number, blocked: boolean, riding = false) {
+      if (index >= 0 || (card.classList.contains('lesson') && !card.hidden)) return
+      const next = blocked ? undefined : tips.find((tip) => (tip.id === 'lift') === riding)
+      if (next !== shownTip) {
+        hideTip()
+        if (!next) return
+        if (!saved.tips.includes(next.id)) {
+          saved.tips.push(next.id)
+          save()
+        }
+        shownTip = next
+        card.className = 'coach tip'
+        card.innerHTML = `<h3>${escapeHtml(next.title)}</h3><p>${next.text}</p>`
+        card.hidden = false
+        return
+      }
+      if (!shownTip) return
+      shownTip.remaining -= dt
+      if (shownTip.remaining <= 0) {
+        tips.splice(tips.indexOf(shownTip), 1)
+        hideTip()
+      }
     },
   }
 }

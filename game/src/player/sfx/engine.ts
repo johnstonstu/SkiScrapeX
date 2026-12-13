@@ -2,7 +2,7 @@ import { createCrowd, type CheerPlan } from './crowd'
 import { createRiderDirector, riderKeys, RIDER_LEVEL, RIDER_VOICE, type RiderDirector, type RiderSound } from './riderVoice'
 import { speak, VOICE_RATE } from './voice'
 import { CROWD_TAKE, pickTake, RIDER_TAKE, TAKE_LEVEL, type TakeBank, type TakeSlot } from './takes'
-import { chimeHz, crashImpact, DEFAULT_KEY, landingImpact, sceneMix, snowCharacter, snowMix, windMix, type ChimeKey, type Impact, type SfxRide, type SfxScene, type SfxSkier } from './mix'
+import { chimeHz, crashImpact, DEFAULT_KEY, sceneMix, snowCharacter, snowLanding, snowMix, windMix, type ChimeKey, type Impact, type SfxRide, type SfxScene, type SfxSkier } from './mix'
 
 /**
  * Every game sound, synthesized in Web Audio: no audio files are downloaded.
@@ -563,10 +563,11 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
 
   let airborne = false, crashed = false, onRail = false
   let descent = 0
-  let lastTrick = 0
+  let lastTrick: number | null = null
   let lastEdgeSign = 0
   let lastPress: 'none' | 'nose' | 'tail' = 'none'
   let nextFaceShot = 0
+  let faceShotReady = true
   let lastTime = ctx.currentTime
   let riding = false, unloading = false
   let rideS = 0
@@ -585,6 +586,13 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     }
     const isRiding = Boolean(ride)
     const { loose } = snowCharacter(s.surface)
+    const rail = isRiding ? null : s.rail
+    const air = !isRiding && !s.grounded && !rail
+    const sliding = !isRiding && s.grounded && !rail && s.crashed <= 0
+    // A retry can preserve the previous trick on the skier. Adopt it silently on the first frame.
+    const fresh = lastTrick !== null && s.trick && s.trick.seq !== lastTrick ? s.trick : null
+    lastTrick = s.trick?.seq ?? 0
+    const landing = isRiding ? null : snowLanding(s, airborne, descent, fresh)
 
     // Snow.
     const snow = snowMix(s, isRiding)
@@ -593,16 +601,16 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     to(glideGain.gain, snow.glide.gain + towGlide, t)
     to(glideHigh.frequency, snow.glide.highpass, t, 0.12)
     to(glideLow.frequency, snow.glide.lowpass, t, 0.12)
-    to(edgeGain.gain, snow.edge.gain, t, 0.05)
+    to(edgeGain.gain, snow.edge.gain, t, air ? 0.02 : 0.05)
     to(edgeBand.frequency, snow.edge.freq, t, 0.08)
     to(edgeBand.Q, snow.edge.q, t, 0.2)
-    to(skidGain.gain, snow.skid.gain, t, 0.045)
+    to(skidGain.gain, snow.skid.gain, t, air ? 0.02 : 0.045)
     to(skidBand.frequency, snow.skid.freq, t, 0.08)
     skidGrit.set(snow.skid.grit, t)
     to(scrapeGain.gain, snow.scrape.gain, t, 0.05)
     to(scrapeA.frequency, snow.scrape.freq, t, 0.1)
     to(scrapeB.frequency, snow.scrape.freq * 1.46, t, 0.1)
-    to(floatGain.gain, snow.float.gain, t, 0.09)
+    to(floatGain.gain, snow.float.gain, t, air ? 0.035 : 0.09)
     to(floatLow.frequency, snow.float.lowpass, t, 0.12)
     to(rumbleGain.gain, snow.rumble, t, 0.1)
     to(chatterOsc.frequency, snow.chatter.rate, t, 0.1)
@@ -690,7 +698,6 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     unloading = Boolean(ride?.unloading)
 
     // Rails and boxes.
-    const rail = isRiding ? null : s.rail
     const box = rail?.rail.kind === 'box'
     const v = Math.min(1, s.speed / 33)
     to(railBand.frequency, (box ? 1180 : 2050) + v * 940, t, 0.055)
@@ -713,18 +720,18 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     }
     lastPress = press
 
-    const sliding = !isRiding && s.grounded && !rail && s.crashed <= 0
-    const air = !isRiding && !s.grounded && !rail
-
-    // Deep snow thrown up at speed.
+    // One accent when the skier drives into deep snow. The continuous rush carries the rest of the turn.
     const faceShot = sliding && s.sink > 0.12 && s.speed > 6 ? Math.min(1, s.sink * 2.2 + s.skid * 0.8) * v : 0
-    if (faceShot > 0.35 && t >= nextFaceShot) {
-      burst(t, { type: 'lowpass', freq: 380 + faceShot * 420, level: 0.2 + faceShot * 0.26, attack: 0.05, decay: 0.34, pan: snow.pan })
-      nextFaceShot = t + 0.28 + random() * 0.35
+    if (faceShot < 0.24) faceShotReady = true
+    if (faceShot > 0.35 && faceShotReady && t >= nextFaceShot) {
+      faceShotReady = false
+      nextFaceShot = t + 0.35
+      if (!landing) burst(t, { type: 'lowpass', freq: 380 + faceShot * 420, level: 0.14 + faceShot * 0.2, attack: 0.05, decay: 0.34, pan: snow.pan })
     }
 
     // The edge changing sides: a soft tick and the skis settling onto the new edge.
     const edgeSign = sliding && Math.abs(s.edgeAngle) > 0.12 ? Math.sign(s.edgeAngle) : 0
+    if (!sliding || landing) lastEdgeSign = 0
     if (edgeSign !== 0 && lastEdgeSign !== 0 && edgeSign !== lastEdgeSign && s.speed > 3) {
       const tick = (0.025 + v * 0.02) * (1 - loose * 0.7)
       burst(t, { freq: 2200 + v * 500 - loose * 700, q: 4, level: tick, decay: 0.03, pan: snow.pan })
@@ -734,12 +741,9 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     if (edgeSign !== 0) lastEdgeSign = edgeSign
 
     // Landings and crashes.
-    const fresh = s.trick && s.trick.seq !== lastTrick ? s.trick : null
-    if (fresh) lastTrick = fresh.seq
     let fell: number | null = null
     if (!isRiding) {
       const bail = (!crashed && s.crashed > 0) || fresh?.grade === 'crash'
-      const landed = (airborne && s.grounded && !rail) || fresh?.kind === 'air'
       if (bail && t - lastBail < 0.8) {
         // The trick grade and the crash state can arrive a frame apart: one fall, one sound.
       } else if (bail) {
@@ -755,12 +759,10 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
           for (let i = 0; i < 3; i++) burst(t + 0.05 + i * 0.13 + random() * 0.08, { freq: 2200 + random() * 1400, q: 7, level: 0.12, decay: 0.04, pan: random() - 0.5 })
         }
         options.onImpact?.(1)
-      } else if (landed) {
-        const fall = fresh?.kind === 'air' ? Math.sqrt(Math.max(0, fresh.efh) * 19.6) : descent
-        const hit = landingImpact(fall, s.surface, fresh?.kind === 'air' ? fresh.grade : null)
-        impact(t, hit)
-        playSample('landing', t, hit.level * 0.4)
-        if (hit.level > 0.4) options.onImpact?.(hit.level)
+      } else if (landing) {
+        impact(t, landing)
+        playSample('landing', t, landing.level * (0.3 - 0.25 * loose))
+        if (landing.level > 0.4) options.onImpact?.(landing.level)
       }
     }
     onRail = Boolean(rail)
@@ -846,7 +848,9 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     },
     reset() {
       airborne = crashed = onRail = false
-      descent = lastTrick = lastEdgeSign = nextFaceShot = 0
+      descent = lastEdgeSign = nextFaceShot = 0
+      lastTrick = null
+      faceShotReady = true
       lastPress = 'none'
       director.reset()
     },
