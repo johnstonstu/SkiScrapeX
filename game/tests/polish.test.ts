@@ -97,6 +97,20 @@ describe('terrain park feedback', () => {
     expect(panel.hidden).toBe(true)
     expect(hud.update(skier, [], true, [], null, 1500)).toEqual({ line: true, priority: false })
     expect(hud.update(skier, [], true, [], null, 3200)).toEqual({ line: false, priority: false })
+
+    const table = { ...jump, lip: { x: 0, y: 0, z: 54 } }
+    const atLip = { ...skier, z: 52 }
+    hud.update(atLip, [table], true, [], { ...cue, feature: table, distance: 2 }, 3500)
+    expect(panel.dataset.phase).toBe('lip')
+    expect(nodes.get('.park-cue-context')?.textContent).toBe('At the lip')
+
+    const flight = { ...atLip, grounded: false, air: {} } as SkiState
+    hud.update(flight, [table], true, [], null, 3650)
+    expect(panel.dataset.phase).toBe('takeoff')
+    expect(nodes.get('.park-cue-status')?.textContent).toBe('')
+    expect(panel.hidden).toBe(false)
+    expect(hud.update(flight, [table], true, [], null, 3890)).toEqual({ line: true, priority: true })
+    expect(panel.hidden).toBe(true)
   })
 
   it('counts each event once and accepts the same sequence number after a restart', () => {

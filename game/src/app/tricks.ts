@@ -187,7 +187,6 @@ export function createTrickFeed(
       }
       lastSeq = trick.seq
       if (muted) return true
-      navigator.vibrate?.(trick.grade === 'crash' ? 120 : trick.grade === 'perfect' ? [20, 40, 20] : 25)
       if (trick.grade === 'crash') {
         showCard('Bail!', trick.name, 'crash', { score: true })
         drop()

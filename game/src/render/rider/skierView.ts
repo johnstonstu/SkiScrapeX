@@ -426,6 +426,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   /** Chest folding over the knees as a landing is absorbed; decays via spring. */
   const landFold = new Spring()
   let lastVy = 0
+  let wasPopSpin = false
   /** Turn pole plant: seconds since the tip reached for the snow, and when it let go. */
   let plantAge = 10
   let plantRelease = 0
@@ -1150,6 +1151,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const crashed = pose === 'ski' && state.crashed > 0
       const air = pose === 'ski' && !crashed ? state.air : null
       const rail = pose === 'ski' && !crashed ? state.rail : null
+      const popSpin = Boolean(air?.leftPop?.initialHalves && !air.rail)
       const flying = Boolean(air) && !state.grounded
       airTweak = flying && !rail ? THREE.MathUtils.lerp(airTweak, air?.tweak ?? 0, ease(12, dt)) : 0
       const snowUp = ground && pose === 'ski' ? (flying ? ground.baseNormal ?? ground.normal : ground.normal) : { x: 0, y: 1, z: 0 }
@@ -1466,7 +1468,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         // Match the landing sound and spray. A steep downslope absorbs vertical speed.
         const freshAir = state.trick?.kind === 'air' && state.trick.seq !== lastTrickSeq ? state.trick : null
         const hit = Math.min(10, freshAir ? Math.sqrt(2 * PHYSICS.gravity * Math.max(0, freshAir.efh)) : Math.max(0, state.vy - lastVy))
-        crouch.v += 1.4 + hit * 0.4
+        crouch.v += 1.4 + hit * (wasPopSpin ? 0.52 : 0.4)
         armFlare.v += 1.2 + Math.min(4, hit) * 0.35
         // A big hit folds the hips back and the chest down over the knees, then the legs push back up.
         fore.v += hit * 0.05
@@ -1488,6 +1490,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       landFold.step(0, dt, 2.6, 0.55)
       armFlare.step(0, dt, 3.2, 0.78)
       wasAir = Boolean(air)
+      wasPopSpin = popSpin
       wasRail = Boolean(rail)
       lastVy = state.vy
 
@@ -1506,18 +1509,32 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       if (swapAge >= 1) fromGrab = null
       const swap = fromGrab ? smooth(swapAge) : 1
       grabBlend += ((grabbing ? 1 : 0) - grabBlend) * ease(air ? 14 : 30, dt)
-      // The regular controls' wind-up: crouched with a direction held, the shoulders turn against
+      // Crouched with a direction held, the shoulders turn against
       // the spin to come; off the lip they unwind into it (the spin's own lead takes over).
-      const winding = !air && charging && !state.legs ? Math.sign(state.windupHeld ?? 0) * Math.min(1, Math.abs(state.windupHeld ?? 0) / FREESTYLE.windupFull) : 0
+      const popSet = state.popSetup?.released ?? state.popSetup?.candidate
+      const setDirection = popSet && Math.abs(popSet.x) >= Math.abs(popSet.y) ? popSet.x * 0.7 : 0
+      const winding = !air && charging && !state.legs
+        ? THREE.MathUtils.clamp(state.popSetup?.aiming ? setDirection : (state.windupHeld ?? 0) / FREESTYLE.windupFull, -1, 1)
+        : 0
       windTwist.step(-winding, dt, 4, 0.8)
-      // In the air the body pulls in to drive a spin or hold a grab and opens out to spot the
-      // landing; in the last moments the legs reach for the snow.
-      airShape.step(air ? air.shape ?? 0.35 : 0.35, dt, 4, 0.9)
       const contactIn = air?.rail?.catches ? air.rail.last - air.time : air?.timeToLand ?? Infinity
       const toLand = Math.max(0, contactIn)
+      // Release starts opening the pose during the coast. Keep some tension through a fast spin,
+      // then extend into the landing as the remaining flight runs out.
+      const landingOpen = 1 - THREE.MathUtils.smoothstep(toLand, 0.06, 0.42)
+      const spinEffort = THREE.MathUtils.smoothstep(Math.abs(air?.spinRate ?? 0), 1.5, 7)
+      let shape = air?.shape ?? 0.35
+      if (popSpin) {
+        const setShape = air?.leftPop?.holding ? 0.65 + 0.28 * spinEffort : 0.12 + 0.42 * spinEffort
+        shape = THREE.MathUtils.lerp(setShape, 0.07, landingOpen)
+        shape = THREE.MathUtils.lerp(shape, Math.max(shape, 0.85), grabBlend)
+      }
+      airShape.step(shape, dt, 4, 0.9)
       const tweak = airTweak * THREE.MathUtils.smoothstep(toLand, 0.025, 0.18) * (1 - grabBlend * 0.55)
-      reach += ((toLand < REACH_TIME ? 1 - toLand / REACH_TIME : 0) - reach) * ease(14, dt)
-      const wantSpot = smooth(1 - THREE.MathUtils.clamp((toLand - 0.1) / 0.5, 0, 1)) * (1 - grabBlend)
+      const reachGoal = popSpin ? landingOpen : THREE.MathUtils.clamp(1 - toLand / REACH_TIME, 0, 1)
+      reach += (reachGoal - reach) * ease(14, dt)
+      const wantSpot = smooth(1 - THREE.MathUtils.clamp((toLand - 0.1) / 0.5, 0, 1)) *
+        (1 - grabBlend) * (popSpin ? 1 - spinEffort * (1 - landingOpen) * 0.6 : 1)
       spotLook += (wantSpot - spotLook) * ease(14, dt)
       tuck.step(Math.max(tuckDepth, glideLow), dt, 1.4, 0.95)
       poling.step(poleStroke ? 1 : 0, dt, 3.2, 0.9)
@@ -1540,6 +1557,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const railWeight = THREE.MathUtils.clamp(railBlend.x, 0, 1)
       // Equipment needs to meet the surface before the arms finish settling.
       gearAir += ((air ? airWeight * (1 - reach) : 0) - gearAir) * ease(30, dt)
+      if (popSpin) gearAir = Math.min(gearAir, THREE.MathUtils.lerp(THREE.MathUtils.smoothstep(toLand, 0, 0.12), 1, grabBlend))
       const pressingOnSnow = (1 - railWeight) * (1 - airWeight)
       if (rail) railBalance += (rail.balance - railBalance) * ease(18, dt)
       else if (railWeight < 0.01) railBalance = 0
@@ -2119,7 +2137,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           keepElbowBent(i, hand, 0.9)
           // Tuck: the front hand low ahead of the front knee, the back hand tucked behind the back.
           hand.lerp(v2.set(front ? 0.2 : -0.2, front ? -0.06 : -0.14, front ? 0.3 : -0.1), THREE.MathUtils.clamp(tuck.x, 0, 1))
-          hand.lerp(v2.set(side * 0.48, front ? 0.04 : -0.04, 0.16), Math.max(handsBack, railWeight))
+          const airSpread = popSpin ? 0.36 + 0.14 * open : 0.48
+          hand.lerp(v2.set(side * airSpread, front ? 0.04 : -0.04, 0.16 + (popSpin ? reach * 0.08 : 0)), Math.max(handsBack, railWeight))
           if (rig.firstPerson) hand.y += FIRST_PERSON.boardHandRaise
           if (bobbleEnv > 0.01) {
             const swing = Math.sin(bobbleAge * 11 + side * 1.7)

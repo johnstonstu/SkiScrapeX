@@ -377,31 +377,45 @@ body:has(#ride:not([hidden])) #credits { display: none; }
   --cue-tone: var(--good);
   position: fixed; z-index: 3; left: 50%; transform: translateX(-50%);
   top: var(--safe-t);
-  width: min(13.5rem, calc(100vw - 2rem));
+  width: min(16.5rem, calc(100vw - var(--safe-l) - var(--safe-r)));
   pointer-events: none;
-  padding: 0.38rem 0.55rem 0.48rem;
-  background: rgba(8, 18, 28, 0.6); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.48rem 0.65rem 0.55rem;
+  background: rgba(8, 18, 28, 0.84); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  transition: border-color 150ms var(--ease);
 }
 #hint[data-tone="caution"] { --cue-tone: var(--warn); }
 #hint[data-tone="danger"] { --cue-tone: var(--bad); }
+#hint[data-tone="neutral"] { --cue-tone: var(--text); }
 body.park-focus #hint.park-cue { border-color: var(--cue-tone); }
-.park-cue-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.45rem; }
-.park-cue-heading:first-child { font-size: 0.65rem; font-weight: 650; color: var(--muted); }
-.park-cue-title { display: flex; align-items: center; gap: 0.35rem; font-size: 0.83rem; font-weight: 650; }
+.park-cue-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; line-height: 1.2; }
+.park-cue-heading + .park-cue-heading { margin-top: 0.25rem; }
+.park-cue-context, .park-cue-range { color: #d6e4ee; font-size: 0.75rem; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+.park-cue-context { white-space: nowrap; }
+.park-cue-title { display: flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; font-weight: 700; }
 .park-cue-title::before {
-  content: ''; flex: 0 0 1.15rem; height: 0.8rem; background: var(--text);
+  content: ''; flex: 0 0 1rem; height: 0.75rem; background: var(--text);
   clip-path: polygon(0 77%, 19% 77%, 70% 17%, 93% 17%, 93% 33%, 77% 33%, 29% 91%, 0 91%);
 }
 #hint[data-kind="rail"] .park-cue-title::before {
   clip-path: polygon(0 23%, 100% 23%, 100% 43%, 84% 43%, 84% 85%, 72% 85%, 72% 43%, 28% 43%, 28% 85%, 16% 85%, 16% 43%, 0 43%);
 }
-.park-cue-status { color: var(--cue-tone); font-size: 0.73rem; font-weight: 650; text-align: right; }
-.park-cue-gauge { position: relative; height: 4px; margin: 0.35rem 0 0; background: rgba(255, 255, 255, 0.16); border-radius: 4px; }
-#hint[data-phase="approach"]:not(.with-gauge) .park-cue-gauge { display: none; }
+.park-cue-status { color: var(--cue-tone); font-size: 0.88rem; font-weight: 750; }
+.park-cue-range:empty { display: none; }
+.park-cue-gauge { position: relative; height: 4px; margin: 0.46rem 0.12rem 0; background: rgba(255, 255, 255, 0.22); border-radius: 4px; }
+#hint:not([data-phase="balance"]):not(.with-gauge) .park-cue-gauge,
+#hint[data-phase="takeoff"] :is(.park-cue-heading + .park-cue-heading, .park-cue-gauge) { display: none; }
 .park-cue-gauge::before, .park-cue-gauge::after { content: ""; position: absolute; }
-.park-cue-gauge::before { inset: 0 auto 0 var(--band-start, 35%); width: var(--band-width, 30%); border-radius: inherit; background: var(--cue-tone); opacity: 0.75; }
+.park-cue-gauge::before { inset: 0 auto 0 var(--band-start, 35%); width: var(--band-width, 30%); border-radius: inherit; background: var(--good); }
 .park-cue-gauge::after { left: var(--cursor, 50%); top: -4px; width: 4px; height: 12px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px rgba(8, 18, 28, 0.7); transform: translateX(-50%); transition: left 80ms linear; }
 #hint[data-kind="rail"] .park-cue-gauge::before { left: 39%; width: 22%; }
+#hint[data-phase="lip"] .park-cue-context { color: var(--cue-tone); animation: park-lip-in 160ms var(--ease); }
+#hint[data-phase="takeoff"] { animation: park-takeoff-out 240ms var(--ease) both; }
+@keyframes park-lip-in { from { opacity: 0.85; } to { opacity: 1; } }
+@keyframes park-takeoff-out { 0%, 38% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #hint.park-cue, .park-cue-gauge::after { transition: none; }
+  #hint[data-phase], #hint[data-phase] :is(.park-cue-context, .park-cue-heading) { animation: none; }
+}
 
 /* Competition overlays: start countdown and the mogul beat strip. */
 #race-count {
@@ -444,13 +458,11 @@ body:has(#title-screen:not([hidden])) :is(#hud, #buttons, #map-panel, #help, #to
   .touch .readouts { gap: 0.9rem; }
   .touch .readouts span { font-size: 1.15rem; }
   .touch #run-name { font-size: 0.82rem; }
-  .touch #hint.park-cue { left: var(--safe-l); transform: none; top: calc(var(--safe-t) + 8.6rem); width: min(15rem, calc(100vw - 11rem)); }
-  .touch .park-cue-title { font-size: 0.84rem; }
+  .touch #hint.park-cue { left: var(--safe-l); transform: none; top: calc(var(--safe-t) + 8.6rem); width: min(16.5rem, calc(69vw - var(--safe-l) - var(--safe-r) - 8px)); }
   body.touch:not(.park-line):has(#coach:not([hidden])) #trick:not(.score) { top: max(40%, 18rem); }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  #hint.park-cue { top: var(--safe-t); width: min(13.5rem, 38vw); }
-  .park-cue-title { font-size: 0.8rem; }
+  #hint.park-cue { top: var(--safe-t); width: min(16.5rem, 38vw); }
   #speed { font-size: 3rem; }
   .touch #speedo { top: calc(var(--safe-t) + 4.4rem); padding-block: 0.2rem; }
   .touch #speed { font-size: 2.2rem; }

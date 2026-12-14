@@ -48,6 +48,7 @@ export interface Settings {
   /** Follow-camera field of view, degrees. */
   fov: number
   cameraShake: boolean
+  controllerRumble: boolean
   /** Steady looks down the hill; tight turns with the skis. */
   cameraStyle: 'steady' | 'tight'
   /** How high the follow camera rides: low is close behind the rider, high looks further down onto the snow ahead. */
@@ -92,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   riderVoice: true,
   fov: 58,
   cameraShake: true,
+  controllerRumble: true,
   cameraStyle: 'steady',
   cameraHeight: 'standard',
   weather: 'snow',
@@ -105,7 +107,10 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 
 export function readSettings(): Settings {
-  const settings = readJson<Settings>(KEYS.settings, { ...DEFAULT_SETTINGS })
+  const saved = readJson<Partial<Settings>>(KEYS.settings, {})
+  const settings = { ...DEFAULT_SETTINGS, ...saved }
+  // The former combined switch disabled both camera shake and pad vibration.
+  if (saved.controllerRumble === undefined && saved.cameraShake === false) settings.controllerRumble = false
   // Saves from before 0.8.7 stored shadows as a boolean: on becomes auto.
   const stored = settings.shadows as unknown
   if (stored === true) settings.shadows = 'auto'
@@ -445,8 +450,9 @@ export function createSettingsPanel(panel: HTMLElement, settings: Settings, appl
     chips('Camera follow', 'cameraStyle', [['steady', 'Steady'], ['tight', 'Tight']], 'Steady looks down the hill, tight turns with the skis')
     chips('Camera height', 'cameraHeight', [['low', 'Low'], ['standard', 'Standard'], ['high', 'High']], 'High looks further down onto the snow ahead; it lifts by itself on moguls and into jumps')
     chips('Camera in the air', 'airCamera', [['travel', 'Follow travel'], ['hold', 'Hold heading']], 'Hold keeps the heading the camera had at the takeoff until you land, instead of turning to your line of travel')
-    chips('Camera shake & rumble', 'cameraShake', [[true, 'On'], [false, 'Off']])
+    chips('Camera shake', 'cameraShake', [[true, 'On'], [false, 'Off']])
     heading('Controls')
+    chips('Controller rumble', 'controllerRumble', [[true, 'On'], [false, 'Off']], 'Feel takeoff, rail balance and landing even with camera shake off')
     slider('Steering sensitivity', 'steering', 0.5, 1.5, 0.05, percent)
     chips('Flip controls (up and down)', 'invertPitch', [[false, 'Normal'], [true, 'Inverted']])
     chips('Steer + body controls', 'twoStick', [[false, 'Off'], [true, 'On (experimental)']], 'Controller only, skis and snowboard. The left stick steers as always; the right stick is your weight: lean into a turn to tighten it, out to skid, up and down for the tips and tails, and flick it to pop. X / Square tucks. The pause menu Controls page has the rest')

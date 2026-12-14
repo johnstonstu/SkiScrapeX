@@ -9,6 +9,8 @@ import { buildParkOverlay, DEMO_LINEUP, placeLineup } from '../world/park'
 import type { Point2 } from '../world/resort'
 import { createSlopeView } from '../render/terrain/slopeView'
 import { createParkView } from '../render/scenery/parkView'
+import { practiceValley } from '../render/scenery/practiceValley'
+import { SnowMaterial } from '../fx'
 import type { Lighting } from '../render/lighting'
 import type { Stage } from './stage'
 import type { SkiEnv } from '../sim'
@@ -34,11 +36,15 @@ export function buildDemoPark(lighting: Lighting, ski: SkiEnv['ski'], assist: bo
   }
   const root = new THREE.Group()
   root.visible = false
-  const ground = createSlopeView(base, { markers: false })
-  // Two belts of conifers frame the run, for depth and speed cues; open snow beyond.
-  const trees = forestBelts(base, centre)
+  const snow = new SnowMaterial({
+    sunDirection: lighting.sunDirection, sunColor: lighting.sunColor, skyColor: lighting.skyColor,
+    groundColor: lighting.groundColor, fogColor: lighting.fogColor, fogDensity: lighting.fogDensity,
+    corduroyDepth: 0.002,
+  })
+  const ground = createSlopeView(base, { markers: false, material: snow })
+  const valley = practiceValley(base, meshStep > 0.5)
   const parkView = createParkView(overlay, baseHeight, lighting, [{ name: 'Demo park', layout: `${overlay.features.length} features`, x: centre + 14, z: 26, yaw: Math.PI }], meshStep)
-  root.add(ground.object, parkView.object, trees)
+  root.add(ground.object, parkView.object, valley)
   const sampleSurface = (x: number, z: number) => (overlay.inside(x, z) ? SURFACES.park : SURFACES.groomed)
   const stage: Stage = {
     slope,
@@ -55,42 +61,4 @@ export function buildDemoPark(lighting: Lighting, ski: SkiEnv['ski'], assist: bo
     describe: () => `Demo park · ${overlay.features.length} features over ${(DEPTH / 1000).toFixed(1)} km at ${PITCH}°`,
   }
   return { stage, root, spawn: slope.spawn, featureCount: overlay.features.length }
-}
-
-/** Instanced cone-and-trunk conifers in two belts 70 to 140 m either side of the line. */
-function forestBelts(slope: Slope, centre: number): THREE.Group {
-  const group = new THREE.Group()
-  const spots: [number, number, number][] = []
-  let seed = 7
-  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32)
-  for (let z = 0; z < DEPTH; z += 7) {
-    for (const side of [-1, 1]) {
-      for (let k = 0; k < 3; k++) {
-        const x = centre + side * (70 + random() * 70)
-        const zz = z + random() * 7
-        const ground = slope.sampleTerrain(x, zz)
-        if (ground) spots.push([x, ground.height, zz])
-      }
-    }
-  }
-  const crown = new THREE.ConeGeometry(2.2, 9, 7)
-  crown.translate(0, 6.5, 0)
-  const trunk = new THREE.CylinderGeometry(0.25, 0.35, 2.4, 5)
-  trunk.translate(0, 1.2, 0)
-  const crowns = new THREE.InstancedMesh(crown, new THREE.MeshStandardMaterial({ color: 0x2f4a3e, roughness: 0.9, flatShading: true }), spots.length)
-  const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: 0x4a3426, roughness: 0.9 }), spots.length)
-  const m = new THREE.Matrix4()
-  const q = new THREE.Quaternion()
-  const p = new THREE.Vector3()
-  const sc = new THREE.Vector3()
-  spots.forEach(([x, y, z], i) => {
-    const s = 0.7 + random() * 0.7
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), random() * Math.PI * 2)
-    m.compose(p.set(x, y - 0.2, z), q, sc.set(s, s, s))
-    crowns.setMatrixAt(i, m)
-    trunks.setMatrixAt(i, m)
-  })
-  crowns.castShadow = true
-  group.add(crowns, trunks)
-  return group
 }

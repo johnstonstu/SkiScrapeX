@@ -1,5 +1,5 @@
 import type { Rail, SkiState } from '../sim'
-import { approachAim, type PlacedFeature } from '../world/park'
+import { approachAim, lipUnder, type PlacedFeature } from '../world/park'
 import type { PaceCue } from './parkPace'
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
@@ -11,6 +11,7 @@ export function parkSpeedCue(kmh: number, low: number, high: number) {
 
 /** Hold the reduced map briefly across lane changes and gaps in a line. */
 const LINE_HOLD_MS = 2600
+const TAKEOFF_HOLD_MS = 240
 
 function imminentApproach(distance: number, travel: number): boolean {
   return travel > 0 && distance <= travel * 2
@@ -41,17 +42,21 @@ export function createParkHud(panel: HTMLElement) {
   const setText = (node: HTMLElement, value: string) => {
     if (node.textContent !== value) node.textContent = value
   }
-  const show = (kind: 'rail' | 'jump', tone: string, top: string, name: string, cue: string, detail: string) => {
-    panel.hidden = false
+  const show = (phase: 'approach' | 'lip' | 'takeoff' | 'balance', kind: 'rail' | 'jump', tone: string,
+    top: string, name: string, cue: string, detail: string) => {
+    if (panel.dataset.phase !== phase) panel.dataset.phase = phase
     if (panel.dataset.kind !== kind) panel.dataset.kind = kind
     if (panel.dataset.tone !== tone) panel.dataset.tone = tone
     setText(context, top)
     setText(title, name)
     setText(status, cue)
     setText(range, detail)
+    panel.hidden = false
   }
   let lineUntil = -Infinity
   let linkedAir = false
+  let approachingJump: PlacedFeature | null = null
+  let takeoffUntil = -Infinity
   return {
     /**
      * `cue` is the park assist's view of the next jump: its predicted lip
@@ -62,42 +67,51 @@ export function createParkHud(panel: HTMLElement) {
         panel.hidden = true
         lineUntil = -Infinity
         linkedAir = false
+        approachingJump = null
+        takeoffUntil = -Infinity
         return { line: false, priority: false }
       }
       if (!state.grounded && !state.rail) {
-        panel.hidden = true
+        if (approachingJump && linkedAir && lipUnder([approachingJump], state.x, state.z) && state.air) {
+          takeoffUntil = now + TAKEOFF_HOLD_MS
+          show('takeoff', 'jump', 'neutral', 'Airborne', approachingJump.spec.label, '', '')
+        }
+        approachingJump = null
+        panel.hidden = now >= takeoffUntil
         if (linkedAir) lineUntil = now + LINE_HOLD_MS
         return { line: now < lineUntil, priority: linkedAir }
       }
+      approachingJump = null
+      takeoffUntil = -Infinity
       if (state.rail) {
         const rail = state.rail
         const cue = railCue(rail.balance)
         const stance = rail.press === 'nose' ? 'Nose press' : rail.press === 'tail' ? 'Tail press' : rail.style === '5050' ? '50/50' : 'Slide'
-        if (panel.dataset.phase !== 'balance') panel.dataset.phase = 'balance'
-        show('rail', cue.tone, 'Balance', rail.rail.kind === 'box' ? 'On the box' : 'On the rail', cue.label, stance)
+        show('balance', 'rail', cue.tone, 'Balance', rail.rail.kind === 'box' ? 'On the box' : 'On the rail', cue.label, stance)
         gauge.style.setProperty('--cursor', `${cue.position.toFixed(1)}%`)
         linkedAir = true
         lineUntil = now + LINE_HOLD_MS
         return { line: true, priority: true }
       }
       const travel = Math.hypot(state.vx, state.vz)
-      const range = Math.max(60, travel * 2)
+      const lookAhead = Math.max(60, travel * 2)
       const aim = travel > 2 && (features.length || rails.length)
-        ? approachAim(features, rails, state.x, state.z, state.vx / travel, state.vz / travel, range)
+        ? approachAim(features, rails, state.x, state.z, state.vx / travel, state.vz / travel, lookAhead)
         : null
       const slide = aim?.kind === 'rail' && (!cue || aim.distance < cue.distance) ? aim : null
-      if (panel.dataset.phase !== 'approach') panel.dataset.phase = 'approach'
       if (slide) {
-        show('rail', 'ready', `${Math.ceil(slide.distance)} m ahead`, slide.label, 'Line up', '')
+        show('approach', 'rail', 'ready', `${Math.ceil(slide.distance)} m ahead`, slide.label, 'Line up', '')
       } else if (cue) {
         const [low, high] = cue.feature.window!.map((v) => Math.round(v * 3.6))
         const lip = Math.round(cue.predicted * 3.6)
         const tone = lip < low ? 'caution' : lip > high ? 'danger' : 'ready'
-        show('jump', tone, `${Math.ceil(cue.distance)} m to lip`, cue.feature.spec.label,
+        const atLip = cue.distance <= Math.max(2, travel * 0.22)
+        approachingJump = cue.feature
+        show(atLip ? 'lip' : 'approach', 'jump', tone, atLip ? 'At the lip' : `${Math.ceil(cue.distance)} m to lip`, cue.feature.spec.label,
           parkSpeedCue(lip, low, high), `${low}–${high} km/h target`)
         placeGauge(lip, low, high)
       } else if (aim) {
-        show('jump', 'ready', `${Math.ceil(aim.distance)} m to lip`, aim.label, 'Line up', '')
+        show('approach', 'jump', 'ready', `${Math.ceil(aim.distance)} m to lip`, aim.label, 'Line up', '')
       } else {
         panel.hidden = true
         linkedAir = linkedAir && now < lineUntil && state.surface.kind === 'park'

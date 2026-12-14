@@ -1,4 +1,4 @@
-import { LAB_DEFAULTS, describeAttempt, type FreestyleLab, type LabOptions } from '../app/freestyleLab'
+import { LAB_DEFAULTS, describeSessionAttempt, type FreestyleLab, type LabOptions } from '../app/freestyleLab'
 import type { Approach } from '../app/rideLog'
 import type { AirScheme } from '../app/airScheme'
 import { airPicker } from './parkMode'
@@ -15,15 +15,36 @@ interface Actions {
   copy(button: HTMLButtonElement): void
 }
 
+function showLatest(panel: HTMLElement, attempt: FreestyleLab['attempts'][number]) {
+  const { result, airSpin, airFlip } = attempt
+  const grade = result.crashed ? 'crash' : result.grade ?? 'ungraded'
+  const spin = Math.round(Math.abs(airSpin))
+  panel.hidden = false
+  panel.dataset.grade = grade
+  panel.querySelector('strong')!.textContent = `${result.what} · ${result.trick ?? 'Air'}`
+  panel.querySelector('.lab-grade')!.textContent = grade
+  panel.querySelector('p')!.textContent = [
+    `${result.airTime.toFixed(2)} s in air`,
+    spin ? `${spin}° ${airSpin > 0 ? 'right' : 'left'}` : '',
+    Math.abs(airFlip) > 1 ? `${Math.round(Math.abs(airFlip))}° ${airFlip > 0 ? 'forward' : 'backward'}` : '',
+    attempt.holdMs === undefined ? '' : `Stick held ${(attempt.holdMs / 1000).toFixed(2)} s`,
+    result.outcome,
+    result.spinErr === null ? '' : `${Math.round(result.spinErr)}° off line`,
+  ].filter(Boolean).join(' · ')
+}
+
 export function renderLab(panel: HTMLElement, lab: FreestyleLab, scheme: AirScheme, approach: Approach | null, body: boolean, actions: Actions) {
   panel.innerHTML = `
-    <header><div><small>LOCAL PRACTICE</small><h2>Freestyle lab</h2></div><button class="close">Back</button></header>
-    <section data-nav-group>
+    <header><h2>Freestyle lab</h2><button class="close">Back</button></header>
+    <section class="lab-practice" data-nav-group>
       <div class="lab-actions"><button id="lab-retry" class="primary" data-nav-start></button><button id="lab-pin"></button><button id="lab-copy">Copy ride report</button></div>
       <p id="lab-note"></p>
+      <div id="lab-latest" hidden>
+        <h3>Latest jump</h3><strong></strong><span class="lab-grade"></span><p></p>
+      </div>
       <div id="lab-drills"></div>
-      <div id="lab-picker"></div>
     </section>
+    <section id="lab-picker"></section>
     <section data-nav-group>
       <h3>Controller check</h3>
       <p>Move each stick through a circle, then release it. Set each dead zone just above its resting drift. Values below show raw input.</p>
@@ -31,14 +52,14 @@ export function renderLab(panel: HTMLElement, lab: FreestyleLab, scheme: AirSche
       <div class="lab-sliders"></div>
     </section>
     <section data-nav-group><h3>Experiments</h3>
-      <p>Adjustments reset on reload. This device remembers the air layout. Change run-in help and spin finishing in Settings. Camera shake and reduced motion settings can suppress rumble and the raised view.</p>
+      <p>Adjustments reset on reload. This device remembers the air layout. Settings has separate controls for rumble, camera shake, run-in help and spin finishing. Reduced motion disables impact pulses and the raised view.</p>
       <div class="lab-switches"></div>
     </section>
     <section data-nav-group><h3>Last four jumps · newest first</h3><div class="lab-history"></div></section>`
-  const get = (id: string) => panel.querySelector<HTMLButtonElement>('#lab-' + id)!
+  const get = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>('#lab-' + id)!
   panel.querySelector('button.close')!.addEventListener('click', actions.close)
-  actions.copy(get('copy'))
-  const retry = get('retry'), pin = get('pin')
+  actions.copy(get<HTMLButtonElement>('copy'))
+  const retry = get<HTMLButtonElement>('retry'), pin = get<HTMLButtonElement>('pin')
   const refresh = () => {
     const target = lab.pin ?? approach
     retry.disabled = pin.disabled = !target
@@ -52,22 +73,35 @@ export function renderLab(panel: HTMLElement, lab: FreestyleLab, scheme: AirSche
     }
   }
   if (actions.drill) {
-    const drills = panel.querySelector<HTMLElement>('#lab-drills')!
-    drills.innerHTML = `<h3>Demo park · ${lab.practice.completed.size}/${DRILLS.length} clean goals</h3><p>Pick a feature to leave your run and pin a rolling start. Land clean or perfect to check off its goal this session.</p><div></div>`
+    const drills = get('drills')
+    drills.innerHTML = `
+      <header><h3>Demo park drills</h3><p>${lab.practice.completed.size} / ${DRILLS.length} goals complete</p></header>
+      <p>Pick a feature for a rolling start. Meet its goal with a clean or perfect finish to check it off.</p>
+      <div class="lab-drill-picks"></div>`
+    const picks = drills.querySelector('.lab-drill-picks')!
     for (const [id, label, goal] of DRILLS) {
+      const complete = lab.practice.completed.has(id)
       const choice = document.createElement('button')
       choice.dataset.drill = id
-      choice.innerHTML = `<strong>${lab.practice.completed.has(id) ? '✓ ' : ''}${label}</strong><small>${goal}</small>`
+      choice.dataset.complete = String(complete)
+      choice.setAttribute('aria-label', `${label}: ${goal}${complete ? ' (complete)' : ''}`)
+      choice.innerHTML = `<strong>${label}${complete ? ' <span aria-hidden="true">✓</span>' : ''}</strong><small>${goal}</small>`
       choice.onclick = () => actions.drill?.(id)
-      drills.lastElementChild!.append(choice)
+      picks.append(choice)
     }
   }
   retry.onclick = actions.retry
   pin.onclick = () => { lab.toggle(approach); refresh() }
   refresh()
   const picker = get('picker')
-  if (body) picker.textContent = 'Steer + body is enabled. Turn it off in Settings to compare regular controller layouts.'
-  else picker.append(airPicker(scheme, actions.pick, 'Air layout'))
+  if (body) {
+    const note = document.createElement('p')
+    note.textContent = 'Steer + body is enabled. Turn it off in Settings to compare regular controller layouts.'
+    picker.append(note)
+  } else {
+    picker.setAttribute('data-nav-group', '')
+    picker.append(airPicker(scheme, actions.pick, 'Air layout'))
+  }
   for (const name of ['Left X', 'Left Y', 'Right X', 'Right Y']) {
     const label = document.createElement('label')
     label.innerHTML = name + ' <meter min="-1" max="1" value="0"></meter> <span>0%</span>'
@@ -115,10 +149,12 @@ export function renderLab(panel: HTMLElement, lab: FreestyleLab, scheme: AirSche
   }
   panel.querySelector('.lab-switches')!.append(reset)
   const log = panel.querySelector('.lab-history')!
-  if (!lab.attempts.length) log.textContent = 'Land a jump to see your timing, takeoff inputs and speed corrections.'
-  for (const attempt of lab.attempts) {
+  const attempts = lab.attempts
+  if (attempts[0]) showLatest(get('latest'), attempts[0])
+  else log.textContent = 'Land a jump to see your timing, takeoff inputs and speed corrections.'
+  for (const attempt of attempts) {
     const row = document.createElement('p')
-    row.textContent = describeAttempt(attempt)
+    row.textContent = describeSessionAttempt(attempt)
     log.append(row)
   }
   panel.scrollTop = 0

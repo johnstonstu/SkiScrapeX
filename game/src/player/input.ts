@@ -26,6 +26,7 @@ export interface ControlOptions extends GamepadOptions {
   trickSensitivity: number
   /** 0 disables controller vibration, 1 uses its full configured strength. */
   rumbleStrength: number
+  controllerRumble: boolean
   /** Optional left and right mouse buttons for grabs on the play canvas. */
   mouseGrabs: boolean
 }
@@ -148,7 +149,7 @@ export function createControls(root: HTMLElement): Controls {
   let keySteer = 0
   let lastRead = performance.now()
   let lastStickRead = 0
-  const options: ControlOptions = { ...DEFAULT_GAMEPAD_OPTIONS, steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStickPoses: true, twoStickManuals: false, trickSensitivity: 1, rumbleStrength: 1, mouseGrabs: false }
+  const options: ControlOptions = { ...DEFAULT_GAMEPAD_OPTIONS, steering: 1, invertPitch: false, touchHand: 'right', touchSize: 1, vibrate: true, twoStickPoses: true, twoStickManuals: false, trickSensitivity: 1, rumbleStrength: 1, controllerRumble: true, mouseGrabs: false }
   const twoStick = createTwoStick()
   let where: 'snow' | 'air' | 'rail' = 'snow'
   let padJumpWas = false
@@ -604,7 +605,7 @@ export function createControls(root: HTMLElement): Controls {
     },
     rumble(weak, strong, durationMs = 80) {
       if (usingPad || !touch) {
-        if (options.rumbleStrength > 0) gamepad.rumble(weak * options.rumbleStrength, strong * options.rumbleStrength, durationMs)
+        if (options.controllerRumble && options.rumbleStrength > 0) gamepad.rumble(weak * options.rumbleStrength, strong * options.rumbleStrength, durationMs)
         return
       }
       // Phones have one motor and no strength: buzz only for the bigger moments, shorter for softer ones.

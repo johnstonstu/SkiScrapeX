@@ -36,6 +36,7 @@ export interface PopWindow {
   throw?: PopStick
   initialHalves?: number
   holding?: boolean
+  finish?: { duration: number; elapsed: number; angle: number }
 }
 
 const size = (stick: PopStick) => Math.max(Math.abs(stick.x), Math.abs(stick.y))

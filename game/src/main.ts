@@ -577,10 +577,8 @@ function applySetting(key?: keyof Settings) {
       if (game.stageReady && game.stage.world) ui.mapPanel.hidden = !mapWanted
     }
   }
-  if (all || key === 'cameraShake') {
-    rig.setShake(settings.cameraShake ? 1 : 0)
-    haptics.setEnabled(settings.cameraShake)
-  }
+  if (all || key === 'cameraShake') rig.setShake(settings.cameraShake ? 1 : 0)
+  if (all || key === 'controllerRumble') controls.setOptions({ controllerRumble: settings.controllerRumble })
   if (all || key === 'cameraStyle') rig.setStyle(settings.cameraStyle)
   if (all || key === 'cameraHeight') rig.setLift(CAMERA_LIFT[settings.cameraHeight] ?? 0)
   if (all || key === 'weather') {

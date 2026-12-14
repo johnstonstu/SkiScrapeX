@@ -795,7 +795,7 @@ function coast(rate: number, distance: number, brake: number, dt: number) {
 // the time to accelerate and open out. Never restart a rotation that stopped.
 function carryHeld(air: AirState, flip: boolean, rate: number, left: number, dt: number) {
   const pop = air.leftPop
-  if (!pop?.holding || air.time - (pop.setAt ?? 0) < 0.23 || !rate || !Number.isFinite(left)) return rate
+  if (!pop?.holding || pop.finish || air.time - (pop.setAt ?? 0) < 0.23 || !rate || !Number.isFinite(left)) return rate
   const dir = Math.sign(rate)
   const speed = Math.abs(rate)
   const goal = flip ? air.flipGoal : air.spinGoal
@@ -817,6 +817,26 @@ function carryHeld(air: AirState, flip: boolean, rate: number, left: number, dt:
   return dir * Math.min(top, speed + accel * dt)
 }
 
+// Open out over the available airtime. Integrating smoothstep velocity keeps
+// both ends of the slowdown gentle and preserves the exact committed angle.
+// Layout E sets a single axis, so spin and flip share one finish per jump.
+function openOut(air: AirState, rate: number, distance: number, brake: number, left: number, dt: number) {
+  const pop = air.leftPop
+  if (!pop || rate * distance <= 0 || !Number.isFinite(distance)) return coast(rate, distance, brake, dt)
+  if (!pop.finish) {
+    const duration = 2 * distance / rate
+    const fits = duration <= Math.min(0.76, left) && duration >= 1.5 * Math.abs(rate) / brake
+    // If the stick is still down, keep the next turn available until it no longer fits.
+    if (!fits || (pop.holding && left > 0.64)) return coast(rate, distance, brake, dt)
+    pop.finish = { duration, elapsed: 0, angle: distance }
+  }
+  const finish = pop.finish
+  finish.elapsed += dt
+  const t = Math.max(0, 1 - finish.elapsed / finish.duration)
+  const remaining = finish.angle * t ** 3 * (2 - t)
+  return (distance - remaining) / dt
+}
+
 function committedSpin(air: AirState, pose: number, dt: number, assist: boolean, left: number) {
   let base = air.coastRate ?? air.spinRate
   if (base === 0) return
@@ -825,7 +845,7 @@ function committedSpin(air: AirState, pose: number, dt: number, assist: boolean,
   const trim = air.spinTrim ?? 0
   const distance = air.spinGoal === undefined ? Math.sign(base) * Infinity : air.spinGoal - (air.spin - trim)
   const brake = air.spinCruise ? FREESTYLE.holdSpinSettle : FREESTYLE.spinSettle
-  const rate = coast(base, distance, brake, dt)
+  const rate = openOut(air, base, distance, brake, left, dt)
   // Body shape changes inertia, never the direction or the planned number of turns.
   // Integrate separately so finishing assistance cannot erase a small correction.
   const factor = approach(air.inertiaTrim ?? 0, clamp(pose, -1, 1) * 0.045, 0.3 * dt)
@@ -849,7 +869,7 @@ function committedFlip(air: AirState, left: number, dt: number) {
   }
   if (air.flipGoal !== undefined) {
     const rate = carryHeld(air, true, air.flipRate, left, dt)
-    air.flipRate = coast(rate, air.flipGoal - air.flip, FREESTYLE.holdFlipSettle, dt)
+    air.flipRate = openOut(air, rate, air.flipGoal - air.flip, FREESTYLE.holdFlipSettle, left, dt)
   }
 }
 

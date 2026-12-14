@@ -4,7 +4,7 @@ Branch `codex/freestyle-lab` from main `0f1319d` (0.9.86). Terrain `49e2e20` in 
 
 ## Play the build
 
-Start with [large jump](http://127.0.0.1:4180/?practice=kickerL&air=e), [XL gap](http://127.0.0.1:4180/?practice=kickerXL&air=e), [box](http://127.0.0.1:4180/?practice=box&air=e), [rail](http://127.0.0.1:4180/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4180/?park=prospector&air=e). Port 4179 has the previous fast spin timing. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+Start with [XL gap](http://127.0.0.1:4181/?practice=kickerXL&air=e), [large jump](http://127.0.0.1:4181/?practice=kickerL&air=e), [Claim Jumper](http://127.0.0.1:4181/?park=claim&air=e), [box](http://127.0.0.1:4181/?practice=box&air=e), [rail](http://127.0.0.1:4181/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4181/?park=prospector&air=e). Port 4180 has the previous spin finish. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
 
 1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Flick halfway sideways for 180 or fully for 360 with assist. Keep holding the same direction for extra rotations. LB/L1 cycles cameras.
 2. Press L3 or V to retry a pinned approach in free ski. Open Pause > Freestyle lab to change the drill or unpin. Try a straight air, grab, 180, 360, 5 m box and 7 m rail. A clean or perfect landing earns the check.
@@ -12,6 +12,14 @@ Start with [large jump](http://127.0.0.1:4180/?practice=kickerL&air=e), [XL gap]
 4. Check idle stick drift before adjusting the two dead zones. Change one setting at a time. Compare lip trim on and off, raised chase view and first-person landing view. The panel shows four airs. Copy ride report includes up to 60 airs and settings on the same stage. Copy before changing stages or opening another link. Lab adjustments and goals last for the session. The air layout can be saved locally.
 
 ## December 13 controller session
+
+Checkpoint for port 4181. All 1,142 tests, type checking and both builds passed. The browser pad landed a clean XL 360 with 756 ms slowdown, perfect Mute 360, 540, Cork 540 and double backflip, clean double frontflip and 10.22 m straight rail. Four main comparisons and smoke passed without errors, crashes, stuck windows or washouts. Independent still review cleared human testing. The first keyboard 360 scored clean (779) versus perfect (962) on main. Juniper finished 2.7 m shorter from a slightly slower start. No clips were recorded. Verify continuity and vibration with a physical controller.
+
+Spin finish pass on port 4181. Keep the previous peak speed. With assist in E, release the stick partway through an XL spin and watch the rider open out over up to 0.76 s. The finish keeps the committed angle. A short jump or very late release can still need a quicker stop. Repeat holding for 540, then compare flips and corks. Watch shoulder wind-up, extension and knee compression. Check the pace cue clears after the lip and the landing card stays readable. The new trees, ridges and snow are specific to demo practice.
+
+Test with camera shake off and controller rumble on. Expect a short rail catch, quiet balance near center and quicker warnings near either edge. Check the latest jump in the lab and copy the report before leaving the stage. It includes hold time, peak rate, flip direction and slowdown where available.
+
+For the repeatable XL check, build with VITE_TEST_BUILD=1, set LAB_DIST to the output and PLAYTEST_CHROMIUM to a local Chromium binary, then run `node scripts/playtest/spin-finish.mjs` in game. An optional new folder argument writes desktop and phone stills. Both layouts produced a perfect 360 with 23 frames of slowing at 30 fps.
 
 Slower spin pass on port 4180. R3 is unassigned. Open music from Pause. Layout E now ramps held spin speed at 7 rad/s² up to 7.6 rad/s. Flip detection starts at 0.30 vertical travel after dead zone and allows lateral drift. A held diagonal still corks. The browser pad check confirmed R3 left the player closed, a perfect XL 540 and Cork 540, a clean off-center double backflip, a perfect double frontflip and a 10.25 m rail. All 1,131 tests passed. Test longer spins on Claim Jumper.
 

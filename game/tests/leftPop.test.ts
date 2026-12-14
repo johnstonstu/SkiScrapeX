@@ -164,6 +164,19 @@ it('cannot re-arm a flick after returning through center', () => {
   expect(run.trick.spinDeg).toBe(360)
 })
 
+it.each([0.12, 0.5, 0.85])('eases a release at %s s into a clean finish without a late speed jump', (until) => {
+  const run = ride((d, t) => ({ x: d < 2 && t < until ? 1 : 0 }))
+  const peak = Math.max(...run.rates)
+  const tail = run.rates.slice(run.rates.lastIndexOf(peak))
+  const slowing = tail.filter(rate => rate < peak && rate > 0)
+  const decel = tail.slice(1).map((rate, i) => (tail[i] - rate) / FIXED_DT)
+  expect(slowing.length * FIXED_DT).toBeGreaterThan(0.38)
+  expect(Math.max(...decel)).toBeLessThan(30)
+  expect(Math.min(...decel)).toBeGreaterThanOrEqual(-1e-6)
+  expect(slowing.at(-1)).toBeLessThan(0.04)
+  expect(['perfect', 'clean']).toContain(run.trick.grade)
+})
+
 it('keeps adding turns on a three-second flight and spots the landing', () => {
   for (const stick of [{ x: 1, y: 0 }, { x: 0.7, y: 0.7 }, { x: 0, y: -1 }]) {
     const air = newAir(0)

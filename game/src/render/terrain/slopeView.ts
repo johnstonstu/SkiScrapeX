@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Slope } from '../../sim'
 
 /** Snow mesh, fall-line centre stripe and gate poles for one synthetic slope. */
-export function createSlopeView(slope: Slope, options: { markers?: boolean } = {}): { object: THREE.Group; dispose: () => void } {
+export function createSlopeView(slope: Slope, options: { markers?: boolean; material?: THREE.Material } = {}): { object: THREE.Group; dispose: () => void } {
   const markers = options.markers ?? true
   const group = new THREE.Group()
   const disposables: { dispose: () => void }[] = []
@@ -61,7 +61,7 @@ export function createSlopeView(slope: Slope, options: { markers?: boolean } = {
   geometry.setIndex(new THREE.BufferAttribute(indices, 1))
   disposables.push(geometry)
 
-  const material = new THREE.MeshStandardMaterial({
+  const material = options.material ?? new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.94,
     metalness: 0,

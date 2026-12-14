@@ -13,6 +13,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('settings saves', () => {
+  it('retains the old combined off switch and respects a separate controller preference', () => {
+    data.set(KEYS.settings, JSON.stringify({ cameraShake: false }))
+    expect(readSettings().controllerRumble).toBe(false)
+    data.set(KEYS.settings, JSON.stringify({ cameraShake: false, controllerRumble: true }))
+    expect(readSettings()).toMatchObject({ cameraShake: false, controllerRumble: true })
+  })
   it('reads an empty store as the defaults', () => {
     expect(readSettings()).toEqual(DEFAULT_SETTINGS)
   })

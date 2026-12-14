@@ -39,6 +39,10 @@ interface Attempt {
   pin: string | null
   travelFromPin: number | null
   airSpin: number
+  airFlip: number
+  holdMs?: number
+  finishMs?: number
+  peakRate?: number
 }
 
 const degrees = (radians: number) => radians * 180 / Math.PI
@@ -70,6 +74,10 @@ export function describeSessionAttempt(attempt: Attempt): string {
     offLine === null ? '' : `takeoff ${turn(offLine, '°')} from feature line`,
     `lip spin ${turn(spinAtLip, '°/s')}`,
     `air rotation near touchdown ${turn(attempt.airSpin, '°')}`,
+    Math.abs(attempt.airFlip) > 1 ? `flip ${Math.round(Math.abs(attempt.airFlip))}° ${attempt.airFlip > 0 ? 'forward' : 'backward'}` : '',
+    attempt.holdMs === undefined ? '' : `stick held ${attempt.holdMs} ms`,
+    attempt.peakRate ? `peak ${Math.round(attempt.peakRate)}°/s` : '',
+    attempt.finishMs ? `slowdown ${attempt.finishMs} ms` : '',
   ]
   return `${describeAttempt(attempt)}\n${detail.filter(Boolean).join(' · ')}`
 }
@@ -124,7 +132,7 @@ export function createFreestyleLab() {
           pin: pin?.what ?? null,
           travelFromPin: pinState && (pinState.vx || pinState.vz) && (s.vx || s.vz)
             ? degrees(wrapAngle(travelHeading(s) - travelHeading(pinState))) : null,
-          airSpin: 0,
+          airSpin: 0, airFlip: 0,
         }
         runHelp = 0
       } else if (flight && active) {
@@ -136,9 +144,15 @@ export function createFreestyleLab() {
       }
       if (flight && active) {
         active.airSpin = degrees(flight.spin)
+        active.airFlip = degrees(flight.flip)
         const pop = flight.leftPop
         if (pop?.throw && pop.setAt !== undefined) {
           const { x, y } = pop.throw
+          if (pop.holding !== undefined && (pop.holding || active.holdMs === undefined)) {
+            active.holdMs = Math.round(1000 * (flight.time - pop.setAt))
+          }
+          active.peakRate = Math.max(active.peakRate ?? 0, degrees(Math.max(Math.abs(flight.spinRate), Math.abs(flight.flipRate))))
+          if (pop.finish) active.finishMs = Math.round(1000 * Math.min(pop.finish.elapsed, pop.finish.duration))
           active.input = `Left stick ${Math.round(100 * x)} / ${Math.round(100 * y)} · set +${Math.round(1000 * pop.setAt)} ms`
         }
       }

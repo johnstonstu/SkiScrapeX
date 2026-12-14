@@ -111,6 +111,39 @@ describe.each(['allMountain', 'snowboard'] as const)('rider transitions on %s', 
     expect(gear.position.y).toBeCloseTo(restHeight, 3)
   })
 
+  it('opens the arms after releasing a held spin while the spin still carries', () => {
+    const held = setup(model)
+    const released = setup(model)
+    const rigs = [held, released]
+    const airs = rigs.map(({ state }) => {
+      const air = startAir(state)
+      air.spinRate = 5
+      air.leftPop = { approach: { x: 0, y: 0 }, closed: true, initialHalves: 2, holding: true }
+      return air
+    })
+    const advance = (remaining: number) => rigs.forEach(({ step }, i) => {
+      airs[i].time += frame
+      airs[i].timeToLand = remaining
+      step()
+    })
+    const handGap = ({ view }: typeof held) => new Vector3().setFromMatrixPosition(view.bones.hand_L.matrixWorld)
+      .distanceTo(new Vector3().setFromMatrixPosition(view.bones.hand_R.matrixWorld))
+    for (let i = 0; i < 20; i++) advance(0.9)
+    const compact = handGap(released)
+    airs[1].leftPop!.holding = false
+    advance(0.89)
+    expect(Math.abs(handGap(released) - compact)).toBeLessThan(0.02)
+    for (let i = 0; i < 14; i++) advance(0.87 - i * frame)
+    expect(handGap(released) - handGap(held)).toBeGreaterThan(0.045)
+    expect(released.gear.position.y).toBeLessThan(held.gear.position.y)
+    for (let i = 18; i >= 0; i--) advance(i * frame)
+    const beforeContact = released.gear.position.y
+    released.state.air = null
+    released.state.grounded = true
+    released.step()
+    expect(Math.abs(released.gear.position.y - beforeContact)).toBeLessThan(0.02)
+  })
+
   it('follows the rail top through contact and releases the balance pose gradually', () => {
     const { view, state, step } = setup(model)
     const localHand = () => view.object.worldToLocal(view.bones.hand_L.getWorldPosition(new Vector3()))

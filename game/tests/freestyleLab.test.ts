@@ -95,6 +95,31 @@ describe('pinned practice', () => {
     expect(lab.attempts[0].release).toBe(200)
   })
 
+  it('keeps stick time and peak speed separate from the backflip slowdown in the copied report', () => {
+    const lab = createFreestyleLab(), s = start()
+    const setup = () => 'E'
+    s.grounded = false
+    s.air = newAir(0)
+    s.air.leftPop = {
+      approach: { x: 0, y: 0 }, closed: true, throw: { x: 0, y: 1 }, setAt: 0.1, holding: true,
+    }
+    s.air.time = 0.55
+    s.air.flipRate = -2 * Math.PI
+    lab.step(s, input, s.speed, null, setup)
+    s.air.time = 1.45
+    s.air.leftPop.holding = false
+    s.air.leftPop.finish = { duration: 0.75, elapsed: 0.754, angle: -1 }
+    s.air.flipRate = 0
+    s.air.flip = -2 * Math.PI
+    lab.step(s, input, s.speed, null, setup)
+    s.air = null
+    s.grounded = true
+    lab.step(s, input, s.speed, { ...result, trick: 'Backflip' }, setup)
+    expect(describeSessionAttempt(lab.attempts[0])).toContain(
+      'flip 360° backward · stick held 450 ms · peak 360°/s · slowdown 750 ms',
+    )
+  })
+
   it('shows the alternate camera and trigger layout only in D', () => {
     expect(padDiagram('bumper')).toContain('Y, Camera')
     expect(padDiagram('bumper')).toContain('LB, Crouch')
@@ -134,6 +159,33 @@ describe('pinned practice', () => {
 })
 
 describe('distinct takeoff and touchdown pulses', () => {
+  it('leaves a centered rail quiet and warns faster near the edge without masking contact', () => {
+    const rumble = vi.fn(), h = createHaptics(rumble), s = start()
+    s.rail = { balance: 0.65, press: 'none' } as NonNullable<typeof s.rail>
+    s.chatter = 0.8
+    h.update(s, 0)
+    h.update(s, 70)
+    expect(rumble.mock.calls).toEqual([[0.2, 0.45, 60]])
+    h.update(s, 180)
+    h.update(s, 305)
+    expect(rumble).toHaveBeenCalledTimes(2)
+    s.rail.balance = -0.95
+    h.update(s, 360)
+    h.update(s, 485)
+    expect(rumble).toHaveBeenCalledTimes(4)
+    expect(rumble.mock.calls[3][0]).toBeGreaterThan(rumble.mock.calls[1][0])
+    s.rail.balance = 0
+    h.update(s, 800)
+    expect(rumble).toHaveBeenCalledTimes(4)
+  })
+
+  it('plays one impact on a graded crash', () => {
+    const rumble = vi.fn(), h = createHaptics(rumble), s = start()
+    s.crashed = 1
+    h.landing({ grade: 'crash', efh: 3 } as TrickEvent)
+    h.update(s, 0)
+    expect(rumble).toHaveBeenCalledTimes(1)
+  })
   it('pulses only once for a real pop, and preserves the graded landing over chatter', () => {
     const rumble = vi.fn(), h = createHaptics(rumble), s = start()
     s.grounded = false
