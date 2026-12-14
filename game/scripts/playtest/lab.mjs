@@ -66,7 +66,7 @@ try {
       window.testPad.buttons[window.leftLayout ? 0 : 4] = { pressed: down, value: Number(down) }
       // E pops straight, pushes just over the lip and then tweaks the other way.
       if (window.leftLayout) {
-        window.testPad.axes[0] = !s.air ? 0 : s.air.time < 0.16 ? 0.7 : -1
+        window.testPad.axes[0] = !s.air ? 0 : s.air.time < 0.16 || !s.air.leftPop?.throw ? 0.7 : -1
         if (s.air?.tweak < -0.5) window.tweaked = true
       } else window.testPad.axes[2] = s.air ? -1 : lip > -6 ? 0.7 : 0
       if (s.jumpHeld) window.loadedWithBumper = true
@@ -108,6 +108,48 @@ try {
   await button(10, true)
   await page.waitForFunction(() => Math.abs(window.__game.skier.z - window.runIn[1]) < 0.01)
   await button(10, false)
+  if (left) {
+    // Build the throw across several snow frames on the pinned approach, then release the grab before landing.
+    await page.evaluate(() => {
+      const g = window.__game
+      const f = g.stage.features().find((feature) => feature.spec.label === 'XL gap jump' && feature.lip)
+      const previous = g.skier.trick?.seq
+      const result = { sweep: 0, spin: 0 }
+      const ride = () => {
+        const s = g.skier
+        const lip = (s.x - f.lip.x) * f.dirX + (s.z - f.lip.z) * f.dirZ
+        const crouch = !s.air && lip > -10 && lip < -0.6
+        const grab = s.air?.time > 0.18 && s.air.time < 0.75
+        window.testPad.buttons[0] = { pressed: crouch, value: Number(crouch) }
+        window.testPad.buttons[6] = { pressed: grab, value: Number(grab) }
+        const sweep = -0.85 * Math.min(1, Math.max(0, (lip + 5) / 4.4))
+        window.testPad.axes[0] = !s.air ? sweep : s.air.time < 0.16 ? -0.85 : 0
+        if (!s.air && window.testPad.axes[0] < -0.2 && window.testPad.axes[0] > -0.7) result.sweep++
+        if (s.air) {
+          result.spin = Math.max(result.spin, -s.air.spin)
+          result.departure ??= {
+            courseError: Math.atan2(s.vx * f.dirZ - s.vz * f.dirX, s.vx * f.dirX + s.vz * f.dirZ),
+            offset: (s.x - f.lip.x) * f.dirZ - (s.z - f.lip.z) * f.dirX,
+          }
+        }
+        if (s.trick && s.trick.seq !== previous) result.trick = s.trick
+        if (result.trick || lip > 60 || s.crashed) {
+          window.testPad.axes[0] = 0
+          window.repeatXL = result
+        } else requestAnimationFrame(ride)
+      }
+      ride()
+    })
+    await page.waitForFunction(() => window.repeatXL, null, { timeout: 90000 })
+    const repeat = await page.evaluate(() => window.repeatXL)
+    assert.ok(repeat.sweep >= 2 && repeat.spin > 6 && repeat.spin < 6.5, JSON.stringify(repeat))
+    const courseError = Math.abs(repeat.departure.courseError * 180 / Math.PI)
+    const offset = Math.abs(repeat.departure.offset)
+    assert.ok(courseError < 0.2 && offset < 0.75, JSON.stringify(repeat))
+    assert.ok(repeat.trick?.kind === 'air' && repeat.trick.grab === 'mute' && repeat.trick.grabTime >= 0.3 &&
+      /^(perfect|clean)$/.test(repeat.trick.grade), JSON.stringify(repeat))
+    console.log(`Pinned XL left-stick sweep ${repeat.trick.name} ${repeat.trick.grade}, ${courseError.toFixed(3)}° off course and ${offset.toFixed(3)} m off center`)
+  }
   // Take the same layout onto the flat rail. A late stick push
   // must leave a straight catch, with no airborne switch-up credited.
   await pause()

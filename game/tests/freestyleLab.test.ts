@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createFreestyleLab, describeAttempt, inputLine } from '../src/app/freestyleLab'
+import { createFreestyleLab, describeAttempt, describeSessionAttempt, inputLine } from '../src/app/freestyleLab'
 import { createParkPace } from '../src/app/parkPace'
 import type { AirReport } from '../src/app/rideLog'
 import { createHaptics } from '../src/player/haptics'
@@ -48,6 +48,51 @@ describe('pinned practice', () => {
     expect(lab.attempts[0]).toMatchObject({ release: 80, runHelp: 1, lateTrim: -1, exit: 15 })
     expect(describeAttempt(lab.attempts[0])).toContain('lip 72.0 → 61.2')
     expect(describeAttempt(lab.attempts[0])).toContain('sweet · 7° off line · 1.4 m equivalent drop')
+  })
+
+  it('keeps a longer report across practice pins while the panel shows only the last four jumps', () => {
+    const lab = createFreestyleLab()
+    const s = start()
+    lab.stage('demo')
+    const pin = start()
+    pin.vz = 10
+    for (let i = 0; i < 62; i++) {
+      const firstPin = i < 59
+      lab.select(firstPin ? 'kickerL' : 'kickerXL', { what: firstPin ? 'Large' : 'XL', state: pin, lead: 2 })
+      lab.reset()
+      s.air = newAir(0)
+      s.air.spin = -2 * Math.PI
+      s.grounded = false
+      s.vx = -1
+      s.vz = 1
+      lab.step(s, input, s.speed, null, () => 'E')
+      s.air = null
+      s.grounded = true
+      lab.step(s, input, s.speed, { ...result, offLine: -12, spinAtLip: -90 }, () => 'E')
+    }
+    expect(lab.attempts.map((attempt) => attempt.pin)).toEqual(['XL', 'XL', 'XL', 'Large'])
+    expect(lab.sessionAttempts).toHaveLength(60)
+    expect(lab.sessionAttempts.at(-1)?.pin).toBe('Large')
+    expect(describeSessionAttempt(lab.sessionAttempts[0])).toContain(
+      'Pin XL · takeoff 45° right from pin direction · takeoff 12° left from feature line · lip spin 90°/s left · air rotation near touchdown 360° left',
+    )
+  })
+
+  it('records an E release at the end of its 200 ms window', () => {
+    const lab = createFreestyleLab(), s = start()
+    const setup = () => 'E'
+    const pop = { ...input, popStick: { x: 0, y: 0 } }
+    s.air = newAir(0)
+    s.air.leftPop = { approach: pop.popStick, closed: false }
+    s.grounded = false
+    s.time = 1
+    lab.step(s, { ...pop, jump: true }, s.speed, null, setup)
+    s.time = 1.2
+    lab.step(s, pop, s.speed, null, setup)
+    s.air = null
+    s.grounded = true
+    lab.step(s, pop, s.speed, result, setup)
+    expect(lab.attempts[0].release).toBe(200)
   })
 
   it('shows the alternate camera and trigger layout only in D', () => {

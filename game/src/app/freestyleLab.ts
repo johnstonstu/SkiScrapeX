@@ -1,6 +1,11 @@
 import type { AirReport, Approach } from './rideLog'
 import type { SkiInput, SkiState } from '../sim'
+import { POP_WINDOW } from '../sim/leftPop'
+import { wrapAngle } from '../sim/vec'
 import { createPractice, type Drill } from './practice'
+
+const DISPLAY_ATTEMPTS = 4
+const SESSION_ATTEMPTS = 60
 
 export const LAB_DEFAULTS = {
   padDeadZone: 0.12, trickDeadZone: 0.12, radialPad: false, trickSensitivity: 1, rumbleStrength: 1,
@@ -31,7 +36,13 @@ interface Attempt {
   runHelp: number
   lateTrim: number
   exit: number
+  pin: string | null
+  travelFromPin: number | null
+  airSpin: number
 }
+
+const degrees = (radians: number) => radians * 180 / Math.PI
+const travelHeading = (s: SkiState) => Math.atan2(-s.vx, s.vz)
 
 export function describeAttempt(a: Attempt): string {
   const r = a.result
@@ -47,11 +58,27 @@ export function describeAttempt(a: Attempt): string {
   ].filter(Boolean).join('\n')
 }
 
+export function describeSessionAttempt(attempt: Attempt): string {
+  const { offLine, spinAtLip } = attempt.result
+  const turn = (value: number, unit: string) => {
+    const rounded = Math.round(value)
+    return rounded === 0 ? `0${unit}` : `${Math.abs(rounded)}${unit} ${rounded > 0 ? 'right' : 'left'}`
+  }
+  const detail = [
+    attempt.pin ? `Pin ${attempt.pin}` : '',
+    attempt.travelFromPin === null ? '' : `takeoff ${turn(attempt.travelFromPin, '°')} from pin direction`,
+    offLine === null ? '' : `takeoff ${turn(offLine, '°')} from feature line`,
+    `lip spin ${turn(spinAtLip, '°/s')}`,
+    `air rotation near touchdown ${turn(attempt.airSpin, '°')}`,
+  ]
+  return `${describeAttempt(attempt)}\n${detail.filter(Boolean).join(' · ')}`
+}
+
 /** Session only. A pin stays put even when the rider clears another feature. */
 export function createFreestyleLab() {
   const options = { ...LAB_DEFAULTS }
   const practice = createPractice()
-  const attempts: Attempt[] = []
+  const sessionAttempts: Attempt[] = []
   let stage: unknown
   let pin: Approach | null = null
   let previous: AirReport | null = null
@@ -64,7 +91,8 @@ export function createFreestyleLab() {
     runHelp = 0
   }
   return {
-    options, attempts, reset, practice,
+    options, sessionAttempts, reset, practice,
+    get attempts() { return sessionAttempts.slice(0, DISPLAY_ATTEMPTS) },
     get pin() { return pin },
     toggle(approach: Approach | null) {
       practice.choose(null)
@@ -79,32 +107,44 @@ export function createFreestyleLab() {
       stage = next
       practice.choose(null)
       pin = previous = null
-      attempts.length = 0
+      sessionAttempts.length = 0
       reset()
     },
     /** Called once per physics tick. Capture the actual input at takeoff, before any menu changes. */
     step(s: SkiState, input: SkiInput, before: number, air: AirReport | null, setup: () => string) {
       if (loading && !input.jump) release = s.time
       loading = Boolean(input.jump)
-      if (s.air && !inAir) {
+      const flight = s.air
+      if (flight && !inAir) {
         lip = s.time
+        const pinState = pin?.state
         active = {
           setup: setup(), input: inputLine(input), runHelp, lateTrim: 0,
           release: lip - release <= 0.5 ? Math.round((release - lip) * 1000) : null,
+          pin: pin?.what ?? null,
+          travelFromPin: pinState && (pinState.vx || pinState.vz) && (s.vx || s.vz)
+            ? degrees(wrapAngle(travelHeading(s) - travelHeading(pinState))) : null,
+          airSpin: 0,
         }
         runHelp = 0
-      } else if (s.air && active) {
+      } else if (flight && active) {
         active.lateTrim += s.speed - before
-        if (release === s.time && release - lip <= 0.15) active.release = Math.round((release - lip) * 1000)
+        const releaseWindow = flight.leftPop ? POP_WINDOW : 0.15
+        if (release === s.time && release - lip <= releaseWindow + 1e-6) {
+          active.release = Math.round((release - lip) * 1000)
+        }
       }
-      const pop = s.air?.leftPop
-      if (pop?.throw && active && pop.setAt !== undefined) {
-        const { x, y } = pop.throw
-        active.input = `Left stick ${Math.round(100 * x)} / ${Math.round(100 * y)} · set +${Math.round(1000 * pop.setAt)} ms`
+      if (flight && active) {
+        active.airSpin = degrees(flight.spin)
+        const pop = flight.leftPop
+        if (pop?.throw && pop.setAt !== undefined) {
+          const { x, y } = pop.throw
+          active.input = `Left stick ${Math.round(100 * x)} / ${Math.round(100 * y)} · set +${Math.round(1000 * pop.setAt)} ms`
+        }
       }
       if (air && air !== previous && active) {
-        attempts.unshift({ ...active, result: air, exit: s.speed })
-        if (attempts.length > 4) attempts.pop()
+        sessionAttempts.unshift({ ...active, result: air, exit: s.speed })
+        if (sessionAttempts.length > SESSION_ATTEMPTS) sessionAttempts.pop()
       }
       previous = air
       inAir = Boolean(s.air)

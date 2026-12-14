@@ -11,7 +11,7 @@ const slope = { ...base, sampleTerrain: park.sampleTerrain }
 
 describe('freestyle drills on the demo terrain', () => {
   for (const [id] of DRILLS) {
-    it(`${id} starts on the run-up, reaches the requested feature and rides away`, () => {
+    it.each(['trick', 'left'] as const)(`${id} with %s stick reaches the requested feature and rides away`, (layout) => {
       const run = practiceStart(slope, park.features, id)
       const f = park.features.find((f) => f.spec.label === run.what)!
       const s = run.state
@@ -19,7 +19,9 @@ describe('freestyle drills on the demo terrain', () => {
       expect(s.speed).toBeGreaterThan(4)
       const pace = createParkPace()
       const env = { rails: park.rails, sampleSurface: () => SURFACES.park }
-      const input: SkiInput = { steer: 0, brake: 0, tuck: false, feel: 'arcade', airScheme: 'hold', trick: { x: 0, y: 0 } }
+      const stick = { x: 0, y: 0 }
+      const input: SkiInput = { steer: 0, brake: 0, tuck: false, feel: 'arcade', airScheme: 'hold',
+        ...(layout === 'left' ? { popStick: stick } : { trick: stick }) }
       let caught = false
       for (let t = 0; t < 9 && !s.trick; t += FIXED_DT) {
         const distance = (f.lip?.z ?? f.z) - s.z
@@ -27,8 +29,9 @@ describe('freestyle drills on the demo terrain', () => {
         input.grab = id === 'kickerM' && Boolean(s.air && s.air.time > 0.08 && s.air.timeToLand > 0.16)
         input.grabKind = 'mute'
         if (id === 'kickerL' || id === 'kickerXL') {
-          const throwAtLip = id === 'kickerL' ? 0.42 : 0.65
-          input.trick!.x = distance < 4 && !s.air ? throwAtLip : 0
+          const throwAtLip = id === 'kickerL' ? 0.42 : layout === 'left' ? 1 : 0.65
+          stick.x = distance < 4 && !s.air ? throwAtLip : 0
+          if (layout === 'left') input.steer = stick.x
         }
         stepSkier(s, input, slope.sampleTerrain, FIXED_DT, env)
         pace.step(s, input, park.features, park.rails, FIXED_DT, 1)

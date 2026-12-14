@@ -9,6 +9,8 @@ const FOLLOW = 0.055
 const FIRM = 0.55
 const REST = 0.24
 const PUSH = 0.4
+const EDGE_WAIT = 0.065
+const EDGE_RETURN = 0.16
 
 export interface PopStick { x: number; y: number }
 export interface PopSetup {
@@ -20,6 +22,9 @@ export interface PopSetup {
   sampled?: number
   started?: number
   released?: PopStick
+  edgeSince?: number
+  edgePeak?: number
+  waitForEdge?: boolean
 }
 export interface PopWindow {
   approach: PopStick
@@ -49,15 +54,33 @@ function aim(setup: Pick<PopSetup, 'approach'>, stick: PopStick) {
  * through the ramp even if the thumb relaxes before the skis leave it. */
 export function preparePop(state: SkiState, input: SkiInput, lipIn: number): SkiInput {
   const stick = input.popStick!
+  const landing = state.popLanding
+  if (landing && (state.time - landing.at >= EDGE_RETURN || stick.x * landing.side <= 0.05 || input.jump)) {
+    state.popLanding = undefined
+  }
   const loading = input.jump || state.jumpHeld || state.popQueued !== undefined
   if (!loading || input.noPop) {
     state.popSetup = { approach: stick, near: false, aiming: false }
-    return input
+    return routedInput(state, input)
   }
   const setup = state.popSetup ??= { approach: { x: 0, y: 0 }, near: false, aiming: false }
+  // A thumb crosses the steering range before reaching the throw threshold.
+  // Only defer a new edge from center. A turn already in progress stays live.
+  const edge = Math.abs(stick.x)
+  if (edge < 0.035) {
+    setup.edgeSince = setup.edgePeak = undefined
+  } else if (setup.edgeSince === undefined) {
+    setup.edgeSince = Math.abs(setup.approach.x) >= 0.035 ? -Infinity : state.time
+    setup.edgePeak = edge
+  } else if (state.time - setup.edgeSince < EDGE_WAIT && edge > (setup.edgePeak ?? 0) + 0.035) {
+    // Keep following a continuous outward sweep, even on a slow thumb roll.
+    setup.edgePeak = edge
+    setup.edgeSince = state.time
+  }
   const push = aim(setup, stick)
   if (lipIn <= PREPARE) setup.lastLip = state.time
   setup.near = state.popQueued !== undefined || state.time - (setup.lastLip ?? -Infinity) < 0.08
+  setup.waitForEdge = setup.near && state.time - (setup.edgeSince ?? -Infinity) < EDGE_WAIT
   if (!setup.near) {
     setup.candidate = setup.released = undefined
     setup.aiming = false
@@ -70,7 +93,8 @@ export function preparePop(state: SkiState, input: SkiInput, lipIn: number): Ski
     if (!setup.released && !sameSide) {
       setup.started = state.time
       setup.candidate = push
-    } else if (sameSide && Math.abs(push.x) > Math.abs(last.x) && state.time - (setup.started ?? 0) <= FOLLOW) {
+    } else if (sameSide && Math.abs(push.x) > Math.abs(last.x) &&
+      (!setup.released || state.time - (setup.started ?? 0) <= FOLLOW)) {
       if (setup.released) setup.released = push
       else setup.candidate = push
     }
@@ -87,6 +111,11 @@ export function routedInput(state: SkiState, input: SkiInput): SkiInput {
   const setting = state.air?.leftPop && (!state.air.leftPop.closed || state.air.time < GRAB_DELAY)
   if (setting || state.popSetup?.aiming || (state.air && input.grab)) {
     return { ...input, steer: 0, pitch: 0, brake: 0, tuck: false }
+  }
+  if (state.popSetup?.waitForEdge) return { ...input, steer: 0 }
+  if (state.popLanding && state.grounded && !state.rail) {
+    const t = Math.min(1, Math.max(0, (state.time - state.popLanding.at) / EDGE_RETURN))
+    return { ...input, steer: input.steer * t * t * (3 - 2 * t) }
   }
   return input
 }

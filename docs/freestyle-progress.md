@@ -4,12 +4,30 @@ Branch `codex/freestyle-lab` from main `0f1319d` (0.9.86). Terrain `49e2e20` in 
 
 ## Play the build
 
-Start with [large jump](http://127.0.0.1:4177/?practice=kickerL&air=e), [XL gap](http://127.0.0.1:4177/?practice=kickerXL&air=e), [box](http://127.0.0.1:4177/?practice=box&air=e), [rail](http://127.0.0.1:4177/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4177/?park=prospector&air=e). Port 4176 has the previous E timing. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+Start with [large jump](http://127.0.0.1:4178/?practice=kickerL&air=e), [XL gap](http://127.0.0.1:4178/?practice=kickerXL&air=e), [box](http://127.0.0.1:4178/?practice=box&air=e), [rail](http://127.0.0.1:4178/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4178/?park=prospector&air=e). Port 4177 has the previous E timing. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
 
 1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Try half stick sideways for a 180 or full stick for a 360 on large and XL with assist. LB/L1 cycles cameras.
 2. Press L3 or V to retry a pinned approach in free ski. Open Pause > Freestyle lab to change the drill or unpin. Try a straight air, grab, 180, 360, 5 m box and 7 m rail. A clean or perfect landing earns the check.
 3. Repeat the same E pop with the directional push just before, at and just after takeoff. Test a deliberately straight pop and grab. Use standard steering. Keyboard and touch use B in C, D and E.
-4. Check idle stick drift before adjusting the two dead zones. Change one setting at a time. Compare lip trim on and off, raised chase view and first-person landing view. Copy ride report includes the latest four airs and settings. Lab adjustments and goals last for the session. The air layout can be saved locally.
+4. Check idle stick drift before adjusting the two dead zones. Change one setting at a time. Compare lip trim on and off, raised chase view and first-person landing view. The panel shows four airs. Copy ride report includes up to 60 airs and settings on the same stage. Copy before changing stages or opening another link. Lab adjustments and goals last for the session. The air layout can be saved locally.
+
+## December 13 controller session
+
+Use [small jump](http://127.0.0.1:4178/?practice=kickerS&air=e) to start. Stay in the same tab and use Pause > Freestyle lab to switch pins. L3 repeats the current pin. No need to repeat a comfortable move more than twice.
+
+| Pin | Move | Watch for |
+| --- | --- | --- |
+| Small | Straight pop, then a small approach correction | Holding A should preserve an existing turn. |
+| Medium | Pop straight, then hold a trigger and let go before contact | A grab should leave the line alone. |
+| Large | Half stick to each side for 180 | Check switch ride-away and first edge. |
+| XL | Full stick for 360, once fast and once gradually. Add a trigger grab. | Check sideways drift against the straight jump. Try changing the stick after the spin sets. |
+| Box and rail | Approach straight, then try a slight angle. Balance after contact. | Look for a sudden pull, a missed catch or a sharp change on exit. |
+
+Copy the ride report before leaving the demo. Link two jumps in [Prospector](http://127.0.0.1:4178/?park=prospector&air=e) and finish with [Claim Jumper](http://127.0.0.1:4178/?park=claim&air=e). Check the first turn after landing and whether the next lip stays visible. Each new link starts its own history.
+
+The first 65 ms of a new sideways movement from center near a loaded lip now leaves the edge alone. A continuing outward motion extends that interval. An established turn or a correction held steady remains available. While still holding A on the ramp, the strongest same-side push counts. The existing 55 ms follow-through still applies after release. A lateral input held through touchdown eases back to steering over 160 ms. Centering, reversing or loading again returns control immediately.
+
+Browser controller check with a gradual sweep over 4.4 m landed a clean 360 Mute at 0.000° and 0.000 m from the straight line. The opposite tweak test landed a perfect 360 and the flat rail ran 10.26 m. Automated tests cover both trick-stick and left-stick controls on all six pins. Physical pad feel remains open.
 
 ## December 13 follow-up, layout E
 

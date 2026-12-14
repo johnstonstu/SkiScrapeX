@@ -59,7 +59,7 @@ import type { Stage } from './app/stage'
 import { VERSION } from './app/version'
 import { spotLine, spotNote, spotOf, spotWhere } from './ui/whereAmI'
 import { createRideLog, restoreApproach, type Takeoff } from './app/rideLog'
-import { createFreestyleLab, describeAttempt, inputLine } from './app/freestyleLab'
+import { createFreestyleLab, describeSessionAttempt, inputLine } from './app/freestyleLab'
 import { renderLab, showAxes } from './ui/freestyleLab'
 import { DRILLS, practiceStart, type Drill } from './app/practice'
 import { rideReport } from './ui/rideReport'
@@ -414,7 +414,7 @@ function rideReportText(): string {
     link: assistQuery(settings) + (airPicking && !controls.twoStick ? `&air=${airScheme}` : ''),
     approach: retryTarget(),
     air: rideLog.lastAir,
-    practice: lab ? [`Current adjustments ${JSON.stringify(lab.options)}`, ...lab.attempts.map(describeAttempt)] : undefined,
+    practice: lab ? [`Current adjustments ${JSON.stringify(lab.options)}`, ...lab.sessionAttempts.map(describeSessionAttempt)] : undefined,
   })
 }
 const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges, parkPanel, labPanel]

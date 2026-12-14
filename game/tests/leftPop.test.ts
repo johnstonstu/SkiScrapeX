@@ -16,7 +16,7 @@ function ride(script: (distance: number, air: number) => { x?: number; y?: numbe
   const s = run.state
   const pace = createParkPace()
   const env = { rails: park.rails, sampleSurface: () => SURFACES.park }
-  let takeoffX = NaN, speed = 0, tweak = 0, setAt, grabAt
+  let takeoffX = NaN, departure = NaN, speed = 0, tweak = 0, setAt, grabAt
   const rates = []
   for (let t = 0; t < 8 && !s.trick; t += FIXED_DT) {
     const d = lip.z - s.z
@@ -28,7 +28,7 @@ function ride(script: (distance: number, air: number) => { x?: number; y?: numbe
     pace.step(s, input, park.features, park.rails, FIXED_DT, 1)
     if (s.air?.leftPop && s.air.time > 0) expect(s.speed).toBe(before)
     if (s.air) {
-      if (!rates.length) { takeoffX = s.x; speed = s.speed }
+      if (!rates.length) { takeoffX = s.x; departure = Math.atan2(-s.vx, s.vz); speed = s.speed }
       rates.push(s.air.spinRate)
       setAt ??= s.air.leftPop?.setAt
       if (s.air.grab) grabAt ??= s.air.time
@@ -36,7 +36,7 @@ function ride(script: (distance: number, air: number) => { x?: number; y?: numbe
     }
   }
   expect(s.trick?.kind).toBe('air')
-  return { rates, takeoffX, speed, tweak, setAt, grabAt, trick: s.trick! }
+  return { rates, takeoffX, departure, speed, tweak, setAt, grabAt, trick: s.trick!, s }
 }
 
 it('commits the release direction once and reserves later movement for a tweak', () => {
@@ -141,4 +141,42 @@ it('does not turn a light push into a full spin on a later opposite input', () =
   const run = ride((_, t) => ({ x: t < 0 ? 0 : t < 0.025 ? 0.45 : -1 }))
   expect(run.trick.spinDeg).toBe(180)
   expect(run.rates.every(rate => rate >= 0)).toBe(true)
+})
+
+it.each([-1, 1])('separates a gradual sideways throw (%i) from the takeoff line', (sign) => {
+  const straight = ride(() => ({}))
+  for (const width of [0.8, 1.5, 2.1]) {
+    const run = ride((d, t) => ({ x: t >= 0 ? 0 : sign * Math.min(1, Math.max(0, (3.5 - d) / width)) }))
+    expect(run.trick.spinDeg).toBe(360)
+    expect(run.departure).toBeCloseTo(straight.departure, 5)
+    expect(run.takeoffX).toBeCloseTo(straight.takeoffX, 4)
+  }
+})
+
+it('lets a small edge correction through after the throw detection interval', () => {
+  const s = practiceStart(slope, park.features, 'kickerXL').state
+  const edge = { jump: true, steer: 0.25, brake: 0, tuck: false, popStick: { x: 0.25, y: 0 } }
+  expect(preparePop(s, edge, 0.3).steer).toBe(0)
+  s.time += 0.07
+  expect(preparePop(s, edge, 0.23).steer).toBe(0.25)
+  expect(s.popSetup?.candidate).toBeUndefined()
+})
+
+it('follows a slow outward roll until release without steering into the throw', () => {
+  const run = ride((d, t) => ({
+    x: t < 0 ? -0.85 * Math.min(1, Math.max(0, (5 - d) / 4.4)) : 0,
+    grab: t > 0.18 && t < 0.75,
+  }))
+  expect(run.departure).toBeCloseTo(0, 5)
+  expect(run.trick).toMatchObject({ spinDeg: 360, grab: 'mute' })
+})
+
+it('eases a held tweak into the landing but returns control immediately on a new edge', () => {
+  const { s } = ride((d) => ({ x: d < 2 ? 1 : 0 }))
+  const edge = { steer: 1, brake: 0, tuck: false, popStick: { x: 1, y: 0 } }
+  expect(preparePop(s, edge, Infinity).steer).toBe(0)
+  s.time += 0.08
+  expect(preparePop(s, edge, Infinity).steer).toBeCloseTo(0.5)
+  expect(preparePop(s, { ...edge, steer: -1, popStick: { x: -1, y: 0 } }, Infinity).steer).toBe(-1)
+  expect(preparePop(s, edge, Infinity).steer).toBe(1)
 })

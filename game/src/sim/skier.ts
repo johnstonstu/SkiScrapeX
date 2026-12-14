@@ -239,6 +239,8 @@ export interface SkiState {
   /** Hold through (`SkiInput.airScheme`): on this step, and the trick stick as it stands in a lip's last half second (crouched, or a stick of its own). */
   airHold?: boolean
   popSetup?: PopSetup
+  /** Ease a held trick stick back onto the edges as the skis take weight. */
+  popLanding?: { at: number; side: number }
   lipTrick?: { x: number; y: number; t: number }
   /** Rode switch (backwards) into the last takeoff. */
   switchTakeoff: boolean
@@ -411,6 +413,7 @@ export function stepSkier(
     input = preparePop(state, input, sharedLip)
   } else {
     state.popSetup = undefined
+    state.popLanding = undefined
     input = routedInput(state, input)
   }
   const steer = clamp(input.steer, -1, 1)
@@ -1342,6 +1345,9 @@ function stepAir(
   state.sink = Math.min(state.surface.depth, state.sink + Math.min(0.35, landing.efh * 0.28 + (powderCushion ? 0.08 : 0)))
   if (powderCushion && grade !== 'crash') state.unweight = Math.max(state.unweight, 0.18)
   state.ridingSwitch = landing.switchLanding && grade !== 'crash'
+  if (air.leftPop && !air.rail && !hop && grade !== 'crash' && Math.abs(input.popStick?.x ?? 0) >= 0.33) {
+    state.popLanding = { at: state.time, side: Math.sign(input.popStick!.x) }
+  }
   state.pivot = grade === 'crash' ? 0 : short
   state.pivotRate = undefined
   // The regular controls: a landing a little off the line slides into line on the snow (the physics
