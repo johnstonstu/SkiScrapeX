@@ -142,11 +142,20 @@ it('adds turns in order as the original stick is held longer and never pauses be
   const runs = [0.12, 0.5, 0.85, 1.4].map(until =>
     ride((d, t) => ({ x: d < 2 && t < until ? 1 : 0 })))
   const turns = runs.map(r => r.trick.spinDeg)
-  expect(turns).toEqual([360, 540, 720, 720])
+  expect(turns).toEqual([360, 360, 540, 540])
+  expect(Math.max(...runs[3].rates)).toBeLessThanOrEqual(7.6)
   for (const run of runs) {
     const stopped = run.rates.findIndex(rate => rate <= 0)
     expect(stopped).toBeGreaterThan(0)
     expect(run.rates.slice(stopped).every(rate => rate === 0)).toBe(true)
+  }
+})
+
+it.each([-1, 1])('accepts soft and off-axis flip inputs in direction %i without a stray spin', (dir) => {
+  for (const [x, y] of [[0, 0.32], [0.53, 0.82], [-0.55, 0.83]]) {
+    const run = ride((d, t) => d < 2 && t < 0.12 ? { x, y: dir * y } : {})
+    expect(run.trick).toMatchObject({ flips: 1, spinDeg: 0 })
+    expect(run.trick.name).toContain(dir > 0 ? 'Frontflip' : 'Backflip')
   }
 })
 

@@ -8,7 +8,7 @@ export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' |
 /** D-pad up: tap to go back to the session marker, hold to drop one here. */
 const MARKER_BUTTON = 12
 
-const shortcuts: Record<number, Action> = { 9: 'pause', 8: 'runs', 1: 'skip', 13: 'map', 14: 'prevTrack', 15: 'nextTrack', 11: 'player' }
+const shortcuts: Record<number, Action> = { 9: 'pause', 8: 'runs', 1: 'skip', 13: 'map', 14: 'prevTrack', 15: 'nextTrack' }
 
 export interface GamepadOptions {
   /** Neutral movement to ignore on the steering and trick sticks respectively, 0 to 0.5. */

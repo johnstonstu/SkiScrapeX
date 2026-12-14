@@ -99,7 +99,8 @@ describe('pinned practice', () => {
     expect(padDiagram('bumper')).toContain('Y, Camera')
     expect(padDiagram('bumper')).toContain('LB, Crouch')
     expect(padDiagram('classic')).toContain('LB, Camera')
-    expect(padDiagram('trick')).toContain('Right stick · trick at takeoff')
+    expect(padDiagram('trick')).toContain('Right stick, Trick at takeoff')
+    expect(padDiagram('left')).not.toContain('Music player')
   })
 
   it('shows E with left-stick tricks, standard pop and camera, and trigger grabs', () => {

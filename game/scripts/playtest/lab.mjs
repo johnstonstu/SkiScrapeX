@@ -25,6 +25,11 @@ try {
   const button = (i, on) => page.evaluate(([i, on]) => {
     window.testPad.buttons[i] = { pressed: on, value: Number(on) }
   }, [i, on])
+  assert.equal(await page.locator('#btn-player [data-btn="r3"], #btn-pause-player [data-btn="r3"]').count(), 0)
+  await button(11, true)
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await button(11, false)
+  assert.equal(await page.locator('#btn-player').getAttribute('aria-pressed'), 'false')
   async function pause() {
     await button(9, true)
     await page.locator('#btn-lab').waitFor({ state: 'visible' })
@@ -151,7 +156,7 @@ try {
     console.log(`Pinned XL left-stick sweep ${repeat.trick.name} ${repeat.trick.grade}, ${courseError.toFixed(3)}° off course and ${offset.toFixed(3)} m off center`)
   }
   if (left) {
-    for (const [x, y, expected] of [[1, 0, /720/], [-0.71, 0.7, /Cork 720/], [0, 1, /Double Backflip/], [0, -1, /Double Frontflip/]]) {
+    for (const [x, y, expected] of [[1, 0, /540/], [-0.71, 0.7, /Cork 540/], [0.59, 0.8, /Double Backflip/], [0, -1, /Double Frontflip/]]) {
       await pause()
       await startXL()
       const trick = await page.evaluate(([x, y]) => new Promise((resolve, reject) => {

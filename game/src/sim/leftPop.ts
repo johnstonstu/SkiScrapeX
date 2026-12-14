@@ -8,7 +8,7 @@ const MEMORY = 0.22
 const FOLLOW = 0.055
 const FIRM = 0.55
 const REST = 0.24
-const PUSH = 0.4
+const PUSH = 0.30
 const EDGE_WAIT = 0.065
 const EDGE_RETURN = 0.16
 
@@ -128,10 +128,17 @@ function commit(air: AirState, window: PopWindow, stick: PopStick) {
   // A flick chooses the first finish. Only uninterrupted pressure can extend it.
   window.holding = true
   const firm = Math.abs(stick.x) >= FIRM
-  const x = Math.sign(stick.x) * (firm ? 0.8 : 0.4)
-  const lateral = Math.abs(stick.y) <= 0.5 && Math.abs(stick.x) > Math.abs(stick.y)
-  if (lateral || (Math.abs(stick.x) > 0.5 && Math.abs(stick.y) > 0.5)) window.initialHalves = firm ? 2 : 1
-  throwFromStick(air, lateral ? { x, y: 0 } : stick)
+  const ax = Math.abs(stick.x), ay = Math.abs(stick.y)
+  // A mostly vertical pull is a flip, even if the thumb wanders sideways.
+  const diagonal = ax > 0.5 && ay > 0.5 && ay < ax * 1.35
+  if (!diagonal && ay >= ax) {
+    air.spinRate = air.spinCruise = 0
+    air.flipThrow = Math.sign(stick.y)
+    return
+  }
+  const x = Math.sign(stick.x) * (firm ? 0.75 : 0.37)
+  window.initialHalves = firm ? 2 : 1
+  throwFromStick(air, { x, y: diagonal ? stick.y : 0 })
 }
 
 /** One direction classification for every stick-based throw. */
@@ -155,7 +162,7 @@ export function startPopWindow(air: AirState, setup: PopSetup, popped: boolean, 
 // Allow one continuous outward stroke to finish crossing the light band.
 function gathering(window: PopWindow, time: number) {
   const push = window.pending
-  return push && !push.y && Math.abs(push.x) < FIRM && time - (window.started ?? time) < FOLLOW
+  return push && size(push) < FIRM && time - (window.started ?? time) < FOLLOW
 }
 
 /** A grab closes an empty window. Only the original throw can carry on. */
@@ -173,8 +180,8 @@ export function stepPopWindow(air: AirState, input: SkiInput) {
     }
     const pending = window.pending
     if (pending && air.popUp) {
-      const continuing = push && push.x * pending.x > 0 && gathering(window, air.time)
-      if (continuing && Math.abs(push.x) > Math.abs(pending.x)) window.pending = push
+      const continuing = push && (push.x * pending.x > 0 || push.y * pending.y > 0) && gathering(window, air.time)
+      if (continuing && size(push) > size(pending)) window.pending = push
       if (!continuing || !gathering(window, air.time)) commit(air, window, window.pending ?? pending)
     }
     if (end) window.closed = true

@@ -96,7 +96,7 @@ export const PAD_BUTTONS: readonly { name: string; does: string }[] = [
   { name: 'Back / Share', does: 'trail map' },
   { name: 'Start / Options', does: 'pause' },
   { name: 'L3 (left stick click)', does: 'mark a moment (test build only)' },
-  { name: 'R3 (right stick click)', does: 'music player' },
+  { name: 'R3 (right stick click)', does: 'unassigned' },
   { name: 'D-pad up', does: 'rider' },
   { name: 'D-pad down', does: 'minimap' },
   { name: 'D-pad left', does: 'previous track' },

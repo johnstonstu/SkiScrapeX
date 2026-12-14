@@ -105,6 +105,18 @@ it('radial mode preserves diagonals and applies separate centers to each stick',
   expect(input.state).toMatchObject({ x: 0, y: 0, ry: 1 })
 })
 
+it('leaves R3 unassigned and keeps song skipping on the D-pad', () => {
+  const { pad, actions, poll } = connectPad()
+  poll(0, false, { airScheme: 'left' })
+  pad.buttons[11].pressed = true
+  poll(16, false, { airScheme: 'left' })
+  expect(actions.size).toBe(0)
+  pad.buttons[11].pressed = false
+  pad.buttons[15].pressed = true
+  poll(32, false, { airScheme: 'left' })
+  expect(actions).toEqual(new Set(['nextTrack']))
+})
+
 it('keeps the baseline bindings on Steer + body and preserves the other D shortcuts', () => {
   const { pad, input, actions, poll } = connectPad()
   pad.buttons[4].pressed = true
@@ -116,7 +128,7 @@ it('keeps the baseline bindings on Steer + body and preserves the other D shortc
   pad.buttons[1].pressed = pad.buttons[3].pressed = pad.buttons[11].pressed = pad.buttons[12].pressed = true
   poll(16, false, { airScheme: 'bumper' })
   expect(input.state.skip).toBe(true)
-  expect(actions).toEqual(new Set(['skip', 'camera', 'player']))
+  expect(actions).toEqual(new Set(['skip', 'camera']))
   actions.clear()
   pad.buttons[12].pressed = false
   poll(64, false, { airScheme: 'bumper' })

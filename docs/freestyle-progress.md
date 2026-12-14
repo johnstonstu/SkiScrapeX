@@ -4,7 +4,7 @@ Branch `codex/freestyle-lab` from main `0f1319d` (0.9.86). Terrain `49e2e20` in 
 
 ## Play the build
 
-Start with [large jump](http://127.0.0.1:4179/?practice=kickerL&air=e), [XL gap](http://127.0.0.1:4179/?practice=kickerXL&air=e), [box](http://127.0.0.1:4179/?practice=box&air=e), [rail](http://127.0.0.1:4179/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4179/?park=prospector&air=e). Port 4178 has the previous capped version. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+Start with [large jump](http://127.0.0.1:4180/?practice=kickerL&air=e), [XL gap](http://127.0.0.1:4180/?practice=kickerXL&air=e), [box](http://127.0.0.1:4180/?practice=box&air=e), [rail](http://127.0.0.1:4180/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4180/?park=prospector&air=e). Port 4179 has the previous fast spin timing. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
 
 1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Flick halfway sideways for 180 or fully for 360 with assist. Keep holding the same direction for extra rotations. LB/L1 cycles cameras.
 2. Press L3 or V to retry a pinned approach in free ski. Open Pause > Freestyle lab to change the drill or unpin. Try a straight air, grab, 180, 360, 5 m box and 7 m rail. A clean or perfect landing earns the check.
@@ -13,19 +13,21 @@ Start with [large jump](http://127.0.0.1:4179/?practice=kickerL&air=e), [XL gap]
 
 ## December 13 controller session
 
+Slower spin pass on port 4180. R3 is unassigned. Open music from Pause. Layout E now ramps held spin speed at 7 rad/s² up to 7.6 rad/s. Flip detection starts at 0.30 vertical travel after dead zone and allows lateral drift. A held diagonal still corks. The browser pad check confirmed R3 left the player closed, a perfect XL 540 and Cork 540, a clean off-center double backflip, a perfect double frontflip and a 10.25 m rail. All 1,131 tests passed. Test longer spins on Claim Jumper.
+
 Held rotation pass on port 4179. The browser gamepad landed a 720, Cork 720, Double Backflip and Double Frontflip clean on the XL. Both quick 360s landed perfect, including a Mute, and the rail ran 10.08 m. The simulated three-second air supports at least 1080 or three flips. The six keyboard attempts matched the prior branch results. Both builds and 1,128 tests passed. Next check the release point by hand on Claim Jumper.
 
-Use [small jump](http://127.0.0.1:4179/?practice=kickerS&air=e) to start. Stay in the same tab and use Pause > Freestyle lab to switch pins. L3 repeats the current pin. No need to repeat a comfortable move more than twice.
+Use [small jump](http://127.0.0.1:4180/?practice=kickerS&air=e) to start. Stay in the same tab and use Pause > Freestyle lab to switch pins. L3 repeats the current pin. No need to repeat a comfortable move more than twice.
 
 | Pin | Move | Watch for |
 | --- | --- | --- |
 | Small | Straight pop, then a small approach correction | Holding A should preserve an existing turn. |
 | Medium | Pop straight, then hold a trigger and let go before contact | A grab should leave the line alone. |
 | Large | Half stick to each side for 180 | Check switch ride-away and first edge. |
-| XL | Flick for 360. Hold sideways for 540 or 720, diagonal for corks or vertical for flips. Add a trigger grab. | Check sideways drift against the straight jump. Try changing the stick after the spin sets. |
+| XL | Flick for 360. Hold sideways for 540, diagonal for corks or vertical for flips. Try longer rotations on Claim Jumper. Add a trigger grab. | Check sideways drift against the straight jump. Try changing the stick after the spin sets. |
 | Box and rail | Approach straight, then try a slight angle. Balance after contact. | Look for a sudden pull, a missed catch or a sharp change on exit. |
 
-Copy the ride report before leaving the demo. Link two jumps in [Prospector](http://127.0.0.1:4179/?park=prospector&air=e) and finish with [Claim Jumper](http://127.0.0.1:4179/?park=claim&air=e). Check the first turn after landing and whether the next lip stays visible. Each new link starts its own history.
+Copy the ride report before leaving the demo. Link two jumps in [Prospector](http://127.0.0.1:4180/?park=prospector&air=e) and finish with [Claim Jumper](http://127.0.0.1:4180/?park=claim&air=e). Check the first turn after landing and whether the next lip stays visible. Each new link starts its own history.
 
 The first 65 ms of a new sideways movement from center near a loaded lip now leaves the edge alone. A continuing outward motion extends that interval. An established turn or a correction held steady remains available. While still holding A on the ramp, the strongest same-side push counts. The existing 55 ms follow-through still applies after release. A lateral input held through touchdown eases back to steering over 160 ms. Centering, reversing or loading again returns control immediately.
 

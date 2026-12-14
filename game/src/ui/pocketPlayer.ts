@@ -31,7 +31,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, pa
 
 /**
  * Chair 9 FM: a pocket MP3 player that slides up from the corner (P, the ♪
- * button, or R3), with previous, play/pause and next, a switch from the
+ * button or Pause menu), with previous, play/pause and next, a switch from the
  * reactive synth to the radio playlists (sing-along, shuffle all,
  * instrumental) and back, a lyrics toggle, and the current
  * lyric line on its screen. It also draws the sing-along line

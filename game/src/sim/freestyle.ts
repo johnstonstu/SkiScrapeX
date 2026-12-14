@@ -802,8 +802,8 @@ function carryHeld(air: AirState, flip: boolean, rate: number, left: number, dt:
   const angle = flip ? air.flip : air.spin - (air.spinTrim ?? 0)
   const unit = flip ? 2 * Math.PI : Math.PI
   const brake = flip ? FREESTYLE.holdFlipSettle : FREESTYLE.holdSpinSettle
-  const top = 10.6
-  const accel = 24
+  const top = flip ? 10.6 : 7.6
+  const accel = flip ? 24 : 7
   if (goal === undefined) return dir * Math.min(top, speed + accel * dt)
   const remaining = (goal - angle) * dir
   const ramp = (top - speed) / accel

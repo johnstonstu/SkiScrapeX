@@ -33,7 +33,7 @@ export const PAD_CALLOUTS: Callout[] = [
   { side: 'right', y: 84, at: [502, 96], name: ['RB', 'R1'], does: 'Slow down and stop' },
   { side: 'right', y: 140, at: [523, 162], name: ['B', '○'], does: 'Skip a lift ride · back' },
   { side: 'right', y: 196, at: [499, 195], name: ['A', '×'], does: 'Crouch, release to jump' },
-  { side: 'right', y: 250, at: [440, 226], name: ['R3 (click)', 'R3 (click)'], does: 'Music player' },
+  { side: 'right', y: 250, at: [440, 226], name: ['Right stick', 'Right stick'], does: 'Click unassigned' },
   { side: 'below', x: 410, y: 292, at: [400, 150], name: ['Start', 'Options'], does: 'Pause' },
 ]
 
@@ -76,11 +76,12 @@ function callout(c: Callout): string {
 export function padDiagram(layout: AirScheme = 'classic', body = false): string {
   const labels = PAD_CALLOUTS.map((item) => {
     if (body && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nSpin in the air' }
-    if (body && item.name[0] === 'R3 (click)') return { ...item, does: 'Music player\nRight stick · lean and flip' }
+    if (body && item.name[0] === 'Right stick') return { ...item, does: 'Lean and flip' }
     if (layout === 'bumper' && item.name[0] === 'LB') return { ...item, does: 'Crouch, release to jump' }
     if (layout === 'left' && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nSet trick at pop · air pose\nChoose grab with ↑ or ↓' }
     if (usesTrickStick(layout) && item.name[0] === 'Left stick') return { ...item, does: 'Steer · ↑ tuck · ↓ brake\nAir posture and grab choice' }
-    if (usesTrickStick(layout) && item.name[0] === 'R3 (click)') return { ...item, does: 'Music player\nRight stick · trick at takeoff' }
+    if (usesTrickStick(layout) && item.name[0] === 'Right stick') return { ...item, does: 'Trick at takeoff' }
+    if (layout === 'hold' && item.name[0] === 'Right stick') return { ...item, does: 'Choose grab with ↑ or ↓' }
     if (layout === 'bumper' && item.name[0] === 'B') return { ...item, y: 155 }
     return item
   })
