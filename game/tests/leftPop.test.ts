@@ -3,7 +3,9 @@ import { practiceStart } from '../src/app/practice'
 import { createParkPace } from '../src/app/parkPace'
 import { buildParkOverlay, DEMO_LINEUP, placeLineup } from '../src/world/park'
 import { createSteadySlope, FIXED_DT, stepSkier, SURFACES, type SkiInput } from '../src/sim'
-import { preparePop } from '../src/sim/leftPop'
+import { preparePop, startPopWindow, stepPopWindow } from '../src/sim/leftPop'
+import { newAir, stepRotation } from '../src/sim/freestyle'
+import { FEEL } from '../src/sim/feel'
 
 const base = createSteadySlope(12, { width: 600, depth: 2600, originX: -9000, originZ: 0 })
 const line = placeLineup([[-8700, 40], [-8700, 2560]], DEMO_LINEUP, 30)
@@ -49,12 +51,12 @@ it('commits the release direction once and reserves later movement for a tweak',
   expect(clean.speed).toBeCloseTo(straight.speed, 4)
   expect(opposite.rates).toEqual(clean.rates)
   expect(opposite.tweak).toBe(-1)
-  expect(thrown(1).rates).toEqual(clean.rates)
+  expect(thrown(1).trick.spinDeg).toBeGreaterThan(360)
   expect(thrown(0.65).tweak).toBe(0)
 })
 
 it('allows one early throw after popping, never one late or off an unpopped jump', () => {
-  const early = ride((_, t) => ({ x: t > 0.09 ? 0.65 : 0 }))
+  const early = ride((_, t) => ({ x: t > 0.09 && t < 0.25 ? 0.65 : 0 }))
   expect(early.setAt).toBeCloseTo(0.09, 2)
   expect(early.trick.spinDeg).toBe(360)
   expect(ride((_, t) => ({ x: t > 0.21 ? 1 : 0 })).trick.spinDeg).toBe(0)
@@ -117,10 +119,55 @@ it.each(['kickerL', 'kickerXL'] as const)('keeps gradual pushes consistent acros
   for (const strength of [0.4, 0.5, 0.6, 0.75, 1]) {
     for (const start of [-1, 0, 0.08, 0.14]) {
       const run = ride((d, t) => ({
-        x: start < 0 ? (d < 3 ? strength : 0) : Math.min(strength, Math.max(0, (t - start) / 0.085)),
+        x: start < 0 ? (d < 3 && t < 0 ? strength : 0) : t > start + 0.16 ? 0 : Math.min(strength, Math.max(0, (t - start) / 0.085)),
       }), id)
       expect(run.trick.spinDeg).toBe(strength < 0.55 ? 180 : 360)
     }
+  }
+})
+
+it.each([-1, 1])('carries held spins, corks and flips in direction %i until the landing approach', (dir) => {
+  const held = (x: number, y: number) => ride((d) => d < 2 ? { x: dir * x, y: dir * y } : {})
+  const spin = held(1, 0), cork = held(0.7, 0.7), flip = held(0, 1)
+  for (const run of [spin, cork, flip]) {
+    expect(['clean', 'perfect'], JSON.stringify(run.trick)).toContain(run.trick.grade)
+  }
+  expect(spin.trick.spinDeg).toBeGreaterThan(360)
+  expect(cork.trick.spinDeg).toBeGreaterThan(360)
+  expect(cork.trick.name).toContain('Cork')
+  expect(flip.trick.flips).toBeGreaterThan(1)
+})
+
+it('adds turns in order as the original stick is held longer and never pauses between them', () => {
+  const runs = [0.12, 0.5, 0.85, 1.4].map(until =>
+    ride((d, t) => ({ x: d < 2 && t < until ? 1 : 0 })))
+  const turns = runs.map(r => r.trick.spinDeg)
+  expect(turns).toEqual([360, 540, 720, 720])
+  for (const run of runs) {
+    const stopped = run.rates.findIndex(rate => rate <= 0)
+    expect(stopped).toBeGreaterThan(0)
+    expect(run.rates.slice(stopped).every(rate => rate === 0)).toBe(true)
+  }
+})
+
+it('cannot re-arm a flick after returning through center', () => {
+  const run = ride((d, t) => ({ x: d < 2 && (t < 0.12 || t > 0.17) ? 1 : 0 }))
+  expect(run.trick.spinDeg).toBe(360)
+})
+
+it('keeps adding turns on a three-second flight and spots the landing', () => {
+  for (const stick of [{ x: 1, y: 0 }, { x: 0.7, y: 0.7 }, { x: 0, y: -1 }]) {
+    const air = newAir(0)
+    air.timeToLand = 3
+    startPopWindow(air, { approach: { x: 0, y: 0 }, near: true, aiming: true, released: stick }, true, 0)
+    while (air.timeToLand > 0) {
+      stepPopWindow(air, { popStick: stick, steer: stick.x, brake: 0, tuck: false })
+      stepRotation(air, { steer: 0, pitch: 0, grab: false, feel: FEEL.arcade, hold: true }, FIXED_DT, true)
+    }
+    if (stick.x) expect(air.spin / Math.PI).toBeGreaterThanOrEqual(6 - 1e-6)
+    else expect(-air.flip / Math.PI).toBeGreaterThanOrEqual(6 - 1e-6)
+    expect(air.spinRate).toBeCloseTo(0)
+    expect(air.flipRate).toBeCloseTo(0)
   }
 })
 

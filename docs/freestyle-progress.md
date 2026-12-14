@@ -4,26 +4,28 @@ Branch `codex/freestyle-lab` from main `0f1319d` (0.9.86). Terrain `49e2e20` in 
 
 ## Play the build
 
-Start with [large jump](http://127.0.0.1:4178/?practice=kickerL&air=e), [XL gap](http://127.0.0.1:4178/?practice=kickerXL&air=e), [box](http://127.0.0.1:4178/?practice=box&air=e), [rail](http://127.0.0.1:4178/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4178/?park=prospector&air=e). Port 4177 has the previous E timing. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+Start with [large jump](http://127.0.0.1:4179/?practice=kickerL&air=e), [XL gap](http://127.0.0.1:4179/?practice=kickerXL&air=e), [box](http://127.0.0.1:4179/?practice=box&air=e), [rail](http://127.0.0.1:4179/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4179/?park=prospector&air=e). Port 4178 has the previous capped version. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
 
-1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Try half stick sideways for a 180 or full stick for a 360 on large and XL with assist. LB/L1 cycles cameras.
+1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Flick halfway sideways for 180 or fully for 360 with assist. Keep holding the same direction for extra rotations. LB/L1 cycles cameras.
 2. Press L3 or V to retry a pinned approach in free ski. Open Pause > Freestyle lab to change the drill or unpin. Try a straight air, grab, 180, 360, 5 m box and 7 m rail. A clean or perfect landing earns the check.
 3. Repeat the same E pop with the directional push just before, at and just after takeoff. Test a deliberately straight pop and grab. Use standard steering. Keyboard and touch use B in C, D and E.
 4. Check idle stick drift before adjusting the two dead zones. Change one setting at a time. Compare lip trim on and off, raised chase view and first-person landing view. The panel shows four airs. Copy ride report includes up to 60 airs and settings on the same stage. Copy before changing stages or opening another link. Lab adjustments and goals last for the session. The air layout can be saved locally.
 
 ## December 13 controller session
 
-Use [small jump](http://127.0.0.1:4178/?practice=kickerS&air=e) to start. Stay in the same tab and use Pause > Freestyle lab to switch pins. L3 repeats the current pin. No need to repeat a comfortable move more than twice.
+Held rotation pass on port 4179. The browser gamepad landed a 720, Cork 720, Double Backflip and Double Frontflip clean on the XL. Both quick 360s landed perfect, including a Mute, and the rail ran 10.08 m. The simulated three-second air supports at least 1080 or three flips. The six keyboard attempts matched the prior branch results. Both builds and 1,128 tests passed. Next check the release point by hand on Claim Jumper.
+
+Use [small jump](http://127.0.0.1:4179/?practice=kickerS&air=e) to start. Stay in the same tab and use Pause > Freestyle lab to switch pins. L3 repeats the current pin. No need to repeat a comfortable move more than twice.
 
 | Pin | Move | Watch for |
 | --- | --- | --- |
 | Small | Straight pop, then a small approach correction | Holding A should preserve an existing turn. |
 | Medium | Pop straight, then hold a trigger and let go before contact | A grab should leave the line alone. |
 | Large | Half stick to each side for 180 | Check switch ride-away and first edge. |
-| XL | Full stick for 360, once fast and once gradually. Add a trigger grab. | Check sideways drift against the straight jump. Try changing the stick after the spin sets. |
+| XL | Flick for 360. Hold sideways for 540 or 720, diagonal for corks or vertical for flips. Add a trigger grab. | Check sideways drift against the straight jump. Try changing the stick after the spin sets. |
 | Box and rail | Approach straight, then try a slight angle. Balance after contact. | Look for a sudden pull, a missed catch or a sharp change on exit. |
 
-Copy the ride report before leaving the demo. Link two jumps in [Prospector](http://127.0.0.1:4178/?park=prospector&air=e) and finish with [Claim Jumper](http://127.0.0.1:4178/?park=claim&air=e). Check the first turn after landing and whether the next lip stays visible. Each new link starts its own history.
+Copy the ride report before leaving the demo. Link two jumps in [Prospector](http://127.0.0.1:4179/?park=prospector&air=e) and finish with [Claim Jumper](http://127.0.0.1:4179/?park=claim&air=e). Check the first turn after landing and whether the next lip stays visible. Each new link starts its own history.
 
 The first 65 ms of a new sideways movement from center near a loaded lip now leaves the edge alone. A continuing outward motion extends that interval. An established turn or a correction held steady remains available. While still holding A on the ramp, the strongest same-side push counts. The existing 55 ms follow-through still applies after release. A lateral input held through touchdown eases back to steering over 160 ms. Centering, reversing or loading again returns control immediately.
 
@@ -42,7 +44,7 @@ The [Amped manual, pp. 4–5](https://www.gamesdatabase.org/Media/SYSTEM/Microso
 
 `src/sim/leftPop.ts` separates approach from trick input. Steering gain does not multiply the throw. The sim, pace assist and visible stance share the same interpretation. E trims speed once at takeoff with help on. A late release adds lift without a second speed trim. Rail entries retain the dedicated rail rules. No new rotation points or landing score rules. The lab records the accepted direction and time relative to takeoff. Run the browser check below with `$env:LAB_LAYOUT = 'e'` for the left-stick version.
 
-After controller feedback, E reads the setup from 420 ms before the lip and remembers a flick for 220 ms. A light push can finish moving outward for up to 55 ms. A fresh sideways push starts at 0.33 after dead zone, and 0.55 selects the firm band. Assisted sideways spins cap at one or two half turns depending on effort and available airtime. This trial trades assisted 540s for a reliable full-stick 360. Grabs still start at 140 ms. The 200 ms deadline only applies to an unset throw or late release. If a throw is missing, check the recorded direction and timing before changing spin rates. If a turn becomes a trick, compare the stick position before the crouch with its position at release.
+After controller feedback, E reads the setup from 420 ms before the lip and remembers a flick for 220 ms. A light push can finish moving outward for up to 55 ms. A fresh sideways push starts at 0.33 after dead zone, and 0.55 selects the firm band. A flick still aims for one or two half turns. After 230 ms of uninterrupted pressure, E can carry the original spin or cork in half turns and flips in whole turns. Each extension needs airtime for acceleration, braking and spotting the landing. Centering or changing direction ends the hold permanently for this jump. Further pushes only tweak the pose. Grabs still start at 140 ms. The 200 ms deadline only applies to an unset throw or late release. If a throw is missing, check the recorded direction and timing before changing spin rates. If a turn becomes a trick, compare the stick position before the crouch with its position at release.
 
 ## Earlier December 13 controller pass
 

@@ -34,7 +34,8 @@ export interface PopWindow {
   moved?: boolean
   setAt?: number
   throw?: PopStick
-  spinLimit?: number
+  initialHalves?: number
+  holding?: boolean
 }
 
 const size = (stick: PopStick) => Math.max(Math.abs(stick.x), Math.abs(stick.y))
@@ -124,11 +125,12 @@ function commit(air: AirState, window: PopWindow, stick: PopStick) {
   window.closed = true
   window.setAt = air.time
   window.throw = stick
-  // Two broad effort bands let the thumb hit the rim without overspinning.
+  // A flick chooses the first finish. Only uninterrupted pressure can extend it.
+  window.holding = true
   const firm = Math.abs(stick.x) >= FIRM
   const x = Math.sign(stick.x) * (firm ? 0.8 : 0.4)
   const lateral = Math.abs(stick.y) <= 0.5 && Math.abs(stick.x) > Math.abs(stick.y)
-  if (lateral) window.spinLimit = firm ? 2 : 1
+  if (lateral || (Math.abs(stick.x) > 0.5 && Math.abs(stick.y) > 0.5)) window.initialHalves = firm ? 2 : 1
   throwFromStick(air, lateral ? { x, y: 0 } : stick)
 }
 
@@ -156,8 +158,7 @@ function gathering(window: PopWindow, time: number) {
   return push && !push.y && Math.abs(push.x) < FIRM && time - (window.started ?? time) < FOLLOW
 }
 
-/** A grab closes an empty window. Once the throw is set there is no path
- * back to rotation input, including when the player lets go and pushes again. */
+/** A grab closes an empty window. Only the original throw can carry on. */
 export function stepPopWindow(air: AirState, input: SkiInput) {
   const window = air.leftPop
   if (!window || air.rail || air.quick) return
@@ -178,8 +179,13 @@ export function stepPopWindow(air: AirState, input: SkiInput) {
     }
     if (end) window.closed = true
   }
-  // Holding the throw is neutral for posing until the thumb moves again.
   const x = stick?.x ?? 0
+  if (window.holding && window.throw) {
+    const side = x * Math.sign(window.throw.x) >= 0.28
+    const vertical = (stick?.y ?? 0) * Math.sign(window.throw.y) >= 0.33
+    window.holding = !input.noPop && (air.lipCork ? side && vertical : window.initialHalves ? side : vertical)
+  }
+  // Holding the throw is neutral for posing until the thumb moves again.
   if (window.throw && Math.abs(x - window.throw.x) > 0.23) window.moved = true
   const posing = !window.throw || window.moved
   air.tweak = posing && window.closed && air.time >= GRAB_DELAY ? x : 0

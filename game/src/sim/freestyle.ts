@@ -73,7 +73,7 @@ export const FREESTYLE = {
    * already ... holding back [when you go off the jump] and you want to think that would kind of pull you
    * into a backflip". The trick stick as it is at a lip, crouched, is the trick: sideways past `holdDead`
    * throws a spin of `holdThrowMin` to `holdThrowMax` by how far it is pushed, back or forward a flip.
-   * The throw is final at takeoff. Only changing body shape trims a spin in flight.
+   * The axis is final at takeoff. Layout E can carry the original throw with a continuous hold.
    */
   holdDead: 0.3,
   holdThrowMin: 2.8,
@@ -318,7 +318,7 @@ export interface AirState {
   bonus?: number
   /** Two-stick skis: the butter's swing on the snow before the pop, signed radians, named with the spin. */
   snowSpin?: number
-  /** Rotation with momentum (`Feel.carry`): the stop (radians) the spin or flip is coming to rest on, fixed by the throw and initial flight estimate. */
+  /** Assisted stop in radians. An uninterrupted E throw can advance it before braking. */
   spinGoal?: number
   flipGoal?: number
   /** Neutral angular velocity, smoothed posture change and accumulated adjustment in radians. */
@@ -327,7 +327,7 @@ export interface AirState {
   spinTrim?: number
   /** Direction of tilt set by a diagonal throw. */
   lipCork?: number
-  /** Shared left stick. A short, one-shot pop window, followed by pose only. */
+  /** Shared left stick. One throw, optionally held, then pose only. */
   leftPop?: import('./leftPop').PopWindow
   tweak?: number
   /** Body shape, 0 opened out (spotting the landing) to 1 pulled in (driving a rotation, or a grab), for the rider's look. */
@@ -770,7 +770,7 @@ function restingStop(angle: number, rate: number, aim: number, settle: number, u
   return goal
 }
 
-/** Freeze the assisted half-turn count on the first trajectory estimate. A light
+/** Set the initial assisted half-turn count on the first trajectory estimate. A light
  * throw on the large kicker is a 180, a medium one on the XL is a 360. */
 function spinStop(air: AirState, left: number): number {
   const rate = Math.abs(air.spinRate)
@@ -780,7 +780,7 @@ function spinStop(air: AirState, left: number): number {
   // Leave a margin for drag on long flights. The ballistic estimate omits it.
   const room = Math.max(0, left - Math.max(0, left - 1.5) * 0.24 - rate / (2 * FREESTYLE.holdSpinSettle))
   const halves = Math.max(1, Math.floor(rate * room / Math.PI))
-  return Math.sign(air.spinRate) * Math.min(halves, air.leftPop?.spinLimit ?? Infinity) * Math.PI
+  return Math.sign(air.spinRate) * Math.min(halves, air.leftPop?.initialHalves ?? Infinity) * Math.PI
 }
 
 /** Keep the launch rate until it is time to open out. Avoid reversing or
@@ -791,10 +791,37 @@ function coast(rate: number, distance: number, brake: number, dt: number) {
   return Math.sign(rate) * Math.min(Math.abs(rate), limit, Math.abs(distance) / dt)
 }
 
+// Keep the launch axis. Add one landable step before braking, accounting for
+// the time to accelerate and open out. Never restart a rotation that stopped.
+function carryHeld(air: AirState, flip: boolean, rate: number, left: number, dt: number) {
+  const pop = air.leftPop
+  if (!pop?.holding || air.time - (pop.setAt ?? 0) < 0.23 || !rate || !Number.isFinite(left)) return rate
+  const dir = Math.sign(rate)
+  const speed = Math.abs(rate)
+  const goal = flip ? air.flipGoal : air.spinGoal
+  const angle = flip ? air.flip : air.spin - (air.spinTrim ?? 0)
+  const unit = flip ? 2 * Math.PI : Math.PI
+  const brake = flip ? FREESTYLE.holdFlipSettle : FREESTYLE.holdSpinSettle
+  const top = 10.6
+  const accel = 24
+  if (goal === undefined) return dir * Math.min(top, speed + accel * dt)
+  const remaining = (goal - angle) * dir
+  const ramp = (top - speed) / accel
+  const reach = top * (left - top / (2 * brake)) - 0.5 * accel * ramp * ramp
+  if (remaining + unit > reach || remaining <= 0) return rate
+  const next = goal + dir * unit
+  if (remaining <= speed * 0.23 + speed * speed / (2 * brake)) {
+    if (flip) air.flipGoal = next
+    else air.spinGoal = next
+  }
+  return dir * Math.min(top, speed + accel * dt)
+}
+
 function committedSpin(air: AirState, pose: number, dt: number, assist: boolean, left: number) {
-  const base = air.coastRate ?? air.spinRate
+  let base = air.coastRate ?? air.spinRate
   if (base === 0) return
   if (air.spinGoal === undefined && assist && Number.isFinite(left)) air.spinGoal = spinStop(air, left)
+  base = carryHeld(air, false, base, left, dt)
   const trim = air.spinTrim ?? 0
   const distance = air.spinGoal === undefined ? Math.sign(base) * Infinity : air.spinGoal - (air.spin - trim)
   const brake = air.spinCruise ? FREESTYLE.holdSpinSettle : FREESTYLE.spinSettle
@@ -820,7 +847,10 @@ function committedFlip(air: AirState, left: number, dt: number) {
     air.flipGoal = Math.sign(air.flipThrow) * (twice ? 4 : 2) * Math.PI
     air.flipThrow = undefined
   }
-  if (air.flipGoal !== undefined) air.flipRate = coast(air.flipRate, air.flipGoal - air.flip, FREESTYLE.holdFlipSettle, dt)
+  if (air.flipGoal !== undefined) {
+    const rate = carryHeld(air, true, air.flipRate, left, dt)
+    air.flipRate = coast(rate, air.flipGoal - air.flip, FREESTYLE.holdFlipSettle, dt)
+  }
 }
 
 /**

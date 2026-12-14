@@ -150,6 +150,35 @@ try {
       /^(perfect|clean)$/.test(repeat.trick.grade), JSON.stringify(repeat))
     console.log(`Pinned XL left-stick sweep ${repeat.trick.name} ${repeat.trick.grade}, ${courseError.toFixed(3)}° off course and ${offset.toFixed(3)} m off center`)
   }
+  if (left) {
+    for (const [x, y, expected] of [[1, 0, /720/], [-0.71, 0.7, /Cork 720/], [0, 1, /Double Backflip/], [0, -1, /Double Frontflip/]]) {
+      await pause()
+      await startXL()
+      const trick = await page.evaluate(([x, y]) => new Promise((resolve, reject) => {
+        const g = window.__game
+        const f = g.stage.features().find(feature => feature.spec.label === 'XL gap jump' && feature.lip)
+        const previous = g.skier.trick?.seq
+        const ride = () => {
+          const s = g.skier
+          const lip = (s.x - f.lip.x) * f.dirX + (s.z - f.lip.z) * f.dirZ
+          const down = !s.air && lip > -10 && lip < -0.6
+          window.testPad.buttons[0] = { pressed: down, value: Number(down) }
+          const hold = lip > -3 && (!s.air || s.air.timeToLand > 0.2)
+          window.testPad.axes[0] = hold ? x : 0
+          window.testPad.axes[1] = hold ? y : 0
+          if (s.trick && s.trick.seq !== previous) {
+            window.testPad.axes[0] = window.testPad.axes[1] = 0
+            resolve(s.trick)
+          } else if (s.crashed || lip > 60) reject(new Error('Held trick missed the XL landing'))
+          else requestAnimationFrame(ride)
+        }
+        ride()
+      }), [x, y])
+      console.log('Held XL', trick.name, trick.grade)
+      assert.match(trick.name, expected)
+      assert.match(trick.grade, /^(perfect|clean)$/)
+    }
+  }
   // Take the same layout onto the flat rail. A late stick push
   // must leave a straight catch, with no airborne switch-up credited.
   await pause()

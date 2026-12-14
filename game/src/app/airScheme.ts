@@ -88,8 +88,8 @@ export const AIR_SCHEMES: readonly AirSchemeInfo[] = [
     short: 'Steer in, set the trick with the left stick',
     how: [
       'Hold A / × to crouch. Push the left stick sideways on the ramp, then release A / × near the lip.',
-      'With assist on large jumps, try half stick for 180 or full for 360. Up or down flips, and a diagonal corks.',
-      'You can still start within 200 ms of takeoff. Once set, left or right tweaks the pose.',
+      'Flick sideways for 180 or 360. Up or down flips, and a diagonal corks. Hold the direction for more turns.',
+      'Start at the lip or within 200 ms of takeoff. Center to finish. Later pushes tweak the pose.',
       AIR_POSTURE,
       'Grab with either trigger. Left stick up or down changes the grab.',
       'LB / L1 cycles the camera.',
