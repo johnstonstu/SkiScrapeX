@@ -80,6 +80,7 @@ export const FREESTYLE = {
   holdThrowMax: 7.8,
   /** A rotation comes onto its stop this hard, rad/s². */
   holdSpinSettle: 40,
+  heldSpinTop: 7.6,
   holdFlipSettle: 36,
   /** ...and is up to its rate this fast when started in the air, rad/s². */
   holdRamp: 60,
@@ -802,7 +803,7 @@ function carryHeld(air: AirState, flip: boolean, rate: number, left: number, dt:
   const angle = flip ? air.flip : air.spin - (air.spinTrim ?? 0)
   const unit = flip ? 2 * Math.PI : Math.PI
   const brake = flip ? FREESTYLE.holdFlipSettle : FREESTYLE.holdSpinSettle
-  const top = flip ? 10.6 : 7.6
+  const top = flip ? 10.6 : FREESTYLE.heldSpinTop
   const accel = flip ? 24 : 7
   if (goal === undefined) return dir * Math.min(top, speed + accel * dt)
   const remaining = (goal - angle) * dir
@@ -825,9 +826,15 @@ function openOut(air: AirState, rate: number, distance: number, brake: number, l
   if (!pop || rate * distance <= 0 || !Number.isFinite(distance)) return coast(rate, distance, brake, dt)
   if (!pop.finish) {
     const duration = 2 * distance / rate
-    const fits = duration <= Math.min(0.76, left) && duration >= 1.5 * Math.abs(rate) / brake
-    // If the stick is still down, keep the next turn available until it no longer fits.
-    if (!fits || (pop.holding && left > 0.64)) return coast(rate, distance, brake, dt)
+    // Spend part of the spotting margin on the last few degrees of yaw.
+    // Keep the original margin for flips so the rider is upright before contact.
+    const spin = Boolean(pop.initialHalves)
+    const room = spin ? Math.min(0.88, left + FREESTYLE.spotTime - 0.035) : Math.min(0.76, left)
+    const fits = duration <= room && duration >= 1.5 * Math.abs(rate) / brake
+    // Leave the stick live only while another half-turn could still fit.
+    const top = FREESTYLE.heldSpinTop
+    const canExtend = spin ? Math.abs(distance) + Math.PI <= top * (left - top / (2 * brake)) : left > 0.64
+    if (!fits || (pop.holding && canExtend)) return coast(rate, distance, brake, dt)
     pop.finish = { duration, elapsed: 0, angle: distance }
   }
   const finish = pop.finish

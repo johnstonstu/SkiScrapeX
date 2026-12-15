@@ -177,6 +177,51 @@ it.each([0.12, 0.5, 0.85])('eases a release at %s s into a clean finish without 
   expect(['perfect', 'clean']).toContain(run.trick.grade)
 })
 
+it.each(['kickerL', 'kickerXL'] as const)('softens the last half turn even with the stick held on %s', id => {
+  const run = ride(d => ({ x: d < 2 ? 1 : 0 }), id)
+  const peak = Math.max(...run.rates)
+  const tail = run.rates.slice(run.rates.lastIndexOf(peak))
+  const slowing = tail.filter(rate => rate < peak && rate > 0)
+  expect(run.trick.spinDeg).toBe(id === 'kickerL' ? 360 : 540)
+  expect(slowing.length * FIXED_DT).toBeGreaterThan(0.65)
+  expect((tail.length - slowing.length) * FIXED_DT).toBeLessThan(0.1)
+  expect(slowing.at(-1)).toBeLessThan(0.05)
+  expect(['perfect', 'clean']).toContain(run.trick.grade)
+})
+
+it.each([-1, 1])('eases a slightly off-line spin onto the snow in direction %i', dir => {
+  const s = practiceStart(slope, park.features, 'kickerXL').state
+  s.grounded = false
+  s.y = slope.sampleTerrain(s.x, s.z)!.height + 0.01
+  s.vy = -6
+  s.vz = 12
+  s.vx = 0
+  s.heading = dir * 0.16
+  s.air = newAir(0)
+  s.air.time = 1.5
+  s.air.spin = dir * 2 * Math.PI
+  s.air.leftPop = { approach: { x: 0, y: 0 }, closed: true, initialHalves: 2 }
+  const input: SkiInput = { steer: 0, brake: 0, tuck: false, feel: 'arcade', airScheme: 'hold', popStick: { x: 0, y: 0 } }
+  const step = () => stepSkier(s, input, slope.sampleTerrain, FIXED_DT)
+  step()
+  expect(s.grounded).toBe(true)
+  const start = Math.abs(s.pivot)
+  expect(start).toBeCloseTo(0.16, 3)
+  const steps = []
+  for (let i = 0; i < 40 && s.pivot; i++) {
+    const before = s.pivot
+    step()
+    steps.push(dir * (s.pivot - before))
+  }
+  expect(steps.length * FIXED_DT).toBeGreaterThan(0.18)
+  expect(Math.min(...steps)).toBeGreaterThanOrEqual(0)
+  expect(Math.max(...steps)).toBeLessThan(start * 0.07)
+  expect(steps[0]).toBeLessThan(start * 0.01)
+  expect(steps.at(-1)).toBeLessThan(start * 0.01)
+  expect(s.pivot).toBeCloseTo(0)
+  expect(s.landingPivot).toBeUndefined()
+})
+
 it('keeps adding turns on a three-second flight and spots the landing', () => {
   for (const stick of [{ x: 1, y: 0 }, { x: 0.7, y: 0.7 }, { x: 0, y: -1 }]) {
     const air = newAir(0)

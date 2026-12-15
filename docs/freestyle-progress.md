@@ -4,12 +4,20 @@ Branch `codex/freestyle-lab` from main `0f1319d` (0.9.86). Terrain `49e2e20` in 
 
 ## Play the build
 
-Start with [XL gap](http://127.0.0.1:4181/?practice=kickerXL&air=e), [large jump](http://127.0.0.1:4181/?practice=kickerL&air=e), [Claim Jumper](http://127.0.0.1:4181/?park=claim&air=e), [box](http://127.0.0.1:4181/?practice=box&air=e), [rail](http://127.0.0.1:4181/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4181/?park=prospector&air=e). Port 4180 has the previous spin finish. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+Start with [XL gap](http://127.0.0.1:4182/?practice=kickerXL&air=e), [large jump](http://127.0.0.1:4182/?practice=kickerL&air=e), [Claim Jumper](http://127.0.0.1:4182/?park=claim&air=e), [box](http://127.0.0.1:4182/?practice=box&air=e), [rail](http://127.0.0.1:4182/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4182/?park=prospector&air=e). Port 4181 has the previous spin finish. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
 
 1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Flick halfway sideways for 180 or fully for 360 with assist. Keep holding the same direction for extra rotations. LB/L1 cycles cameras.
 2. Press L3 or V to retry a pinned approach in free ski. Open Pause > Freestyle lab to change the drill or unpin. Try a straight air, grab, 180, 360, 5 m box and 7 m rail. A clean or perfect landing earns the check.
 3. Repeat the same E pop with the directional push just before, at and just after takeoff. Test a deliberately straight pop and grab. Use standard steering. Keyboard and touch use B in C, D and E.
 4. Check idle stick drift before adjusting the two dead zones. Change one setting at a time. Compare lip trim on and off, raised chase view and first-person landing view. The panel shows four airs. Copy ride report includes up to 60 airs and settings on the same stage. Copy before changing stages or opening another link. Lab adjustments and goals last for the session. The air layout can be saved locally.
+
+## December 14 landing pass
+
+Independent review cleared the four main comparisons and smoke pass for play. The browser XL 360 slowed for 27 frames at 30 fps (previously 23) and landed perfect on desktop and portrait. The simulated pad also landed a perfect 540 and Cork 540, both double flips and a 10.24 m rail. Both keyboard 360s scored perfect this run. Physical controller feel remains to be checked.
+
+Port 4182 keeps layout E's launch and peak speed. The last half-turn now uses more of the available time before touchdown. When another half-turn cannot fit, holding the stick no longer delays opening out. The held large 360 and XL 540 slowed over 0.675 and 0.758 s respectively in fixed-step tests. Slightly off-line spin landings now ease into line over 0.18 to 0.30 s while ski physics keeps the existing corrected heading. Flips, rail catches and hop pivots retain their timing.
+
+Compare a released 360 and held 540 on the XL, then a slightly diagonal landing on Prospector. Use L3 for repeats. Check for a last flick of the ski tips at contact and confirm that steering out feels responsive. All 1,146 tests, type checking and both builds passed.
 
 ## December 13 controller session
 

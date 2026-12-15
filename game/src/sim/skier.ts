@@ -279,6 +279,8 @@ export interface SkiState {
   pivot: number
   /** How fast `pivot` turns on the snow, rad/s (a hop 180's rate when unset; a landing slid into line is slower). */
   pivotRate?: number
+  /** Visual yaw remaining at contact and when the skis began sliding into line. */
+  landingPivot?: { angle: number; at: number }
   /** Last trick or rail scored; `seq` increases with each one. */
   trick: TrickEvent | null
   /** Two-stick skis: what the sticks are doing (null with one stick). */
@@ -443,6 +445,7 @@ export function stepSkier(
   }
   if (state.crashed > 0) {
     state.pivot = 0
+    state.landingPivot = undefined
     if (state.legs) {
       endPress(state)
       state.legs.pending = null
@@ -614,9 +617,19 @@ export function stepSkier(
     }
   }
   if (pivot !== 0) {
-    state.pivot = state.grounded && !state.offMap ? moveTowardZero(pivot, (state.pivotRate ?? FREESTYLE.hop180RateMax) * dt) : 0
+    const slide = state.landingPivot
+    if (!state.grounded || state.offMap) state.pivot = 0
+    else if (slide) {
+      // Zero angular speed at both ends. The corrected heading still drives the physics.
+      const duration = 0.18 + 0.12 * Math.abs(slide.angle) / (Math.PI / 6)
+      const t = clamp(1 - (state.time - slide.at) / duration, 0, 1)
+      state.pivot = slide.angle * t * t * (3 - 2 * t)
+    } else state.pivot = moveTowardZero(pivot, (state.pivotRate ?? FREESTYLE.hop180RateMax) * dt)
     state.heading = wrapAngle(state.heading - state.pivot)
-    if (state.pivot === 0) state.pivotRate = undefined
+    if (state.pivot === 0) {
+      state.pivotRate = undefined
+      state.landingPivot = undefined
+    }
   }
   if (!state.grounded) {
     // Leaving the snow without a pop (a mogul, a lip, a drop): pitch already held, usually the
@@ -1350,6 +1363,7 @@ function stepAir(
   }
   state.pivot = grade === 'crash' ? 0 : short
   state.pivotRate = undefined
+  state.landingPivot = undefined
   // The regular controls: a landing a little off the line slides into line on the snow (the physics
   // rides the lined-up heading at once) instead of skidding speed away and drifting off the landing.
   // Not off a short hop (a mogul, a small pop), where the skis are off the line because you are turning.
@@ -1359,6 +1373,7 @@ function stepAir(
     if (Math.abs(off) > 0.005 && Math.abs(off) < lineUp) {
       state.pivot = -off
       state.pivotRate = FREESTYLE.lineUpRate
+      if (air.leftPop?.initialHalves && !air.rail) state.landingPivot = { angle: -off, at: state.time }
     }
   }
   // Down off a rail: the whole rail trick scores now, its spin out included (or bails).
