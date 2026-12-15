@@ -403,6 +403,8 @@ export interface RailState {
   settleRate?: Vec3
   /** How far the skis still need to turn into their rail stance, radians. */
   headingRemainder?: number
+  /** Catch pose and horizontal drift before the skis settle into the stance. */
+  entry?: { angle: number; x: number; z: number; vx: number; vz: number }
   /** Shared-stick balance just before the crouch began. */
   balanceInput?: number
 }
@@ -966,7 +968,14 @@ export function stepRotation(
     const early = air.quickRail ? FREESTYLE.railSpinEarly : FREESTYLE.hop180Early
     const rateMax = air.quickRail ? FREESTYLE.railSpinRateMax : FREESTYLE.hop180RateMax
     const left = Math.max(air.timeToLand - early, 0.03)
-    air.spinRate = clamp((quick - air.spin) / left, -rateMax, rateMax)
+    if (air.quickRail && air.rail?.catches) {
+      // Spend the early finish allowance on easing the turn right up to contact.
+      // The area under this speed curve matches the old constant-rate budget.
+      const before = railTurnTime(air.timeToLand)
+      const after = railTurnTime(air.timeToLand - dt)
+      const fraction = before > 0 ? (before - after) / before : 1
+      air.spinRate = clamp((quick - air.spin) * fraction / dt, -rateMax, rateMax)
+    } else air.spinRate = clamp((quick - air.spin) / left, -rateMax, rateMax)
   }
   const dSpin = air.spinRate * dt
   air.spin += dSpin
@@ -1323,6 +1332,7 @@ export function enterRail(rail: RailState, position: Vec3, velocity: Vec3, feel:
   rail.age = 0
   rail.settle = { x: position.x - point.x, y: position.y - point.y, z: position.z - point.z }
   rail.settleRate = { x: velocity.x - tangent.x * rail.vs, y: velocity.y - tangent.y * rail.vs, z: velocity.z - tangent.z * rail.vs }
+  rail.entry = { angle: rail.headingRemainder ?? 0, x: rail.settle.x, z: rail.settle.z, vx: rail.settleRate.x, vz: rail.settleRate.z }
 }
 
 export type RailOutcome = 'riding' | 'end' | 'fell'
@@ -1402,27 +1412,47 @@ export function stepRail(rail: RailState, steer: number, dt: number, noise: numb
   return 'riding'
 }
 
-/** A critically damped catch keeps the incoming velocity on the first frame and eases it into the rail. */
+/** Remaining travel at unit rate with a smoothstep slowdown in the last 120 ms. */
+function railTurnTime(left: number) {
+  const window = 2 * FREESTYLE.railSpinEarly
+  if (left >= window) return left - FREESTYLE.railSpinEarly
+  const t = Math.max(0, left / window)
+  return window * t ** 3 * (1 - t / 2)
+}
+
+/** Ease the stance and lateral position separately from the downward impact. */
 function settleRailEntry(rail: RailState, dt: number, time: number): void {
   if (time <= 0) {
+    rail.entry = undefined
     rail.settle = undefined
     rail.settleRate = undefined
     rail.headingRemainder = undefined
     return
   }
-  const keep = Math.exp(-dt / time)
-  if (rail.headingRemainder !== undefined) {
-    const angle = rail.headingRemainder * keep
-    rail.headingRemainder = Math.abs(angle) < 0.002 ? undefined : angle
-  }
   const { settle, settleRate } = rail
   if (!settle || !settleRate) return
-  for (const axis of ['x', 'y', 'z'] as const) {
-    const drift = settleRate[axis] + settle[axis] / time
-    settle[axis] = (settle[axis] + drift * dt) * keep
-    settleRate[axis] = (settleRate[axis] - (drift * dt) / time) * keep
+  const entry = rail.entry
+  if (entry) {
+    const duration = 4.6 * time
+    const t = Math.min(1, (rail.age ?? 0) / duration)
+    const u = 1 - t
+    const weight = u * u * (1 + 2 * t)
+    const rate = -6 * t * u / duration
+    // Carry the approach velocity briefly. Both the drift and its derivative end at zero.
+    const drift = duration * t * u ** 5
+    const driftRate = u ** 4 * (1 - 6 * t)
+    settle.x = entry.x * weight + entry.vx * drift
+    settle.z = entry.z * weight + entry.vz * drift
+    settleRate.x = entry.x * rate + entry.vx * driftRate
+    settleRate.z = entry.z * rate + entry.vz * driftRate
+    rail.headingRemainder = t < 1 ? entry.angle * weight : undefined
+    if (t === 1) rail.entry = undefined
   }
-  if (Math.hypot(settle.x, settle.y, settle.z) < 0.002 && Math.hypot(settleRate.x, settleRate.y, settleRate.z) < 0.02) {
+  const keep = Math.exp(-dt / time)
+  const vertical = settleRate.y + settle.y / time
+  settle.y = (settle.y + vertical * dt) * keep
+  settleRate.y = (settleRate.y - vertical * dt / time) * keep
+  if (!rail.entry && Math.abs(settle.y) < 0.002 && Math.abs(settleRate.y) < 0.02) {
     rail.settle = undefined
     rail.settleRate = undefined
   }

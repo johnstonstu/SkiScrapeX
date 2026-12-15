@@ -1164,7 +1164,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       sinceTouchdown = flying || rail ? 0 : sinceTouchdown + dt
       if (!shownUpLive || pose !== 'ski') shownUp.copy(upGoal)
       else if (flying) shownUp.lerp(upGoal, ease(7, dt)).normalize()
-      else if (rail) shownUp.lerp(upGoal, ease(18, dt)).normalize()
+      else if (rail) {
+        // Roll into the top's pitch gently at contact, then track changes along the rail.
+        const alignment = THREE.MathUtils.smoothstep(rail.age ?? 0.15, 0, 0.15)
+        shownUp.lerp(upGoal, ease(4 + 14 * alignment, dt)).normalize()
+      }
       else if (sinceTouchdown < 0.3) shownUp.lerp(upGoal, ease(22 + sinceTouchdown * 120, dt)).normalize()
       else shownUp.copy(upGoal)
       shownUpLive = true

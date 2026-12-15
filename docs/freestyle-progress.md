@@ -4,12 +4,20 @@ Branch `codex/freestyle-lab` from main `0f1319d` (0.9.86). Terrain `49e2e20` in 
 
 ## Play the build
 
-Start with [XL gap](http://127.0.0.1:4182/?practice=kickerXL&air=e), [large jump](http://127.0.0.1:4182/?practice=kickerL&air=e), [Claim Jumper](http://127.0.0.1:4182/?park=claim&air=e), [box](http://127.0.0.1:4182/?practice=box&air=e), [rail](http://127.0.0.1:4182/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4182/?park=prospector&air=e). Port 4181 has the previous spin finish. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+Start with [XL gap](http://127.0.0.1:4183/?practice=kickerXL&air=e), [large jump](http://127.0.0.1:4183/?practice=kickerL&air=e), [Claim Jumper](http://127.0.0.1:4183/?park=claim&air=e), [box](http://127.0.0.1:4183/?practice=box&air=e), [rail](http://127.0.0.1:4183/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4183/?park=prospector&air=e). Port 4182 has the previous rail catch. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
 
 1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Flick halfway sideways for 180 or fully for 360 with assist. Keep holding the same direction for extra rotations. LB/L1 cycles cameras.
 2. Press L3 or V to retry a pinned approach in free ski. Open Pause > Freestyle lab to change the drill or unpin. Try a straight air, grab, 180, 360, 5 m box and 7 m rail. A clean or perfect landing earns the check.
 3. Repeat the same E pop with the directional push just before, at and just after takeoff. Test a deliberately straight pop and grab. Use standard steering. Keyboard and touch use B in C, D and E.
 4. Check idle stick drift before adjusting the two dead zones. Change one setting at a time. Compare lip trim on and off, raised chase view and first-person landing view. The panel shows four airs. Copy ride report includes up to 60 airs and settings on the same stage. Copy before changing stages or opening another link. Lab adjustments and goals last for the session. The air layout can be saved locally.
+
+## December 15 rail entries
+
+The simulated controller ran 10.24 m straight. Starting 32 cm off center, the rider remained 28.6 cm off at 83 ms, settled within 5 mm and rode at least 7 m. The four comparison runs and smoke passed independent review but included no rail slides. The first keyboard 360 was clean (780) versus perfect (962) on main. The early 360 stayed perfect. Check rail feel with a physical controller.
+
+Port 4183 keeps the previous catch width, balance response, rail scoring and snow landing. Skis and boards ease sideways and turn into the stance over about 0.41 s in arcade and 0.32 s in sim. Entry preserves the approach velocity. The rider follows the pitch of the rail gradually during the first 0.15 s. Spins aimed at a rail ease off over the last 0.12 s when time permits.
+
+Compare the flat rail from center and slightly off line, then try a slide, switch-up and box. Check whether the skis feel pulled sideways or turn too quickly at contact. A near miss heading away should stay a miss. Press L3 to repeat. All 1,152 tests, type checking and both builds passed.
 
 ## December 14 landing pass
 

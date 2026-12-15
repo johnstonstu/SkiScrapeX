@@ -149,13 +149,16 @@ describe.each(['allMountain', 'snowboard'] as const)('rider transitions on %s', 
     const localHand = () => view.object.worldToLocal(view.bones.hand_L.getWorldPosition(new Vector3()))
     const incoming = view.object.quaternion.clone()
     state.rail = {
-      rail, s: 0, vs: 8, balance: 0.8, balanceRate: 0, style: '5050',
+      rail, s: 0, vs: 8, balance: 0.8, balanceRate: 0, style: '5050', age: 0,
       headingOffset: 0, entrySpeed: 8, metres: 0, ...newPressState(true),
     }
     step()
-    expect(view.object.quaternion.angleTo(incoming)).toBeLessThan(0.09)
+    expect(view.object.quaternion.angleTo(incoming)).toBeLessThan(0.025)
     for (let i = 0; i < 40; i++) {
+      state.rail.age = (i + 1) * frame
+      const previous = view.object.quaternion.clone()
       step()
+      expect(view.object.quaternion.angleTo(previous)).toBeLessThan(0.035)
       expect(view.object.position.y).toBeCloseTo(state.y, 5)
     }
     const forward = new Vector3(0, 0, 1).applyQuaternion(view.object.quaternion)

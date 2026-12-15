@@ -211,6 +211,38 @@ try {
   const rail = await page.evaluate(() => ({ late: window.lateThrow, style: window.entryStyle, result: window.railResult }))
   assert.ok(rail.late && rail.style === '5050' && rail.result.kind === 'rail' && rail.result.railMetres >= 7 && !rail.result.slipped, JSON.stringify(rail))
   console.log('Straight rail catch', rail.result.railMetres, 'm')
+  if (left) {
+    // Repeat the drill 32 cm off centre. Only move the starting line, then ride with A.
+    await pause()
+    await page.locator('[data-drill="rail"]').click()
+    await page.locator('#freestyle-lab').waitFor({ state: 'hidden' })
+    const catchTrace = await page.evaluate(() => new Promise((resolve, reject) => {
+      const g = window.__game
+      const f = g.stage.features().find(item => item.spec.label === 'Flat rail')
+      g.skier.x += 0.32 * f.dirZ
+      g.skier.z -= 0.32 * f.dirX
+      const samples = []
+      const started = performance.now()
+      const ride = () => {
+        const s = g.skier
+        const distance = (f.x - s.x) * f.dirX + (f.z - s.z) * f.dirZ
+        const load = !s.air && !s.rail && distance < 7 && distance > 2.5
+        window.testPad.buttons[0] = { pressed: load, value: Number(load) }
+        if (s.rail) {
+          const { age, settle, metres } = s.rail
+          samples.push({ age, offset: Math.hypot(settle?.x ?? 0, settle?.z ?? 0) })
+          if (metres >= 7) return resolve(samples)
+        }
+        if (distance < -30 || s.crashed || performance.now() - started > 90000) return reject(new Error('Off-centre rail missed 7 m'))
+        requestAnimationFrame(ride)
+      }
+      ride()
+    }))
+    const early = catchTrace.find(row => row.age >= 0.06 && row.age <= 0.15)
+    assert.ok(early && early.offset > 0.2, JSON.stringify(catchTrace))
+    assert.ok(catchTrace.at(-1).offset < 0.005)
+    console.log('Off-centre rail held 7 m, early offset', early)
+  }
   assert.deepEqual(errors, [])
   console.log(report, '\nLab, pad input and pinned retry passed.')
 } finally {

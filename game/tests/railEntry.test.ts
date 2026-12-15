@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIXED_DT, createSkiState, createSteadySlope, stepSkier, type SkiInput } from '../src/sim'
-import { RAIL_FEEL, captureRail, enterRail, railCatchAt, stepRail, tryCaptureRail } from '../src/sim/freestyle'
+import { RAIL_FEEL, captureRail, enterRail, newAir, railCatchAt, stepRail, stepRotation, tryCaptureRail } from '../src/sim/freestyle'
 import { railLength, type Rail } from '../src/sim/rails'
 import { createTwoStick } from '../src/player/twoStick'
 import { buildParkOverlay, FEATURES, footprintOf, type PlacedFeature } from '../src/world/park'
@@ -107,6 +107,45 @@ describe('rail entries', () => {
     expect(state.x).toBeCloseTo(200, 2)
     expect(state.y).toBeCloseTo(1, 2)
     expect(state.vx).toBeCloseTo(0, 1)
+  })
+
+  it.each([0, Math.PI / 2, Math.PI, -Math.PI / 2])('eases both the sideways pull and turn onto stance %s', stance => {
+    const point = { x: 199.6, y: 1.02, z: 103 }
+    const speed = { x: 0, y: -1, z: 8 }
+    const rail = tryCaptureRail([flatRail], point, speed, stance + 0.32)!
+    enterRail(rail, point, speed, RAIL_FEEL.arcade)
+    const angles = [rail.headingRemainder!]
+    const offsets = [rail.settle!.x]
+    for (let i = 0; i < 60; i++) {
+      expect(stepRail(rail, 0, FIXED_DT, 0)).toBe('riding')
+      angles.push(rail.headingRemainder ?? 0)
+      offsets.push(rail.settle?.x ?? 0)
+    }
+    expect(angles[6]).toBeGreaterThan(0.32 * 0.91)
+    expect(-offsets[6]).toBeGreaterThan(0.4 * 0.94)
+    for (const values of [angles, offsets]) {
+      const changes = values.slice(1).map((x, i) => (values[i] - x) / values[0])
+      expect(Math.min(...changes)).toBeGreaterThanOrEqual(0)
+      expect(Math.max(...changes)).toBeLessThan(0.05)
+      expect(values.at(-1)).toBeCloseTo(0, 5)
+    }
+  })
+
+  it.each([-1, 1])('feathers a quarter turn into rail contact in direction %i', dir => {
+    const air = newAir(0)
+    air.timeToLand = 0.4
+    air.quickRail = true
+    air.quick = dir * Math.PI / 2
+    air.rail = { kind: 'on', from: null, catches: true, dir, full: false, rel: 0, spinOn: true, last: 0.42 }
+    const rates: number[] = []
+    for (let i = 0; i < 48; i++) {
+      stepRotation(air, { steer: 0, pitch: 0, grab: false }, FIXED_DT, true)
+      rates.push(dir * air.spinRate)
+    }
+    expect(air.spin).toBeCloseTo(air.quick, 5)
+    expect(Math.min(...rates)).toBeGreaterThanOrEqual(-1e-6)
+    expect(rates.at(-1)).toBeLessThan(0.05)
+    expect(Math.max(...rates.slice(1).map((v, i) => rates[i] - v))).toBeLessThan(0.6)
   })
 
   it('needs a line that meets the rail, including from the far end', () => {
