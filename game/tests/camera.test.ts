@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { FIXED_DT, createSkiState, createSteadySlope, stepSkier } from '../src/sim'
-import { followHeading, type CameraStyle } from '../src/player/camera'
+import { describe, expect, it, vi } from 'vitest'
+import { Object3D, PerspectiveCamera } from 'three'
+import { FIXED_DT, createSkiState, createSteadySlope, stepSkier, type SampleTerrain } from '../src/sim'
+import { createCameraRig, followHeading, type CameraStyle } from '../src/player/camera'
+import { createFollowCamera } from '../src/player/followCamera'
+import { firstPersonFov } from '../src/player/firstPersonView'
 
 const slope = createSteadySlope(15, { width: 2000, depth: 4000 })
 
@@ -32,6 +35,65 @@ describe('follow camera', () => {
     console.log(`swing (deg): travel ${(steady.travel * 57.3).toFixed(0)}, steady camera ${(steady.camera * 57.3).toFixed(0)}, tight camera ${(tight.camera * 57.3).toFixed(0)}`)
     expect(steady.travel).toBeGreaterThan(0.5)
     expect(steady.camera).toBeLessThan(tight.camera * 0.5)
+  })
+
+  it('reveals a nearby off-centre rail without a look pull in reduced motion', () => {
+    const terrain = createSteadySlope(0).sampleTerrain
+    const s = createSkiState({ x: 80, z: 80, heading: 0 })
+    s.speed = s.vz = 10
+    const aim = { x: s.x + 5, z: s.z + 10, distance: 10, jump: false, strength: 0.2 }
+    const frame = createFollowCamera().step(s, terrain, 1 / 60, { style: 'steady', snap: true, aim })
+    const still = createFollowCamera().step(s, terrain, 1 / 60, { style: 'steady', snap: true, aim, motion: false })
+    expect(frame.lookX - s.x).toBeGreaterThan(1.3)
+    expect(frame.lookZ - still.lookZ).toBeGreaterThan(1)
+    expect(still.lookX).toBeCloseTo(s.x)
+  })
+
+  it('pulls in ahead of a terrain bank between the camera and the rider in a park lane', () => {
+    const terrain: SampleTerrain = (_x, z) => ({ height: z > -5 && z < -4 ? 5 : 0, normal: { x: 0, y: 1, z: 0 } })
+    const s = createSkiState({ x: 0, z: 0, heading: 0 })
+    const aim = { x: 0, z: 15, distance: 15, jump: false }
+    const cam = createFollowCamera()
+    const obstructed = cam.step(s, terrain, 1 / 60, { style: 'steady', snap: true, aim })
+    const near = obstructed.z
+    expect(near).toBeGreaterThanOrEqual(-4)
+    expect(obstructed.y - terrain(0, near)!.height).toBeGreaterThan(1.4)
+    const clear = cam.step(s, () => terrain(0, 0), 1 / 60, { style: 'steady', aim })
+    expect(clear.z).toBeLessThan(near)
+    expect(clear.z).toBeGreaterThan(near - 1)
+  })
+
+  it('removes speed zoom and chatter in both riding cameras when reduced motion is enabled', () => {
+    const preference = { matches: false }
+    vi.stubGlobal('window', { matchMedia: () => preference })
+    const viewport = Object.assign(new EventTarget(), { style: {}, getRootNode: () => new EventTarget() })
+    const camera = new PerspectiveCamera(58, 16 / 9)
+    const rig = createCameraRig(camera, viewport as unknown as HTMLElement)
+    const eye = new Object3D()
+    const s = createSkiState({ x: 1000, z: 200, heading: 0 })
+    s.speed = s.vz = 26
+    s.chatter = 1
+    const random = vi.spyOn(Math, 'random')
+    try {
+      for (const mode of ['follow', 'first'] as const) {
+        preference.matches = false
+        rig.setMode(mode, s)
+        const base = mode === 'follow' ? 58 : firstPersonFov(camera.aspect)
+        rig.update(s, slope.sampleTerrain, 1 / 60, undefined, eye)
+        expect(camera.fov).toBeGreaterThan(base)
+        expect(random).toHaveBeenCalled()
+
+        preference.matches = true
+        random.mockClear()
+        rig.update(s, slope.sampleTerrain, 1 / 60, undefined, eye)
+        expect(camera.fov).toBeCloseTo(base)
+        expect(random).not.toHaveBeenCalled()
+      }
+    } finally {
+      random.mockRestore()
+      rig.dispose()
+      vi.unstubAllGlobals()
+    }
   })
 })
 

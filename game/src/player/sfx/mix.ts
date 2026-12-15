@@ -163,18 +163,42 @@ export interface WindMix {
   whistle: { gain: number; freq: number }
   /** Low flutter of fast air beating on the ears. */
   buffet: number
+  /** Slow gust envelope. */
+  gust: number
 }
 
 /** Wind of the rider's own speed, plus the weather wind standing still. */
-export function windMix(s: Pick<SfxSkier, 'speed' | 'grounded' | 'tuck' | 'rail'>, riding: boolean, weather = 0): WindMix {
-  const v = clamp01(s.speed / SNOW_TOP_SPEED)
+export function windMix(s: Pick<SfxSkier, 'speed' | 'grounded' | 'tuck' | 'rail'> & { vy?: number }, riding: boolean, weather = 0): WindMix {
   const air = !riding && !s.grounded && !s.rail
-  const own = v * v * (air ? 0.62 : 0.5) + (s.tuck && !air ? v * 0.05 : 0)
+  const tucked = s.tuck && !air
+  const v = clamp01((air ? Math.hypot(s.speed, s.vy ?? 0) : s.speed) / SNOW_TOP_SPEED)
+  const storm = clamp01(weather)
+  const own = v * v * (air ? 0.65 : 0.5) + (tucked ? v * 0.05 : 0)
   return {
-    gain: 0.012 + own + weather * 0.16,
-    lowpass: 260 + v * 900 + (air ? 420 : 0) + (s.tuck ? 160 : 0) + weather * 180,
-    whistle: { gain: clamp01((v - 0.42) / 0.58) ** 2 * (s.tuck ? 0.07 : 0.11) + weather * 0.025, freq: 820 + v * 1500 },
-    buffet: clamp01((v - 0.5) / 0.5) * (s.tuck ? 0.25 : 0.55),
+    gain: 0.012 + own + storm * 0.16,
+    lowpass: 260 + v * 900 + (air ? 440 : 0) + (tucked ? 160 : 0) + storm * 180,
+    whistle: {
+      gain: clamp01((v - 0.42) / 0.58) ** 2 * (air ? 0.14 : tucked ? 0.07 : 0.11) + storm * 0.025,
+      freq: 820 + v * 1500 + (air ? 180 : 0),
+    },
+    buffet: clamp01((v - 0.5) / 0.5) * (tucked ? 0.25 : 0.55),
+    gust: 0.08 + storm * 0.42 + (air ? v * 0.08 : 0),
+  }
+}
+
+/** A plastic box has a low, broad rub. A metal rail has a brighter resonant scrape. */
+export function railMix(rail: NonNullable<SfxSkier['rail']>) {
+  const box = rail.rail.kind === 'box'
+  const speed = clamp01(Math.abs(rail.vs) / 25)
+  const slide = rail.style === 'slide' ? 1 : 0
+  const balance = clamp01(Math.abs(rail.balance))
+  const rub = Math.sqrt(speed) * (0.16 + slide * 0.12)
+  return {
+    gain: rub + speed * balance * 0.065,
+    scrape: { freq: (box ? 820 : 2050) + speed * (box ? 430 : 1100), q: box ? 0.85 : 2.1 },
+    resonance: { freq: (box ? 510 : 3200) + speed * (box ? 120 : 760), q: box ? 3 : 18, gain: box ? 0.42 : 2.8 },
+    grit: (box ? 0.11 : 0.28) + slide * 0.12 + balance * 0.25,
+    pan: Math.max(-0.24, Math.min(0.24, rail.balance * 0.24)),
   }
 }
 
@@ -193,17 +217,22 @@ export interface Impact {
 export function landingImpact(descent: number, surface: SfxSkier['surface'], grade: 'perfect' | 'clean' | 'sketchy' | 'crash' | null): Impact {
   const { loose, icy } = snowCharacter(surface)
   const sketchy = grade === 'sketchy'
-  const level = clamp01(0.12 + descent * 0.062 + (sketchy ? 0.15 : 0) - (grade === 'perfect' ? 0.05 : 0))
+  const weight = clamp01(descent / 10)
+  const level = clamp01(0.08 + weight * 0.7 + (sketchy ? 0.15 : 0) - (grade === 'perfect' ? 0.05 : 0))
   return {
     level,
-    thump: { from: mix(125, 85, loose), to: mix(52, 40, loose), seconds: mix(0.11, 0.2, loose) + level * 0.05 },
+    thump: {
+      from: mix(137 - weight * 26, 85, loose),
+      to: mix(65 - weight * 20, 40, loose),
+      seconds: mix(0.09, 0.19, loose) + weight * 0.09,
+    },
     crunch: {
       freq: mix(mix(1700, 3400, icy), 520, loose),
-      seconds: mix(mix(0.1, 0.06, icy), 0.38, loose) + (sketchy ? 0.08 : 0),
+      seconds: mix(mix(0.08, 0.05, icy), 0.36, loose) + weight * 0.065 + (sketchy ? 0.08 : 0),
       attack: mix(0.002, 0.03, loose),
       gain: mix(0.55, 0.8, loose),
     },
-    slap: (1 - loose) * (0.25 + icy * 0.6) * (sketchy ? 1.3 : 1),
+    slap: (1 - loose) * (0.12 + weight * 0.25 + icy * 0.56) * (sketchy ? 1.3 : 1),
   }
 }
 

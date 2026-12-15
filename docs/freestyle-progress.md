@@ -4,7 +4,9 @@ Branch `codex/freestyle-lab` from main `0f1319d` (0.9.86). Terrain `49e2e20` in 
 
 ## Play the build
 
-Start with [XL gap](http://127.0.0.1:4183/?practice=kickerXL&air=e), [large jump](http://127.0.0.1:4183/?practice=kickerL&air=e), [Claim Jumper](http://127.0.0.1:4183/?park=claim&air=e), [box](http://127.0.0.1:4183/?practice=box&air=e), [rail](http://127.0.0.1:4183/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4183/?park=prospector&air=e). Port 4182 has the previous rail catch. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+Start with [XL gap](http://127.0.0.1:4184/?practice=kickerXL&air=e), [large jump](http://127.0.0.1:4184/?practice=kickerL&air=e), [Claim Jumper](http://127.0.0.1:4184/?park=claim&air=e), [box](http://127.0.0.1:4184/?practice=box&air=e), [rail](http://127.0.0.1:4184/?practice=rail&air=e) or [Prospector](http://127.0.0.1:4184/?park=prospector&air=e). Port 4183 has the previous rail build. To restart from source, run `npm run practice` in `game/` with dependencies and matching terrain installed. It opens the dev server on the first available port starting at 4173.
+
+See [the immersion pass](immersion-pass.md) for rider, camera, snow, audio and replay tests. After a trick, use Pause > Instant replay before restarting. In replay the bumpers step frames, and B or Escape returns to Pause. Riding controls and simulation are unchanged.
 
 1. In E use the left stick to steer, hold A/× to crouch, then release near the lip with a fresh left-stick push. Flick halfway sideways for 180 or fully for 360 with assist. Keep holding the same direction for extra rotations. LB/L1 cycles cameras.
 2. Press L3 or V to retry a pinned approach in free ski. Open Pause > Freestyle lab to change the drill or unpin. Try a straight air, grab, 180, 360, 5 m box and 7 m rail. A clean or perfect landing earns the check.

@@ -31,6 +31,29 @@
       <button type="button" id="btn-player" aria-label="Music player" aria-pressed="false"><span aria-hidden="true">♪</span><kbd class="for-keys">P</kbd></button>
       <button type="button" id="btn-menu" aria-label="Pause" aria-controls="pause-menu" aria-expanded="false"><span class="pause-glyph"></span>Pause<kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="start"></kbd></button>
     </div>
+    <section id="replay" hidden role="dialog" aria-modal="true" aria-label="Instant replay">
+      <header>
+        <div><strong>Instant replay</strong><span id="replay-state"></span></div>
+        <button id="replay-close" type="button">Back to pause</button>
+      </header>
+      <div class="replay-deck">
+        <div class="replay-readout"><span id="replay-trick"></span><span id="replay-time"></span></div>
+        <div class="replay-track">
+          <div id="replay-marks"></div>
+          <input id="replay-seek" type="range" min="0" step="0.01" aria-label="Replay time in seconds" />
+        </div>
+        <div class="replay-actions">
+          <button id="replay-prev" aria-label="Previous frame">−1</button>
+          <button id="replay-play" data-nav-start>Play</button>
+          <button id="replay-next" aria-label="Next frame">+1</button>
+          <button id="replay-rate" aria-label="Playback speed">0.5×</button>
+          <button id="replay-last">Last trick</button>
+          <button id="replay-angle">Follow</button>
+          <button id="replay-left" aria-label="Orbit left">↶</button>
+          <button id="replay-right" aria-label="Orbit right">↷</button>
+        </div>
+      </div>
+    </section>
     <section id="pause-menu" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="pause-card">
         <header class="pause-heading">
@@ -42,6 +65,7 @@
           <nav class="pause-actions" aria-label="Pause actions">
             <button type="button" id="btn-resume">Resume skiing <kbd class="for-keys">Esc</kbd><kbd class="for-pad" data-btn="b"></kbd></button>
             <button type="button" id="btn-lab" hidden>Freestyle lab</button>
+            <button type="button" id="btn-replay" hidden>Instant replay</button>
             <button type="button" id="btn-runs">Runs &amp; parks <kbd class="for-keys">T</kbd><kbd class="for-pad" data-btn="view"></kbd></button>
             <button type="button" id="btn-park-mode">Park mode</button>
             <button type="button" id="btn-challenges">Challenges <kbd>H</kbd></button>

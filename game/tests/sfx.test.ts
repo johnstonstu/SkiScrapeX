@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSkiState, SURFACES, type SkiState, type SurfaceKind } from '../src/sim'
 import { cardSound } from '../src/player/sfx/cards'
-import { chimeHz, crashImpact, DEFAULT_KEY, landingImpact, sceneMix, snowCharacter, snowLanding, snowMix, windMix } from '../src/player/sfx/mix'
+import { chimeHz, crashImpact, DEFAULT_KEY, landingImpact, railMix, sceneMix, snowCharacter, snowLanding, snowMix, windMix } from '../src/player/sfx/mix'
 
 const riding = (on: SurfaceKind, over: Partial<SkiState> = {}): SkiState => ({ ...createSkiState(), grounded: true, mode: 'carving', speed: 16, surface: SURFACES[on], ...over })
 const carving = (on: SurfaceKind) => riding(on, { edgeAngle: 0.8, carveLoad: 2.4, skid: 0.05 })
@@ -105,6 +105,42 @@ describe('wind', () => {
   it('a storm is heard standing still', () => {
     const still = { speed: 0, grounded: true, tuck: false, rail: null }
     expect(windMix(still, false, 1).gain).toBeGreaterThan(windMix(still, false, 0).gain * 5)
+    expect(windMix(still, false, 1).gust).toBeGreaterThan(windMix(still, false, 0).gust * 4)
+  })
+
+  it('vertical speed opens the wind in free air', () => {
+    const free = { speed: 12, grounded: false, tuck: false, rail: null }
+    const drift = windMix(free, false)
+    const fall = windMix({ ...free, vy: -16 }, false)
+    expect(fall.gain).toBeGreaterThan(drift.gain * 2)
+    expect(fall.lowpass).toBeGreaterThan(drift.lowpass)
+    expect(fall.whistle.gain).toBeGreaterThan(drift.whistle.gain)
+  })
+})
+
+describe('park contact', () => {
+  type Contact = NonNullable<SkiState['rail']>
+  const contact = (kind: 'rail' | 'box', over: Partial<Contact> = {}) => ({
+    rail: { kind, id: 'test', points: [], width: 0.1 }, vs: 12, style: '5050', balance: 0, ...over,
+  } as Contact)
+
+  it('a plastic box rubs lower and rings less than metal at the same speed', () => {
+    const box = railMix(contact('box'))
+    const rail = railMix(contact('rail'))
+    expect(box.scrape.freq).toBeLessThan(rail.scrape.freq / 2)
+    expect(box.resonance.gain).toBeLessThan(rail.resonance.gain / 3)
+    expect(box.resonance.q).toBeLessThan(rail.resonance.q)
+  })
+
+  it('tracks signed rail speed, stance and contact balance', () => {
+    const slow = railMix(contact('rail', { vs: 5 }))
+    const fast = railMix(contact('rail', { vs: -16 }))
+    const sliding = railMix(contact('rail', { vs: -16, style: 'slide', balance: -0.6 }))
+    expect(fast.gain).toBeGreaterThan(slow.gain)
+    expect(sliding.gain).toBeGreaterThan(fast.gain)
+    expect(sliding.grit).toBeGreaterThan(fast.grit)
+    expect(sliding.pan).toBeLessThan(0)
+    expect(railMix(contact('rail', { vs: 0 })).gain).toBe(0)
   })
 })
 
@@ -134,7 +170,11 @@ describe('impacts', () => {
   })
 
   it('bigger drops land harder, powder lands soft and long, ice slaps', () => {
-    expect(landingImpact(8, SURFACES.groomed, 'clean').level).toBeGreaterThan(landingImpact(2, SURFACES.groomed, 'clean').level)
+    const light = landingImpact(2, SURFACES.groomed, 'clean')
+    const heavy = landingImpact(8, SURFACES.groomed, 'clean')
+    expect(heavy.level).toBeGreaterThan(light.level * 2)
+    expect(heavy.thump.to).toBeLessThan(light.thump.to)
+    expect(heavy.slap).toBeGreaterThan(light.slap)
     const powder = landingImpact(6, SURFACES.powder, 'clean')
     const groomed = landingImpact(6, SURFACES.groomed, 'clean')
     const ice = landingImpact(6, SURFACES.ice, 'clean')

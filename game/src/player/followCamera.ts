@@ -1,4 +1,5 @@
 import { PHYSICS, fallLineHeading, type SampleTerrain, type SkiState } from '../sim'
+import { keepRiderInSight } from './parkCameraClearance'
 
 /**
  * `steady` holds the view down the hill and lets the skier swing across it,
@@ -26,10 +27,12 @@ export const FOLLOW = {
   /** Metres behind the rider: base, and the share of speed added (capped). */
   back: 7.2,
   backPerSpeed: 0.08,
+  cruiseBackPerSpeed: 0.024,
   backSpeedMax: 4,
   /** Metres above the rider's boots: base, and the share of speed added (capped). */
   height: 2.6,
   heightPerSpeed: 0.03,
+  cruiseHeightPerSpeed: 0.006,
   heightSpeedMax: 1.5,
   /** Share of that height the camera keeps above the smooth slope under itself. */
   slopeClearance: 0.9,
@@ -47,7 +50,7 @@ export const FOLLOW = {
   /** Metres ahead of the rider the view is centred on. */
   ahead: 8,
   /** Extra metres up on the run-in to a jump, and up and back at full air: high enough to look onto the landing over the deck. */
-  approachLift: 1.2,
+  approachLift: 1.4,
   airLift: 2.8,
   airBack: 0,
   /** Metres of air (over the ground, or down to the landing) that count as full air. */
@@ -77,7 +80,7 @@ export const FOLLOW = {
  * Here, not in camera.ts, so it can be measured with the framing (tuning/speedSense.test.ts).
  */
 export function speedLens(speed: number, tuck: boolean): number {
-  return clamp((speed - 10) / 20, 0, 1) * (tuck ? 12 : 10)
+  return smooth((speed - 10) / 20) * (tuck ? 10 : 8)
 }
 
 export interface FollowOptions {
@@ -86,7 +89,7 @@ export interface FollowOptions {
   blocked?: (x: number, z: number) => boolean
   /** The next park feature or rail ahead: pulls the look toward it, and a jump lifts the camera on the run-in. */
   aim?: { x: number; z: number; strength?: number; distance?: number; jump?: boolean } | null
-  /** False with reduced motion or camera shake off: no aim pull. */
+  /** False with reduced motion or camera shake off: keep the standard snow framing and omit feature cues. */
   motion?: boolean
   /** Metres added to the camera height (the Camera height setting). */
   lift?: number
@@ -141,12 +144,14 @@ export function createFollowCamera() {
   let airTime = 0
   let air = 0
   let approach = 0
+  let travelBlend = 0
   let parkRise = 0
   let reach = 0
   let landX = 0, landY = 0, landZ = 0
   let leanX = 0, leanY = 0, leanZ = 0
   /** Metres the look is drawn sideways toward a park feature. */
   let side = 0
+  let railLook = 0
   /** The rider's velocity over the snow as the lead sees it, eased. */
   let leadX = 0, leadZ = 0
   /** 0..1: a park feature is ahead (eased; held through the air). */
@@ -155,20 +160,22 @@ export function createFollowCamera() {
   /** Where a rider in the air comes down: a ballistic arc against the terrain, a few seconds out. */
   const predictLanding = (state: SkiState, sampleTerrain: SampleTerrain) => {
     const step = 0.06
-    let x = state.x, y = state.y, z = state.z, vy = state.vy
-    for (let t = 0; t < 4; t += step) {
-      x += state.vx * step
-      z += state.vz * step
-      vy -= PHYSICS.gravity * step
-      y += vy * step
+    let previous: number | null = null
+    for (let t = step; t <= 4; t += step) {
+      const x = state.x + state.vx * t
+      const z = state.z + state.vz * t
+      const y = state.y + state.vy * t - 0.5 * PHYSICS.gravity * t * t
       const ground = sampleTerrain(x, z)
       if (!ground) break
-      if (y <= ground.height) {
-        landX = x
-        landY = ground.height
-        landZ = z
+      const gap = y - ground.height
+      if (gap <= 0) {
+        const impact = previous === null ? t : t - step + step * (previous / (previous - gap))
+        landX = state.x + state.vx * impact
+        landZ = state.z + state.vz * impact
+        landY = state.y + state.vy * impact - 0.5 * PHYSICS.gravity * impact * impact
         return true
       }
+      previous = gap
     }
     return false
   }
@@ -227,10 +234,20 @@ export function createFollowCamera() {
       const y = anchor + carry
 
       const real = flying && !state.rail && state.crashed <= 0
+      const park = state.grounded && !state.rail && state.crashed <= 0 ? options.aim : null
+      const aim = options.motion !== false ? park : null
+      const wantApproach = aim?.jump ? smooth(1 - (aim.distance ?? 30) / 30) : 0
+      // Start the transition before the lip and ease it away after contact. At a low
+      // speed a crash can reverse the skis without changing where the rider came from.
+      const wantTravel = real || state.rail ? 1 : 0.85 * wantApproach
+      travelBlend = snap ? wantTravel : mix(travelBlend, wantTravel, toward(wantTravel > travelBlend ? 3.5 : 1.8, dt))
       // Held through an air: the heading from the takeoff stays until the skis are back on the snow, then the
       // usual on-snow heading picks up from it, so neither the lip nor the landing swings the view.
-      if (!(options.airHold && real && !snap && !options.snapHeading)) {
-        heading = followHeading(options.style, state, sampleTerrain, heading, snap || options.snapHeading ? Infinity : dt, flying || state.ridingSwitch)
+      const resetHeading = snap || options.snapHeading
+      const stoppedCrash = state.crashed > 0 && planar < 3
+      if (resetHeading || (!(options.airHold && real) && !stoppedCrash)) {
+        const travel = options.airHold || stoppedCrash ? (real || Boolean(state.rail) ? 1 : 0) : travelBlend
+        heading = followHeading(options.style, state, sampleTerrain, heading, resetHeading ? Infinity : dt, state.ridingSwitch || state.crashed > 0, travel)
       }
 
       // In the air: how big the air is, from the height over the ground and the drop to the landing.
@@ -242,18 +259,21 @@ export function createFollowCamera() {
       }
       air = snap ? wantAir : mix(air, wantAir, toward(wantAir > air ? 3.2 : 3.4, dt))
       // Into a jump: lift over the last 30 m so the lip and what is past it read sooner.
-      const aim = options.aim && options.motion !== false && state.grounded && !state.rail && state.crashed <= 0 ? options.aim : null
-      const wantApproach = aim?.jump ? smooth(1 - (aim.distance ?? 30) / 30) : 0
-      approach = snap ? wantApproach : mix(approach, wantApproach, toward(2.5, dt))
-      const preview = options.landingView && options.motion !== false
+      approach = snap ? wantApproach : mix(approach, wantApproach, toward(real ? 1.6 : 2.5, dt))
+      const preview = options.motion !== false
       const rise = preview && aim?.jump ? smooth(1 - (aim.distance ?? 40) / 40) * smooth((state.speed - 10) / 9) : 0
       if (snap || !preview) parkRise = rise
       else if (!real || state.crashed > 0) parkRise = mix(parkRise, rise, toward(rise > parkRise ? 4 : 2, dt))
 
-      let back = FOLLOW.back + Math.min(FOLLOW.backSpeedMax, state.speed * FOLLOW.backPerSpeed) + FOLLOW.bumpBack * bumps + FOLLOW.airBack * air
+      if (snap) feature = park ? 1 : 0
+      else if (state.grounded) feature = mix(feature, park ? 1 : 0, toward(park ? 2.5 : 1.2, dt))
+      const raised = options.motion === false ? 1 : Math.max(feature, smooth(bumps / 0.5), air, travelBlend)
+      const backPerSpeed = mix(FOLLOW.cruiseBackPerSpeed, FOLLOW.backPerSpeed, raised)
+      const heightPerSpeed = mix(FOLLOW.cruiseHeightPerSpeed, FOLLOW.heightPerSpeed, raised)
+      let back = FOLLOW.back + Math.min(FOLLOW.backSpeedMax, state.speed * backPerSpeed) + FOLLOW.bumpBack * bumps + FOLLOW.airBack * air
       const height =
-        FOLLOW.height + 1.6 * parkRise +
-        Math.min(FOLLOW.heightSpeedMax, state.speed * FOLLOW.heightPerSpeed) +
+        FOLLOW.height + (options.landingView ? 2 : 0.55) * parkRise +
+        Math.min(FOLLOW.heightSpeedMax, state.speed * heightPerSpeed) +
         (options.lift ?? 0) +
         FOLLOW.bumpLift * bumps +
         Math.max(FOLLOW.approachLift * approach, FOLLOW.airLift * air) -
@@ -273,8 +293,6 @@ export function createFollowCamera() {
       const settle = snap ? 1 : toward(FOLLOW.leadSettle, dt)
       // Not with a park feature ahead or in the air: there the camera keeps its trail, drawn back to take in
       // the feature, the lip and the landing (the park framing is as it was before the lead).
-      if (snap) feature = aim ? 1 : 0
-      else if (state.grounded) feature = mix(feature, aim ? 1 : 0, toward(aim ? 2.5 : 1.2, dt))
       const share = state.crashed > 0 ? 0 : 1 - Math.max(feature, air)
       leadX = mix(leadX, state.vx * share, settle)
       leadZ = mix(leadZ, state.vz * share, settle)
@@ -290,9 +308,12 @@ export function createFollowCamera() {
       frame.x = mix(frame.x, wantX, k)
       frame.y = mix(frame.y, wantY, k)
       frame.z = mix(frame.z, wantZ, k)
+      if (feature > 0.08 || state.rail) keepRiderInSight(frame, state, sampleTerrain, FOLLOW.minClearance)
 
       // The look: a point ahead of the rider, tipped down the hill by a share of the slope ahead.
-      const ahead = FOLLOW.ahead + FOLLOW.bumpAhead * bumps
+      const wantRailLook = aim?.jump === false ? smooth(1 - (aim.distance ?? 24) / 24) : !snap && state.rail && options.motion !== false ? railLook : 0
+      railLook = snap ? wantRailLook : mix(railLook, wantRailLook, toward(wantRailLook > railLook ? 4 : 2.5, dt))
+      const ahead = FOLLOW.ahead + FOLLOW.bumpAhead * bumps + 2 * railLook
       let lookX = state.x - Math.sin(heading) * ahead
       let lookZ = state.z + Math.cos(heading) * ahead
       const there = sampleTerrain(lookX, lookZ)
@@ -306,8 +327,8 @@ export function createFollowCamera() {
       // the view, so finding a feature, taking off and landing do not jolt or tip the picture.
       let wantSide = 0
       if (aim) {
-        const pull = clamp(aim.strength ?? 0.16, 0, 0.35)
-        wantSide = ((aim.x - lookX) * Math.cos(heading) + (aim.z - lookZ) * Math.sin(heading)) * pull
+        const pull = clamp((aim.strength ?? 0.16) + 0.15 * railLook, 0, 0.35)
+        wantSide = clamp(((aim.x - lookX) * Math.cos(heading) + (aim.z - lookZ) * Math.sin(heading)) * pull, -2.4, 2.4)
       }
       side = snap ? wantSide : mix(side, wantSide, toward(3, dt))
       lookX += Math.cos(heading) * side
@@ -320,9 +341,10 @@ export function createFollowCamera() {
         const far = smooth((Math.hypot(landX - state.x, landZ - state.z) - ahead * 0.6) / (ahead * 0.8))
         const toX = mix(lookX, landX, far), toZ = mix(lookZ, landZ, far)
         const toY = mix(there ? there.height : landY, landY, far) + 1.1
-        leanX = (toX - lookX) * pull
-        leanY = Math.min(0, (toY - lookY) * pull)
-        leanZ = (toZ - lookZ) * pull
+        const frameShare = snap ? 1 : toward(12, dt)
+        leanX = mix(leanX, (toX - lookX) * pull, frameShare)
+        leanY = mix(leanY, Math.min(0, (toY - lookY) * pull), frameShare)
+        leanZ = mix(leanZ, (toZ - lookZ) * pull, frameShare)
       } else {
         const fade = snap ? 0 : Math.exp(-3 * dt)
         leanX *= fade
@@ -352,6 +374,7 @@ export function followHeading(
   heading: number,
   dt: number,
   spinning = state.ridingSwitch || !state.grounded || Boolean(state.rail) || state.crashed > 0,
+  travelBlend = 0,
 ): number {
   const moving = state.speed > 3
   const travel = moving ? Math.atan2(-state.vx, state.vz) : state.heading
@@ -359,17 +382,17 @@ export function followHeading(
   let rate: number
   if (style === 'steady') {
     const steady = steadyHeading(state, sampleTerrain, moving ? travel : state.heading, moving)
-    targetHeading = spinning && moving ? travel : steady
+    targetHeading = blendAngle(steady, travel, moving ? (spinning ? 1 : travelBlend) : 0)
     // Slow to swing, so linked turns move the skier across a still view;
     // quicker when the skier is heading well off the view (a long traverse).
     const off = Math.abs(Math.atan2(Math.sin(targetHeading - heading), Math.cos(targetHeading - heading)))
     // 0.9.40: looser (1.3 to 1.0) and the catch-up starts later (0.9 to 1.2 rad off), so
     // the view stays on the fall line through held turns. Guesses, tune in play.
-    rate = (spinning ? 3 : 1.0) + 5 * clamp((off - 1.2) / 0.9, 0, 1)
+    rate = mix(1, 3, spinning ? 1 : travelBlend) + 5 * clamp((off - 1.2) / 0.9, 0, 1)
   } else {
     // Mostly the ski heading, so the view turns when you steer rather than
     // when the path has caught up; travel keeps it steady through skids.
-    targetHeading = spinning && moving ? travel : blendAngle(state.heading, travel, moving ? 0.3 : 0)
+    targetHeading = blendAngle(state.heading, travel, moving ? (spinning ? 1 : mix(0.3, 1, travelBlend)) : 0)
     rate = 7
   }
   return blendAngle(heading, targetHeading, 1 - Math.exp(-rate * dt))

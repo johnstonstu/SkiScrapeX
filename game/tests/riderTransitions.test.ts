@@ -18,13 +18,17 @@ function setup(model: 'allMountain' | 'snowboard') {
   const gear = model === 'snowboard' ? view.object.getObjectByName('snowboard')! : view.skis[0]
   const state = createSkiState({ y: snow.height })
   state.vz = state.speed = 8
-  const step = () => {
+  const step = (ground = snow, controls = input) => {
     state.time += frame
-    view.update(state, input, snow, 'ski', frame)
+    view.update(state, controls, ground, 'ski', frame)
     view.object.updateMatrixWorld(true)
   }
   for (let i = 0; i < 40; i++) step()
   return { view, gear, state, step }
+}
+
+function hipHeight({ view }: ReturnType<typeof setup>) {
+  return view.object.worldToLocal(view.bones.hips.getWorldPosition(new Vector3())).y
 }
 
 function startAir(state: SkiState): NonNullable<SkiState['air']> {
@@ -36,6 +40,57 @@ function startAir(state: SkiState): NonNullable<SkiState['air']> {
 }
 
 describe.each(['allMountain', 'snowboard'] as const)('rider transitions on %s', (model) => {
+  it('compresses on a bump face and reaches into the trough without moving the gear off the surface', () => {
+    const rider = setup(model)
+    const rest = hipHeight(rider)
+    const makeBump = (normalZ: number, height: number): SurfaceSample => ({
+      height: snow.height + height, normal: { x: 0, y: Math.sqrt(1 - normalZ ** 2), z: normalZ },
+      baseNormal: snow.normal, mogulHeight: height,
+    })
+    const face = makeBump(-0.24, 0.62)
+    for (let i = 0; i < 18; i++) {
+      rider.state.y = face.height
+      rider.step(face)
+    }
+    expect(hipHeight(rider)).toBeLessThan(rest - 0.045)
+    const trough = makeBump(0.27, 0.12)
+    for (let i = 0; i < 24; i++) {
+      rider.state.y = trough.height
+      rider.step(trough)
+    }
+    expect(hipHeight(rider)).toBeGreaterThan(rest + 0.01)
+    expect(rider.view.object.position.y).toBeCloseTo(trough.height, 6)
+  })
+
+  it('absorbs a harder jump through the legs before returning to the same stance', () => {
+    const soft = setup(model)
+    const hard = setup(model)
+    const riders = [soft, hard]
+    riders.forEach(({ state }) => startAir(state))
+    for (let i = 0; i <= 36; i++) {
+      for (const { state, step } of riders) {
+        state.air!.time = i * frame
+        state.air!.timeToLand = Math.max(0, 0.6 - i * frame)
+        step()
+      }
+    }
+    riders.forEach(({ state, step }, i) => {
+      state.air = null
+      state.grounded = true
+      state.trick = {
+        seq: 1, kind: 'air', name: 'Straight air', points: 0, grade: 'clean', efh: i === 0 ? 0.025 : 1.65,
+        airTime: 0.6, spinDeg: 0, flips: 0, grab: null, grabTime: 0, switchLanding: false, railMetres: 0,
+      }
+      step()
+    })
+    const difference = () => hipHeight(soft) - hipHeight(hard)
+    expect(Math.abs(difference())).toBeLessThan(0.035)
+    for (let i = 0; i < 6; i++) riders.forEach(({ step }) => step())
+    expect(difference()).toBeGreaterThan(model === 'snowboard' ? 0.02 : 0.055)
+    for (let i = 0; i < 33; i++) riders.forEach(({ step }) => step())
+    expect(Math.abs(difference())).toBeLessThan(0.018)
+  })
+
   it.each(['snow', 'rail'])('eases a mirrored air tweak in and straightens the gear before %s contact', (contact) => {
     const neutral = setup(model)
     const left = setup(model)
@@ -170,5 +225,59 @@ describe.each(['allMountain', 'snowboard'] as const)('rider transitions on %s', 
     air.rail = { kind: 'off', from: rail, catches: false, dir: 0, full: false, rel: 0, spinOn: false, last: 0 }
     step()
     expect(localHand().distanceTo(beforeRelease)).toBeLessThan(0.06)
+  })
+})
+
+describe('ski animation', () => {
+  it('moves the pelvis toward the loaded outside ski on a shallower edge', () => {
+    for (const sign of [-1, 1]) {
+      const neutral = setup('allMountain')
+      const loaded = setup('allMountain')
+      for (const { state } of [neutral, loaded]) state.edgeAngle = sign * 0.42
+      loaded.state.carveLoad = 2.5
+      for (let i = 0; i < 40; i++) {
+        neutral.step()
+        loaded.step()
+      }
+      const hipX = ({ view }: typeof loaded) => view.object.worldToLocal(view.bones.hips.getWorldPosition(new Vector3())).x
+      expect((hipX(loaded) - hipX(neutral)) * sign).toBeGreaterThan(0.012)
+    }
+  })
+
+  it('keeps looking back over the same shoulder as the switch heading crosses zero', () => {
+    const { view, state, step } = setup('allMountain')
+    state.ridingSwitch = true
+    state.vz = -state.speed
+    state.heading = -0.02
+    for (let i = 0; i < 40; i++) step(snow, { ...input, steer: 0.25 })
+    const look = view.bones.head.rotation.y
+    expect(look).toBeGreaterThan(0.9)
+    state.heading = 0.02
+    step(snow, { ...input, steer: 0.25 })
+    expect(Math.abs(view.bones.head.rotation.y - look)).toBeLessThan(0.035)
+    for (let i = 0; i < 10; i++) step(snow, { ...input, steer: -0.25 })
+    expect(Math.abs(view.bones.head.rotation.y - look)).toBeLessThan(0.15)
+  })
+
+  it('draws the held ski independently and levels both skis before a held grab touches down', () => {
+    const { view, state, step } = setup('allMountain')
+    const air = startAir(state)
+    air.grab = 'nose'
+    const controls = { ...input, grab: true }
+    const rest = view.skis[0].position.y
+    for (let i = 0; i < 30; i++) {
+      air.time += frame
+      step(snow, controls)
+    }
+    expect(Math.abs(view.skis[0].rotation.x - view.skis[1].rotation.x)).toBeGreaterThan(0.15)
+    for (let i = 16; i >= 0; i--) {
+      air.time += frame
+      air.timeToLand = i * frame
+      step(snow, controls)
+    }
+    for (const ski of view.skis) {
+      expect(ski.position.y).toBeCloseTo(rest, 4)
+      expect(ski.rotation.x).toBeCloseTo(0, 4)
+    }
   })
 })

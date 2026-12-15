@@ -2,7 +2,7 @@ import { createCrowd, type CheerPlan } from './crowd'
 import { createRiderDirector, riderKeys, RIDER_LEVEL, RIDER_VOICE, type RiderDirector, type RiderSound } from './riderVoice'
 import { speak, VOICE_RATE } from './voice'
 import { CROWD_TAKE, pickTake, RIDER_TAKE, TAKE_LEVEL, type TakeBank, type TakeSlot } from './takes'
-import { chimeHz, crashImpact, DEFAULT_KEY, sceneMix, snowCharacter, snowLanding, snowMix, windMix, type ChimeKey, type Impact, type SfxRide, type SfxScene, type SfxSkier } from './mix'
+import { chimeHz, crashImpact, DEFAULT_KEY, railMix, sceneMix, snowCharacter, snowLanding, snowMix, windMix, type ChimeKey, type Impact, type SfxRide, type SfxScene, type SfxSkier } from './mix'
 
 /**
  * Every game sound, synthesized in Web Audio: no audio files are downloaded.
@@ -237,7 +237,7 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
   const windMerge = ctx.createChannelMerger(2)
   pink.connect(windMerge, 0, 0)
   pink2.connect(windMerge, 0, 1)
-  const windLow = filter('lowpass', 400), windBuffet = tremolo(flutter), windGust = tremolo(swell, 0.3), windGain = gain()
+  const windLow = filter('lowpass', 400), windBuffet = tremolo(flutter), windGust = tremolo(swell), windGain = gain()
   chain(windMerge, filter('highpass', 70), windLow, windBuffet.node, windGust.node, windGain, world)
   const whistleBand = filter('bandpass', 1200, 6), whistleGain = gain()
   chain(white2, whistleBand, gain(2.5), whistleGain, world)
@@ -246,9 +246,10 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
 
   // --- Rails and boxes.
   const railBand = filter('bandpass', 2150, 2.2), railRing = filter('bandpass', 3300, 22), railRingGain = gain(2.5), railGain = gain()
-  white.connect(railBand).connect(railGain)
-  white.connect(railRing).connect(railRingGain).connect(railGain)
-  railGain.connect(snowPan)
+  const railGrit = tremolo(grit)
+  white.connect(railBand).connect(railGrit.node)
+  white2.connect(railRing).connect(railRingGain).connect(railGrit.node)
+  chain(railGrit.node, railGain, snowPan)
 
   // --- Lift machinery: a low drive hum and the haul rope running over the sheaves.
   const motorLow = filter('lowpass', 170), motorGain = gain()
@@ -561,7 +562,8 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     }
   }
 
-  let airborne = false, crashed = false, onRail = false
+  let airborne = false, crashed = false
+  let lastRailId: string | null = null
   let descent = 0
   let lastTrick: number | null = null
   let lastEdgeSign = 0
@@ -616,14 +618,14 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     to(chatterOsc.frequency, snow.chatter.rate, t, 0.1)
     edgeChatter.set(snow.chatter.depth, t)
     rumbleChatter.set(snow.chatter.depth * 0.8, t)
-    to(snowPan.pan, snow.pan, t, 0.08)
 
     // Wind.
     // On a lift the wind is the breeze of the ride, capped so fast-forward does not roar.
     const wind = windMix(isRiding ? { ...s, speed: Math.min(9, ride?.speed ?? 0) + (ride?.aerial ? 4 : 0), tuck: false } : s, isRiding, scene.wind)
-    to(windGain.gain, wind.gain, t, 0.2)
-    to(windLow.frequency, wind.lowpass, t, 0.18)
+    to(windGain.gain, wind.gain, t, air ? 0.11 : 0.2)
+    to(windLow.frequency, wind.lowpass, t, air ? 0.08 : 0.15)
     windBuffet.set(wind.buffet, t, 0.2)
+    windGust.set(wind.gust, t, 0.3)
     to(whistleGain.gain, wind.whistle.gain, t, 0.25)
     to(whistleBand.frequency, wind.whistle.freq, t, 0.3)
 
@@ -698,24 +700,33 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
     unloading = Boolean(ride?.unloading)
 
     // Rails and boxes.
+    const railSound = rail ? railMix(rail) : null
     const box = rail?.rail.kind === 'box'
     const v = Math.min(1, s.speed / 33)
-    to(railBand.frequency, (box ? 1180 : 2050) + v * 940, t, 0.055)
-    to(railRing.frequency, (box ? 1500 : 3100) + v * 600, t, 0.055)
-    to(railRingGain.gain, box ? 0.4 : 2.5, t, 0.05)
-    to(railGain.gain, rail ? 0.1 + v * 0.24 + Math.abs(rail.balance) * 0.075 : 0, t, 0.035)
-    if (rail && !onRail) {
-      burst(t, { freq: box ? 1600 : 3900, q: 3, level: box ? 0.22 : 0.32, decay: 0.06 })
-      if (box) tone(t, { freq: 140, to: 90, level: 0.2, decay: 0.08 })
+    to(railGain.gain, railSound?.gain ?? 0, t, 0.035)
+    to(snowPan.pan, railSound?.pan ?? snow.pan, t, 0.08)
+    if (railSound) {
+      to(railBand.frequency, railSound.scrape.freq, t, 0.055)
+      to(railBand.Q, railSound.scrape.q, t, 0.055)
+      to(railRing.frequency, railSound.resonance.freq, t, 0.055)
+      to(railRing.Q, railSound.resonance.q, t, 0.055)
+      to(railRingGain.gain, railSound.resonance.gain, t, 0.05)
+      railGrit.set(railSound.grit, t)
+    }
+    if (rail && rail.rail.id !== lastRailId) {
+      const fall = Math.max(0, -(rail.settleRate?.y ?? -descent))
+      const weight = 0.45 + Math.min(1, fall / 7 + Math.abs(rail.vs) / 60) * 0.55
+      burst(t, { freq: box ? 1160 : 4100, q: box ? 1.4 : 3, level: weight * (box ? 0.24 : 0.34), decay: box ? 0.075 : 0.045 })
+      if (box) tone(t, { freq: 210, to: 120, level: 0.23 * weight, decay: 0.1 })
       else {
-        tone(t, { freq: 2450, level: 0.03, attack: 0.002, decay: 0.35 })
-        tone(t, { freq: 3890, level: 0.015, attack: 0.002, decay: 0.2 })
+        tone(t, { freq: 2450, level: 0.044 * weight, attack: 0.002, decay: 0.27 })
+        tone(t, { freq: 3890, level: 0.021 * weight, attack: 0.002, decay: 0.16 })
       }
-      playSample('latch', t, box ? 0.2 : 0.3)
+      playSample('latch', t, (box ? 0.08 : 0.3) * weight)
     }
     const press = rail ? rail.press : 'none'
     if (rail && press !== 'none' && press !== lastPress) {
-      burst(t, { freq: press === 'nose' ? 2800 : 1900, q: 3, level: 0.2, decay: 0.06 })
+      burst(t, { freq: (press === 'nose' ? 2800 : 1900) * (box ? 0.56 : 1), q: box ? 1.6 : 3, level: 0.2, decay: 0.06 })
       burst(t, { type: 'lowpass', freq: 500, level: 0.1, decay: 0.08 })
     }
     lastPress = press
@@ -765,7 +776,7 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
         if (landing.level > 0.4) options.onImpact?.(landing.level)
       }
     }
-    onRail = Boolean(rail)
+    lastRailId = rail?.rail.id ?? null
     airborne = air
     crashed = s.crashed > 0
     descent = Math.max(0, -s.vy)
@@ -847,7 +858,8 @@ export function createSfxEngine(ctx: BaseAudioContext, destination: AudioNode, o
       }
     },
     reset() {
-      airborne = crashed = onRail = false
+      airborne = crashed = false
+      lastRailId = null
       descent = lastEdgeSign = nextFaceShot = 0
       lastTrick = null
       faceShotReady = true

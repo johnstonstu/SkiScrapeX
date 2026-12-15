@@ -67,6 +67,7 @@ export function createGearDrops(scene: THREE.Object3D) {
   }
 
   return {
+    object: group,
     clear,
     update(state: SkiState, heightAt: HeightAt, boarding: boolean, dt: number) {
       if (state.crashed > 0 && state.crashSpeed >= HARD) {

@@ -290,7 +290,10 @@ export class SkiTracks {
   update(dt: number, input: TrackInput | null): void {
     const step = Math.min(Math.max(dt, 0), 0.05);
     this.age(step);
-    if (input && input.grounded !== false && input.direction.lengthSq() > 1e-6) {
+    if (!input || input.grounded === false) {
+      this.hasPaint = false;
+      this.ribbonReady = false;
+    } else if (input.direction.lengthSq() > 1e-6) {
       this.record(input);
     }
     this.rebuild();
@@ -320,7 +323,7 @@ export class SkiTracks {
     const powder = clamp01(input.powder ?? 0);
     const jumped = this.hasPaint && Math.hypot(x - this.paintX, z - this.paintZ) > 4;
 
-    if (!this.placed || jumped) this.placeWindow(x, z);
+    if (!this.placed) this.placeWindow(x, z);
     else this.recenter(x, z);
 
     // One groove per ski (one for a board), a ski's width apart; a skid smears them
@@ -393,7 +396,7 @@ export class SkiTracks {
     }
     tx /= tLen; ty /= tLen; tz /= tLen;
 
-    // normal × tangent: +X when facing south on flat ground, which is the skier's right.
+    // normal × tangent: across the track, +X when facing south on flat ground.
     const lx = ny * tz - nz * ty;
     const ly = nz * tx - nx * tz;
     const lz = nx * ty - ny * tx;
@@ -512,9 +515,10 @@ export class SkiTracks {
       const a = this.at(i - 1);
       const b = this.at(i);
       if (b.gap) continue;
-      if (vertex + 12 > capacity) break;
-      vertex = this.writeSki(a, b, -1, i, vertex);
-      vertex = this.writeSki(a, b, 1, i, vertex);
+      const twoSkis = this.stance > 0.01;
+      if (vertex + (twoSkis ? 12 : 6) > capacity) break;
+      vertex = this.writeSki(a, b, twoSkis ? -1 : 0, i, vertex);
+      if (twoSkis) vertex = this.writeSki(a, b, 1, i, vertex);
     }
     (this.geometry.getAttribute('position') as BufferAttribute).needsUpdate = true;
     (this.geometry.getAttribute('aNormal') as BufferAttribute).needsUpdate = true;

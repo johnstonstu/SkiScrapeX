@@ -94,6 +94,7 @@ import { createHillStarts } from './app/hillStarts'
 import { createHillStartView } from './render/scenery/hillStartView'
 import type { Challenge } from './app/session'
 import { createMenuNavigation } from './app/menuNavigation'
+import { createInstantReplay } from './app/instantReplay'
 import { createParkHud } from './app/parkHud'
 import { createParkPace } from './app/parkPace'
 import { createPocketPlayer } from './ui/pocketPlayer'
@@ -232,6 +233,7 @@ const outfit = readOutfit()
 skierView.setColours(outfit)
 /** Put a changed outfit on the rider, the snow effects and the ski model, and save it. */
 function applyOutfit(next: typeof outfit) {
+  replay.reset()
   // Steer + body works on skis and the board; leg poses in the air are for skis.
   controls.setOptions({ twoStick: settings.twoStick, twoStickPoses: next.model !== 'snowboard', twoStickManuals: true })
   skierView.setColours(next)
@@ -418,7 +420,7 @@ function rideReportText(): string {
   })
 }
 const sidePanels = [ui.runs, ui.style, ui.settings, ui.challenges, parkPanel, labPanel]
-const activeOverlay = () => [...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
+const activeOverlay = () => [replay.panel, ...sidePanels, ui.results, ui.titleScreen, ui.menu].find((panel) => !panel.hidden) ?? null
 const overlaysOpen = () => Boolean(activeOverlay())
 const guide = createPauseGuide(ui.menu, () => settings.keys, () => (settings.twoStick ? (outfit.model === 'snowboard' ? 'board' : 'skis') : null), () => airScheme)
 const keyLabels = createKeyLabels(document.body)
@@ -485,6 +487,17 @@ const feetOnScreen = new THREE.Vector3()
 const haptics = createHaptics((weak, strong, ms) => controls.rumble(weak, strong, ms))
 const gearDrops = createGearDrops(scene)
 const effects = createSnowEffects(scene, lighting, pixelRatio, quality)
+const replay = createInstantReplay(
+  skierView, [...effects.replayHide, gearDrops.object, landingMarker.object],
+  (x, z) => game.stage.slope.sampleTerrain(x, z)?.height, cameraBlocked,
+  () => {
+    sky.position.copy(camera.position)
+    SIGHT_LINE.from.value.copy(camera.position)
+    SIGHT_LINE.to.value.copy(skierView.object.position)
+    SIGHT_LINE.to.value.y += 1.1
+    game.stage.update(camera.position)
+  },
+)
 effects.setBoard(outfit.model === 'snowboard')
 rig.setBoard(outfit.model === 'snowboard')
 const tricks = createTrickFeed(ui.trick, {
@@ -993,6 +1006,7 @@ function startPark(site: ParkSite) {
  * start wand on the hill (app/hillStarts.ts), so only the run starts: no reset, no cut.
  */
 function spawn(keepCamera = false, at?: Spawn, inPlace = false) {
+  if (!inPlace) replay.reset()
   rideLog.setStage(game.stage)
   lab?.stage(game.stage)
   lab?.practice.cancel()
@@ -1198,6 +1212,10 @@ function openChallenges() {
 
 function handleActions() {
   for (const action of controls.takeActions()) {
+    if (!replay.panel.hidden) {
+      if (action === 'pause') replay.close()
+      continue
+    }
     if (action === 'pause') {
       const side = sidePanels.find((panel) => !panel.hidden)
       if (side) {
@@ -1223,6 +1241,7 @@ function handleActions() {
         $('#pause-location').textContent = `${ui.title.textContent ?? ''} · ${controlSet}`
         showSpot()
         showRetry()
+        replay.prepare()
         const ticket = game.goals?.ticket()
         $('#pause-ticket').hidden = !ticket
         if (ticket && game.goals) renderTicket($('#pause-ticket'), ticket, game.goals.progress.stoke ?? 0, goalTrip)
@@ -1311,6 +1330,15 @@ function tick(dt: number, frameMs: number) {
   const menuOpen = syncMenus()
   frameInput = null
   updateMusic(dt, menuOpen)
+  if (!replay.panel.hidden) {
+    const shot = replay.draw(dt, camera.aspect)
+    sky.position.copy(shot.position)
+    SIGHT_LINE.from.value.copy(shot.position)
+    SIGHT_LINE.to.value.copy(replay.target)
+    game.stage.update(shot.position)
+    renderer.render(scene, shot)
+    return
+  }
   if (menuOpen) {
     markerHud.update(0)
     drawMenuBackdrop(dt)
@@ -1335,6 +1363,9 @@ function syncMenus(): boolean {
   menuNavigation.sync(overlay)
   for (const command of controls.pollGamepad(Boolean(overlay))) {
     if (command === 'back') controls.push('pause')
+    else if (overlay === replay.panel && (command === 'prevGroup' || command === 'nextGroup')) {
+      replay.step(command === 'prevGroup' ? -1 : 1)
+    }
     else menuNavigation.move(command)
   }
   handleActions()
@@ -1619,6 +1650,8 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   // A crash in first person is watched from behind: draw the whole rider until they are up.
   const drawFirstPerson = rig.mode === 'first' && !rig.wipeout
   if (drawFirstPerson !== skierView.firstPersonDrawn) skierView.setFirstPerson(drawFirstPerson)
+  if (game.ride) replay.reset()
+  else if (!game.pause && pose === 'ski') replay.capture(game.elapsed, game.skier)
   sky.position.copy(camera.position)
   // Shadow box sits ahead of the skier along the view.
   sunFocus.set(view.x - camera.position.x, 0, view.z - camera.position.z).setLength(35)

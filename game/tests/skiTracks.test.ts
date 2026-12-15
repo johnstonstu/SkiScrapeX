@@ -17,11 +17,11 @@ function ski(tracks: SkiTracks, opts: { skid?: number; carving?: number; powder?
   }
 }
 
-/** Stamp depth across the track (x from -0.6 to 0.6 m) halfway along it. */
-function profile(tracks: SkiTracks) {
+/** Stamp depth across the track (x from -0.6 to 0.6 m) at z. */
+function profile(tracks: SkiTracks, z = 5) {
   const data = tracks.stampTexture.image.data as Uint8Array
   const texel = tracks.windowMetres / tracks.resolution
-  const row = Math.round((5 - tracks.originZ) / texel)
+  const row = Math.round((z - tracks.originZ) / texel)
   const out: { x: number; depth: number }[] = []
   for (let x = -0.6; x <= 0.6; x += texel) {
     const col = Math.round((x - tracks.originX) / texel)
@@ -61,6 +61,34 @@ describe('ski tracks', () => {
     const p = profile(tracks)
     const deepest = p.reduce((a, b) => (a.depth > b.depth ? a : b))
     expect(Math.abs(deepest.x)).toBeLessThan(0.06)
+    const skis = fine()
+    ski(skis)
+    expect(tracks.object.geometry.drawRange.count).toBe(skis.object.geometry.drawRange.count / 2)
+  })
+
+  it('leaves a clean gap across a short hop and keeps the earlier tracks', () => {
+    const tracks = fine()
+    const step = (z: number, grounded: boolean) => tracks.update(1 / 60, {
+      position: new Vector3(0, 0, z),
+      direction: new Vector3(0, 0, 1),
+      normal: new Vector3(0, 1, 0),
+      skid: 0,
+      carving: 1,
+      grounded,
+    })
+    for (const z of [0, 0.3, 0.6]) step(z, true)
+    for (const z of [0.9, 1.2]) step(z, false)
+    for (const z of [1.5, 1.8, 2.1]) step(z, true)
+    const depth = (z: number) => Math.max(...profile(tracks, z).map((p) => p.depth))
+    expect(depth(0.3)).toBeGreaterThan(0)
+    expect(depth(1.05)).toBe(0)
+    expect(depth(1.8)).toBeGreaterThan(0)
+    const { geometry } = tracks.object
+    const positions = geometry.getAttribute('position')
+    for (let i = 0; i < geometry.drawRange.count; i += 3) {
+      const z = [positions.getZ(i), positions.getZ(i + 1), positions.getZ(i + 2)]
+      expect(Math.min(...z) > 1.05 || Math.max(...z) < 1.05).toBe(true)
+    }
   })
 
   it('with the deep-snow patch on, draws ribbons on firm snow and fades them in powder', () => {

@@ -291,26 +291,28 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
   /**
    * Stu (2026-12-06): "the camera's a bit weird when you're doing some jumps and moving to different angles".
    * Theory: the steady camera looks toward the fall line on the snow and along the line of travel in the air,
-   * so a jump taken at an angle swings the view at the lip and again after the landing. The Camera in the air
-   * setting's Hold keeps the takeoff heading through the air instead. Peak look turn per frame (60 fps) from
-   * half a second before the lip to a second after touchdown, straight and cut across the Mega.
+   * so a jump taken at an angle can swing the view at the lip and again after the landing. The Camera in the air
+   * setting's Hold keeps the takeoff heading through the air. Measure peak look turn from
+   * half a second before the lip through recovery, straight and cut across the Mega.
    */
-  it('cut across the Mega: the look turns smoothly from lip to touchdown, and the held heading no worse at the lip', () => {
+  it('cut across the Mega: the look turns smoothly through takeoff and recovery in both air cameras', () => {
     const site = sites.find((p) => p.name === 'Claim Jumper')!
-    /** Peak look turn (degrees a frame) at the lip (half a second either side), in the rest of the air, and in the half second after touchdown. */
-    const peaks = (cut: number, airHold: boolean) => {
+    /** Peak look turn in degrees per second across the three phases of the jump. */
+    const peaks = (cut: number, airHold: boolean, fps: number) => {
       const rig = newRig(0, airHold)
       const yaw: { t: number; v: number; phase: string }[] = []
+      const stride = Math.round(1 / (FIXED_DT * fps))
+      const halfSecond = fps / 2
       let step = 0, frames = 0, t = 0
       rideAcross(world, site, 'Mega table', cut, {
         after: 0.5,
         onStep: (s, terrain, features, phase) => {
           t += FIXED_DT
-          if (step++ % 2) return
+          if (step++ % stride) return
           // The feature ahead, as the game hands it to the camera (main.ts).
           const planar = Math.hypot(s.vx, s.vz)
           const hint = s.grounded && planar > 3 ? approachAim(features, [], s.x, s.z, s.vx / planar, s.vz / planar, 40) : null
-          const f = rig(s, terrain, FRAME, frames++ === 0, hint ? { x: hint.x, z: hint.z, strength: 0.14, distance: hint.distance, jump: hint.kind === 'jump' } : null)
+          const f = rig(s, terrain, 1 / fps, frames++ === 0, hint ? { x: hint.x, z: hint.z, strength: 0.14, distance: hint.distance, jump: hint.kind === 'jump' } : null)
           yaw.push({ t, v: Math.atan2(-(f.lookX - f.x), f.lookZ - f.z) * 57.2958, phase })
         },
       })
@@ -320,25 +322,22 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
       const peak = (from: number, to: number) => {
         let most = 0
         for (let i = Math.max(1, from); i < Math.min(yaw.length, to); i++) most = Math.max(most, turn(i))
-        return most
+        return most * fps
       }
       if (process.env.CAM_TRACE === `cut${cut}${airHold ? 'hold' : ''}`) process.stdout.write(yaw.slice(Math.max(0, lip - 30)).map((q) => `${q.t.toFixed(2)} ${q.phase} ${q.v.toFixed(2)}`).join('\n') + '\n')
-      return { lip: peak(lip - 30, lip + 30), air: peak(lip + 30, down), landing: peak(down, down + 30) }
+      return { lip: peak(lip - halfSecond, lip + halfSecond), air: peak(lip + halfSecond, down), landing: peak(down, down + halfSecond) }
     }
-    const rows: string[] = []
-    const f = (p: { lip: number; air: number; landing: number }) => `${p.lip.toFixed(2)}/${p.air.toFixed(2)}/${p.landing.toFixed(2)}`
+    const format = (p: { lip: number; air: number; landing: number }) => `${p.lip.toFixed(1)}/${p.air.toFixed(1)}/${p.landing.toFixed(1)}`
     // +25 from the left takes off the run-in pad's raised edge before the ramp (tuning/cutLanding.test.ts), so +20 there.
-    const cuts = [0, 12, -12, 20, -25].map((cut) => ({ cut, travel: peaks(cut, false), hold: peaks(cut, true) }))
-    for (const { cut, travel, hold } of cuts) rows.push(`${cut}°: travel ${f(travel)}, hold ${f(hold)}`)
-    process.stdout.write(`Mega look turn, peak degrees a frame at the lip/in the air/after touchdown: ${rows.join(' | ')}\n`)
-    for (const { cut, travel, hold } of cuts) {
-      // The landing look switched in one frame until 2026-12-06 (1.8 to 2.2 degrees a frame); now it blends.
-      // Following travel still swings up to about 1.1 degrees a frame at the lip of a 20 degree cut (the swap the
-      // Hold setting exists to remove), so travel gets 1.25; held stays under a degree.
-      expect(Math.max(travel.lip, travel.air), `travel, cut ${cut}`).toBeLessThan(1.25)
-      expect(Math.max(hold.lip, hold.air), `hold, cut ${cut}`).toBeLessThan(1)
-      // Held, the lip turns the view no more than following travel does: the heading no longer swaps to travel there.
-      expect(hold.lip, `cut ${cut}`).toBeLessThan(travel.lip + 0.05)
+    for (const fps of [30, 60]) {
+      const cuts = [0, 12, -12, 20, -25].map((cut) => ({ cut, travel: peaks(cut, false, fps), hold: peaks(cut, true, fps) }))
+      const rows = cuts.map(({ cut, travel, hold }) => `${cut}°: travel ${format(travel)}, hold ${format(hold)}`)
+      process.stdout.write(`Mega look turn at ${fps} fps (deg/s), lip/in air/after touchdown: ${rows.join(' | ')}\n`)
+      for (const { cut, travel, hold } of cuts) {
+        // Before the transition eased in on the run-in, the 20° cut peaked at 61°/s near the lip.
+        expect(Math.max(travel.lip, travel.air, hold.lip, hold.air), `cut ${cut} at ${fps} fps`).toBeLessThan(32)
+        expect(Math.max(travel.landing, hold.landing), `cut ${cut} recovery at ${fps} fps`).toBeLessThan(47)
+      }
     }
   }, 60000)
 })

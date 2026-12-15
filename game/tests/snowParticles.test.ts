@@ -33,6 +33,16 @@ describe('snow spray', () => {
     }
     expect(count(1)).toBeGreaterThan(count(0.1) * 2)
   })
+
+  it('keeps fractional emission with each ski during a light glide', () => {
+    const spray = new SnowSpray({ maxParticles: 32 })
+    const input = (x: number) => ({ position: new Vector3(x, 0, 0), velocity: moving, skid: 0, carving: 0 })
+    for (let i = 0; i < 10; i++) spray.update(0.05, [input(-1), input(1)])
+    const offsets = spray.object.geometry.getAttribute('aOffset')
+    const x = Array.from({ length: spray.alive }, (_, i) => offsets.getX(i))
+    expect(x.filter((value) => value < 0)).toHaveLength(2)
+    expect(x.filter((value) => value > 0)).toHaveLength(2)
+  })
 })
 
 describe('rider snow effects', () => {
@@ -41,12 +51,14 @@ describe('rider snow effects', () => {
 
   function rider() {
     const camera = new PerspectiveCamera()
+    const scene = new Scene()
     vi.stubGlobal('window', {})
     try {
-      const effects = createSnowEffects(new Scene(), createLighting(), 1, {
+      const effects = createSnowEffects(scene, createLighting(), 1, {
         sprayParticles: 512, snowflakes: 16, trackResolution: 16, powderClouds: 24, speedStreaks: 0,
       })
-      return { effects, update: (state: SkiState) => effects.update(1 / 60, state, ground, camera, null, false) }
+      const spray = scene.getObjectByName('snow-spray') as SnowSpray['object']
+      return { effects, spray, update: (state: SkiState) => effects.update(1 / 60, state, ground, camera, null, false) }
     } finally {
       vi.unstubAllGlobals()
     }
@@ -63,6 +75,27 @@ describe('rider snow effects', () => {
     expect(run(groomed(2.4)).spray).toBeGreaterThan(run(groomed(1)).spray * 2)
     expect(run({ ...powder, edgeAngle: 0, mode: 'straight' }).clouds).toBe(0)
     expect(run(powder).clouds).toBeGreaterThan(0)
+  })
+
+  it('throws a flat sideways scrub from the ski leading the slip, in either direction', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    try {
+      for (const way of [-1, 1]) {
+        const { effects, spray, update } = rider()
+        for (let frame = 0; frame < 4; frame++) update({ ...movingSkier, vx: 8 * way, mode: 'skidding', skid: 1 })
+        const positions = spray.geometry.getAttribute('aOffset')
+        const velocities = spray.geometry.getAttribute('aVelocity')
+        expect(effects.stats.spray).toBeGreaterThan(8)
+        const flakes = Array.from({ length: effects.stats.spray }, (_, i) => ({
+          side: positions.getX(i) * way,
+          out: velocities.getX(i) * way,
+        }))
+        expect(flakes.filter((flake) => flake.side > 0).length).toBeGreaterThan(flakes.filter((flake) => flake.side < 0).length)
+        expect(Math.min(...flakes.map((flake) => flake.out))).toBeGreaterThan(1)
+      }
+    } finally {
+      random.mockRestore()
+    }
   })
 
   it('kicks up firm flakes or a softer bloom once when touching down on snow', () => {
@@ -99,6 +132,23 @@ describe('rider snow effects', () => {
     expect(groundCrash.effects.stats.clouds).toBeGreaterThan(0)
     expect(airCrash.effects.stats).toEqual(groundCrash.effects.stats)
   })
+
+  it('emits a graded impact if takeoff and touchdown fall between render samples', () => {
+    const trick: NonNullable<SkiState['trick']> = {
+      seq: 1, kind: 'air', name: 'Straight Air', points: 100, grade: 'clean', efh: 1.5, airTime: 1,
+      spinDeg: 0, flips: 0, grab: null, grabTime: 0, switchLanding: false, railMetres: 0,
+    }
+    const touchdown = (efh: number) => {
+      const { effects, update } = rider()
+      update(movingSkier)
+      update({ ...movingSkier, trick: { ...trick, efh } })
+      const count = effects.stats.spray
+      update({ ...movingSkier, trick: { ...trick, efh } })
+      expect(effects.stats.spray).toBe(count)
+      return count
+    }
+    expect(touchdown(1.5)).toBeGreaterThan(touchdown(0.1) * 2)
+  })
 })
 
 describe('powder clouds', () => {
@@ -125,6 +175,17 @@ describe('powder clouds', () => {
     // Half a second at 10 per second.
     expect(puffs.alive).toBeGreaterThanOrEqual(4)
     expect(puffs.alive).toBeLessThanOrEqual(6)
+  })
+
+  it('moves hanging snow downwind', () => {
+    const drift = (wind: number) => {
+      const puffs = new SnowPuff({ maxPuffs: 4 })
+      puffs.setWind(wind, 0)
+      puffs.burst(at, at, { count: 1, size: 0.1, spread: 0, rise: 0, life: 2 })
+      for (let i = 0; i < 20; i++) puffs.update(0.05)
+      return puffs.object.geometry.getAttribute('aCentre').getX(0)
+    }
+    expect(drift(3)).toBeGreaterThan(drift(0) + 0.4)
   })
 
   it('does nothing while disabled', () => {

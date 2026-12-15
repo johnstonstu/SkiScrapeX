@@ -1,0 +1,78 @@
+body.replaying > :not(#view, #replay, #credits, #error-note) { display: none !important; }
+#replay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  touch-action: none;
+  cursor: grab;
+  font-variant-numeric: tabular-nums;
+}
+#replay:active { cursor: grabbing; }
+#replay header {
+  position: absolute;
+  inset: var(--safe-t) var(--safe-r) auto var(--safe-l);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5rem;
+}
+#replay header div, #replay header button, .replay-deck {
+  background: rgba(7, 19, 29, .92);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 18px #06152629;
+}
+#replay header div { display: grid; gap: .1rem; padding: .6rem .95rem; }
+#replay strong { font-size: .7rem; text-transform: uppercase; letter-spacing: .14em; color: var(--accent); }
+#replay-state { font-size: .9rem; font-weight: 650; }
+.replay-deck {
+  position: absolute;
+  bottom: calc(var(--safe-b) + 1.1rem);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(44rem, calc(100% - var(--safe-l) - var(--safe-r)));
+  padding: .85rem;
+  cursor: default;
+}
+.replay-readout, .replay-actions { display: flex; align-items: center; gap: .4rem; }
+.replay-readout { justify-content: space-between; font-size: .87rem; }
+#replay-trick { font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#replay-time { font: .79rem var(--mono); white-space: nowrap; }
+.replay-track { position: relative; display: flex; margin: .15rem 0 .35rem; }
+#replay-seek { cursor: pointer; width: 100%; margin: 0; height: 2rem; accent-color: var(--accent); }
+#replay-marks { position: absolute; inset: 0 .5rem; pointer-events: none; }
+#replay-marks i { position: absolute; bottom: 0; width: 2px; height: 6px; background: var(--good); }
+#replay button {
+  flex: 1;
+  cursor: pointer;
+  font: 650 .86rem var(--font);
+  color: var(--snow);
+  background: #ffffff13;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: .5rem;
+  min-height: 2.7rem;
+  white-space: nowrap;
+}
+#replay header button { flex: none; padding-inline: .9rem; }
+#replay button:hover { background-color: #394955; }
+#replay button:focus-visible, #replay input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#replay #replay-play { background: var(--accent); color: var(--ink); min-width: 5rem; }
+#replay #replay-angle, #replay #replay-last { flex: 1.65; min-width: 6rem; }
+#replay #replay-left, #replay #replay-right { font-size: 1.12rem; }
+.pad-navigation #replay-prev::before { content: "LB "; }
+.pad-navigation #replay-next::before { content: "RB "; }
+.pad-ps #replay-prev::before { content: "L1 "; }
+.pad-ps #replay-next::before { content: "R1 "; }
+@media (max-width: 580px) {
+  .replay-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #replay .replay-actions button[id] { min-width: 0; padding: .2rem; font-size: .79rem; }
+  #replay header div { padding: .4rem .65rem; }
+  .replay-deck { padding: .6rem; }
+}
+@media (max-height: 470px) {
+  .replay-deck { padding: .4rem .65rem; bottom: var(--safe-b); }
+  #replay button { min-height: 2rem; padding: .2rem; }
+  .replay-track { margin: 0; }
+  #replay-seek { height: 1.4rem; }
+}

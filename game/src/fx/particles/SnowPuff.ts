@@ -128,6 +128,8 @@ export class SnowPuff {
   private cursor = 0;
   private aliveCount = 0;
   private trailDebt = 0;
+  private windX = 0;
+  private windZ = 0;
   private enabled = true;
   private readonly geometry: InstancedBufferGeometry;
   private readonly clouds: Float32Array;
@@ -185,6 +187,12 @@ export class SnowPuff {
     this.enabled = enabled;
   }
 
+  /** Drift toward a fraction of the weather wind as the snow hangs in the air. */
+  setWind(east: number, south: number): void {
+    this.windX = east * 0.38;
+    this.windZ = south * 0.38;
+  }
+
   /** Linear colours for the sunny top and shaded underside of a cloud. */
   setLight(lit: Color, shade: Color): void {
     this.uniforms.uLit.value.copy(lit);
@@ -214,7 +222,7 @@ export class SnowPuff {
    * A continuous plume behind a carrier, `rate` clouds per second. Used for
    * deep powder turns and a crash tumble. The clouds are left behind, not carried.
    */
-  trail(dt: number, position: Vector3, velocity: Vector3, rate: number, size: number, opacity: number): void {
+  trail(dt: number, position: Vector3, velocity: Vector3, rate: number, size: number, opacity: number, outflow?: Vector3): void {
     if (!this.enabled || rate <= 0) return;
     this.trailDebt += rate * Math.min(Math.max(dt, 0), 0.05);
     while (this.trailDebt >= 1) {
@@ -225,9 +233,9 @@ export class SnowPuff {
       cloud.x = position.x + jx * size;
       cloud.y = position.y + size * 0.35;
       cloud.z = position.z + jz * size;
-      cloud.vx = velocity.x * 0.18 + jx * 1.2;
+      cloud.vx = velocity.x * 0.18 + jx * 1.2 + (outflow?.x ?? 0);
       cloud.vy = 0.5 + Math.random() * 0.8;
-      cloud.vz = velocity.z * 0.18 + jz * 1.2;
+      cloud.vz = velocity.z * 0.18 + jz * 1.2 + (outflow?.z ?? 0);
       this.start(cloud, size * (0.7 + Math.random() * 0.6), 1.9, 1.1 + Math.random() * 0.8, opacity * (0.6 + Math.random() * 0.4));
     }
   }
@@ -235,6 +243,8 @@ export class SnowPuff {
   update(dt: number): void {
     const step = Math.min(Math.max(dt, 0), 0.05);
     const damp = Math.exp(-this.drag * step);
+    const windX = this.windX * (1 - damp);
+    const windZ = this.windZ * (1 - damp);
     let n = 0;
     for (const cloud of this.pool) {
       if (!cloud.alive) continue;
@@ -243,9 +253,9 @@ export class SnowPuff {
         cloud.alive = false;
         continue;
       }
-      cloud.vx *= damp;
+      cloud.vx = cloud.vx * damp + windX;
       cloud.vy = cloud.vy * damp - this.gravity * step;
-      cloud.vz *= damp;
+      cloud.vz = cloud.vz * damp + windZ;
       cloud.x += cloud.vx * step;
       cloud.y += cloud.vy * step;
       cloud.z += cloud.vz * step;

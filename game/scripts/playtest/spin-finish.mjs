@@ -95,6 +95,71 @@ try {
       window.stepRide()
       window.testPad.buttons[9].pressed = false
       window.stepRide()
+    })
+    const saved = () => page.evaluate(() => {
+      const { skier, rider, camera } = window.__game
+      return [skier.time, skier.x, skier.y, skier.z, skier.trick?.seq, skier.trick?.points,
+        ...rider.position.toArray(), ...rider.quaternion.toArray(), ...camera.position.toArray()]
+    })
+    const live = await saved()
+    await page.evaluate(() => {
+      document.querySelector('#btn-replay').click()
+      window.stepRide()
+      document.querySelector('#replay-last').click()
+      const range = document.querySelector('#replay-seek')
+      range.value = Number(range.max) - 1
+      range.dispatchEvent(new Event('input'))
+      window.stepRide()
+    })
+    assert.equal(await page.locator('#replay').isVisible(), true)
+    assert.match(await page.locator('#replay-trick').textContent(), /360/)
+    assert.match(await page.locator('#replay-state').textContent(), /Air/)
+    assert.deepEqual((await saved()).slice(0, 6), live.slice(0, 6))
+    assert.notDeepEqual((await saved()).slice(6, 9), live.slice(6, 9))
+    await capture('replay')
+    for (const view of ['Side', 'Fixed', 'Orbit']) {
+      await page.evaluate(() => {
+        document.querySelector('#replay-angle').click()
+        window.stepRide()
+      })
+      assert.equal(await page.locator('#replay-angle').textContent(), view)
+      await capture('replay-' + view)
+    }
+    const check = await page.evaluate(() => {
+      const getTime = () => document.querySelector('#replay-seek').valueAsNumber
+      const deck = document.querySelector('.replay-deck')
+      const before = getTime()
+      document.querySelector('#replay-prev').click()
+      window.stepRide()
+      const prev = getTime()
+      document.querySelector('#replay-next').click()
+      window.stepRide()
+      const next = getTime()
+      const overflow = deck.scrollWidth - deck.clientWidth
+      for (const i of [4, 5]) {
+        window.testPad.buttons[i].pressed = true
+        window.stepRide()
+        window.testPad.buttons[i].pressed = false
+        window.stepRide()
+        if (i === 4 && getTime() !== prev) throw new Error('Left bumper failed to step backward')
+        if (i === 5 && getTime() !== next) throw new Error('Right bumper failed to step forward')
+      }
+      document.querySelector('#replay-rate').click()
+      document.querySelector('#replay-play').click()
+      window.stepRide()
+      if (getTime() <= next) throw new Error('Replay did not advance')
+      window.testPad.buttons[1].pressed = true
+      window.stepRide()
+      window.testPad.buttons[1].pressed = false
+      return { before, prev, next, width: overflow }
+    })
+    assert.ok(check.prev < check.before && check.next > check.prev, JSON.stringify(check))
+    assert.ok(check.width <= 1)
+    assert.equal(await page.locator('#replay').isVisible(), false)
+    assert.equal(await page.locator('#btn-replay').isVisible(), true)
+    assert.deepEqual(await saved(), live)
+    await page.evaluate(() => {
+      window.stepRide()
       document.querySelector('#btn-lab').click()
       window.stepRide()
     })

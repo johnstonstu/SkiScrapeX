@@ -25,6 +25,8 @@ export interface SprayInput {
    * Carve spray is thrown this way. Omit it on a straight run.
    */
   lateral?: Vector3;
+  /** Relative share of steady emission carried by this contact. */
+  load?: number;
   grounded?: boolean;
   powder?: number;
   impact?: number;
@@ -71,7 +73,7 @@ void main() {
   vec3 toCam = normalize(cameraPosition - aOffset);
   vec3 side = cross(axis, toCam);
   float sideLen = length(side);
-  side = sideLen > 0.001 ? side / sideLen : normalize(cross(axis, vec3(0.0, 1.0, 0.0)));
+  side = sideLen > 0.001 ? side / sideLen : normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
   float size = aSprite.x;
   float stretch = size * (1.0 + speed * aSprite.y);
   vec3 world = aOffset + side * corner.x * size + axis * corner.y * stretch;
@@ -121,7 +123,7 @@ export class SnowSpray {
   private readonly max: number;
   private cursor = 0;
   private aliveCount = 0;
-  private spawnDebt = 0;
+  private readonly spawnDebt: number[] = [];
   private enabled = true;
   private readonly geometry: InstancedBufferGeometry;
   private readonly uniforms: { uShade: { value: Color }; uLit: { value: Color } };
@@ -202,7 +204,7 @@ export class SnowSpray {
   clear(): void {
     for (const flake of this.pool) flake.alive = false;
     this.aliveCount = 0;
-    this.spawnDebt = 0;
+    this.spawnDebt.length = 0;
     this.geometry.instanceCount = 0;
     this.object.visible = false;
   }
@@ -211,7 +213,8 @@ export class SnowSpray {
     const step = Math.min(Math.max(dt, 0), 0.05);
     this.integrate(step);
     if (this.enabled) {
-      for (const input of inputs) this.spawn(step, input);
+      this.spawnDebt.length = inputs.length;
+      for (let i = 0; i < inputs.length; i += 1) this.spawn(step, inputs[i], i);
     }
     this.write();
   }
@@ -240,8 +243,11 @@ export class SnowSpray {
     this.aliveCount = alive;
   }
 
-  private spawn(dt: number, input: SprayInput): void {
-    if (input.grounded === false) return;
+  private spawn(dt: number, input: SprayInput, index: number): void {
+    if (input.grounded === false) {
+      this.spawnDebt[index] = 0;
+      return;
+    }
     const vx = input.velocity.x;
     const vy = input.velocity.y;
     const vz = input.velocity.z;
@@ -250,41 +256,41 @@ export class SnowSpray {
     const skid = clamp01(input.skid);
     const carving = clamp01(input.carving);
     const powder = clamp01(input.powder ?? 0);
-    const rate = (4 + skid * 120 + carving * (60 + carving * 110) + powder * (120 + skid * 70)) * speed01 * Math.max(this.amount, 0);
-    this.spawnDebt += rate * dt;
-    const continuous = Math.min(32, Math.floor(this.spawnDebt));
+    const rate = (4 + skid * 120 + carving * (60 + carving * 110) + powder * (120 + skid * 70))
+      * speed01 * Math.max(this.amount, 0) * (input.load ?? 1);
+    const demand = (this.spawnDebt[index] ?? 0) + rate * dt;
+    const continuous = Math.min(32, Math.floor(demand));
+    this.spawnDebt[index] = demand % 1;
     const impact = clamp01(input.impact ?? 0);
     const count = continuous + Math.round(impact * 16);
-    this.spawnDebt -= continuous;
     if (count <= 0) return;
 
-      const lateral = input.lateral;
-      const hasLateral = lateral !== undefined && lateral.lengthSq() > 1e-4;
-      const invSpeed = 1 / Math.max(0.01, speed);
-      const dirX = vx * invSpeed;
-      const dirY = vy * invSpeed;
-      const dirZ = vz * invSpeed;
+    const lateral = input.lateral;
+    const invSpeed = 1 / Math.max(0.01, speed);
+    const dirX = vx * invSpeed;
+    const dirY = vy * invSpeed;
+    const dirZ = vz * invSpeed;
 
-      for (let n = 0; n < count; n += 1) {
-        const flake = this.acquire();
-        if (!flake) return;
-        const jx = Math.random() - 0.5;
-        const jy = Math.random();
-        const jz = Math.random() - 0.5;
-        flake.x = input.position.x + jx * (0.08 + skid * 0.25);
-        flake.y = input.position.y + 0.06 + jy * (0.05 + powder * 0.22);
-        flake.z = input.position.z + jz * (0.08 + skid * 0.25);
-        flake.spawnY = flake.y;
-        const backKick = 0.7 + skid * 2.6 + powder * 1.55;
-        flake.vx = vx * 0.22 - dirX * backKick + jx * (0.45 + skid * 2);
-        flake.vy = 0.9 + skid * 2.3 + carving * (0.6 + jy * 1.1) + jy * 0.7 + Math.abs(dirY) * 0.3 + powder * (1.1 + jy * 1.8);
-        flake.vz = vz * 0.22 - dirZ * backKick + jz * (0.45 + skid * 2);
-        if (hasLateral && lateral) {
-          const side = (carving * (2.2 + jy * 2.2) + skid * 0.65 + powder * (1.1 + skid * 2.0)) * Math.min(speed / 9, 1.6);
-          flake.vx += lateral.x * side;
-          flake.vy += lateral.y * side * 0.2 + powder * 0.35;
-          flake.vz += lateral.z * side;
-        }
+    for (let n = 0; n < count && this.aliveCount < this.max; n += 1) {
+      const flake = this.acquire();
+      if (!flake) return;
+      const jx = Math.random() - 0.5;
+      const jy = Math.random();
+      const jz = Math.random() - 0.5;
+      flake.x = input.position.x + jx * (0.08 + skid * 0.25);
+      flake.y = input.position.y + 0.06 + jy * (0.05 + powder * 0.22);
+      flake.z = input.position.z + jz * (0.08 + skid * 0.25);
+      flake.spawnY = flake.y;
+      const backKick = 0.7 + skid * 2.6 + powder * 1.55;
+      flake.vx = vx * 0.22 - dirX * backKick + jx * (0.45 + skid * 2);
+      flake.vy = 0.9 + skid * 1.5 + carving * (0.4 + jy * 0.9) + jy * 0.7 + Math.abs(dirY) * 0.3 + powder * (1.4 + jy * 2.2);
+      flake.vz = vz * 0.22 - dirZ * backKick + jz * (0.45 + skid * 2);
+      if (lateral) {
+        const side = (carving * (2.4 + jy * 2.4) + skid * (1.8 + jy) + powder * (1.2 + skid * 1.8)) * Math.min(speed / 9, 1.6);
+        flake.vx += lateral.x * side;
+        flake.vy += lateral.y * side * 0.35 + powder * 0.35;
+        flake.vz += lateral.z * side;
+      }
       flake.vx += jx * impact * 5;
       flake.vz += jz * impact * 5;
       flake.vy += impact + powder * (0.95 + jy * 2.1);
