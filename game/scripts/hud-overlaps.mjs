@@ -37,21 +37,29 @@ const VIEWS = [
   { name: 'desktop-1280x720', w: 1280, h: 720 },
   { name: 'desktop-1920x1080', w: 1920, h: 1080 },
   { name: 'desktop-760x560', w: 760, h: 560 },
+  { name: 'desktop-640x360', w: 640, h: 360 },
+  { name: 'desktop-640x360-larger', w: 640, h: 360, textSize: 'larger' },
   { name: 'desktop-1280x720-minimal', w: 1280, h: 720, hud: 'minimal' },
   { name: 'phone-landscape', w: 844, h: 390, touch: true },
   { name: 'phone-portrait', w: 390, h: 844, touch: true },
   { name: 'phone-landscape-full', w: 844, h: 390, touch: true, hud: 'full' },
   { name: 'phone-portrait-full', w: 390, h: 844, touch: true, hud: 'full' },
 ]
-const CASES = { tip: 'at=1554,1551,0', lift: 'ride=quickdraw', park: 'park=claim' }
+// Start on open snow on Juniper, clear of the summit terminal.
+const CASES = { tip: 'at=1536.1,1515.5,154.1', lift: 'ride=quickdraw', park: 'park=claim' }
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({
+  executablePath: process.env.PLAYTEST_CHROMIUM || undefined,
+  args: process.env.PLAYTEST_GPU === '1' ? ['--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+})
 let failures = 0
 for (const view of VIEWS) {
   for (const [name, query] of Object.entries(CASES)) {
     const context = await browser.newContext({ viewport: { width: view.w, height: view.h }, hasTouch: !!view.touch, isMobile: !!view.touch })
     const page = await context.newPage()
-    await page.addInitScript((hud) => localStorage.setItem('skiscrapex.settings', JSON.stringify({ quality: 'low', npcs: false, music: false, ...(hud ? { hud } : {}) })), view.hud)
+    await page.addInitScript(({ hud, textSize }) => localStorage.setItem('skiscrapex.settings', JSON.stringify({
+      quality: 'low', npcs: false, music: false, hud, textSize,
+    })), view)
     await page.goto(`${base}?${query}&test${view.touch ? '&touch' : ''}`)
     await page.waitForFunction(() => window.__game?.skier && document.querySelector('#status')?.textContent === '' && !document.querySelector('.title-progress'), null, { timeout: 240000 })
     await page.waitForTimeout(2000)
@@ -67,6 +75,13 @@ for (const view of VIEWS) {
     await page.waitForTimeout(1500)
     const boxes = await page.evaluate(() => (window.__game.layoutHud(), window.__game.hudBoxes()))
     const hits = []
+    if (view.w === 640 && name === 'lift') {
+      for (const sel of ['#ride', '#coach']) {
+        const box = boxes.find(item => item.sel === sel)?.box
+        if (!box || box.t < 0 || box.b > view.h) hits.push(`${sel} outside the window`)
+        if (sel === '#ride' && box && box.t < view.h * 0.84) hits.push('lift bar too high for the ski tips')
+      }
+    }
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i], b = boxes[j]
       if (a.faded || b.faded) continue

@@ -18,9 +18,9 @@ export function createLighting(): Lighting {
   return {
     // Low southeast light picks out the sides of rollers and groomed banks.
     sunDirection: new THREE.Vector3(0.67, 0.43, 0.60).normalize(),
-    sunColor: new THREE.Color('#fff0d7'),
-    skyColor: new THREE.Color('#b5d1ee'),
-    groundColor: new THREE.Color('#aeb4b6'),
+    sunColor: new THREE.Color('#ffedcf'),
+    skyColor: new THREE.Color('#b6d5f6'),
+    groundColor: new THREE.Color('#c3cbd2'),
     fogColor: new THREE.Color('#cfdde9'),
     fogDensity: 0.00008,
     horizon: new THREE.Color('#cddfed'),
@@ -30,7 +30,8 @@ export function createLighting(): Lighting {
 
 /** Scene lights for everything that is not the snow shader (trees, skier, lifts). */
 export function addSceneLights(scene: THREE.Scene, lighting: Lighting, shadowRange = 110): THREE.DirectionalLight {
-  scene.add(new THREE.HemisphereLight(lighting.skyColor, lighting.groundColor, 1.1))
+  // Snow reflects skylight onto faces, jacket sleeves and the undersides of boughs.
+  scene.add(new THREE.HemisphereLight(lighting.skyColor, lighting.groundColor, 1.22))
   const sun = new THREE.DirectionalLight(lighting.sunColor, 2.0)
   sun.position.copy(lighting.sunDirection).multiplyScalar(1000)
   // Shadows cover a box around the skier; main.ts moves the light with them.

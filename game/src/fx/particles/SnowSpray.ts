@@ -296,10 +296,13 @@ export class SnowSpray {
       flake.vy += impact + powder * (0.95 + jy * 2.1);
       flake.age = 0;
       flake.life = 0.6 + Math.random() * 0.45 + skid * 0.2 + powder * 0.38;
-      flake.size = 0.07 + carving * 0.07 + skid * 0.16 + Math.random() * 0.06;
-      flake.size += (powder * 0.4 + impact * 0.2) * jy;
-      flake.stretch = (0.06 + carving * 0.14) * (1 - powder * 0.8);
-      flake.peak = (0.42 + skid * 0.28 + carving * 0.3) * (1 - powder * 0.5);
+      // High, fast grains leave the edge as thin streaks. The slower skirt
+      // stays broad and soft, using the same pool even on touch devices.
+      const fine = jy * jy;
+      flake.size = (0.065 + carving * 0.065 + skid * 0.15 + Math.random() * 0.06) * (1 - 0.55 * fine);
+      flake.size += (powder * 0.32 + impact * 0.16) * (0.35 + jy * 0.45);
+      flake.stretch = (0.055 + carving * 0.1 + fine * 0.16) * (1 - powder * 0.8);
+      flake.peak = (0.42 + skid * 0.28 + carving * 0.3) * (1 - powder * 0.5) * (0.85 + 0.3 * fine);
       flake.fall = 0.18 + skid * 0.45;
       flake.alive = true;
       this.aliveCount += 1;
@@ -328,8 +331,8 @@ export class SnowSpray {
       this.velocities[o3] = flake.vx;
       this.velocities[o3 + 1] = flake.vy;
       this.velocities[o3 + 2] = flake.vz;
-      this.sprites[o3] = flake.size;
-      this.sprites[o3 + 1] = flake.stretch;
+      this.sprites[o3] = flake.size * (0.68 + 0.65 * t);
+      this.sprites[o3 + 1] = flake.stretch * (1 - t);
       this.sprites[o3 + 2] = fadeIn * (1 - t) * flake.peak;
       n += 1;
     }

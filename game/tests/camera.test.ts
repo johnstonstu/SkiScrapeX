@@ -29,6 +29,76 @@ function linkedTurns(style: CameraStyle) {
 }
 
 describe('follow camera', () => {
+  it('keeps chase distance and height within 2 cm of the 60 Hz shot through uneven frames', () => {
+    const terrain = slope.sampleTerrain
+    function sample(intervals: number[]) {
+      const s = createSkiState({ x: 1000, z: 200, heading: 0 })
+      const camera = createFollowCamera()
+      s.speed = s.vz = 24
+      s.y = terrain(s.x, s.z)!.height
+      camera.step(s, terrain, 0, { style: 'steady', snap: true })
+      let t = 0, i = 0
+      const samples = []
+      while (t < 5) {
+        const dt = intervals[i++ % intervals.length]
+        t += dt
+        s.z += s.vz * dt
+        s.y = terrain(s.x, s.z)!.height
+        const frame = camera.step(s, terrain, dt, { style: 'steady' })
+        if (t >= 3) samples.push({ back: s.z - frame.z, up: frame.y - s.y })
+      }
+      return samples
+    }
+    const reference = sample([1 / 60]).at(-1)!
+    for (const timings of [[1 / 30], [1 / 144], [1 / 120, 1 / 20, 1 / 60]]) {
+      const run = sample(timings)
+      expect(Math.max(...run.map(p => Math.abs(p.back - reference.back)))).toBeLessThan(0.02)
+      expect(Math.max(...run.map(p => Math.abs(p.up - reference.up)))).toBeLessThan(0.02)
+    }
+  })
+
+  it.each([30, 60, 144])('recovers smoothly after a hard landing at %i Hz and respects comfort settings', fps => {
+    const preference = { matches: false }
+    vi.stubGlobal('window', { matchMedia: () => preference })
+    const viewport = Object.assign(new EventTarget(), { style: {}, getRootNode: () => new EventTarget() })
+    const camera = new PerspectiveCamera(58, 16 / 9)
+    const rig = createCameraRig(camera, viewport as unknown as HTMLElement)
+    const s = createSkiState({ x: 1000, z: 200, heading: 0 })
+    s.y = slope.sampleTerrain(s.x, s.z)!.height
+    const step = () => rig.update(s, slope.sampleTerrain, 1 / fps)
+    function peakDip(efh: number) {
+      rig.snap()
+      step()
+      const initial = camera.position.y
+      rig.landingImpulse({
+        seq: 1, kind: 'air', name: 'Straight air', points: 0, grade: 'clean', efh,
+        airTime: 0.6, spinDeg: 0, flips: 0, grab: null, grabTime: 0, switchLanding: false, railMetres: 0,
+      })
+      let peak = 0
+      for (let i = 0; i < fps * 2; i++) {
+        step()
+        peak = Math.max(peak, initial - camera.position.y)
+      }
+      expect(camera.position.y).toBeCloseTo(initial, 3)
+      return peak
+    }
+    try {
+      rig.setMode('follow', s)
+      const peak = peakDip(3.5)
+      expect(peak).toBeGreaterThan(0.06)
+      expect(peak).toBeLessThan(0.12)
+      expect(peakDip(0.01)).toBeCloseTo(0, 5)
+      preference.matches = true
+      expect(peakDip(3.5)).toBeCloseTo(0, 5)
+      preference.matches = false
+      rig.setShake(0)
+      expect(peakDip(3.5)).toBeCloseTo(0, 5)
+    } finally {
+      rig.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('the steady style holds the view down the hill through linked turns', () => {
     const steady = linkedTurns('steady')
     const tight = linkedTurns('tight')
@@ -73,7 +143,7 @@ describe('follow camera', () => {
     const s = createSkiState({ x: 1000, z: 200, heading: 0 })
     s.speed = s.vz = 26
     s.chatter = 1
-    const random = vi.spyOn(Math, 'random')
+    s.time = 0.03
     try {
       for (const mode of ['follow', 'first'] as const) {
         preference.matches = false
@@ -81,16 +151,20 @@ describe('follow camera', () => {
         const base = mode === 'follow' ? 58 : firstPersonFov(camera.aspect)
         rig.update(s, slope.sampleTerrain, 1 / 60, undefined, eye)
         expect(camera.fov).toBeGreaterThan(base)
-        expect(random).toHaveBeenCalled()
+        const livelyX = camera.position.x
+        s.chatter = 0
+        rig.update(s, slope.sampleTerrain, 1 / 60, undefined, eye)
+        expect(camera.position.x).not.toBeCloseTo(livelyX, 4)
 
         preference.matches = true
-        random.mockClear()
         rig.update(s, slope.sampleTerrain, 1 / 60, undefined, eye)
         expect(camera.fov).toBeCloseTo(base)
-        expect(random).not.toHaveBeenCalled()
+        const steadyX = camera.position.x
+        s.chatter = 1
+        rig.update(s, slope.sampleTerrain, 1 / 60, undefined, eye)
+        expect(camera.position.x).toBeCloseTo(steadyX, 6)
       }
     } finally {
-      random.mockRestore()
       rig.dispose()
       vi.unstubAllGlobals()
     }

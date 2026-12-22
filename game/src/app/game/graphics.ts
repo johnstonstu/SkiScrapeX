@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { cardMaterial } from '../../render/scenery/treeCards'
 import { lowerAutoCap } from '../autoCap'
 import { showGraphicsProblem } from '../graphicsFail'
 import { QUALITY, lighterQuality, writeSettings, type QualityProfile, type Settings } from '../settings'
@@ -59,10 +60,17 @@ export function recompileMaterials(scene: THREE.Object3D) {
 /**
  * Compile every material's program before the first frames, so the first sight
  * of a new material (park features, cliffs, gear, other skiers) does not stall a
- * frame mid-run. Capped at 4 s; a failure only costs the warm-up, not the game.
+ * frame mid-run. Allow up to 300 ms for the tree atlas and 4 s for compilation.
  */
 export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
   try {
+    // All Quickdraw cut-outs share one atlas. Compiling before it arrives
+    // prepares the wrong shader and leaves the first upload for the chair ride.
+    const cards = scene.getObjectByName('tree-cards') as THREE.InstancedMesh<THREE.BufferGeometry, ReturnType<typeof cardMaterial>> | undefined
+    if (cards) {
+      await Promise.race([cards.material.atlasReady, new Promise(resolve => setTimeout(resolve, 300))])
+      if (cards.material.map) renderer.initTexture(cards.material.map)
+    }
     await Promise.race([renderer.compileAsync(scene, camera), new Promise((resolve) => setTimeout(resolve, 4000))])
   } catch (error) {
     console.warn('Shader warm-up failed; programs will compile on first use.', error)

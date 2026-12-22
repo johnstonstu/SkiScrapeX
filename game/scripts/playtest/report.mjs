@@ -187,6 +187,8 @@ export function markdown(report) {
   L.push(`# Playtest report: ${meta.label}${meta.baseline ? ` vs ${meta.baseline.label}` : ''}`, '')
   L.push(`**${report.verdict}**`, '')
   L.push(`${meta.date}. ${meta.renderer}, ${meta.width}x${meta.height}, ${meta.quality} graphics, ${meta.fps} fps virtual clock. Frame rate is not measured; draw calls are.`, '')
+  if (meta.matchedStart) L.push('Both the game and the bot start on the virtual clock after shader preparation.', '')
+  if (meta.tail) L.push(`Each route includes ${meta.tail} extra seconds after the usual finish.`, '')
   L.push('## Scenarios', '')
   const keys = ['distance_m', 'avg_speed_kmh', 'top_speed_kmh', 'airtime_s', 'crashes', 'stuck_windows', 'max_draw_calls', 'end_mode']
   L.push(`| Scenario | ${keys.join(' | ')} | errors | flags |`, `| --- | ${keys.map(() => '---').join(' | ')} | --- | --- |`)
@@ -242,7 +244,7 @@ export function markdown(report) {
     L.push(smoke.ok ? 'Title, free ski, pause, lift ride, event, park, test slopes and tutorial all ran with no page errors.' : `Page errors: ${smoke.errors}`)
     if (smoke.diff?.length) { L.push('', 'Differences from the baseline smoke pass:', ''); for (const d of smoke.diff) L.push(`- ${d}`) }
   }
-  L.push('', '## Known limits', '', '- Software GPU: no frame rate. WebGL warnings are listed but not flagged, except a failed texture upload, which is an error.', '- Snow particles, NPCs and idle animations are not seeded, so small differences in puffs and background skiers are noise.', '- Bots steer a run centre line with arrow keys. They find breakage and regressions, not whether something feels good.')
+  L.push('', '## Known limits', '', '- The virtual clock cannot measure frame rate. WebGL warnings are listed but not flagged, except a failed texture upload, which is an error.', '- Snow particles, NPCs and idle animations are not seeded, so small differences in puffs and background skiers are noise.', '- Bots steer a run centre line with arrow keys. They find breakage and regressions, not whether something feels good.')
   return L.join('\n') + '\n'
 }
 

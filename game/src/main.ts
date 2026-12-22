@@ -20,6 +20,7 @@ import { createSkierView, type SkierPose } from './render/rider/skierView'
 import { createLandingMarker } from './render/rider/landingMarker'
 import { createSlopeView } from './render/terrain/slopeView'
 import { SIGHT_LINE } from './render/scenery/forestView'
+import { stepWind } from './render/scenery/ridgeWind'
 import { PROGRESS_RENAMES } from './world/corrections'
 import { addSceneLights, createLighting, createSky, followSun } from './render/lighting'
 import { applyWeather, weatherGust, weatherPreset, type WeatherPreset } from './render/weather'
@@ -806,7 +807,9 @@ async function boot() {
       startApex(world, scenery)
       perf.phase('startApex')
       setTitleStatus(ui.titleScreen, 'Preparing shaders…', 0.95)
-      await warmShaders(renderer, scene, camera)
+      const shaders = warmShaders(renderer, scene, camera)
+      if (!touchDevice && !game.mobile) sound.prepare()
+      await shaders
       perf.phase('shaders')
       if (!skipTitle) showTitle()
     } catch (error) {
@@ -819,7 +822,7 @@ async function boot() {
   }
   startFrameLoop((dt, smoothedMs, rawMs) => {
     if (frameWatch.sample(rawMs, game.stageReady && !game.ride && !game.pause && ui.titleScreen.hidden && !overlaysOpen())) lightenForSlowFrames()
-    tick(dt, smoothedMs)
+    tick(dt, smoothedMs, rawMs)
     telemetry?.frame(rawMs, frameInput)
   })
 }
@@ -1326,7 +1329,7 @@ function handleActions() {
  * menu backdrop or play (the sim or a lift ride or a fade), the world around
  * the skier, and last everything drawn (views, camera, effects, HUD).
  */
-function tick(dt: number, frameMs: number) {
+function tick(dt: number, frameMs: number, rawMs: number) {
   const menuOpen = syncMenus()
   frameInput = null
   updateMusic(dt, menuOpen)
@@ -1355,6 +1358,7 @@ function tick(dt: number, frameMs: number) {
   const { steps, pose } = stepPlay(dt, input)
   stepWorld(dt)
   present(dt, frameMs, input, pose, steps)
+  perf.end(renderer, rawMs)
 }
 
 /** Gamepad menu navigation, queued actions, and what changes when a menu opens or closes. Returns whether a menu is open. */
@@ -1506,7 +1510,9 @@ function stepPlay(dt: number, input: ReturnType<typeof controls.read>): { steps:
       haptics.landing(game.skier.trick)
     }
     // Riding on toward the next feature holds the combo open, so a whole park line links.
-    const lineAhead = parked && game.skier.speed > 3 && Boolean(game.paceCue || approachAim(features, rails, game.skier.x, game.skier.z, -Math.sin(game.skier.heading), Math.cos(game.skier.heading), 60))
+    // After a 180 the rider faces away from the next feature. Follow the run-out.
+    const runoutSpeed = parked && game.skier.grounded && !game.skier.rail ? Math.hypot(game.skier.vx, game.skier.vz) : 0
+    const lineAhead = runoutSpeed > 3 && Boolean(game.paceCue || approachAim(features, rails, game.skier.x, game.skier.z, game.skier.vx / runoutSpeed, game.skier.vz / runoutSpeed, 60))
     tricks.update(dt, game.skier.grounded && !game.skier.rail, lineAhead)
     if (game.skier.mode === 'crashed' && !crashShown) {
       crashShown = true
@@ -1662,9 +1668,10 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   perf.begin()
   SIGHT_LINE.from.value.copy(camera.position)
   SIGHT_LINE.to.value.set(view.x, view.y + 1.1, view.z)
+  const gust = weatherGust(weatherLive, performance.now() * 0.001)
+  stepWind(dt, gust.windEast, gust.windSouth, gust.strength)
   game.stage.update(camera.position)
   perf.lap('update')
-  const gust = weatherGust(weatherLive, performance.now() * 0.001)
   soundSceneAge += dt
   if (soundSceneAge > 0.2 && game.stageReady) {
     if (soundSceneFor !== game.stage) {
@@ -1719,7 +1726,6 @@ function present(dt: number, frameMs: number, input: ReturnType<typeof controls.
   perf.begin()
   renderer.render(scene, camera)
   perf.lap('render')
-  perf.end(renderer, frameMs)
 }
 
 /** Ski imprints into the deformable snow field, and the patch that draws them. */

@@ -38,6 +38,8 @@
   position: absolute; left: 50%; bottom: calc(100% + 0.35rem); transform: translateX(-50%); white-space: nowrap;
   font: 650 0.7rem var(--font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
+/* Keep the moving thumb as the demonstration while the lesson supplies the text. */
+body:has(#help[data-hint="steer"][data-state="show"]) #touch .ghost-label { visibility: hidden; }
 @keyframes steer-ghost { 0%, 100% { transform: translateX(-1.5rem); } 50% { transform: translateX(1.5rem); } }
 #touch.learned .steer-ghost, #touch:has(.base.on) .steer-ghost, body.airborne #touch .steer-ghost, #touch.riding .steer-ghost { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { #touch .steer-ghost .dot { animation: none; } }
@@ -47,7 +49,8 @@
   position: absolute; display: grid; place-content: center; padding: 0;
   border: 1.5px solid rgba(255, 255, 255, 0.42); border-radius: 50%; pointer-events: auto; touch-action: none;
   font: 650 0.8rem var(--font); letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--text); background: rgba(8, 18, 28, 0.22);
+  color: var(--text); background: radial-gradient(circle at 50% 20%, rgba(33, 62, 84, 0.54), rgba(6, 24, 41, 0.74));
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,0.1), 0 3px 10px rgba(6,24,41,0.14);
   -webkit-user-select: none; user-select: none;
   transition: background 90ms, transform 90ms, opacity 160ms var(--ease);
 }
@@ -75,15 +78,18 @@ body:not(.airborne) #touch .grab:not(.on) { opacity: 0; pointer-events: none; }
 
 /* Session marker: in the top row beside Pause, out of the thumbs' way. Free ski only, not in the air. */
 #touch .marker {
-  position: absolute; top: var(--safe-t); right: calc(var(--safe-r) + 3.35rem);
-  width: 2.75rem; height: 2.75rem; border-radius: 50%; pointer-events: auto; touch-action: none; padding: 0;
+  position: absolute; top: var(--safe-t); right: calc(var(--safe-r) + var(--row-h, 44px) + 7px);
+  width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: 50%; pointer-events: auto; touch-action: none; padding: 0;
   border: 1.5px solid rgba(255, 255, 255, 0.4); color: #ffdc3a; font-size: 1.05rem;
   background: conic-gradient(rgba(255, 220, 58, 0.6) calc(var(--marker-hold, 0) * 1turn), rgba(8, 18, 28, 0.42) 0);
 }
 #touch .marker.on { border-color: #ffdc3a; }
 body.airborne #touch .marker:not(.on), #touch.riding .marker { opacity: 0; pointer-events: none; }
 /* The full screen has the music button and a worded Pause there, so the flag sits further in. */
-body:not(.hud-min) #touch .marker { right: calc(var(--safe-r) + 8.3rem); }
+body:not(.hud-min) #touch .marker {
+  /* Music keeps its 44 px minimum even when the root type is scaled down. */
+  right: calc(var(--safe-r) + max(44px, 2.75rem) + 6.5rem + 7px);
+}
 
 /* On a lift the big Jump button is Skip, so the ride bar's own Skip is not needed under a thumb. */
 body.touch:not(.pad-navigation) #btn-skip { display: none; }

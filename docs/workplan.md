@@ -1,5 +1,7 @@
 # Workplan: refine, polish, add content
 
+For the 0.9.86 winter branch, use the [desktop checklist](desktop-checklist.md) for current priorities and verification. The milestone lists below preserve earlier planning decisions.
+
 Written 2026-11-23 at v0.8.7; refreshed 2026-11-24 at v0.9.0 for Stu and for any agent picking up work. `docs/roadmap.md` says where SkiScrapex is going (phases to 1.0). This file says how to get there: the next milestones in order, the work in each, how to tell when an item is done, and how to work without a GPU or without Stu in the loop. Open items link to GitHub issues; when an item gets an issue, link it here.
 
 ### Overnight ship log (0.8.13 → 0.9.0)

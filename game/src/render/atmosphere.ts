@@ -85,6 +85,8 @@ export function setCloudShadows(on: boolean): void {
 
 /** Drift the cloud shadows with the wind (m/s east and south, scaled up: clouds move faster than the snow). */
 export function driftClouds(dt: number, windEast: number, windSouth: number): void {
+  ATMOSPHERE.wind[0] = windEast
+  ATMOSPHERE.wind[1] = windSouth
   ATMOSPHERE.clouds[2] -= dt * (4 + windEast * 6)
   ATMOSPHERE.clouds[3] -= dt * (2 + windSouth * 6)
 }

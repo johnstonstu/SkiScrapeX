@@ -13,6 +13,7 @@ export function aboutHtml(): string {
   const list = (items: string[]) => `<ul class="about-list">${items.map((item) => `<li>${item}</li>`).join('')}</ul>`
   return (
     '<div class="about">' +
+    group('Playtest', list([link('./playtest.html', 'Check controls, save Apex offline or give feedback')])) +
     group(
       'The mountain',
       list([

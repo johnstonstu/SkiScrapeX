@@ -1,4 +1,5 @@
 import { createSummitFlags } from '../render/scenery/summitFlags'
+import { createSpindrift } from '../render/scenery/ridgeWind'
 import { createBoosterView } from '../render/scenery/boosterView'
 import { buildGlide } from '../world/glide'
 import { buildSkipLanes, glideWithLanes } from '../world/skipLanes'
@@ -40,6 +41,7 @@ import { trialZone } from '../render/scenery/treeCards'
 import { createLiftView } from '../render/scenery/liftView'
 import { createBuildingView } from '../render/scenery/buildingView'
 import { createVillageView } from '../render/scenery/villageView'
+import { guestLanes } from '../world/villageGuests'
 import { createRoadView } from '../render/scenery/roadView'
 import { createSignView, type PlaceLabel } from '../render/scenery/signView'
 import { createParkView } from '../render/scenery/parkView'
@@ -175,7 +177,8 @@ export function buildApexStage(
   scene.add(buildingView.object)
   options.phase?.('apex: terrain, forest, lifts, buildings')
 
-  const villageView = createVillageView(village, grid.heightAt, { detail: quality.villageDetail })
+  const lanes = guestLanes(village, buildings, props, resort.lifts, grid.heightAt)
+  const villageView = createVillageView(village, grid.heightAt, { detail: quality.villageDetail, lanes })
   scene.add(villageView.object)
   options.phase?.('apex: village')
   const solid: Building[] = [...buildings]
@@ -222,6 +225,8 @@ export function buildApexStage(
   scene.add(signs.object)
   scene.add(createBoundaryView(resort.boundary, grid.heightAt, resort.roads).object)
   const summitFlags = createSummitFlags(resort.lifts, grid.heightAt)
+  const spindrift = createSpindrift(grid, surface, quality.level === 'low')
+  scene.add(spindrift.mesh)
   scene.add(summitFlags.object)
   // Flat stretches of the runs carry the skier (no skating), with booster zones on the long traverses.
   const glide = buildGlide(resort.runs, grid.heightAt)
@@ -368,15 +373,16 @@ export function buildApexStage(
       mogulView.update(camera)
       landmarks.update(camera)
       forestView.update(camera)
+      spindrift.update(camera)
       buildingView.update(camera)
       villageView.update(camera)
       signs.update(camera)
       parkView?.update(camera)
       lifts.clearView(camera)
-      // The 3 m summit board is a speck past a few hundred metres but five draws everywhere (the base included).
+      // The 3 m summit board is a speck past a few hundred metres.
       if (summitBoard && summitBoardView) summitBoardView.object.visible = Math.hypot(camera.x - summitBoard.x, camera.z - summitBoard.z) < SUMMIT_BOARD_DRAWN
       const now = performance.now()
-      summitFlags.update(Math.min(0.1, (now - lastFlagTime) / 1000))
+      summitFlags.update(Math.min(0.1, (now - lastFlagTime) / 1000), camera)
       boosterView.update(now / 1000)
       liftLaneView.update(now / 1000)
       lastFlagTime = now

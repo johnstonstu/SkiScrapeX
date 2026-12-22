@@ -11,6 +11,21 @@ const at = new Vector3(0, 0, 0)
 const moving = new Vector3(0, 0, 12)
 
 describe('snow spray', () => {
+  it('broadens a burst and shortens its streaks as it slows without emitting more flakes', () => {
+    const spray = new SnowSpray({ maxParticles: 32 })
+    spray.update(0.05, [{ position: at, velocity: moving, skid: 0, carving: 1, grounded: true }])
+    const sprites = spray.object.geometry.getAttribute('aSprite')
+    const count = spray.alive
+    expect(count).toBeGreaterThan(0)
+    const width = sprites.getX(0)
+    const stretch = sprites.getY(0)
+    spray.update(0.05, [])
+    expect(spray.alive).toBe(count)
+    expect(sprites.getX(0)).toBeGreaterThan(width)
+    expect(sprites.getY(0)).toBeLessThan(stretch)
+    spray.dispose()
+  })
+
   it('draws one instance per live flake and never more than the pool', () => {
     const spray = new SnowSpray({ maxParticles: 64 })
     for (let i = 0; i < 60; i += 1) {

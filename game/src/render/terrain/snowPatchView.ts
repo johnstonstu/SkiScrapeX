@@ -11,6 +11,31 @@ export interface SnowPatchOptions {
   spacing: number
 }
 
+/** Keep every quad that could meet the shader's circle. Its centre can move
+ * by one grid interval in either axis before the snapped origin changes. */
+export function snowPatchGeometry(radius: number, spacing: number) {
+  const cells = Math.ceil(2 * radius / spacing)
+  const side = cells + 1
+  const positions = new Float32Array(side * side * 3)
+  const indices: number[] = []
+  const gap = (p: number) => Math.max(0, radius - p - spacing, p - radius - spacing)
+  for (let row = 0; row <= cells; row++) {
+    const z = row * spacing
+    const dz = gap(z)
+    for (let col = 0; col <= cells; col++) {
+      const x = col * spacing, a = row * side + col
+      positions[3 * a] = x
+      positions[3 * a + 2] = z
+      if (col === cells || row === cells || gap(x) ** 2 + dz ** 2 > radius ** 2) continue
+      indices.push(a, a + side, a + 1, a + side, a + side + 1, a + 1)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setIndex(indices)
+  return geometry
+}
+
 /**
  * Deformable snow drawn as real geometry: a fine grid that follows the player,
  * shaded by the terrain's own snow material (shared uniforms, so sun, fog,
@@ -57,12 +82,7 @@ export function createSnowPatchView(grid: TerrainGrid, deform: SnowDeform, terra
   }
   encodeRows(0, n - 1)
 
-  const cells = Math.ceil((radius * 2) / spacing)
-  const geometry = new THREE.PlaneGeometry(cells * spacing, cells * spacing, cells, cells)
-  geometry.rotateX(-Math.PI / 2)
-  geometry.translate((cells * spacing) / 2, 0, (cells * spacing) / 2)
-  geometry.deleteAttribute('uv')
-  geometry.deleteAttribute('normal')
+  const geometry = snowPatchGeometry(radius, spacing)
 
   const patchUniforms = {
     uHeights: { value: heightTexture },

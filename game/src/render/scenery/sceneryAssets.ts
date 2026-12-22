@@ -17,6 +17,36 @@ export interface SceneryAssets {
   buildings: AssetSet | null
 }
 
+/** Blender's lodge panes are flat-shaded boxes, each with its own 24 vertices.
+ * Bake a stable room colour once so lit rooms stay put when the camera moves. */
+export function lodgeGlass(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial) {
+  const pos = geometry.getAttribute('position')
+  if (!pos.count || pos.count % 24 !== 0) return
+  const colors = new Float32Array(pos.count * 3)
+  const point = new THREE.Vector3()
+  const bounds = new THREE.Box3()
+  const color = new THREE.Color()
+  for (let start = 0; start < pos.count; start += 24) {
+    bounds.makeEmpty()
+    for (let i = start; i < start + 24; i++) bounds.expandByPoint(point.fromBufferAttribute(pos, i))
+    const height = bounds.max.y - bounds.min.y
+    if (height < 0.1 || height > 3 || bounds.max.x - bounds.min.x > 3 || bounds.max.z - bounds.min.z > 3) return
+    const lit = Math.sin(bounds.min.x * 23 + bounds.min.z * 17 + bounds.min.y * 3) > 0.5
+    for (let i = start; i < start + 24; i++) {
+      const top = pos.getY(i) > bounds.min.y + height * 0.5
+      color.setHex(lit ? (top ? 0xffcb85 : 0xb75b26) : (top ? 0x607f99 : 0x1d2c3e)).toArray(colors, i * 3)
+    }
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  material.vertexColors = true
+  material.color.setHex(0xffffff)
+  material.roughness = 0.43
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.42;')
+  }
+}
+
 async function loadSet(file: string): Promise<AssetSet | null> {
   const url = `${import.meta.env.BASE_URL}models/scenery/${file}`
   try {
@@ -27,6 +57,10 @@ async function loadSet(file: string): Promise<AssetSet | null> {
     // read the same grey as the wall round it. Dull and dark, it reads as a window.
     gltf.scene.traverse((object) => {
       const material = (object as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (file === 'buildings.glb' && material?.name === 'glass.001') {
+        lodgeGlass((object as THREE.Mesh).geometry, material)
+      }
+      if (file === 'buildings.glb' && material?.name === 'glass_warm') material.emissiveIntensity = 0.48
       if (material?.name !== 'window') return
       material.color.set(0x141c24)
       material.metalness = 0

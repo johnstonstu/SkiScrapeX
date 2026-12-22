@@ -101,11 +101,13 @@ describe('playtest compare', () => {
     expect(diffSmoke({ park: { x: 1, mode: 'still' } }, { park: { x: 1, mode: 'crashed' } })).toEqual(['park: {"mode":"still"} -> {"mode":"crashed"}'])
     const md = markdown({
       verdict: 'OK: no errors and no regressions against the baseline',
-      meta: { label: 'test', baseline: { label: 'live' }, date: 'now', renderer: 'SwiftShader', width: 640, height: 360, quality: 'low', fps: 15 },
+      meta: { label: 'test', baseline: { label: 'live' }, date: 'now', renderer: 'SwiftShader', width: 640, height: 360, quality: 'low', fps: 15, matchedStart: true, tail: 4 },
       scenarios: [{ name: 'kristis', about: 'moguls', metrics: { ...metrics, stuck_at: [], end_mode: 'carving' }, baseline: { metrics }, console: quiet, flags: [], files: { sheet: 'kristis/sheet.jpg' } }],
       smoke: { ok: true },
     })
     expect(md).toContain('# Playtest report: test vs live')
     expect(md).toContain('kristis/sheet.jpg')
+    expect(md).toContain('after shader preparation')
+    expect(md).toContain('4 extra seconds')
   })
 })

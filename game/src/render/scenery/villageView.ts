@@ -1,8 +1,12 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Village } from '../../world/village'
+import type { GuestLane } from '../../world/villageGuests'
+import { createGuestView } from './guestView'
+import { createFootprints } from './footprints'
 import { mergeStatic } from '../mergeStatic'
 import { billyGoatHut } from './summitHut'
+import { dressPatio, patioMotion, patioSigns, type PatioSign } from './patio'
 
 type HeightAt = (x: number, z: number) => number
 export type VillageDetail = 'full' | 'mid' | 'lite'
@@ -10,13 +14,13 @@ export type VillageDetail = 'full' | 'mid' | 'lite'
 /**
  * Parked cars (instanced: painted shell plus unpainted glass, tyres and a
  * snow cap), decks with posts and railings, patio tables, and the Billy Goat
- * Hut on the summit. Low = hut only; Medium thins cars and skips patio /
+ * Hut on the summit. Low keeps public patios and the hut; Medium thins cars and skips
  * prop shadows; High keeps full fidelity. Props distance-cull past ~420 m.
  */
 export function createVillageView(
   village: Village,
   heightAt: HeightAt,
-  options: { detail?: VillageDetail } = {},
+  options: { detail?: VillageDetail; lanes?: GuestLane[] } = {},
 ) {
   const group = new THREE.Group()
   group.name = 'village'
@@ -29,10 +33,14 @@ export function createVillageView(
   const showProps = detail !== 'lite'
   const full = detail === 'full'
   const castPropShadows = full
+  const guests = options.lanes?.length ? keep(createGuestView(options.lanes, heightAt, !showProps)) : null
+  if (guests) group.add(guests.mesh)
+  const prints = options.lanes?.some(l => !l.queue) ? keep(createFootprints(options.lanes, heightAt, !showProps)) : null
+  if (prints) group.add(prints.mesh)
 
-  let propCx = village.hut?.x ?? 0
-  let propCz = village.hut?.z ?? 0
-  let propCount = village.hut ? 1 : 0
+  let propCx = 0
+  let propCz = 0
+  let propCount = 0
   const noteProp = (x: number, z: number) => {
     propCx += x
     propCz += z
@@ -73,9 +81,9 @@ export function createVillageView(
 
   // ---- Decks and patios ----
   const deckParts: THREE.BufferGeometry[] = []
-  const tables: THREE.Matrix4[] = []
+  const signs: PatioSign[] = []
   for (const deck of village.decks) {
-    if (!showProps) continue
+    if (!showProps && !deck.patio) continue
     const [a, b, , d] = deck.corners
     const ux = b[0] - a[0], uz = b[1] - a[1]
     const length = Math.hypot(ux, uz)
@@ -112,29 +120,41 @@ export function createVillageView(
     box(length, 0.12, 0.1, 0, floor + 1.08, depth / 2 - 0.05, snow)
     for (const side of [-1, 1]) box(0.08, 0.08, depth, side * (length / 2 - 0.05), floor + 1.0, 0, wood)
     // Dense balusters only on High — Medium keeps the rail line without the spindles.
-    if (full) {
+    if (full || deck.patio) {
       for (let s = -length / 2; s <= length / 2 + 1e-6; s += 0.5) box(0.04, 1.0, 0.04, s, floor + 0.5, depth / 2 - 0.05, post)
     }
-    if (full && deck.patio) {
-      for (let s = -length / 2 + 1.5; s < length / 2 - 1; s += 3) {
-        const m = new THREE.Matrix4().makeTranslation(s, floor + 0.09, 0).premultiply(toWorld)
-        tables.push(m)
+    if (deck.patio) {
+      // Small drifts around the outer supports. Sample the ground independently
+      // of the level deck so they stay planted on the slope at the inn.
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const x = side * (length / 2 - 0.26 - i * 0.88)
+          const z = depth / 2 + (i === 1 ? 0.15 : 0)
+          const p = new THREE.Vector3(x, 0, z).applyMatrix4(toWorld)
+          const bank = new THREE.SphereGeometry(1, 8, 4)
+          bank.scale(1.04, 0.57 - i * 0.11, 0.68 - i * 0.07)
+          bank.translate(x, heightAt(p.x, p.z) - 0.09, z)
+          deckParts.push(colourise(bank, snow).applyMatrix4(toWorld))
+        }
       }
+      const frame = toWorld.clone().multiply(new THREE.Matrix4().makeTranslation(0, floor + 0.21, 0))
+      dressPatio(deckParts, frame, length, detail === 'lite', deck.venue ?? '', signs)
     }
   }
+  let patioTime: { value: number } | undefined
   if (deckParts.length) {
+    const deckMaterial = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))
+    patioTime = patioMotion(deckParts, deckMaterial)
     const merged = keep(mergeGeometries(deckParts)!)
     for (const g of deckParts) g.dispose()
-    const mesh = new THREE.Mesh(merged, keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })))
+    const mesh = new THREE.Mesh(merged, deckMaterial)
     mesh.castShadow = mesh.receiveShadow = castPropShadows
     props.add(mesh)
   }
-  if (tables.length) {
-    const patio = keep(patioSet())
-    const mesh = new THREE.InstancedMesh(patio, keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })), tables.length)
-    tables.forEach((m, i) => mesh.setMatrixAt(i, m))
-    mesh.castShadow = castPropShadows
-    props.add(mesh)
+  const boards = patioSigns(signs)
+  if (boards) {
+    props.add(boards.mesh)
+    keep(boards)
   }
 
   // ---- Billy Goat Hut ----
@@ -156,15 +176,19 @@ export function createVillageView(
   const centreX = propCount ? propCx / propCount : 0
   const centreZ = propCount ? propCz / propCount : 0
   // Hide cars/decks when the camera is far from the village cluster.
-  const CULL = 420
+  const CULL = detail === 'lite' ? 225 : 420
 
   return {
     object: group,
     update(camera: { x: number; z: number }) {
+      const now = performance.now() / 1000
+      guests?.update(camera, now)
+      prints?.update(camera, now)
       if (!props.children.length) return
       const dx = camera.x - centreX
       const dz = camera.z - centreZ
       props.visible = dx * dx + dz * dz < CULL * CULL
+      if (props.visible && patioTime) patioTime.value = now
     },
     dispose() {
       for (const d of disposables) d.dispose()
@@ -209,21 +233,5 @@ export function carParts(length: number, width: number, height: number, cabin: n
     add(plain, new THREE.BoxGeometry(0.3, 0.12, 0.05).translate(sx * (width / 2 - 0.25), ride + bodyH * 0.7, -length / 2 - 0.01), new THREE.Color('#9b1c1c'))
   }
   return { painted: mergeGeometries(painted)!, plain: mergeGeometries(plain)! }
-}
-
-/** Table with a closed umbrella and two benches, for patios. */
-function patioSet() {
-  const parts: THREE.BufferGeometry[] = []
-  const wood = new THREE.Color('#7a5236'), pole = new THREE.Color('#d9d4c8'), canvas = new THREE.Color('#a32a2a'), snow = new THREE.Color('#eef3f7')
-  parts.push(colourise(new THREE.BoxGeometry(1.6, 0.06, 0.8).translate(0, 0.74, 0), wood))
-  parts.push(colourise(new THREE.BoxGeometry(1.6, 0.04, 0.78).translate(0, 0.8, 0), snow))
-  for (const s of [-1, 1]) {
-    parts.push(colourise(new THREE.BoxGeometry(1.6, 0.05, 0.3).translate(0, 0.44, s * 0.62), wood))
-    parts.push(colourise(new THREE.BoxGeometry(0.06, 0.74, 0.7).translate(s * 0.7, 0.37, 0), wood))
-  }
-  parts.push(colourise(new THREE.CylinderGeometry(0.025, 0.025, 2.3, 6).translate(0, 1.15, 0), pole))
-  parts.push(colourise(new THREE.ConeGeometry(0.16, 1.1, 8).rotateX(Math.PI).translate(0, 1.95, 0), canvas))
-  parts.push(colourise(new THREE.SphereGeometry(0.1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 2.48, 0), snow))
-  return mergeGeometries(parts)!
 }
 

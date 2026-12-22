@@ -138,13 +138,17 @@ export function createLiftLaneView(lanes: readonly SkipLane[], heightAt: (x: num
     const edge = new THREE.MeshStandardMaterial({ color: BLUE, roughness: 0.6 })
     const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.7, emissive: 0x0b3a66, emissiveIntensity: 0.25 })
     const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.7, emissive: 0x0b3a66, emissiveIntensity: 0.2 })
-    const faces = (face: THREE.Material) => [edge, edge, edge, edge, face, face]
     const box = new THREE.BoxGeometry(1, 1, 0.08)
-    const banners = new THREE.InstancedMesh(box, faces(bannerMat), gates.length)
+    // BoxGeometry orders the four rim faces before the two printed faces.
+    // Each contiguous material can be submitted once across all instances.
+    box.clearGroups()
+    box.addGroup(0, 24, 0)
+    box.addGroup(24, 12, 1)
+    const banners = new THREE.InstancedMesh(box, [edge, bannerMat], gates.length)
     banners.name = 'lift-lane-banners'
     gates.forEach((g, i) => banners.setMatrixAt(i, m.compose(g.at, q.setFromAxisAngle(up, g.yaw), new THREE.Vector3(g.width, BANNER, 1))))
     banners.instanceMatrix.needsUpdate = true
-    const boards = new THREE.InstancedMesh(box, faces(signMat), signs.length)
+    const boards = new THREE.InstancedMesh(box, [edge, signMat], signs.length)
     boards.name = 'lift-lane-signs'
     signs.forEach((s, i) => boards.setMatrixAt(i, m.compose(s.at, q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(SIGN_W, SIGN_H, 1))))
     boards.instanceMatrix.needsUpdate = true

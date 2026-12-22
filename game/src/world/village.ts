@@ -20,6 +20,7 @@ export interface ParkedCar {
 }
 
 export interface Deck {
+  venue?: string
   /** Outer wall corners of the deck, counter-clockwise, and the floor height. */
   corners: Point2[]
   floor: number
@@ -263,11 +264,23 @@ export function deckFor(building: Building, grid: TerrainGrid): Deck | null {
   const a: Point2 = [x0 + ux * start, z0 + uz * start]
   const b: Point2 = [a[0] + ux * keep, a[1] + uz * keep]
   const depth = 3
-  // Floor level with the ground floor: the building base plus a step.
+  // The building base follows the lowest corner of the entire footprint.
+  // Sample both edges so a hillside terrace clears the snow along its length.
+  const patio = PATIO.test(building.name ?? '')
+  let floor = building.base + 0.6
+  if (patio) {
+    const steps = Math.ceil(keep / 2)
+    for (let i = 0; i <= steps; i++) for (const offset of [0, depth]) {
+      const s = i * keep / steps
+      const ground = grid.heightAt(a[0] + ux * s + ox * offset, a[1] + uz * s + oz * offset)
+      if (Number.isFinite(ground)) floor = Math.max(floor, ground)
+    }
+  }
   return {
     corners: [a, b, [b[0] + ox * depth, b[1] + oz * depth], [a[0] + ox * depth, a[1] + oz * depth]],
-    floor: building.base + 0.6,
-    patio: PATIO.test(building.name ?? ''),
+    floor,
+    patio,
+    venue: patio ? building.name ?? undefined : undefined,
   }
 }
 

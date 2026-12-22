@@ -507,7 +507,12 @@ void main() {
   float driftPhase = dot(vWorld.xz, wind) * 1.75 + puff * 5.0 + field * 9.0;
   float drift = powder * snowMask * (1.0 - canopyShade) * (1.0 - broken) * mix(0.55, 1.45, loose);
   drift *= (1.0 - smoothstep(0.6, 2.2, fwidth(driftPhase))) * smoothstep(0.25, 0.75, field);
-  Np -= vec3(wind.x, 0.0, wind.y) * (0.095 * cos(driftPhase) * drift);
+  // Broad windward face and a shorter, shaded lee. The harmonic uses a
+  // double-angle identity and fades before the shorter ripples alias.
+  float driftFace = cos(driftPhase);
+  float lee = (2.0 * driftFace * driftFace - 1.0) * (1.0 - smoothstep(0.3, 1.1, fwidth(driftPhase)));
+  Np -= vec3(wind.x, 0.0, wind.y) * ((0.115 * driftFace + 0.042 * lee) * drift);
+  albedo *= mix(vec3(1.0), vec3(0.905, 0.945, 0.985), drift * smoothstep(0.1, 1.0, driftFace));
   // Sastrugi on the crust: wind-carved ridges that run with the wind and wander along their length.
   vec2 windPerp = vec2(-wind.y, wind.x);
   float sasPhase = dot(vWorld.xz, windPerp) * 1.4 + valueNoise(vec2(dot(vWorld.xz, windPerp) * 0.3, dot(vWorld.xz, wind) * 0.06)) * 7.0;
@@ -570,7 +575,8 @@ void main() {
   float hemi = clamp(Np.y * 0.5 + 0.5, 0.0, 1.0);
   vec3 ambient = mix(uGroundColor, uSkyColor, hemi);
   // Shade goes cool, but less than under ACES: Neutral tone mapping keeps the blue.
-  vec3 shadeTint = mix(vec3(0.8, 0.87, 0.98), vec3(1.0), diff);
+  // Blue skylight in the troughs, warmer direct light across sun-facing rolls.
+  vec3 shadeTint = mix(vec3(0.73, 0.835, 0.99), vec3(1.055, 1.018, 0.98), smoothstep(0.0, 0.88, diff));
   shadeTint = mix(shadeTint, vec3(1.0), rockMix);
 
   float shininess = mix(32.0, 10.0, powder);
@@ -586,20 +592,58 @@ void main() {
   vec3 sheen = uSkyColor * fres * 0.16 * snowMask * (1.0 - ice * 0.3);
 
   float sparkle = 0.0;
-  if (uSparkle > 0.001) {
-    float scale = mix(26.0, 11.0, powder);
-    vec2 cell = floor(vWorld.xz * scale);
-    float gate = step(0.86, hash12(cell));
-    vec3 micro = normalize(vec3(hash12(cell + 3.1) - 0.5, 1.45, hash12(cell + 8.7) - 0.5));
-    float glint = pow(clamp(dot(micro, H), 0.0, 1.0), mix(42.0, 96.0, ice));
-    float distFade = smoothstep(48.0, 12.0, dist);
-    sparkle = glint * gate * uSparkle * distFade * snowMask * (1.0 - tree * 0.88) * (1.0 - powder * 0.35);
+  // Fixed metre-scale coordinates keep crystals anchored across surface transitions.
+  vec2 lattice = ROT_A * vWorld.xz * 8.0;
+  vec2 footprint = fwidth(lattice);
+  float pixel = max(footprint.x, footprint.y);
+  float resolved = (1.0 - smoothstep(0.32, 0.95, pixel)) * (1.0 - smoothstep(14.0, 38.0, dist));
+  if (uSparkle > 0.001 && resolved > 0.0 && ndl > 0.0) {
+    vec2 cell = floor(lattice);
+    vec2 tilt = vec2(hash12(cell + 3.1), hash12(cell + 8.7)) - 0.5;
+    vec3 micro = normalize(Np + vec3(tilt.x, 0.0, tilt.y) * 1.35);
+    float facet = pow(clamp(dot(micro, H), 0.0, 1.0), mix(64.0, 110.0, ice));
+    float seed = hash12(cell);
+    vec2 centre = 0.25 + 0.5 * fract(vec2(seed * 13.0, seed * 37.0));
+    float radius = 0.105 + min(pixel * 0.46, 0.145);
+    float point = 1.0 - smoothstep(0.0, radius, distance(fract(lattice), centre));
+    float sunlit = smoothstep(0.0, 0.35, ndl) * sunShadow * (1.0 - canopyShade);
+    sparkle = 3.6 * uSparkle * facet * point * resolved * sunlit * snowMask
+      * step(0.52, seed) * (1.0 - tree * 0.88) * (1.0 - broken * 0.65);
   }
 
-  vec3 color = albedo * shadeTint * (ambient * 0.58 + uSunColor * diff * 1.12);
+  // Cool light under trees, a warm shoulder where the low sun grazes a roll.
+  // Reuse the canopy and normal samples, including when shadow maps are off.
+  float shelter = canopyShade * snowMask;
+  ambient *= mix(vec3(1.0), vec3(0.73, 0.83, 0.96), shelter);
+  // Under a grey sky the broad side light defines banks and the backs of
+  // rollers. Use the terrain normal so individual cord ridges stay quiet.
+  float overcast = 1.0 - smoothstep(0.025, 0.22, uSunColor.r - uSunColor.b);
+  float relief = dot(N.xz, vec2(-0.84, 0.54));
+  float fill = overcast * snowMask * (1.0 - 0.75 * shelter);
+  ambient *= 1.0 + fill * (vec3(0.31, 0.25, 0.18) * relief + vec3(0.035, 0.05, 0.07));
+  // Keep soft track walls legible once the direct highlight fades.
+  albedo *= 1.0 + fill * (0.052 * berm - 0.075 * trench + 0.032 * wave * cordMask);
+  float grazing = (1.0 - abs(ndl)) * diff * sunShadow * snowMask;
+  vec3 color = albedo * shadeTint * (ambient * 0.56 + uSunColor * diff * 1.1);
+  color += vec3(0.084, 0.054, 0.023) * grazing * (1.0 - shelter);
   color += uSunColor * (spec + sparkle) * sunShadow;
   color += sheen;
   color += uSunColor * powder * diff * 0.05;
+
+  // As individual conifers thin out, resolve the measured crown cover as a
+  // continuous stand. Use the snow's existing noise bands, filtering out
+  // individual crowns at range. Open ground and groomed runs stay clear.
+  float forestFade = smoothstep(240.0, 1050.0, camDist);
+  float crowns = (canopy - 0.5) * (1.0 - smoothstep(900.0, 2800.0, camDist));
+  float stand = (field - 0.5) * 0.42 + patchJitter * 0.65;
+  // Jitter only intermediate cover so an opening cannot grow trees.
+  float edge = canopyShade * (1.0 - canopyShade);
+  float closure = canopyShade + edge * (stand + crowns) * 1.65;
+  float cover = smoothstep(0.19, 0.79, closure) * forestFade * snowMask;
+  vec3 needles = mix(vec3(0.034, 0.081, 0.104), vec3(0.13, 0.24, 0.24), diff);
+  float snowLoad = clamp(0.16 + 0.55 * crowns + 0.45 * stand, 0.02, 0.49);
+  vec3 boughs = mix(needles, color, snowLoad);
+  color = mix(color, boughs, cover * 0.91);
 
   color = atmosphere(color, vWorld, uFogColor, uFogDensity);
 

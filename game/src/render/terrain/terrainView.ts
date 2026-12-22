@@ -77,10 +77,9 @@ export function createTerrainView(
     lod.strides(x, z, nextStrides)
     if (!force && nextStrides.every((v, i) => v === strides[i])) return
     strides.set(nextStrides)
-    const count = lod.fill(strides, indices)
-    index.clearUpdateRanges()
-    index.addUpdateRange(0, count)
-    index.needsUpdate = true
+    // Preserve pending spans if the view moves twice before a render.
+    const count = lod.stream(strides, indices, (start, length) => index.addUpdateRange(start, length))
+    if (index.updateRanges.length) index.needsUpdate = true
     geometry.setDrawRange(0, count)
   }
   // Until the first update, draw everything near the middle of the crop.

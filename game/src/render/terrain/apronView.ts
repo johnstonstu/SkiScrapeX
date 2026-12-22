@@ -29,21 +29,23 @@ export function createApronView(apron: Apron, lighting: Lighting) {
   geometry.computeVertexNormals()
 
   // Forest shade baked from the same cover function that plants the apron trees.
-  const size = 256
   const minX = xs[0]
   const minZ = zs[0]
   const spanX = xs[xs.length - 1] - minX
   const spanZ = zs[zs.length - 1] - minZ
-  const cover = new Uint8Array(size * size)
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const x = minX + ((c + 0.5) / size) * spanX
-      const z = minZ + ((r + 0.5) / size) * spanZ
+  // Preserve the 60 m horizon canopy grid's detail, including narrow openings.
+  const cols = Math.max(256, Math.ceil(spanX / 60))
+  const rows = Math.max(256, Math.ceil(spanZ / 60))
+  const cover = new Uint8Array(cols * rows)
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = minX + ((c + 0.5) / cols) * spanX
+      const z = minZ + ((r + 0.5) / rows) * spanZ
       const h = apron.heightAt(x, z)
-      cover[r * size + c] = Math.round(Math.min(1, apron.coverAt(x, z, h) * 1.3) * 255)
+      cover[r * cols + c] = Math.round(Math.min(1, apron.coverAt(x, z, h) * 1.3) * 255)
     }
   }
-  const coverTexture = new THREE.DataTexture(cover, size, size, THREE.RedFormat, THREE.UnsignedByteType)
+  const coverTexture = new THREE.DataTexture(cover, cols, rows, THREE.RedFormat, THREE.UnsignedByteType)
   coverTexture.colorSpace = THREE.NoColorSpace
   coverTexture.magFilter = THREE.LinearFilter
   coverTexture.minFilter = THREE.LinearFilter

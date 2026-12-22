@@ -18,6 +18,7 @@ const PATTERNED = new Set<number>([KIND.stone, KIND.logs])
 
 /** Indexed triangle soup with the wall-shader attributes. */
 export class Shell {
+  readonly vents: V3[] = []
   positions: number[] = []
   normals: number[] = []
   colors: number[] = []

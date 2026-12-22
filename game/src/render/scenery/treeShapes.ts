@@ -23,9 +23,9 @@ export function compactTreeShapes(): THREE.BufferGeometry[] {
 /** One distant stand-in for every species: stacked cones (`tiers` of them, 3 by default). */
 export function distantTree(tiers = 3, trunk = false): THREE.BufferGeometry {
   const b = new Builder()
-  // Greyer-green needles + brighter snow so aerial forest reads frosted, not dark.
-  const needles = new THREE.Color('#3d6a5c')
-  const snow = new THREE.Color('#c5d8de')
+  // A pale tip and a shaded skirt keep the same light direction as the near boughs.
+  const needles = new THREE.Color('#41695f')
+  const snow = new THREE.Color('#dae9f1')
   if (trunk) b.trunk(0.016, 0.008, 0, 0.26, BARK, 4)
   for (let tier = 0; tier < tiers; tier++) {
     const t = tier / tiers
@@ -35,7 +35,8 @@ export function distantTree(tiers = 3, trunk = false): THREE.BufferGeometry {
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2 + tier * 2.4
       const s = Math.PI / 4
-      b.tri(b.p(0, 0, top), b.p(a + s, r, y), b.p(a - s, r, y), needles, snow, snow)
+      const skirt = (angle: number) => b.p(angle, r, y + r * 0.12 * Math.sin(3 * angle))
+      b.tri(b.p(0, 0, top), skirt(a + s), skirt(a - s), snow, needles, FROST)
     }
   }
   return b.build()
@@ -46,9 +47,14 @@ const TIPS = new THREE.Color('#487260')
 const BARK = new THREE.Color('#58483d')
 const PINE_BARK = new THREE.Color('#7a5a44')
 const SNAG_BARK = new THREE.Color('#9a958c')
-const SNOW = new THREE.Color('#d4e2ec')
-const RIME = new THREE.Color('#eef3f7')
+const SNOW = new THREE.Color('#dcecf9')
+const RIME = new THREE.Color('#fffaf1')
 const FROST = new THREE.Color('#879e9d')
+const SNOW_SHADE = new THREE.Color('#94b6d5')
+const ICE_EDGE = new THREE.Color('#c6dded')
+const INNER_NEEDLES = new THREE.Color('#264746')
+const FROZEN_TIPS = new THREE.Color('#719394')
+const UNDER_SNOW = new THREE.Color('#7697ae')
 
 function compactConifer(base: number, width: number, tiers: number, snowiness: number): THREE.BufferGeometry {
   const b = new Builder()
@@ -58,7 +64,7 @@ function compactConifer(base: number, width: number, tiers: number, snowiness: n
     const y = base + blend * (0.93 - base)
     const radius = width * (1 - blend * 0.88)
     const top = Math.min(1, y + (1 - base) / tiers + 0.12)
-    b.whorl(y, radius, 3, top, tier * 1.87, snowiness)
+    b.whorl(y, radius, 5, top, tier * 1.87, snowiness, undefined, true)
   }
   return b.build()
 }
@@ -66,6 +72,7 @@ function compactConifer(base: number, width: number, tiers: number, snowiness: n
 class Builder {
   vertices: number[] = []
   colors: number[] = []
+  rounded = new Map<number, THREE.Vector3>()
   p(angle: number, radius: number, y: number, ox = 0, oz = 0) {
     return new THREE.Vector3(Math.cos(angle) * radius + ox, y, Math.sin(angle) * radius + oz)
   }
@@ -85,24 +92,62 @@ class Builder {
     }
   }
   /** A whorl of drooping, snow-topped branches. `snowiness` 0..1. */
-  whorl(y: number, radius: number, branches: number, crownY: number, twist: number, snowiness: number, only?: (a: number) => boolean) {
-    const crown = this.p(0, 0, crownY)
+  whorl(y: number, radius: number, branches: number, crownY: number, twist: number, snowiness: number, only?: (a: number) => boolean, compact = false) {
+    // A slightly wandering leader breaks the straight stack of cones. Keep
+    // one centre shared by all lobes, including the snowy side of each seam.
+    const crown = this.p(twist + 0.8, radius * 0.075, crownY)
     for (let i = 0; i < branches; i++) {
       const a = (i * Math.PI * 2) / branches + twist
       if (only && !only(a)) continue
       const spread = Math.PI / branches
       const length = radius * (0.93 + 0.12 * Math.sin(2.7 * i + twist * 3))
-      const tip = this.p(a, length, y - length * 0.22)
-      const load = 0.5 + 0.5 * Math.sin(2.2 * i + 3.1 * twist)
-      const coating = load + snowiness - 0.5 > 0.48 ? SNOW : load + snowiness - 0.5 > 0.2 ? FROST : TIPS
-      const snowyTip = this.p(a, length * (0.48 + 0.34 * load), y + 0.028)
-      const left = this.p(a - spread, length * 0.55, y + 0.035)
-      const right = this.p(a + spread, length * 0.55, y + 0.035)
-      this.tri(crown, right, snowyTip, coating)
-      this.tri(crown, snowyTip, left, coating)
-      this.tri(left, snowyTip, tip, TIPS)
-      this.tri(snowyTip, right, tip, NEEDLES)
-      this.tri(left, tip, right, NEEDLES)
+      // Loaded outer twigs bend below the shelf. Keep the snow lip proportional
+      // to the bough so short upper branches still taper into the leader.
+      const load = THREE.MathUtils.clamp(snowiness + 0.28 * Math.sin(2.2 * i + 3.1 * twist) + 0.1 * Math.cos(a), 0, 1)
+      const tip = this.p(a + 0.09 * Math.cos(a * 3), length, y - length * (0.12 + 0.26 * load))
+      const shelf = Math.min(length * 0.25, (crownY - y) * 0.34)
+      const lip = this.p(a, length * (0.53 + 0.41 * load), y + shelf * (1 - 1.14 * load))
+      // Neighbouring shelves meet at the same seam, even on Low.
+      const seam = (angle: number) => this.p(angle, radius * (0.7 + 0.055 * Math.cos(angle * 3)),
+        y + radius * (0.11 + 0.085 * Math.cos(angle * 3 + twist)))
+      const left = seam(a - spread), right = seam(a + spread)
+      // Frost thins continuously toward a bare branch. Hard thresholds here
+      // used to split the crown into large alternating green and white wedges.
+      const cap = TIPS.clone().lerp(FROST, THREE.MathUtils.smoothstep(load, 0.07, 0.36))
+        .lerp(SNOW, THREE.MathUtils.smoothstep(load, 0.25, 0.65))
+        .lerp(RIME, THREE.MathUtils.smoothstep(load, 0.64, 0.95))
+      const root = FROZEN_TIPS.clone().lerp(SNOW_SHADE, THREE.MathUtils.smoothstep(load, 0.1, 0.6))
+      const fringe = load > 0.65 ? ICE_EDGE : TIPS
+      const first = this.vertices.length / 3
+      // On Low the two cap faces and underside meet at the same tip.
+      // A separate lip left an open triangle visible from underneath.
+      if (compact) lip.copy(tip)
+      if (!compact && load > 0.72 && radius > 0.055) {
+        // Convex snow pillows taper into the blue underside at the tips.
+        const ridge = this.p(a, length * 0.61, y + Math.min((crownY-y)*0.64, length*0.48))
+        this.tri(crown, right, ridge, root, SNOW, cap)
+        this.tri(crown, ridge, left, root, cap, ICE_EDGE)
+        this.tri(ridge, right, lip, cap, SNOW, ICE_EDGE)
+        this.tri(ridge, lip, left, cap, ICE_EDGE, SNOW)
+      } else {
+        this.tri(crown, right, lip, root, cap, cap)
+        this.tri(crown, lip, left, root, cap, cap)
+      }
+      // Blend normals across the upper snow only. Keep the sharp rim where
+      // it overhangs the darker skirt. No extra vertices or shader work.
+      for (let k = first; k < this.vertices.length / 3; k++) {
+        const x = this.vertices[k * 3], z = this.vertices[k * 3 + 2]
+        const height = (this.vertices[k * 3 + 1] - y) / (crownY - y)
+        this.rounded.set(k, new THREE.Vector3(x / radius, 0.48 + Math.max(0, height), z / radius).normalize())
+      }
+      const underside = load > 0.65 ? UNDER_SNOW : FROZEN_TIPS
+      if (compact) {
+        this.tri(left, tip, right, INNER_NEEDLES, underside, NEEDLES)
+        continue
+      }
+      this.tri(left, lip, tip, NEEDLES, fringe, underside)
+      this.tri(lip, right, tip, fringe, INNER_NEEDLES, underside)
+      this.tri(left, tip, right, INNER_NEEDLES, load > 0.8 ? FROZEN_TIPS : TIPS, INNER_NEEDLES)
     }
   }
   /** Rough blob (low icosahedron-like) for rime and pine tufts. */
@@ -119,8 +164,18 @@ class Builder {
     for (let i = 0; i < ring; i++) {
       const a = pts[i]
       const b = pts[(i + 1) % ring]
-      this.tri(up, b, a, top)
-      this.tri(down, a, b, bottom)
+      // Smooth the packed snow around its own centre, keeping a darker overhang.
+      const normal = (p: THREE.Vector3, lift: number) =>
+        new THREE.Vector3((p.x-cx)/rx, lift, (p.z-cz)/rx).normalize()
+      const first = this.vertices.length / 3
+      this.tri(up, b, a, RIME, top === RIME ? ICE_EDGE : top, top)
+      this.tri(down, a, b, bottom === SNOW ? SNOW_SHADE : bottom, bottom, bottom)
+      this.rounded.set(first, new THREE.Vector3(0, 1, 0))
+      this.rounded.set(first+1, normal(b, 0.25))
+      this.rounded.set(first+2, normal(a, 0.25))
+      this.rounded.set(first+3, new THREE.Vector3(0, -1, 0))
+      this.rounded.set(first+4, normal(a, -0.25))
+      this.rounded.set(first+5, normal(b, -0.25))
     }
   }
   build() {
@@ -128,6 +183,8 @@ class Builder {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.vertices, 3))
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
     g.computeVertexNormals()
+    const normals = g.getAttribute('normal')
+    this.rounded.forEach((v, i) => normals.setXYZ(i, v.x, v.y, v.z))
     return g
   }
 }
@@ -167,15 +224,12 @@ function pine() {
     const y = 0.25 + i * 0.07
     b.tri(b.p(a, 0.006, y), b.p(a, 0.05, y - 0.02), b.p(a + 0.3, 0.006, y + 0.02), SNAG_BARK)
   }
-  const tufts = 7
-  for (let i = 0; i < tufts; i++) {
-    const t = i / tufts
-    const y = 0.6 + t * 0.36
-    const a = i * 2.39
-    const r = 0.055 * (1 - t * 0.5)
-    b.blob(Math.cos(a) * r, y, Math.sin(a) * r, 0.06 * (1 - t * 0.4), 0.05, i % 2 ? SNOW : FROST, NEEDLES, i)
-  }
-  b.blob(0, 0.95, 0, 0.035, 0.06, SNOW, NEEDLES, 9)
+  // The first live boughs grow high on the trunk. Stagger the skirts so
+  // they overlap in profile and taper to a single frosted leader.
+  b.whorl(0.57, 0.106, 5, 0.795, 0.3, 0.45)
+  b.whorl(0.68, 0.092, 6, 0.886, 2.4, 0.49)
+  b.whorl(0.785, 0.065, 5, 0.977, 4.1, 0.45)
+  b.whorl(0.887, 0.042, 4, 1, 0.95, 0.83, undefined, true)
   return b.build()
 }
 

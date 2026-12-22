@@ -8,6 +8,7 @@ import type { Deck } from '../../world/village'
 import { PUBLIC_BUILDING, propRing, type VillageProp } from '../../world/villageProps'
 import { addDoorLamp, addProp, addStringLights } from './buildingProps'
 import { patchBuildingMaterial } from './buildingShader'
+import { chimneyDrift } from './chimneyDrift'
 import { PLAIN, Shell, v3, type Attr4, type V3 } from './buildingShell'
 import { placeAsset, type AssetSet } from './sceneryAssets'
 
@@ -104,10 +105,11 @@ export function createBuildingView(buildings: Building[], models: AssetSet | nul
     if (owner && !(detail === 'lite' && prop.kind === 'bench')) cellAt(owner).props.push({ prop, owner })
   }
   const geometries: THREE.BufferGeometry[] = []
+  const vents: V3[] = []
   let nearTriangles = 0
   const list = [...cells.values()]
   const clusters = list.map(({ shells: inCell, props }, index) => {
-    const geometry = buildMesh(inCell, true, detail, options.heightAt, decks, props)
+    const geometry = buildMesh(inCell, true, detail, options.heightAt, decks, props, vents)
     geometries.push(geometry)
     nearTriangles += (geometry.index?.count ?? 0) / 3
     const near = new THREE.Mesh(geometry, material)
@@ -133,6 +135,8 @@ export function createBuildingView(buildings: Building[], models: AssetSet | nul
   far.receiveShadow = true
   if (farGeometry.index?.count) group.add(far)
   if (placed.length) group.add(...placed)
+  const drift = chimneyDrift(vents, detail === 'lite')
+  if (drift) group.add(drift.mesh)
 
   return {
     object: group,
@@ -142,6 +146,7 @@ export function createBuildingView(buildings: Building[], models: AssetSet | nul
     /** Which clusters are dressed right now (1) and so left out of the plain mesh. */
     hidden: hide,
     update(camera: { x: number; z: number }) {
+      drift?.update(camera)
       clusters.forEach((cluster, i) => {
         const dx = Math.max(cluster.minX - camera.x, 0, camera.x - cluster.maxX)
         const dz = Math.max(cluster.minZ - camera.z, 0, camera.z - cluster.maxZ)
@@ -150,6 +155,7 @@ export function createBuildingView(buildings: Building[], models: AssetSet | nul
       })
     },
     dispose() {
+      drift?.dispose()
       for (const geometry of geometries) geometry.dispose()
       material.dispose()
       farMaterial.dispose()
@@ -220,10 +226,12 @@ function buildMesh(
   heightAt: ((x: number, z: number) => number) | undefined,
   decks: Map<string, Set<number>>,
   props: { prop: VillageProp; owner: Building }[],
+  vents: V3[],
 ): THREE.BufferGeometry {
   const shell = new Shell()
   for (const building of buildings) addBuilding(shell, building, styleFor(building), dressed, detail, heightAt, decks.get(building.id) ?? null)
   for (const { prop, owner } of props) addProp(shell, prop, propGround(prop, heightAt, owner.base + 0.6))
+  vents.push(...shell.vents)
   return shell.geometry()
 }
 
@@ -458,6 +466,7 @@ function addGableRoof(
     const roofAt = ridgeY - Math.abs(across) * slope
     const h = ridgeY + 1.05 - roofAt + 0.3
     const c = at(along, across, roofAt - 0.3 + h / 2)
+    if (k === 0 && (style.seed < 0.46 || style.windows === WINDOWS.shop)) shell.vents.push(at(along, across, ridgeY + 1.26))
     shell.box(c, v3(0.36, h / 2, 0.36), axis, STONE, STONE, { face: [4, 0, 0, -1], build: [style.seed, 0, 0, 0] })
     shell.box(at(along, across, roofAt - 0.3 + h + 0.06), v3(0.46, 0.06, 0.46), axis, CAP, SNOW)
     shell.box(at(along, across, roofAt - 0.3 + h + 0.16), v3(0.4, 0.05, 0.4), axis, SNOW, SNOW)
@@ -575,6 +584,7 @@ function addHipRoof(
     const z = cz + box.axis[1] * box.halfLength * 0.5 * t
     if (!pointInPolygon(x, z, inset)) continue
     const h = 1.1 + random() * 0.4
+    if (k === 0 && style.seed < 0.46) shell.vents.push(v3(x, topY + thick + h + 0.01, z))
     shell.box(v3(x, topY + thick + h / 2 - 0.2, z), v3(0.36, h / 2, 0.36), box.axis, STONE, STONE, { face: [4, 0, 0, -1], build: [style.seed, 0, 0, 0] })
     shell.box(v3(x, topY + thick + h - 0.14, z), v3(0.46, 0.06, 0.46), box.axis, CAP, SNOW)
     shell.box(v3(x, topY + thick + h - 0.04, z), v3(0.4, 0.05, 0.4), box.axis, SNOW, SNOW)
@@ -734,6 +744,7 @@ function addSnowBank(
   if (!mid || !outer) return
   const n = ring.length
   const axis = building.roof?.axis ?? null
+  const publicFront = building.name && PUBLIC_BUILDING.test(building.name)
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n
     const [ax, az] = ring[i]
@@ -747,7 +758,8 @@ function addSnowBank(
     const stops = [0, length]
     const doorsHere = doors.filter((d) => d.edge === i)
     for (const d of doorsHere) stops.push(d.at - d.width / 2 - 0.5, d.at - d.width / 2, d.at + d.width / 2, d.at + d.width / 2 + 0.5)
-    for (let s = 5; s < length; s += 5) stops.push(s)
+    const spacing = publicFront ? 1.6 : 5
+    for (let s = spacing; s < length; s += spacing) stops.push(s)
     const cuts = [...new Set(stops.filter((s) => s >= 0 && s <= length).map((s) => Math.round(s * 100) / 100))].sort((p, q) => p - q)
     const lerp = (p: Point2, q: Point2, t: number): Point2 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
     const [nx, nz] = outwardNormal(ring, i)
@@ -756,17 +768,19 @@ function addSnowBank(
     for (const s of cuts) {
       const t = s / length
       const atDoor = doorsHere.some((d) => Math.abs(s - d.at) <= d.width / 2 + 0.01)
-      const h = atDoor ? 0.03 : height
+      // Wind-scoured hollows between pillows of shed snow. Keep door sills clear.
+      const drift = 0.21 * Math.sin(ax + s * ux + 0.6 * az) + 0.14 * Math.cos(az + s * uz * 1.8)
+      const h = atDoor ? 0.03 : height * (1 + drift)
       const w = lerp(ring[i], ring[j], t)
       const m = lerp(mid[i], mid[j], t)
       const o = lerp(outer[i], outer[j], t)
       const row = [
         v3(w[0] + nx * 0.02, ground(w[0], w[1]) + h, w[1] + nz * 0.02),
-        v3(m[0], ground(m[0], m[1]) + h * 0.55 + 0.03, m[1]),
+        v3(m[0], ground(m[0], m[1]) + h * (0.73 + drift * 0.32) + 0.03, m[1]),
         v3(o[0], ground(o[0], o[1]) - 0.06, o[1]),
       ]
       if (prev) {
-        shell.poly([prev[0], row[0], row[1], prev[1]], SNOW, out)
+        shell.poly([prev[0], row[0], row[1], prev[1]], SNOW_SHADE, out)
         shell.poly([prev[1], row[1], row[2], prev[2]], SNOW, out)
       }
       prev = row

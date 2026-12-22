@@ -140,17 +140,18 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
     if (!game.stage.world || coach.active) return
     const kind = game.skier.surface.kind
     const pitchDeg = (game.skier.pitch * 180) / Math.PI
+    const parkStart = game.course?.startRun?.difficulty === 'park' && game.session.total < 12
     if (game.skier.mode === 'crashed') coach.tip('crash', 'Wipeout', `You get back up by yourself. ${forInput({ touch: 'Pause has Restart run.', pad: `${padKey('start')} has Restart run.`, keys: '<kbd>R</kbd> restarts the run.' })}`)
     else if (game.skier.missingSkis || game.skier.missingPoles) {
       coach.tip('gear', 'Yard sale', 'Ski over your scattered gear to pick it up.')
     }
     else if (kind === 'powder' && game.skier.sink > 0.12)
-      coach.tip('powder', 'Deep snow', 'Powder is slower and turns take longer. Keep some speed and make round turns. Powder skis (Rider) float better.')
-    else if (kind === 'forest') coach.tip('trees', 'Tree skiing', 'Look for the gap between trunks. Glancing hits slide past. A hard hit can still cause a wipeout.')
+      coach.tip('powder', 'Deep snow', 'Keep speed through wide, round turns. Powder skis float better.')
+    else if (kind === 'forest') coach.tip('trees', 'Tree skiing', 'Look through the gaps. Brake before a tight turn.')
     else if (kind === 'ice') coach.tip('ice', 'Wind crust', 'The wind has scoured this snow hard. Edges hold less, so keep turns gentle until you are back on soft snow.')
     else if (kind === 'rock') coach.tip('rock', 'Thin cover', 'Rocks are poking through. It is slow and grabby; pick a line back onto the snow.')
-    else if (game.skier.grounded && Math.abs(pitchDeg) > 28 && game.skier.speed > 7)
-      coach.tip('steep', 'Steep pitch', 'Finish each turn across the hill to control your speed. A skidded turn brakes; a carved one keeps your speed.')
+    else if (!parkStart && kind !== 'park' && game.challenge.kind !== 'park' && game.skier.grounded && Math.abs(pitchDeg) > 28 && game.skier.speed > 7)
+      coach.tip('steep', 'Steep pitch', 'Turn across the hill to slow down. Skid to brake, carve to keep speed.')
     else if (game.skier.rail)
       coach.tip(
         'rail',
@@ -161,7 +162,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       const travel = Math.hypot(game.skier.vx, game.skier.vz)
       const next = travel > 2 ? featureAhead(game.stage.features(), game.skier.x, game.skier.z, game.skier.vx / travel, game.skier.vz / travel, 35) : null
       if (next)
-        coach.tip('park', 'Terrain park', `The speed window for the next jump shows on screen. Hold ${forInput({ touch: 'Jump', pad: padKey('a'), keys: '<kbd>Space</kbd>' })} on the run-in and let go at the lip.`)
+        coach.tip('park', 'Terrain park', `Hold ${forInput({ touch: 'Jump', pad: padKey('a'), keys: '<kbd>Space</kbd>' })} on approach. Release at the lip.`)
     }
   }
 

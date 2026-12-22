@@ -76,15 +76,44 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
       }
     }
   }
-  const unlock = () => {
+  // Keep the prepared graph disconnected until the first user gesture.
+  // It must not queue UI sounds, fetch voices or respond to visibility changes.
+  function buildGraph() {
     const AudioCtor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (muted || !AudioCtor) return
+    if (!AudioCtor) return
+    const context = new AudioCtor({ latencyHint: 'interactive' })
+    try {
+      const output = context.createGain()
+      output.gain.value = 0
+      const effects = createSfxEngine(context, output, { onImpact: hooks.onImpact, samples, takes })
+      return { context, output, effects }
+    } catch (error) {
+      void context.close().catch(reason => console.warn('Closing incomplete sound graph failed', reason))
+      throw error
+    }
+  }
+  let prepared: ReturnType<typeof buildGraph>
+  function prepare() {
+    if (ctx || prepared || muted || level === 0 || document.hidden) return
+    try {
+      prepared = buildGraph()
+      if (prepared?.context.state === 'running') {
+        void prepared.context.suspend().catch(error => console.warn('Suspending prepared effects failed', error))
+      }
+    } catch (error) {
+      console.warn('Preparing sound effects failed. Retrying on first input.', error)
+    }
+  }
+  const unlock = () => {
+    if (muted) return
     if (!ctx) {
-      ctx = new AudioCtor({ latencyHint: 'interactive' })
-      master = ctx.createGain()
-      master.gain.value = 0
+      const graph = prepared ?? buildGraph()
+      if (!graph) return
+      prepared = undefined
+      ctx = graph.context
+      master = graph.output
+      engine = graph.effects
       master.connect(ctx.destination)
-      engine = createSfxEngine(ctx, master, { onImpact: hooks.onImpact, samples, takes })
       engine.setPaused(paused)
       engine.setRiderVoice(riderVoice)
       engine.setScene(scene)
@@ -112,6 +141,7 @@ export function createSkiAudio(button: HTMLButtonElement, hooks: SkiAudioHooks =
   label()
   const audible = () => Boolean(engine) && !muted
   return {
+    prepare,
     get muted() { return muted },
     /** A menu is open: the mountain goes quiet, interface sounds still play. */
     pause(value: boolean) {

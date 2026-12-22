@@ -191,6 +191,17 @@ const ramp = (from: number, to: number, value: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** The next lip in helmet-camera space, before the usual orientation easing.
+ * Lift only when it would be high in the picture. Fade out before takeoff so
+ * the rider can see the tips and the snow immediately under them again. */
+export function jumpSightLift(x: number, y: number, z: number, distance: number, speed: number, board: boolean) {
+  if (z >= 0 || distance >= 40 || distance <= 3 || speed <= 3) return 0
+  const centred = 1 - ramp(0.3, 0.8, Math.abs(x / z))
+  const approach = ramp(3, 10, distance) * (1 - ramp(28, 40, distance)) * ramp(3, 8, speed)
+  const above = Math.atan2(y, -z)
+  return centred * approach * Math.max(0, Math.min(board ? 0.2 : 0.16, above - 0.46))
+}
+
 /**
  * Share of the view's roll to take out this instant (0 to `level`). `roll` is the
  * picture's tilt in radians, `forwardUp` the up component of the line of sight.
@@ -240,6 +251,7 @@ export function createFirstPersonView(knobs = FIRST_PERSON) {
   let down = knobs.lookDown
   /** The skis' pitch with the bumps taken out, radians. */
   let slowPitch: number | null = null
+  let shortPitch = 0
   return {
     /**
      * Extra radians to look down so the view nods less than the skis over bumps.
@@ -247,9 +259,16 @@ export function createFirstPersonView(knobs = FIRST_PERSON) {
      */
     steadyPitch(pitch: number, input: FirstPersonInput, dt: number, snap = false): number {
       const flip = ramp(knobs.levelFlipFrom, knobs.levelFlipTo, Math.abs(input.flip ?? 0))
-      if (snap || slowPitch === null) slowPitch = pitch
-      else slowPitch += (pitch - slowPitch) * Math.max(flip, 1 - Math.exp(-knobs.pitchFollow * dt))
-      return (1 - knobs.bumpPitch) * (pitch - slowPitch) * (1 - flip)
+      if (snap || slowPitch === null) slowPitch = shortPitch = pitch
+      else {
+        slowPitch += (pitch - slowPitch) * Math.max(flip, 1 - Math.exp(-knobs.pitchFollow * dt))
+        // Smooth the fast part of a mogul hit independently. Release for
+        // intentional rotations and real jumps, keeping short hops steady.
+        const air = input.airTime !== null && input.airTime >= knobs.minAir
+        shortPitch += (pitch - shortPitch) * (air ? 1 : Math.max(flip, 1 - Math.exp(-15 * dt)))
+      }
+      const target = slowPitch + knobs.bumpPitch * (shortPitch - slowPitch)
+      return (pitch - target) * (1 - flip)
     },
     /** Radians to look below the line of the skis, eased. `snap` jumps straight there. */
     step(input: FirstPersonInput, dt: number, snap = false): number {

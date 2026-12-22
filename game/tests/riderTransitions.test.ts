@@ -62,6 +62,23 @@ describe.each(['allMountain', 'snowboard'] as const)('rider transitions on %s', 
     expect(rider.view.object.position.y).toBeCloseTo(trough.height, 6)
   })
 
+  it('absorbs a hard stop more deeply than a light brake and settles to the same stance', () => {
+    const light = setup(model), hard = setup(model)
+    const brake = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        for (const r of [light, hard]) {
+          r.state.vz = r.state.speed = 14
+          r.step(snow, { ...input, brake: r === light ? 0.3 : 1 })
+        }
+      }
+    }
+    brake(9)
+    expect(hipHeight(hard)).toBeLessThan(hipHeight(light) - 0.005)
+    expect(hard.view.object.position.y).toBeCloseTo(snow.height, 5)
+    brake(75)
+    expect(hipHeight(hard)).toBeCloseTo(hipHeight(light), 3)
+  })
+
   it('absorbs a harder jump through the legs before returning to the same stance', () => {
     const soft = setup(model)
     const hard = setup(model)
@@ -197,6 +214,27 @@ describe.each(['allMountain', 'snowboard'] as const)('rider transitions on %s', 
     released.state.grounded = true
     released.step()
     expect(Math.abs(released.gear.position.y - beforeContact)).toBeLessThan(0.02)
+  })
+
+  it('reaches into a rail correction before the torso moves and settles again', () => {
+    const rider = setup(model)
+    const { view, state, step } = rider
+    state.rail = {
+      rail, s: 0, vs: 8, balance: 0, balanceRate: 0, style: '5050', age: 0,
+      headingOffset: 0, entrySpeed: 8, metres: 0, ...newPressState(true),
+    }
+    const advance = (rate: number, frames: number) => {
+      state.rail!.balanceRate = rate
+      for (let i = 0; i < frames; i++) step()
+      return view.object.worldToLocal(view.bones.hand_L.getWorldPosition(new Vector3()))
+    }
+    const rest = advance(0, 45)
+    const hips = hipHeight(rider)
+    const left = advance(-2, 18)
+    const right = advance(2, 18)
+    expect(left.distanceTo(right)).toBeGreaterThan(0.09)
+    expect(hipHeight(rider)).toBeCloseTo(hips, 3)
+    expect(advance(0, 40).distanceTo(rest)).toBeLessThan(0.01)
   })
 
   it('follows the rail top through contact and releases the balance pose gradually', () => {

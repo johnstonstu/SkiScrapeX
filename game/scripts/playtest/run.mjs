@@ -18,6 +18,9 @@
  *   --fps <n>          virtual frame rate (default 15)
  *   --size WxH         viewport (default 640x360)
  *   --quality <q>      low | medium | high (default low)
+ *   --gpu              use the browser's native renderer for scenarios
+ *   --matched-start    queue the first gameplay frame after shader preparation (Apex only)
+ *   --tail <seconds>   keep recording after each scenario's usual end
  *   --no-clips         keyframe stills only, no per-frame capture (much faster)
  *   --no-smoke         skip the smoke pass (scripts/smoke-modes.mjs)
  *
@@ -52,6 +55,9 @@ const [width, height] = opt('size', '640x360').split('x').map(Number)
 const quality = opt('quality', 'low')
 const jobs = Number(opt('jobs', 3))
 const clips = !flag('no-clips')
+const matchedStart = flag('matched-start')
+const tail = Number(opt('tail', 0))
+if (!Number.isFinite(tail) || tail < 0) throw new Error('--tail needs a nonnegative number of seconds')
 const only = opt('only')?.split(',')
 const pkg = JSON.parse(readFileSync(join(here, '../../package.json'), 'utf8'))
 const distPkg = join(dist, '../package.json')
@@ -83,7 +89,8 @@ async function play(sc) {
   const dir = join(outDir, sc.name)
   const frames = join(dir, 'frames')
   mkdirSync(frames, { recursive: true })
-  const browser = await chromium.launch({ executablePath: process.env.PLAYTEST_CHROMIUM || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const args = flag('gpu') ? ['--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+  const browser = await chromium.launch({ executablePath: process.env.PLAYTEST_CHROMIUM || undefined, args })
   const lines = []
   let renderer = 'unknown'
   try {
@@ -91,14 +98,23 @@ async function play(sc) {
     page.on('pageerror', (e) => lines.push({ type: 'pageerror', text: e.message }))
     page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') lines.push({ type: m.type(), text: m.text() }) })
     page.on('requestfailed', (r) => lines.push({ type: 'requestfailed', text: `${r.failure()?.errorText ?? 'failed'} ${r.url().replace(base, '/')}` }))
-    await page.addInitScript(({ fps, quality, storage }) => {
+    await page.addInitScript(({ fps, quality, storage, matchedStart }) => {
       localStorage.setItem('skiscrapex.settings', JSON.stringify({ quality, npcs: true, music: false }))
       for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, JSON.stringify(value))
       const raf = window.requestAnimationFrame.bind(window)
       const realNow = performance.now.bind(performance)
       let t = 0, virt = false, start = 0, queue = []
       performance.now = () => (virt ? start + t : realNow())
-      window.requestAnimationFrame = (cb) => { if (virt) { queue.push(cb); return 0 } return raf(cb) }
+      // The real-time asset wait otherwise advances each rider by an arbitrary
+      // number of frames before the bot takes over. Leave loading RAFs alone.
+      window.requestAnimationFrame = (cb) => {
+        if (matchedStart && !virt && window.__perf?.phases.shaders !== undefined) {
+          if (!window.__ptReady) start = realNow()
+          window.__ptReady = true
+        }
+        if (virt || window.__ptReady) { queue.push(cb); return 0 }
+        return raf(cb)
+      }
       const anims = new Map()
       const syncAnims = () => { for (const a of document.getAnimations()) { if (!anims.has(a)) { anims.set(a, t); a.pause() } try { a.currentTime = t - anims.get(a) } catch {} } }
       // Timers run on the virtual clock too, so a card shown for 2.2 s stays up for 2.2 s of game time
@@ -123,11 +139,13 @@ async function play(sc) {
           try { typeof timer.cb === 'function' ? timer.cb(...timer.args) : (0, eval)(String(timer.cb)) } catch (e) { queueMicrotask(() => { throw e }) }
         }
       }
-      window.__ptVirtual = () => { start = realNow(); t = 0; virt = true }
+      window.__ptVirtual = () => { if (!matchedStart) start = realNow(); t = 0; virt = true }
       window.__ptStep = () => { t += 1000 / fps; syncAnims(); fireTimers(); const q = queue; queue = []; for (const cb of q) cb(start + t); return t / 1000 }
-    }, { fps, quality, storage: sc.storage ?? {} })
-    await page.goto(base + sc.query + (sc.query.includes('?') ? '&' : '?') + 'test')
-    await page.waitForFunction(() => window.__game?.skier && document.querySelector('#status')?.textContent === '' && !document.querySelector('.title-progress'), null, { timeout: 240000 })
+    }, { fps, quality, storage: sc.storage ?? {}, matchedStart })
+    await page.goto(base + sc.query + (sc.query.includes('?') ? '&' : '?') + 'test' + (matchedStart ? '&perf' : ''))
+    await page.waitForFunction(matched => (!matched || window.__ptReady) && window.__game?.skier &&
+      document.querySelector('#status')?.textContent === '' && !document.querySelector('.title-progress'),
+    matchedStart, { timeout: 240000, polling: matchedStart ? 50 : 'raf' })
     await page.waitForTimeout(1500)
     // A scenario's own player script (a file beside this one), loaded once the game is up; its `tick` runs before every frame.
     if (sc.init) await page.evaluate(readFileSync(join(here, sc.init), 'utf8'))
@@ -135,7 +153,7 @@ async function play(sc) {
     await page.evaluate(() => window.__ptVirtual())
     const steps = [...(sc.steps ?? [])].sort((a, b) => a.t - b.t)
     const keyframes = [...(sc.keyframes ?? [])]
-    const total = Math.round(sc.seconds * fps)
+    const total = Math.round((sc.seconds + tail) * fps)
     const samples = []
     const shots = []
     let n = 0
@@ -280,7 +298,7 @@ const report = {
   meta: {
     label, version: pkg.version, date: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
     renderer: results.find((r) => r.renderer !== 'unknown')?.renderer ?? 'unknown', width, height, quality, fps, clips: clips && hasFfmpeg,
-    minutes: +((Date.now() - t0) / 60000).toFixed(1),
+    minutes: +((Date.now() - t0) / 60000).toFixed(1), matchedStart, tail,
     baseline: baseline ? { label: baseline.meta.label, dir: baselineDir } : null,
   },
   scenarios: results,

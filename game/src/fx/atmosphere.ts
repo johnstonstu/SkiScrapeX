@@ -7,6 +7,8 @@ import { Color } from 'three';
  */
 /** Shared uniform values. Float32Arrays are passed by reference when three clones uniforms, so one write reaches every material. */
 export const ATMOSPHERE = {
+  /** Live wind velocity in world XZ, m/s. */
+  wind: new Float32Array([0.15, 0.05]),
   /** Direction toward the sun (world). */
   sun: new Float32Array([0.67, 0.43, 0.6]),
   /** Sun colour times in-scatter strength. */
@@ -61,7 +63,12 @@ float atmosphereAmount(vec3 world, float density) {
   float scale = atmoParams.y > 0.0 ? atmoParams.y : 1e9;
   float h = 0.5 * (world.y + cameraPosition.y) - atmoParams.x;
   float thick = exp(-clamp(h, -600.0, 3000.0) / scale);
-  return 1.0 - exp(-dist * density * thick);
+  // Cold valley air separates successive ridges. Leave the skiing corridor
+  // and low-visibility weather alone. Heights are relative to the Apex datum.
+  float valley = 1.0 - smoothstep(-250.0, 350.0, h);
+  float clearDay = 1.0 - smoothstep(0.00012, 0.00032, density);
+  float layer = valley * clearDay * smoothstep(500.0, 3200.0, dist);
+  return 1.0 - exp(-dist * density * thick * (1.0 + 0.68 * layer));
 }
 vec3 atmosphere(vec3 color, vec3 world, vec3 haze, float density) {
   float amount = atmosphereAmount(world, density);

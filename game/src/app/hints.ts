@@ -134,6 +134,7 @@ export function createHints(line: HTMLElement, mode: () => InputMode, storageKey
     shownFor = 0
     shownMode = mode()
     line.innerHTML = hint.text[shownMode]
+    line.dataset.hint = hint.id
     line.hidden = false
     line.dataset.state = 'show'
   }

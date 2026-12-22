@@ -6,6 +6,7 @@ import { placeVillageProps, propRing, type VillageProp } from '../src/world/vill
 import { nearestOnPolyline, pointInRing, type Point2 } from '../src/world/resort'
 import type { Mesh } from 'three'
 import { createBuildingView } from '../src/render/scenery/buildingView'
+import { createVillageView } from '../src/render/scenery/villageView'
 
 /** A box footprint, wound like buildBuildings leaves it (positive signedArea). */
 function boxRing(x: number, z: number, w: number, d: number): Point2[] {
@@ -210,6 +211,40 @@ const DATA = 'public/data/'
 const hasData = existsSync(`${DATA}features.json`) && existsSync(`${DATA}heights.f32`)
 
 describe.skipIf(!hasData)('Apex village detail', () => {
+  it('keeps public patios above the snow in one mobile batch and culls them uphill', async () => {
+    const [{ loadApexWorld }, { buildVillage }] = await Promise.all([import('./apexWorld'), import('../src/world/village')])
+    const { grid, canopy, resort } = loadApexWorld(DATA)
+    const buildings = buildBuildings(resort.buildings, grid.heightAt, { grid, canopy })
+    const village = buildVillage(grid, canopy, resort.roads, resort.runs, buildings, resort.lifts)
+    const patios = village.decks.filter(d => d.patio)
+    expect(patios.map(d => d.venue)).toEqual(expect.arrayContaining(['Apex Mountain Inn', 'Gunbarrel Saloon', 'The Edge Bistro']))
+    for (const deck of patios) {
+      for (const [x, z] of deck.corners) expect(deck.floor + 0.21).toBeGreaterThan(grid.heightAt(x, z))
+    }
+    const view = createVillageView({ ...village, hut: null }, grid.heightAt, { detail: 'lite' })
+    const batch = view.object.getObjectByName('village-props')!
+    const roofs = createBuildingView(buildings, null, { detail: 'lite', heightAt: grid.heightAt })
+    const steam = roofs.object.getObjectByName('chimney-drift')!
+    try {
+      view.update({ x: 2482, z: 586 })
+      roofs.update({ x: 2482, z: 586 })
+      expect(batch.visible && steam.visible).toBe(true)
+      expect(batch.children).toHaveLength(1) // no canvas sign atlas in Node
+      const mesh = batch.children[0] as Mesh
+      expect(mesh.geometry.index!.count / 3).toBeLessThan(10000)
+      const motion = mesh.geometry.getAttribute('aTurn')
+      expect(motion.count).toBe(mesh.geometry.getAttribute('position').count)
+      expect(motion.array.some((n, i) => i % 3 === 2 && n > 0)).toBe(true)
+      expect(motion.array.some((n, i) => i % 3 === 2 && n < 0)).toBe(true)
+      view.update({ x: 1579, z: 1536 })
+      roofs.update({ x: 1579, z: 1536 })
+      expect(batch.visible || steam.visible).toBe(false)
+    } finally {
+      view.dispose()
+      roofs.dispose()
+    }
+  }, 30000)
+
   it('dresses the real base area within budget', async () => {
     const { loadApexWorld } = await import('./apexWorld')
     const { buildVillage } = await import('../src/world/village')

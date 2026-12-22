@@ -83,7 +83,11 @@ vec4 bWindow(vec2 p, vec2 h, vec2 w, vec3 trim, float lit, float mullions) {
   if (outer <= 0.0 && ledge > 0.0) return vec4(vec3(0.93, 0.95, 0.97), ledge);
   float sky = smoothstep(-h.y, h.y, p.y);
   vec3 glass = mix(vec3(0.045, 0.06, 0.085), vec3(0.24, 0.32, 0.42), sky * 0.65);
-  glass = mix(glass, vec3(0.95, 0.62, 0.28), lit * 0.8);
+  // Keep the reflected sky over the top of a lit room. A dark reveal at
+  // the lintel gives the pane depth even on the mobile material.
+  float reveal = smoothstep(0.0, 0.17, h.y - p.y);
+  vec3 interior = mix(vec3(0.45, 0.16, 0.044), vec3(1.0, 0.65, 0.25), sky);
+  glass = mix(glass, interior, lit * (0.95 - sky * 0.35)) * (0.59 + 0.41 * reveal);
   return vec4(mix(trim, glass, pane / max(outer, 1e-3)), outer);
 }`,
       )
@@ -215,7 +219,7 @@ vec4 bWindow(vec2 p, vec2 h, vec2 w, vec3 trim, float lit, float mullions) {
               float row = floor((v - floor0) / ${STOREY_GLSL});
               float level = floor0 + row * ${STOREY_GLSL};
               float pick = bHash(vec3(bay, row, wallKey));
-              lit = step(0.84, fract(pick * 7.31));
+              lit = step(0.71, fract(pick * 7.31));
               bool atGrade = level < g + 1.3;
               vec2 h = windows < 1.5 ? vec2(0.6, 0.68) : vec2(0.66, 0.72);
               float sill = level + 0.95;
@@ -242,7 +246,11 @@ vec4 bWindow(vec2 p, vec2 h, vec2 w, vec3 trim, float lit, float mullions) {
                 vec3 glassCol = mix(vec3(0.3, 0.2, 0.11), vec3(0.06, 0.08, 0.11), smoothstep(0.0, 0.55, up));
                 glassCol = mix(glassCol, vec3(0.34, 0.42, 0.52), smoothstep(0.55, 1.0, up) * 0.7);
                 opening = vec4(mix(glassCol, trim, min(frame, 1.0) * coarse), glass);
-                lit = 0.35;
+                // Pools of pendant light behind the glass. Keep the frames dark.
+                float lamp = max(0.0, 1.0 - length((sp - vec2(0.0, 0.38)) * vec2(1.2, 1.65)));
+                float clearPane = glass * (1.0 - clamp(frame, 0.0, 1.0)) * coarse;
+                totalEmissiveRadiance += vec3(1.0, 0.47, 0.12) * clearPane * (0.07 + lamp * lamp * 0.85);
+                lit = 0.45;
               } else if (windows > 4.5 && atGrade) {
                 // Fire hall: wide garage doors with panel lines and a row of small lights.
                 vec2 gh = vec2(min(1.7, bw * 0.5 - 0.45), 1.75);
@@ -294,7 +302,7 @@ vec4 bWindow(vec2 p, vec2 h, vec2 w, vec3 trim, float lit, float mullions) {
             }
             col = mix(col, opening.rgb, opening.a * mix(0.85, 1.0, coarse));
             // Lit windows glow a little in shade and bad weather.
-            totalEmissiveRadiance += opening.rgb * lit * opening.a * 0.18;
+            totalEmissiveRadiance += opening.rgb * lit * opening.a * vec3(0.38, 0.26, 0.14);
           }
           diffuseColor.rgb = col;
         }`,

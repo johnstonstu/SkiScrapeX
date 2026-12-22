@@ -122,6 +122,12 @@ npm run playtest -- --only claim-jumper-park,prospector-park,juniper-cruise-boar
 Remove-Item Env:VITE_TEST_BUILD
 ```
 
+## Linked grab replay
+
+Run the lab twice against a test build, once with `$env:LAB_LAYOUT = 'd'` and once with `$env:LAB_LAYOUT = 'e'`. Set `$env:PLAYTEST_GPU = '1'` for hardware rendering. A busy software renderer can skip intermediate positions in the left-stick sweep even when the 360 lands correctly. The drill still requires at least two intermediate samples.
+
+The linked XL drill holds LT, transfers to RT and releases before landing. The trick event and card must agree on Mute to Safety with a clean or perfect grade. Both layouts earned perfect on the simulated pad and held the flat rail for 10.2 m. Layout E also held the off-centre entry for 7 m. These checks cannot measure grip comfort or vibration. Test the first and second pulses with a real pad and check reduced motion with the same approach.
+
 ## Next decisions
 
 Keep the layout picker and drill links in development and test builds. Before promoting a layout, record the physical pad model, intended move, actual move, hand comfort, rumble, audio balance and frame pacing on the target machine. Compare the line two seconds after touchdown with the same pop and entry speed. A clean trick can still leave a poor approach to the next lip. Defer custom remapping, new park materials and recorded sound assets until this pass identifies a need.

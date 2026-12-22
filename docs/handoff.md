@@ -4,6 +4,8 @@ Practical notes for anyone (human or agent) picking up the code. Read them with 
 
 ## Workflow
 
+For the Apex polish checkpoint on `codex/apex-sparkle`, start with the [desktop checklist](desktop-checklist.md). It covers the local playtest menu, measured results and remaining checks. Prioritize feedback from physical controllers, phones and longer desktop runs. Recheck the brief branch fade at 10.4 seconds in Any Which Way before adjusting forest detail again.
+
 For the controller and park milestone, start with the [freestyle log](freestyle-progress.md). It records the matching terrain, direct practice links, test commands and remaining hands-on checks.
 
 - Feature work happens on branches. `main` only moves at milestones the maintainer has played; each merge bumps `game/package.json`, adds a `CHANGELOG.md` entry and gets a `vX.Y.Z` tag. The `Tag release` workflow creates the tag on the merge commit when the version changes, with the changelog heading as its message.

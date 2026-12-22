@@ -1,5 +1,7 @@
 import * as THREE from 'three'
-import { SPECIES_COUNT, Species, type Forest, type Tree } from '../../world/forest'
+import { Species, type Forest, type Tree } from '../../world/forest'
+import { nearTreePool } from './nearTrees'
+import { ridgeWind } from './ridgeWind'
 import { compactTreeShapes, distantTree, treeShapes } from './treeShapes'
 import { cardFor, cardGeometry, cardMaterial, TREE_CARDS, type CardZone } from './treeCards'
 
@@ -37,9 +39,9 @@ export interface ForestDetail {
 /**
  * Instanced trees. Far away each chunk is one batch of a two-cone stand-in,
  * tinted by species and thinned with distance. Chunks inside `near` hand their
- * trees to one instanced pool per species (spruce, fir, pine, snag,
- * krummholz, snow ghost), so detail costs six draw calls however many chunks
- * are close. Past `mid`, chunks are drawn together a tile at a time (FAR_TILE),
+ * trees to instanced pools per species. Dense desktop stands have separate
+ * bounds for camera and shadow culling. Low keeps one draw per species.
+ * Past `mid`, chunks are drawn together a tile at a time (FAR_TILE),
  * the same trees in one draw call instead of one per chunk.
  */
 /**
@@ -49,15 +51,48 @@ export interface ForestDetail {
 export const SIGHT_LINE = { from: { value: new THREE.Vector3() }, to: { value: new THREE.Vector3(0, -1e6, 0) } }
 
 /** Screen-door fade near the camera and on the camera-to-skier sight line (see SIGHT_LINE). */
-function patchSightFade(material: THREE.Material, crownShade: boolean) {
+export function patchSightFade(material: THREE.Material, crownShade: boolean) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uSightFrom = SIGHT_LINE.from
     shader.uniforms.uSightTo = SIGHT_LINE.to
+    shader.uniforms.uRidgeWind = ridgeWind
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vCamDist;\nvarying vec3 vWorld;\nvarying float vTreeHeight;')
       .replace(
         '#include <project_vertex>',
-        `#include <project_vertex>
+        `vTreeKeep = 1.0;
+        #ifdef USE_INSTANCING
+          // Bend the crown and its snow together. Rotate the prevailing wind
+          // into each tree's local frame, leaving the trunk foot stationary.
+          vec2 foot = instanceMatrix[3].xz;
+          vec2 delta = foot - cameraPosition.xz;
+          float r2 = dot(delta, delta);
+          // Fade a close tree as a unit so the back of a bough doesn't
+          // hang in midair after the front snow has dissolved.
+          if (r2 < 225.0) {
+            vec3 line = uSightTo - cameraPosition;
+            float span = dot(line.xz, line.xz);
+            if (span > 1.0 && span < 400.0) {
+              float t = clamp(dot(delta, line.xz) / span, 0.0, 1.0);
+              float height = cameraPosition.y + t * line.y - instanceMatrix[3].y;
+              if (height > -0.5 && height < instanceMatrix[1].y + 0.5) {
+                float separation = length(delta - t * line.xz);
+                vTreeKeep = max(smoothstep(2.1, 3.2, separation), smoothstep(0.92, 1.0, t));
+              }
+            }
+          }
+          if (r2 < 10000.0 && position.y > 0.14) {
+            float phase = dot(foot, vec2(0.27, 0.19));
+            float sway = sin(uRidgeWind.x * 1.75 - phase) + 0.34 * sin(uRidgeWind.x * 3.9 + phase * 2.8);
+            float bend = (0.007 + 0.022 * uRidgeWind.z) * (0.7 + sway) * uRidgeWind.w;
+            float crown = max(0.0, position.y - 0.14);
+            vec2 wind = vec2(0.87, 0.49);
+            vec2 localWind = vec2(dot(instanceMatrix[0].xz, wind), dot(instanceMatrix[2].xz, wind));
+            transformed.xz += localWind / max(1.0, instanceMatrix[1].y) * bend * crown * crown
+              * (1.0 - smoothstep(1600.0, 10000.0, r2));
+          }
+        #endif
+        #include <project_vertex>
         vTreeHeight = position.y;
         vCamDist = -mvPosition.z;
         vec4 worldPoint = vec4(transformed, 1.0);
@@ -66,20 +101,39 @@ function patchSightFade(material: THREE.Material, crownShade: boolean) {
         #endif
         vWorld = (modelMatrix * worldPoint).xyz;`,
       )
+    shader.vertexShader = 'uniform vec4 uRidgeWind; uniform vec3 uSightTo; varying float vTreeKeep;\n' + shader.vertexShader
     let fragment = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vCamDist;\nvarying vec3 vWorld;\nvarying float vTreeHeight;\nuniform vec3 uSightFrom;\nuniform vec3 uSightTo;')
     // Crowns are darker inside and low down, where branches shade each other (shapes are unit height).
-    if (crownShade) fragment = fragment.replace('#include <color_fragment>', '#include <color_fragment>\n        diffuseColor.rgb *= mix(0.7, 1.06, smoothstep(0.08, 0.95, vTreeHeight));')
-    shader.fragmentShader = fragment.replace(
+    if (crownShade) fragment = fragment
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= mix(0.72, 1.06, smoothstep(0.08, 0.95, vTreeHeight));`)
+      .replace('#include <opaque_fragment>', `// Snow reflects sky even on the shaded side of a bough.
+        float frost = smoothstep(0.21, 0.78, diffuseColor.b);
+        outgoingLight += frost * vec3(0.095, 0.135, 0.18) * diffuseColor.rgb;
+        // Cool reflected light in the lower canopy keeps the needle tips
+        // distinct from the spaces between tiers, even in flat weather.
+        float bounce = (1.0 - frost) * (1.0 - smoothstep(0.45, 1.0, vTreeHeight));
+        outgoingLight += bounce * vec3(0.008, 0.018, 0.025);
+        #include <opaque_fragment>`)
+    shader.fragmentShader = 'varying float vTreeKeep;\n' + fragment.replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
         vec3 sight = uSightTo - uSightFrom;
-        float along = clamp(dot(vWorld - uSightFrom, sight) / max(dot(sight, sight), 1e-4), 0.0, 1.0);
-        float off = length(vWorld - (uSightFrom + sight * along));
+        float along = dot(vWorld - uSightFrom, sight) / max(dot(sight, sight), 1e-4);
+        float off = length(vWorld - (uSightFrom + sight * clamp(along, 0.0, 1.0)));
         // 1 where the fragment is clear of the sight line (or past the skier).
         float clear = max(smoothstep(1.6, 3.6, off), step(0.96, along));
-        float keep = mix(smoothstep(3.0, 8.5, vCamDist), 1.0, clear);
-        keep = min(keep, smoothstep(0.8, 1.6, vCamDist));
+        // Shorten the speckled transition and leave a clear channel over the rider.
+        float keep = mix(smoothstep(4.5, 7.5, vCamDist), 1.0, clear);
+        // A fast chase shot can trail more than 7.5 m. Protect the rider's
+        // silhouette at that distance too, without cutting into the backdrop.
+        // Protect the helmet and feet right up to the rider. Let the
+        // canopy return just beyond them, without erasing trees ahead.
+        float core = max(smoothstep(1.12, 1.85, off), smoothstep(0.995, 1.04, along));
+        if (dot(sight, sight) < 1.0) core = 1.0;
+        keep = min(keep, max(core, smoothstep(12.0, 18.0, vCamDist)));
+        keep = min(vTreeKeep, smoothstep(0.2, 0.8, keep)) * smoothstep(1.0, 1.55, vCamDist);
         float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         if (keep < 1.0 && dither > keep) discard;`,
     )
@@ -127,6 +181,9 @@ export function createForestView(forest: Forest, detail: ForestDetail, zone: Car
   const cardShapes = cardMat ? TREE_CARDS.map(cardGeometry) : []
   const cardPools = cardShapes.map((shape) => {
     const mesh = new THREE.InstancedMesh(shape, cardMat!, 1)
+    // Compile the same per-instance colour variant we use on the chair ride,
+    // even when the initial camera has no painted trees in range.
+    mesh.setColorAt(0, new THREE.Color(0xffffff))
     mesh.name = 'tree-cards'
     mesh.count = 0
     mesh.visible = false
@@ -227,51 +284,18 @@ export function createForestView(forest: Forest, detail: ForestDetail, zone: Car
     tile.share = detail.farShare
   }
 
-  // Near pools, one per species and ring (full, compact), grown on demand.
-  const makePools = (set: THREE.BufferGeometry[]) =>
-    set.map((shape) => {
-      const mesh = new THREE.InstancedMesh(shape, material, 1)
-      mesh.count = 0
-      mesh.castShadow = true
-      mesh.frustumCulled = false
-      group.add(mesh)
-      return mesh
-    })
-  const rings = [{ shapes, pools: makePools(shapes) }, ...(outerShapes ? [{ shapes: outerShapes, pools: makePools(outerShapes) }] : [])]
+  const rings = (outerShapes ? [shapes, outerShapes] : [shapes]).map((set, index) =>
+    set.map(shape => nearTreePool(group, shape, material, index === 0 && !!outerShapes, matrixOf)))
   const fillPools = () => {
-    rings.forEach((ring, r) => {
-      const counts = new Array(SPECIES_COUNT).fill(0)
-      const inRing = (batch: Batch) => batch.near && (batch.ring === 2 ? 1 : 0) === r
-      for (const batch of batches) if (inRing(batch)) for (const tree of batch.trees) if (cardOf(tree) < 0) counts[tree.species]++
-      ring.pools.forEach((mesh, species) => {
-        if (counts[species] > mesh.instanceMatrix.count) {
-          const grown = new THREE.InstancedMesh(ring.shapes[species], material, Math.ceil(counts[species] * 1.4))
-          grown.castShadow = true
-          grown.frustumCulled = false
-          group.remove(mesh)
-          mesh.dispose()
-          group.add(grown)
-          ring.pools[species] = grown
-        }
-      })
-      const used = new Array(SPECIES_COUNT).fill(0)
+    rings.forEach((pools, r) => {
+      const bySpecies: Tree[][] = pools.map(() => [])
       for (const batch of batches) {
-        if (!inRing(batch)) continue
+        if (batch.ring !== r + 1) continue
         for (const tree of batch.trees) {
-          if (cardOf(tree) >= 0) continue
-          const mesh = ring.pools[tree.species]
-          const i = used[tree.species]++
-          mesh.setMatrixAt(i, matrixOf(tree))
-          color.setScalar(tree.tone)
-          mesh.setColorAt(i, color)
+          if (cardOf(tree) < 0) bySpecies[tree.species].push(tree)
         }
       }
-      ring.pools.forEach((mesh, species) => {
-        mesh.count = used[species]
-        mesh.visible = used[species] > 0
-        mesh.instanceMatrix.needsUpdate = true
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-      })
+      pools.forEach((pool, species) => pool.fill(bySpecies[species]))
     })
     if (!cardPools.length) return
     const picked: Tree[][] = cardPools.map(() => [])
@@ -380,7 +404,7 @@ export function createForestView(forest: Forest, detail: ForestDetail, zone: Car
       material.dispose()
       for (const batch of batches) batch.far.dispose()
       for (const tile of tiles) tile.mesh?.dispose()
-      for (const ring of rings) for (const mesh of ring.pools) mesh.dispose()
+      for (const pools of rings) for (const pool of pools) pool.dispose()
       for (const shape of cardShapes) shape.dispose()
       for (const mesh of cardPools) mesh.dispose()
       cardMat?.map?.dispose()

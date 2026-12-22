@@ -29,6 +29,16 @@ body #trick.score .trick-points, body.park-line #trick .trick-points {
 }
 body #trick.score .trick-combo { padding: 0.03rem 0.28rem; font-size: 0.68rem; }
 #trick .trick-takeoff { grid-column: 1 / -1; color: var(--muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+#trick .trick-line {
+  grid-column: 1 / -1; width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between;
+  gap: 0.18rem 0.35rem; color: var(--text); font: 600 0.72rem/1.2 var(--font); font-variant-numeric: tabular-nums;
+}
+#trick .trick-line b { color: var(--gold); }
+#trick .trick-line > span { color: var(--accent); }
+#trick .trick-line > i { flex: 0 0 100%; height: 3px; background: #ffffff30; border-radius: 2px; overflow: hidden; }
+#trick .trick-line i i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+body #trick.score strong { overflow-wrap: anywhere; min-width: 0; }
+body #trick.score.line-only { animation: none; }
 @media (max-width: 540px) and (orientation: portrait) {
   body #trick.score, body.park-line #trick { grid-template-columns: 1fr; }
   body.hud-min #trick.score, body.hud-min.park-line #trick { top: calc(var(--below-row) + 5rem); }
@@ -46,8 +56,55 @@ body #trick.score .trick-combo { padding: 0.03rem 0.28rem; font-size: 0.68rem; }
 /* Narrow windows: the speed-up hint goes so the bar fits between the speed readout and the map. */
 @media (max-width: 900px) { body:not(.touch) #ride .ride-fast { display: none; } }
 
+/* Short desktop windows: keep the ski tips and the summit direction board
+   clear. The bottom-right anchor also keeps the map under the pointer. */
+@media (max-width: 800px) and (max-height: 520px) and (orientation: landscape) {
+  body:not(.touch) #ride {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    gap: 0.6rem;
+    padding: 0.2rem 0.25rem 0.2rem 0.75rem;
+    background: rgba(8, 18, 28, 0.8);
+  }
+  body:not(.touch) #ride button { padding: 0.4rem 0.75rem; }
+  body:not(.touch):not(.hud-min):not(.park-line):not(.paused) #map-panel {
+    transform-origin: right bottom;
+    transform: scale(0.64);
+  }
+  body:not(.touch):not(.hud-min):not(.park-line):not(.paused) #map-panel:not(:hover) #map-location {
+    padding: 0.32rem 0.5rem;
+    font-size: 1rem;
+  }
+  body:not(.touch):not(.hud-min):not(.park-line):not(.paused):not(:has(#ride:not([hidden]))) #map-panel:hover { transform: none; }
+  body:not(.touch):not(.hud-min):has(#ride:not([hidden])) #speedo { bottom: 3rem; }
+  body:not(.touch):not(.hud-min):has(#ride:not([hidden])) #map-panel { bottom: 0.5rem; }
+  body:not(.touch) #help { bottom: 1.9rem; padding-block: 0.26rem; }
+  body:not(.touch):not(.hud-min):has(#ride:not([hidden])) #coach.tip {
+    left: auto;
+    right: var(--safe-r);
+    width: min(40vw, 15rem);
+    transform: none;
+  }
+}
+
 /* Minimal touch layout: the controls hint sits on the left edge, so its entrance and exit
    must not re-add the centring translateX(-50%) (it pushed the hint half off screen). */
 body.hud-min.touch #help[data-state="show"] { animation-name: hint-in-left; }
 body.hud-min.touch #help[data-state="done"] { transform: translateY(-6px); }
 @keyframes hint-in-left { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Keep the equipment visible below the helmet camera. The layout pass
+   raises the hint just above the speed readout on a full desktop HUD. */
+body.first-person:not(.touch) #help {
+  left: var(--safe-l);
+  max-width: 34vw;
+  white-space: normal;
+  transform: none;
+}
+body.first-person:not(.touch) #help[data-state="show"] { animation-name: hint-in-left; }
+body.first-person:not(.touch) #help[data-state="done"] { transform: translateY(-6px); }
+@media (min-width: 1024px) {
+  body.first-person:not(.touch):not(.hud-min) #hint.park-cue {
+    left: var(--safe-l);
+    transform: none;
+  }
+}

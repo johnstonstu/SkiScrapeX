@@ -99,18 +99,44 @@ export function createTrickFeed(
   const stats = { landed: 0, perfect: 0, clean: 0, railMetres: 0, bestName: '', bestPoints: 0, repeats: 0, repeatLoss: 0, bestMultiplier: 1 }
   /** Every trick landed since `resetTotal`, in order: Park mode's results pick the best few. */
   const landed: TrickHighlight[] = []
+  let line: HTMLElement | null = null
+  let fill: HTMLElement | null = null
+  let remaining = -1
+  const lineMarkup = () => {
+    const n = combo.tricks.length
+    if (!n) return ''
+    const value = (combo.points * combo.multiplier).toLocaleString()
+    return `<span class="trick-line"><span>${n === 1 ? 'Line' : n + ' linked'} ×${combo.multiplier}</span><b>${value}</b><i><i></i></i></span>`
+  }
+  const paintClock = () => {
+    const percent = Math.max(0, Math.round(100 * (1 - combo.groundTime / COMBO_GROUND_TIME)))
+    if (!fill || percent === remaining) return
+    remaining = percent
+    fill.style.transform = `scaleX(${percent / 100})`
+  }
+  const bindLine = () => {
+    line = element.querySelector?.<HTMLElement>('.trick-line')
+    fill = line?.querySelector<HTMLElement>('i i') ?? null
+    remaining = -1
+    paintClock()
+  }
   /** Live scores use the side feed. Other notices keep their usual spot. */
   const showCard = (title: string, detail: string, kind: string, options: {
-    points?: string; multiplier?: number; ms?: number; score?: boolean; takeoffSpeed?: number
+    points?: string; multiplier?: number; ms?: number; score?: boolean; takeoffSpeed?: number; live?: boolean
   } = {}) => {
     const { points, multiplier = 1, ms = 2200, score, takeoffSpeed } = options
     landingVisible = takeoffSpeed !== undefined
-    const classes = score ? `${kind} score` : kind
+    // A goal notice or a short air can share the open line. An actual bank
+    // (a scored bank card) has already cashed it in.
+    const live = options.live || (combo.tricks.length > 0 && (kind === 'landing' || (kind === 'bank' && !score)))
+    const classes = score || live ? `${kind} score` : kind
     const takeoff = takeoffSpeed === undefined ? '' : `<span class="trick-takeoff">Takeoff ${Math.round(takeoffSpeed * 3.6)} km/h</span>`
     hooks.onCard?.(title, detail, kind)
     element.innerHTML =
       `<strong>${escapeHtml(title)}</strong><span class="trick-detail">${escapeHtml(detail)}</span>` +
-      (points ? `<span class="trick-points">${escapeHtml(points)}${multiplier > 1 ? `<span class="trick-combo">×${multiplier}</span>` : ''}</span>` : '') + takeoff
+      (points ? `<span class="trick-points">${escapeHtml(points)}${multiplier > 1 ? `<span class="trick-combo">×${multiplier}</span>` : ''}</span>` : '') + takeoff +
+      (live ? lineMarkup() : '')
+    bindLine()
     // Restart the entry animation for every new card.
     element.className = ''
     void element.offsetWidth
@@ -121,10 +147,18 @@ export function createTrickFeed(
       landingVisible = false
       const notice = deferredNotice
       deferredNotice = undefined
-      notice?.()
+      if (notice) notice()
+      else if (combo.tricks.length) {
+        element.innerHTML = lineMarkup()
+        element.className = 'on score line-only'
+        bindLine()
+      }
     }, ms)
   }
   const drop = () => {
+    if (element.className === 'on score line-only') element.className = ''
+    line?.remove()
+    line = fill = null
     combo.tricks = []
     combo.counted = 0
     combo.points = 0
@@ -220,7 +254,7 @@ export function createTrickFeed(
       const note = trick.kind === 'air' && spot ? ` · ${SPOT_NOTE[spot]}${sweet ? ` +${Math.round(SWEET_SPOT_BONUS * 100)}%` : ''}` : ''
       landed.push({ name: trick.name, points, grade: trick.grade, sweet, multiplier: combo.multiplier })
       showCard(trick.name, grade + note + (repeat ? ' · repeat, half points' : ''), trick.grade, {
-        points: `+${points.toLocaleString()}`, multiplier: combo.multiplier, score: true,
+        points: `+${points.toLocaleString()}`, score: true, live: true,
         takeoffSpeed: trick.kind === 'air' ? takeoffSpeed : undefined,
       })
       return true
@@ -233,6 +267,7 @@ export function createTrickFeed(
     update(dt: number, onSnow: boolean, lineAhead = false) {
       if (!combo.tricks.length) return
       if (onSnow) combo.groundTime += dt * (lineAhead ? COMBO_LINE_SLOWDOWN : 1)
+      paintClock()
       if (combo.groundTime > COMBO_GROUND_TIME) {
         const banked = combo.points * combo.multiplier
         combo.total += banked

@@ -10,7 +10,7 @@
 
 /* Top row. */
 body.hud-min {
-  --row-h: 2.75rem;
+  --row-h: max(44px, 2.75rem);
   --below-row: calc(var(--safe-t) + var(--row-h) + 0.6rem);
 }
 
@@ -23,7 +23,7 @@ body.hud-min #speedo {
   height: var(--row-h);
   padding: 0 0.85rem 0 0.75rem;
   border-radius: 999px;
-  background: rgba(8, 18, 28, 0.42);
+  background: rgba(7, 24, 41, 0.66);
   text-shadow: none;
 }
 body.hud-min #speed { font-size: 1.7rem; font-weight: 400; line-height: var(--row-h); }
@@ -39,7 +39,7 @@ body.hud-min #btn-menu {
   height: var(--row-h);
   padding: 0;
   font-size: 0;
-  background: rgba(8, 18, 28, 0.42);
+  background: rgba(7, 24, 41, 0.66);
 }
 body.hud-min #btn-menu kbd { display: none; }
 body.hud-min .pause-glyph::before, body.hud-min .pause-glyph::after { width: 3.5px; height: 14px; }
@@ -51,7 +51,7 @@ body.hud-min #hud {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
-  max-width: calc(100vw - 2 * var(--safe-l) - 12rem);
+  max-width: calc(100vw - 2 * (max(var(--safe-l), var(--safe-r)) + 2 * var(--row-h) + 14px));
   padding: 0.35rem 0.85rem;
   border-radius: 999px;
   background: rgba(8, 18, 28, 0.5);
@@ -92,7 +92,7 @@ body.hud-min #coach h3 { font-size: 0.9rem; }
 body.hud-min #coach p { font-size: 0.78rem; line-height: 1.35; }
 body.hud-min #coach .coach-count { margin-bottom: 0.3rem; }
 body.hud-min .coach-buttons { margin-top: 0.4rem; }
-body.hud-min .coach-buttons button { min-height: 2.75rem; }
+body.hud-min .coach-buttons button { min-height: max(44px, 2.75rem); }
 
 /* Trick feed: a little smaller so it does not sit on the rider. */
 body.hud-min #trick { top: 22%; padding: 0.9rem clamp(1rem, 6vw, 2.4rem); }

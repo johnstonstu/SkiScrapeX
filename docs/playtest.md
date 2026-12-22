@@ -25,6 +25,29 @@ Useful options: `--only a,b` (some scenarios), `--no-clips` (stills only, severa
 
 The exit code is 1 when the verdict is BROKEN (a page error, a scenario that failed to run, or a failed smoke pass), so it can gate a script or a CI job.
 
+### Desktop timing and capture
+
+For a faster local capture, use `--gpu` on both builds. This requests native Chromium rendering for the scenarios. Check the renderer recorded at the top of both reports. The mode smoke pass still has its own browser. A virtual clock makes captures comparable but cannot measure real frame pacing.
+
+For Apex builds with a shader timing probe, add `--matched-start` to both runs to hold the first simulation frame until the virtual clock starts. This removes drift from the real-time asset wait. Compare positions in `frames.json` before drawing conclusions about camera motion on bumps. Use `--tail 4` on both builds to include four seconds beyond the scripted route, for example to see a landing near the end of Prospector.
+
+For real frame intervals, serve the built game locally and run the following from `game/`, substituting the preview URL. Set `CHROME_PATH` if using a specific Chromium binary. Run these checks one at a time.
+
+```bash
+node scripts/frame-pacing.mjs http://127.0.0.1:4196/
+node scripts/frame-pacing.mjs http://127.0.0.1:4196/ quickdraw quickdraw
+node scripts/camera-replay.mjs http://127.0.0.1:4196/
+node scripts/hud-overlaps.mjs http://127.0.0.1:4196/
+```
+
+The first command exercises Quickdraw, Claim Jumper, the short village turn test, the glades and a 24-second run down Stock's Traverse at 1280 × 720 on High. The second compares a first ride with a repeat in the same browser. Each row records the actual GPU, displacement in metres, interval percentiles and gaps longer than 34 ms. Check the displacement before comparing two routes, since a rider can stop early. Hardware timing depends on the device, refresh rate and other work on the machine.
+
+Add `--medium` to run the same route on Medium or `--music` to request the game's music. The default leaves effects on and switches music off. Browser autoplay rules can still silence untrusted input.
+
+The camera script runs Claim Jumper and Prospector on skis and a board in both chase and first person. After landing it changes replay angle, steps frames, closes replay and checks the paused state and resumed camera. An optional second argument names a folder for stills. Set `PLAYTEST_CHROMIUM` for a specific browser path.
+
+The last command checks the HUD from compact desktop through phone portrait. It supports `PLAYTEST_CHROMIUM` for the browser path and `PLAYTEST_GPU=1` for native graphics. The two 640 × 360 cases check that the lift bar stays below the skier and the tip remains on screen.
+
 ## What it does
 
 Each scenario in `scripts/playtest/scenarios.json` opens the game at a place (`?at=`, `?park=`, `?ride=`) with `?test`, switches the page to a virtual clock (requestAnimationFrame, performance.now and the page's timers are stepped by hand, so a slow GPU covers the same game time and cards time out on game time) and then, frame by frame:

@@ -1,10 +1,11 @@
-import type { SkiState, TrickEvent } from '../sim'
+import { FREESTYLE, type SkiState, type TrickEvent } from '../sim'
 
 /** Gamepad rumble driven by edge chatter, landings, rails and crashes. */
 export function createHaptics(rumble: (weak: number, strong: number, durationMs?: number) => void) {
   let nextPulse = 0
   let airborne = false
   let popFelt = false
+  let confirmed = 0
   let gradedLanding = false
   let onRail = false
   let crashed = false
@@ -17,6 +18,7 @@ export function createHaptics(rumble: (weak: number, strong: number, durationMs?
     reset() {
       airborne = onRail = crashed = slashing = false
       popFelt = gradedLanding = false
+      confirmed = 0
       descent = 0
       lastPress = 'none'
       nextPulse = 0
@@ -34,6 +36,13 @@ export function createHaptics(rumble: (weak: number, strong: number, durationMs?
       rumble(0.08 + soft * 0.18, 0.12 + soft * 0.22, 55)
     },
     update(s: SkiState, now: number) {
+      // Match grabChain's scoring threshold without building an array every frame.
+      let held = 0
+      if (s.air?.grabs) {
+        for (const grab of s.air.grabs) if (grab.time >= FREESTYLE.grabMinTime) held++
+      } else if (s.air?.grab && s.air.grabTime >= FREESTYLE.grabMinTime) held = 1
+      const newHold = held > confirmed
+      confirmed = held
       if (motion?.matches) {
         airborne = !s.grounded
         onRail = Boolean(s.rail)
@@ -52,6 +61,10 @@ export function createHaptics(rumble: (weak: number, strong: number, durationMs?
         popFelt = true
         rumble(0.25, Math.min(0.48, 0.14 + (s.air.popUp ?? 0) * 0.08), 45)
         nextPulse = now + 100
+      } else if (newHold && !gradedLanding && !s.grounded && !s.rail && s.crashed <= 0) {
+        // A light click for contact, then a deeper one for a linked grab.
+        if (held > 1) rumble(0.36, 0.22, 55)
+        else rumble(0.24, 0.08, 35)
       } else if (!gradedLanding && airborne && s.grounded && !s.rail && s.crashed <= 0) {
         const impact = Math.min(1, descent / 7)
         if (impact > 0.12) rumble(0.15 * impact, 0.25 + impact * 0.5, 50 + impact * 60)

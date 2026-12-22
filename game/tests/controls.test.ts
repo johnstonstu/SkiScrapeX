@@ -57,6 +57,27 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('keeps pad precision on snow and resets a held diagonal across air and rail transitions', () => {
+  const { controls, pad, read } = testControls()
+  controls.setOptions({ airScheme: 'left', steering: 1, radialPad: false, padDeadZone: 0 })
+  pad.axes = [0.2, 0, 0, 0]
+  const edge = read()
+  expect(edge.steer).toBeLessThan(0.17)
+  expect(edge.popStick?.x).toBeCloseTo(0.2)
+  expect(edge.railSteer).toBeCloseTo(0.2)
+  controls.setWhere('rail')
+  expect(read().steer).toBeCloseTo(0.2)
+  controls.setWhere('snow')
+  pad.axes = [0.8, -0.59, 0, 0]
+  expect(read().tuck).toBe(true)
+  pad.axes[1] = -0.51
+  expect(read().tuck).toBe(true)
+  controls.setWhere('air')
+  expect(read().tuck).toBe(false)
+  controls.setWhere('snow')
+  expect(read().tuck).toBe(false)
+})
+
 it.each(['trick', 'bumper'] as const)('%s keeps a partial throw independent of steering gain', (airScheme) => {
   const { controls, pad, read } = testControls()
   controls.setOptions({ airScheme, steering: 0.5 })

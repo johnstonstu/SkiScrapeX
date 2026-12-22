@@ -176,7 +176,9 @@ export function createGarmentMaterial(
       .replace(
         '#include <opaque_fragment>',
         `float garmentRim = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );
-        outgoingLight += garmentRim * ( uSheen + snowCover * 0.2 ) * diffuseColor.rgb;
+        // Sky along the shoulder seams and snow bounce under the sleeves.
+        vec3 fabricEdge = mix(vec3(0.95, 0.94, 0.89), vec3(0.64, 0.81, 1.0), normal.y * 0.5 + 0.5);
+        outgoingLight += garmentRim * ( uSheen + snowCover * 0.2 ) * (diffuseColor.rgb + fabricEdge * 0.24);
         #include <opaque_fragment>`,
       )
   }

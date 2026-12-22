@@ -348,9 +348,10 @@ export function buildRider() {
       const a = i * 4, b = a + 4
       indices.push(a, b, b + 1, a, b + 1, a + 1)
     }
-    geometry.addGroup(0, 6, 1)
-    geometry.addGroup(6, indices.length - 12, 0)
-    geometry.addGroup(indices.length - 6, 6, 1)
+    // Draw the two end caps together, keeping their winding and UVs.
+    indices.push(...indices.splice(0, 6))
+    geometry.addGroup(0, indices.length - 12, 0)
+    geometry.addGroup(indices.length - 12, 12, 1)
     const edges = indices.length
     for (let i = 0; i < sections.length - 1; i++) {
       const a = i * 4, b = a + 4

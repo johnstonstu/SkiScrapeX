@@ -118,14 +118,14 @@ export function cardGeometry(card: (typeof TREE_CARDS)[number]): THREE.BufferGeo
  * The shared card material: alpha-tested cut-outs. `onReady` runs once the
  * atlas has loaded; until then (or if it fails) the stretch keeps its mesh trees.
  */
-export function cardMaterial(onReady: () => void): THREE.MeshLambertMaterial {
+export function cardMaterial(onReady: () => void) {
   // Alpha to coverage softens the cut-out edges with MSAA and keeps thin branches from
   // popping on and off as they shrink to under a pixel.
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true })
   // The cut-outs are painted for a flat, overcast light: in the game's sun and sky they come
   // out darker than the mesh forest beside them. Some of the painting shows unlit.
   material.emissive.setScalar(CARD_GLOW)
-  new THREE.TextureLoader()
+  const atlasReady = new THREE.TextureLoader()
     .loadAsync(`${import.meta.env.BASE_URL}${TREE_CARD_ATLAS}`)
     .then((texture) => {
       texture.colorSpace = THREE.SRGBColorSpace
@@ -136,5 +136,5 @@ export function cardMaterial(onReady: () => void): THREE.MeshLambertMaterial {
       onReady()
     })
     .catch((error: unknown) => console.warn(`Tree cards ${TREE_CARD_ATLAS} failed to load; the trial stretch keeps its mesh trees.`, error))
-  return material
+  return Object.assign(material, { atlasReady })
 }

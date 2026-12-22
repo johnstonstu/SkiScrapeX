@@ -1,8 +1,9 @@
 import * as THREE from 'three'
+import { landingPulse, landingWeight } from './landingMotion'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { PHYSICS, type SampleTerrain, type SkiState, type TrickEvent } from '../sim'
 import { createFollowCamera, speedLens, type CameraStyle } from './followCamera'
-import { FIRST_PERSON, airSight, createFirstPersonView, createGlance, firstPersonFov, firstPersonSpeedFov, levelShare, type FirstPersonInput } from './firstPersonView'
+import { FIRST_PERSON, airSight, createFirstPersonView, createGlance, firstPersonFov, firstPersonSpeedFov, jumpSightLift, levelShare, type FirstPersonInput } from './firstPersonView'
 
 export { followHeading, steadyHeading, type CameraStyle } from './followCamera'
 
@@ -91,6 +92,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   let baseFov = camera.fov
   let shake = 1
   let landing = 0
+  let landingAge = 1
   /** Extra degrees of FOV from speed; eased so it does not pump on every turn. */
   let speedFov = 0
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -159,7 +161,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     },
     landingImpulse(trick: TrickEvent) {
       if (mode !== 'follow' || motion.matches || shake === 0) return
-      landing = Math.max(landing, THREE.MathUtils.clamp(0.035 + trick.efh * 0.062, 0.035, 0.25))
+      const weight = landingWeight(Math.sqrt(2 * PHYSICS.gravity * Math.max(0, trick.efh)))
+      if (weight <= landingPulse(landingAge, landing)) return
+      landing = weight
+      landingAge = 0
     },
     snap() {
       snap = true
@@ -197,6 +202,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     },
     setMode(next: CameraMode, state: SkiState) {
       mode = next
+      landing = 0
       orbit.enabled = next === 'orbit'
       camera.near = next === 'first' ? 0.05 : 0.25
       applyFov()
@@ -222,6 +228,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
       body?: THREE.Object3D,
       aimHint?: { x: number; z: number; strength?: number; distance?: number; jump?: boolean } | null,
     ) {
+      landingAge += dt
       if (mode === 'orbit') {
         orbit.update()
         return
@@ -308,6 +315,14 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         // Looking back, the skis' nod over a bump shows the other way up (cos of the turn).
         lookDown.setFromAxisAngle(pitchAxis, -(down + (FIRST_PERSON.glanceLookDown - down) * back + settle * Math.cos(turn)))
         eyeQuat.multiply(lookDown)
+        if (lively && !seated && state.grounded && aimHint?.jump) {
+          const lip = sampleTerrain(aimHint.x, aimHint.z)
+          if (lip) {
+            sight.set(aimHint.x, lip.height, aimHint.z).sub(eyePos).applyQuaternion(bodyInverse.copy(eyeQuat).invert())
+            const raise = jumpSightLift(sight.x, sight.y, sight.z, aimHint.distance ?? sight.length(), state.speed, board)
+            if (raise > 0) eyeQuat.multiply(lookDown.setFromAxisAngle(pitchAxis, raise))
+          }
+        }
         const air = flying ? state.air : null
         const view = (steadyEyes || motion.matches) && air && !air.quick && air.time + air.timeToLand > 0.4
           ? airSight(state.vx, state.vy, state.vz, air.timeToLand, PHYSICS.gravity) : null
@@ -321,14 +336,16 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         else smoothQuat.slerp(eyeQuat, 1 - Math.exp(-firstPerson.followRate(seen) * dt))
         camera.position.copy(eyePos)
         camera.quaternion.copy(smoothQuat)
-        if (state.chatter > 0.05 && lively) {
-          camera.position.x += (Math.random() - 0.5) * state.chatter * 0.02 * shake
-          camera.position.y += (Math.random() - 0.5) * state.chatter * 0.02 * shake
+        if (state.chatter > 0.05 && lively && !steadyEyes && !motion.matches) {
+          // Continuous ski vibration keeps the same rhythm at different
+          // frame rates, including when stepping through a replay.
+          const vibration = (state.chatter - 0.05) * 0.007 * shake
+          camera.position.x += Math.sin(state.time * 47) * vibration
+          camera.position.y += Math.sin(state.time * 61) * vibration * 0.65
         }
         snap = false
         return
       }
-      landing *= Math.exp(-9 * dt)
       const handing = ease ? THREE.MathUtils.smoothstep(easeTime / EASE_SECONDS, 0, 1) : 1
       // Out of a held shot the camera starts from where the shot left it.
       if (ease && easeTime === 0) follow.place(camera.position.x, camera.position.y, camera.position.z)
@@ -338,7 +355,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
         aim: mode === 'follow' ? aimHint : null,
         motion: lively,
         lift,
-        dip: lively ? landing * shake : 0,
+        dip: lively ? landingPulse(landingAge, landing) * 0.16 * shake : 0,
         rate: THREE.MathUtils.lerp(2.2, 6, handing),
         snap,
         snapHeading: ease && easeTime === 0,
@@ -349,9 +366,9 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
       target.set(frame.lookX, frame.lookY, frame.lookZ)
       // Edge chatter shakes the view a little.
       if (state.chatter > 0.05 && lively) {
-        const k = state.chatter * 0.05 * shake
-        camera.position.x += (Math.random() - 0.5) * k
-        camera.position.y += (Math.random() - 0.5) * k
+        const k = state.chatter * 0.018 * shake
+        camera.position.x += Math.sin(state.time * 47) * k
+        camera.position.y += Math.sin(state.time * 61) * k * 0.65
       }
       camera.up.set(0, 1, 0)
       if (ease) {

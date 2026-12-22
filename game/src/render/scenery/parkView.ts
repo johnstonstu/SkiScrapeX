@@ -6,6 +6,12 @@ import { SnowMaterial } from '../../fx'
 import type { Lighting } from '../lighting'
 import { createStaticBatch } from './mergeStatic'
 
+/** Distance to the closest part of the bounding sphere, including the run-in.
+ * Leave a band between switches so a moving chair cannot toggle the mesh. */
+export function distantParkSnow(distance: number, wasDistant: boolean) {
+  return distance > (wasDistant ? 160 : 195)
+}
+
 /**
  * Meshes for terrain-park features: snow shapes sampled from the overlay,
  * rails as metal tubes on posts, boxes as plastic-topped slabs, and a board
@@ -23,6 +29,7 @@ export function createParkView(
   group.name = 'park'
   const disposables: { dispose(): void }[] = []
   const boards: THREE.Group[] = []
+  const snowLevels: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; bounds: THREE.Sphere }[] = []
   /** Each finish's line and its two boards, hidden until that park's run is on (`showFinish`). */
   const finishParts: THREE.Object3D[][] = finishes.map(() => [])
   const finishBoards = new Map<THREE.Object3D, number>()
@@ -83,6 +90,16 @@ export function createParkView(
     if (geometry) {
       disposables.push(geometry)
       const mesh = new THREE.Mesh(geometry, snow)
+      // Low only. Use the same overlay and keep the original surface for
+      // close approaches, physics, dye and rails. Small shapes stay intact.
+      if (meshStep >= 0.55 && geometry.index!.count >= 6000) {
+        const far = featureGeometry(feature, overlay, baseHeight, meshStep * 2.5)
+        if (far) {
+          geometry.computeBoundingSphere()
+          disposables.push(far)
+          snowLevels.push({ mesh, near: geometry, far, bounds: geometry.boundingSphere! })
+        }
+      }
       mesh.receiveShadow = true
       mesh.castShadow = true
       group.add(mesh)
@@ -174,6 +191,10 @@ export function createParkView(
     object: group,
     /** Near-course signage stays in the scene without drawing the whole run at once. */
     update(camera: THREE.Vector3) {
+      for (const level of snowLevels) {
+        const distant = distantParkSnow(level.bounds.distanceToPoint(camera), level.mesh.geometry === level.far)
+        level.mesh.geometry = distant ? level.far : level.near
+      }
       for (const board of boards) {
         const finish = finishBoards.get(board)
         board.visible = (finish === undefined || finishShown.includes(finish)) && board.position.distanceToSquared(camera) < 105 ** 2
@@ -523,7 +544,12 @@ function createBus(rail: Rail, baseHeight: (x: number, z: number) => number) {
   const roof = new THREE.MeshStandardMaterial({ color: 0xe9e4d2, roughness: 0.5 })
   const rubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 })
   // Box faces: +x, -x (the sides), +y (roof), -y, +z, -z (the ends).
-  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, length), [side, side, roof, yellow, yellow, yellow])
+  const shell = new THREE.BoxGeometry(width, height, length)
+  shell.clearGroups()
+  shell.addGroup(0, 12, 0)
+  shell.addGroup(12, 6, 1)
+  shell.addGroup(18, 18, 2)
+  const body = new THREE.Mesh(shell, [side, roof, yellow])
   body.position.y = -height / 2
   const wheel = new THREE.CylinderGeometry(0.5, 0.5, 0.35, 14).rotateZ(Math.PI / 2)
   const wheels = new THREE.Group()

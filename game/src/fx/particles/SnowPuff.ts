@@ -96,9 +96,10 @@ void main() {
   if (r > 1.0) discard;
   vec2 q = p * 2.2 + vSeed * 17.0;
   float billow = noise(q) * 0.62 + noise(q * 2.1 + 3.7) * 0.38;
-  float edge = r + (billow - 0.5) * 0.6;
+  // A denser core close to the skis, with loose scallops along the rim.
+  float edge = r + (billow - 0.5) * (0.32 + r * 0.57);
   float body = 1.0 - smoothstep(0.1, 0.95, edge);
-  float alpha = sqrt(body) * vAlpha;
+  float alpha = sqrt(body) * vAlpha * (0.78 + 0.42 * billow);
   if (alpha < 0.01) discard;
   // Lit from above, shaded underneath and in the folds: snow on snow only
   // reads through its shading, so the contrast here is deliberate.

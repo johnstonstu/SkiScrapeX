@@ -93,7 +93,7 @@ export interface FollowOptions {
   motion?: boolean
   /** Metres added to the camera height (the Camera height setting). */
   lift?: number
-  /** Metres the camera dips for a landing, already decaying. */
+  /** Metres the camera dips at the current point in landing recovery. */
   dip?: number
   /** Position follow rate override, 1/s (a hand-over from a held shot is slower). */
   rate?: number
@@ -304,7 +304,11 @@ export function createFollowCamera() {
         const smoothUnder = under.height - (under.mogulHeight ?? 0)
         wantY = Math.max(wantY, smoothUnder + height * FOLLOW.slopeClearance, under.height + FOLLOW.minClearance)
       }
-      const k = snap ? 1 : toward(rate, dt)
+      // Match the tuned 60 Hz shot. A target moving at speed v leaves a
+      // steady gap v * dt * (1 - k) / k. Keep that gap constant even when
+      // a long frame follows a short one, so the camera doesn't surge ahead.
+      const lag = 1 / (60 * Math.expm1(rate / 60))
+      const k = snap || !Number.isFinite(dt) ? 1 : dt / (lag + dt)
       frame.x = mix(frame.x, wantX, k)
       frame.y = mix(frame.y, wantY, k)
       frame.z = mix(frame.z, wantZ, k)

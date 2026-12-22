@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apex | Playtest</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin:0; background:linear-gradient(150deg,#163950,#071825 65%); color:#ebf8ff; font:1rem/1.55 system-ui }
+  main { max-width:50rem; margin:auto; padding:clamp(1rem,5vw,3rem) }
+  header { color:#89edd6; font-weight:750; letter-spacing:.13em }
+  h1 { font-size:clamp(2rem,6vw,3.5rem); margin:.25em 0; line-height:1.1 }
+  h2 { margin:0; font-size:1.2rem }
+  section { border-top:1px solid #426175; padding:1.2rem 0 }
+  p { margin:.5em 0 1em }
+  nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:.6rem; margin-bottom:1.6rem }
+  a { color:#9ff4e2 }
+  nav a,button { display:block; font:inherit; font-weight:700; padding:.8rem 1rem; border:0; background:#21465c; color:white; border-radius:.55rem; text-decoration:none; cursor:pointer }
+  button,nav a:first-child { background:#94efd9; color:#102736 }
+  :focus-visible { outline:3px solid #ffc25e; outline-offset:3px }
+  nav a:hover,button:hover { background:#ffe2a7; color:#072036 }
+  output { display:block; margin-top:.6rem; font-variant-numeric:tabular-nums }
+</style>
+<main>
+  <header>SKISCRAPEX &nbsp; / &nbsp; APEX</header>
+  <h1>Mountain playtest</h1>
+  <p id="device"></p>
+  <nav aria-label="Start a run">
+    <a href="./">Drop in at Apex</a>
+    <a href="./?at=2700,760,90">Stock’s Traverse · Village</a>
+    <a href="./?at=2490,567,83">The Edge Bistro · Guests</a>
+    <a href="./?at=1732,2100.2,-10.4">Any Which Way · Glades</a>
+    <a href="./?park=claim">Claim Jumper · Park</a>
+    <a href="./?park=prospector">Prospector · Park</a>
+  </nav>
+  <section>
+    <h2>Controller check</h2>
+    <p>Press a button, sweep the left stick and let go. Watch for drift near zero. Try both triggers.</p>
+    <div id="pad"></div>
+  </section>
+  <section>
+    <h2>Offline mountain</h2>
+    <p>Save the game, terrain and music in this browser (about 35 MB). Once ready, disconnect and reload this page. Drop in and check your rider and settings.</p>
+    <button id="save">Save for offline play</button>
+    <output id="status"></output>
+  </section>
+  <section>
+    <h2>Send a trail note</h2>
+    <p>Include the run, camera, quality setting, device and steps to repeat the issue. GitHub issues are public. Nothing is submitted until you post it.</p>
+    <a href="https://github.com/johnstonstu/SkiScrapeX/issues/new">Draft a GitHub issue</a>
+  </section>
+</main>
+<script type="module" src="./src/playtest.ts"></script>
+</html>

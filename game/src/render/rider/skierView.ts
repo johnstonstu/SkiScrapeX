@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { landingPulse, landingWeight } from '../../player/landingMotion'
 import { FREESTYLE, LEGS, PHYSICS, fallLineHeading, railAt, skiFrame, type SkiInput, type SkiState, type SurfaceSample } from '../../sim'
 import { ANKLE_IN_SKI, BOARD_BINDINGS, BOARD_BOOT_HEIGHT, FORE_ARM, HIP_SOCKET_DROP, SHIN_LENGTH, THIGH_LENGTH, UPPER_ARM, buildRider, type RiderLook } from './skierModel'
 import { Spring } from './spring'
@@ -468,6 +469,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
   let wasRail = false
   /** Keep the last balance while the rail pose eases out on release. */
   let railBalance = 0
+  let railReach = 0
   /** Travel direction last frame and the smoothed sideways acceleration of the path, m/s². */
   let lastTravel: number | null = null
   /** The edge angle the body shows (radians), eased off the sim's edge. */
@@ -1445,6 +1447,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const outsideLoad = skiWorking ? Math.sign(edge) * THREE.MathUtils.smoothstep(Math.abs(edge), 0.13, 0.55) *
         THREE.MathUtils.smoothstep(turnPressure, 0.1, 0.65) * (1 - resting) : 0
       skiLoad.step(outsideLoad, dt, 3.8, 0.9)
+      // Relax between turns and settle through the apex. The same filtered
+      // pressure drives the legs and the pole baskets through the transition.
+      const edgePressure = boarding ? 0 : Math.min(1, Math.abs(skiLoad.x)) * (1 - THREE.MathUtils.clamp(tuck.x, 0, 1))
       // Board: the edge the board shows. A skidded or pivoted turn leans the rider well past
       // the sim's edge angle, and the body then hung 25° or more off the side of a nearly
       // flat board (sitting in the air behind the heel edge). The board rolls at least to
@@ -1508,7 +1513,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         const freshAir = state.trick?.kind === 'air' && state.trick.seq !== lastTrickSeq ? state.trick : null
         const hit = Math.min(10, freshAir ? Math.sqrt(2 * PHYSICS.gravity * Math.max(0, freshAir.efh)) : Math.max(0, normalSpeedChange))
         landingAge = 0
-        landingLoad = THREE.MathUtils.smoothstep(hit, 0.8, 8)
+        landingLoad = landingWeight(hit)
         crouch.v += 1.4 + hit * (wasPopSpin ? 0.52 : 0.4)
         armFlare.v += 1.2 + Math.min(4, hit) * 0.35
         // A big hit folds the hips back and the chest down over the knees, then the legs push back up.
@@ -1521,9 +1526,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         if (Math.hypot(state.vx, state.vz) > 2 && shake > 0.15) startBobble(shake, Math.sin(state.heading - travel))
       }
       landingAge += dt
-      const landingPhase = Math.min(1, landingAge / (0.27 + 0.14 * landingLoad))
-      // Fast compression, then a slower push back to the riding stance.
-      const landingCompression = skiing ? landingLoad * 4 * landingPhase * ((1 - landingPhase) / 0.75) ** 3 : 0
+      const landingCompression = skiing ? landingPulse(landingAge, landingLoad) : 0
+      // The knees take the load first, then the shoulders and hands catch up.
+      const shoulderLoad = skiing ? landingPulse((landingAge - 0.03) / 1.12, landingLoad) : 0
+      const handRecovery = skiing ? landingPulse((landingAge - 0.09) / 1.15, landingLoad) : 0
       // A sketchy landing the sim graded is always a close call.
       if (state.trick && state.trick.seq !== lastTrickSeq) {
         if (state.trick.grade === 'sketchy' && skiing) startBobble(1, 0)
@@ -1585,6 +1591,11 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       tuck.step(Math.max(tuckDepth, glideLow), dt, 1.4, 0.95)
       poling.step(poleStroke ? 1 : 0, dt, 3.2, 0.9)
       brake.step(braking && !plowing ? 1 : 0, dt, 2.6, 0.85)
+      // The first bite of a hockey stop loads the legs, then the rider
+      // settles onto the edge. A gentle brake gets very little recoil.
+      const stopLoad = skiing && !crashed && !charging
+        ? THREE.MathUtils.clamp(brake.v / 6, 0, 1) * THREE.MathUtils.smoothstep(speed, 4, 14) * input.brake
+        : 0
       // Two-stick skis: the sticks pointed in on the snow (a wedge or a stem) show as a snowplough.
       const legsWedge = state.legs && pose === 'ski' && !crashed && !boarding && !rail && !air
         ? Math.max(0, state.legs.tech.inward - LEGS.parallelWindow) / (1 - LEGS.parallelWindow)
@@ -1608,6 +1619,9 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       const pressingOnSnow = (1 - railWeight) * (1 - airWeight)
       if (rail) railBalance += (rail.balance - railBalance) * ease(18, dt)
       else if (railWeight < 0.01) railBalance = 0
+      // Hands react to the speed of a slip, leading the torso back through centre.
+      const drift = rail ? THREE.MathUtils.clamp(rail.balanceRate * 0.45, -1, 1) : 0
+      railReach += (drift - railReach) * ease(14, dt)
       // A butter winds the shoulders round ahead of the board the same way a spin in the air does.
       const butterSpin = !air && !crashed && state.legs?.buttering ? Math.max(-1, Math.min(1, state.legs.pivotRate / LEGS.butterRate)) : 0
       spinLead += ((air ? Math.max(-1, Math.min(1, air.spinRate / 8)) : butterSpin * BUTTER_WIND) - spinLead) * ease(6, dt)
@@ -1643,7 +1657,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       legsIn.step(legsShown, dt, 3, 0.85)
       legsTwist.step(legState && !rail ? legState.tech.twist : 0, dt, 3, 0.85)
       // Eyes lead the turn: the head turns toward where the skier is steering.
-      look.step(skiing && speed > 2 ? -input.steer * 0.32 : 0, dt, 1.8, 0.9)
+      look.step(skiing ? -input.steer * 0.32 * THREE.MathUtils.smoothstep(speed, 1.5, 5) : 0, dt, 1.8, 0.9)
       // Board: the shoulders lead the turn (they turn toward it before the board does).
       boardLead.step(boarding && skiing && speed > 2 ? THREE.MathUtils.clamp(incline.x * BOARD_SHOULDER_LEAD + input.steer * 0.12, -0.5, 0.5) : 0, dt, 2.2, 0.85)
 
@@ -1749,6 +1763,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         0.42 * railWeight,
       )
       wantCrouch += doublePole * dp.crunch * 0.3
+      wantCrouch += stopLoad * (boarding ? 0.13 : 0.17)
       wantCrouch += bumpFlex.x * (boarding ? 0.7 : 1)
       wantCrouch += ((airShape.x - 0.35) * AIR_SHAPE_CROUCH - reach * REACH_EXTEND) * airWeight
       wantCrouch += ip.crouch + hopDip * 0.35 + (boarding || !skiing ? 0 : switchLook * SWITCH_CROUCH)
@@ -1756,7 +1771,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       if (skiing && speed > 2) wantCrouch += THREE.MathUtils.clamp(accel.dot(bodyUp) * 0.012, -0.1, 0.18)
       wantCrouch += steepStyle.x * 0.1 + iceStyle.x * 0.06 + fastStyle.x * 0.08 +
         powderStyle.x * Math.sin(powderPhase) * 0.07 * Math.min(1, speed / 6)
-      crouch.step(Math.min(1.05, wantCrouch), dt, 3, 0.6)
+      crouch.step(Math.min(1.05, wantCrouch + 0.085 * edgePressure), dt, 3, 0.6)
       const flex = THREE.MathUtils.clamp(crouch.x + landingCompression * (boarding ? 0.21 : 0.27), 0, 1.1)
       // Hips back in a tuck and a hockey stop, forward over the skis in a press.
       fore.step(tuck.x * 0.16 + brake.x * 0.05 - press.x * (0.05 + SKI_MANUAL_SIT * manualOn.x) - bodyFore.x * BODY_FORE_SHIFT + skate.x * 0.03 + powderStyle.x * 0.04 - steepStyle.x * 0.02, dt, 2.5, 0.9)
@@ -1766,10 +1781,10 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       // middle of it, the outside leg extends and the inside leg folds, more the
       // higher the edge (about 12 cm of difference at 45°).
       const halfStance = 0.13 - powderStyle.x * 0.035 + iceStyle.x * 0.015 + brake.x * 0.03 + plow.x * 0.14 + skate.x * 0.03 - railWeight * 0.04 - tuck.x * 0.015 +
-        Math.min(1, Math.abs(incline.x)) * 0.02
+        Math.min(1, Math.abs(incline.x)) * 0.02 + 0.012 * edgePressure
       // Across a hill the uphill ski rides half a boot ahead of the downhill one.
       traverseLead.step(skiing && !boarding ? THREE.MathUtils.clamp(slopeRoll * 0.3, -0.08, 0.08) * (1 - plow.x) : 0, dt, 2, 1)
-      const lead = incline.x * 0.12 - traverseLead.x
+      const lead = incline.x * (0.12 + edgePressure * 0.035) - traverseLead.x
       // Skis drift under the outside of the turn so the body can incline.
       const shift = -Math.sin(incline.x) * 0.32
       skis[0].position.set(halfStance + shift, SKI_LIFT, SKI_FORE - lead)
@@ -1901,7 +1916,8 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
       body.rotation.z = incline.x + bodyLean.x * BODY_LEAN_ROLL + railRoll + stride * 0.12 + sway + wobble + ip.sway + Math.sin(sinceSeat * 5.2) * 0.035 * rampBalance
       root.position.y += ip.hop
       // A landing folds the chest down; a close call rocks it back first.
-      const landBend = Math.max(0, landFold.x) * 0.35 - bobbleEnv * Math.cos(bobbleAge * 9) * 0.18 + flipTuck.x * FLIP_TUCK_FOLD + (boarding || !skiing ? 0 : switchLook * SWITCH_FOLD)
+      const landBend = Math.max(0, landFold.x) * 0.35 + shoulderLoad * 0.065
+        - bobbleEnv * Math.cos(bobbleAge * 9) * 0.18 + flipTuck.x * FLIP_TUCK_FOLD + (boarding || !skiing ? 0 : switchLook * SWITCH_FOLD)
       // Moving on snow the back hinges further forward from the hips (about 30° to 40°);
       // standing, in the air and folding into a tuck it keeps the older, more upright fit.
       hingeBlend += ((skiing ? 1 : 0) - hingeBlend) * ease(9, dt)
@@ -2059,15 +2075,14 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
         const planting = plantSide === side && skiing ? plantWeight : 0
         // Hands forward and a little wide, about belt height, as if holding a tray
         // (HAND_DROP below the chest keeps them there over the athletic stance).
-        // In a turn the inside hand reaches forward and down toward the next plant; the outside one stays wide.
         // Both hands stay in front (seen from behind, they show either side of the
         // hips): the inside hand comes forward and a little up to lead the turn, the
         // outside one stays a touch wider and lower by the outside knee.
         const lean = Math.min(1, Math.abs(incline.x))
         const hand = v1.set(
-          side * (0.34 + (1 - inside) * lean * 0.04) + side * idleHand * 0.35,
+          side * (0.34 + (1 - inside) * (lean * 0.04 + edgePressure * 0.045)) + side * idleHand * 0.35,
           -HAND_DROP + CARRY_LIFT * (1 - idle) + breathe + inside * lean * 0.04 - (1 - inside) * lean * 0.12 + idle * Math.sin(state.time * 1.3 + side) * 0.012,
-          0.36 + inside * lean * 0.06 + (1 - inside) * lean * 0.1 + cruise * Math.sin(state.time * 0.7 + side) * 0.02,
+          0.36 + inside * (lean * 0.06 + edgePressure * 0.055) + (1 - inside) * lean * 0.1 + cruise * Math.sin(state.time * 0.7 + side) * 0.02,
         )
         // Plant: a forward reach and wrist flick, then the hand rides past the planted pole.
         const reachIn = plantSide === side && skiing && plantAge < PLANT_REACH ? smooth(plantAge / PLANT_REACH) : 0
@@ -2081,7 +2096,7 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           hand.x -= side * plantBite.x * 0.03
         }
         // Landing flare: both arms out and a little forward.
-        hand.x += side * Math.max(0, armFlare.x) * 0.14
+        hand.x += side * (Math.max(0, armFlare.x) * 0.14 + shoulderLoad * 0.045)
         hand.y += Math.max(0, armFlare.x) * 0.05
         hand.z -= Math.max(0, armFlare.x) * 0.04
         // Terrain style: hands out front on steeps and at speed, wide on ice.
@@ -2213,6 +2228,36 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
             }
           }
         }
+        // The arms open as the edge bites, then trail the pressure change
+        // through the existing hand springs. Keep helmet framing clear.
+        if (skiing && !rig.firstPerson && !crashed) {
+          const brace = stopLoad * (1 - planting)
+          // Carry the outside arm forward as the edge loads, then recover
+          // through the hand springs as the skis or board flatten.
+          const pressure = THREE.MathUtils.clamp(lateralG, -1, 1) * (1 - planting) * (1 - THREE.MathUtils.clamp(tuck.x, 0, 1))
+          const outside = Math.max(0, -side * pressure)
+          hand.y += outside * 0.065 + handRecovery * 0.07
+          hand.z += outside * (boarding ? 0.05 : 0.012) + handRecovery * 0.055
+          if (boarding) hand.x += side * outside * 0.07
+          hand.x += side * brace * (boarding ? 0.12 : 0.065)
+          hand.y += brace * 0.105
+          hand.z += brace * (boarding ? side * 0.08 : 0.08)
+        }
+        // Let the legs take the hit while the hands stay out ahead of the
+        // chest. Open the boarder's arms across the edge instead of poling.
+        if (skiing && !rig.firstPerson) {
+          const absorb = bumpFlex.x * (1 - THREE.MathUtils.clamp(tuck.x, 0, 1)) * (1 - planting)
+          hand.y += absorb * 0.17
+          hand.z += absorb * (boarding ? 0.06 : 0.19)
+          hand.x += side * absorb * (boarding ? 0.19 : 0.065)
+        }
+        if (railWeight > 0 && !rig.firstPerson) {
+          // A boarder's normal air pose overrides the ski balance targets above.
+          const catchUp = railWeight * (railReach + (boarding ? railBalance : 0))
+          hand.y -= side * catchUp * 0.125
+          hand.z += side * catchUp * 0.09
+          hand.x += side * Math.abs(catchUp) * 0.055
+        }
         // Follow-through: the hands carry a little weight, so they lag a quick change
         // (an edge change, landing, a push) and settle instead of snapping. A plant
         // stiffens the spring so the reach stays crisp.
@@ -2262,7 +2307,14 @@ export function createSkierView(options: { asset?: RiderAsset } = {}): {
           if (!spec && !was) continue
           const target = grabPoint((spec ?? was)!, v1)
           let hold = grabBlend
-          if (spec && was) target.lerp(grabPoint(was, swapAt), 1 - swap)
+          if (spec && was) {
+            // Lift clear of the edge during a same-hand transfer. Both endpoints
+            // remain locked to the equipment and the arc eases flat at contact.
+            const clearance = 4 * swap * (1 - swap)
+            target.lerp(grabPoint(was, swapAt), 1 - swap)
+            target.y += 0.13 * clearance
+            target.x += arms[h].side * 0.08 * clearance
+          }
           else if (was) hold *= 1 - swap
           else if (fromSpecs.length > 0) hold *= swap
           root.updateMatrixWorld(true)

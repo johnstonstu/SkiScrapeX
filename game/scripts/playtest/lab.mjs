@@ -9,7 +9,8 @@ const left = process.env.LAB_LAYOUT === 'e'
 const server = await preview({ build: { outDir: process.env.LAB_DIST || 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false } })
 let browser
 try {
-  browser = await chromium.launch({ executablePath: process.env.PLAYTEST_CHROMIUM || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const args = process.env.PLAYTEST_GPU === '1' ? ['--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+  browser = await chromium.launch({ executablePath: process.env.PLAYTEST_CHROMIUM || undefined, args })
   const page = await browser.newPage({ viewport: { width: 960, height: 640 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -184,6 +185,35 @@ try {
       assert.match(trick.grade, /^(perfect|clean)$/)
     }
   }
+  // Transfer from LT to RT in one air. Both holds must be recognised in order,
+  // with a single clean result and the same name in the landing card.
+  await pause()
+  await startXL()
+  const linked = await page.evaluate(() => new Promise((resolve, reject) => {
+    const g = window.__game
+    const f = g.stage.features().find(feature => feature.spec.label === 'XL gap jump' && feature.lip)
+    const previous = g.skier.trick?.seq
+    const press = (i, down) => { window.testPad.buttons[i] = { pressed: down, value: Number(down) } }
+    const started = performance.now()
+    const ride = () => {
+      const s = g.skier
+      const lip = (s.x - f.lip.x) * f.dirX + (s.z - f.lip.z) * f.dirZ
+      const t = s.air?.time ?? 0
+      press(window.leftLayout ? 0 : 4, !s.air && lip > -10 && lip < -0.6)
+      press(6, t > 0.16 && t < 0.68)
+      press(7, t >= 0.68 && t < 1.22)
+      if (s.trick && s.trick.seq !== previous) {
+        resolve({ trick: s.trick, title: document.querySelector('#trick strong')?.textContent })
+      } else if (s.crashed || lip > 60 || performance.now() - started > 90000) {
+        reject(new Error('Linked grab missed the XL landing'))
+      } else requestAnimationFrame(ride)
+    }
+    ride()
+  }))
+  assert.match(linked.trick.name, /Mute to Safety/)
+  assert.equal(linked.title, linked.trick.name)
+  assert.match(linked.trick.grade, /^(perfect|clean)$/)
+  console.log('Linked XL', linked.title, linked.trick.grade)
   // Take the same layout onto the flat rail. A late stick push
   // must leave a straight catch, with no airborne switch-up credited.
   await pause()

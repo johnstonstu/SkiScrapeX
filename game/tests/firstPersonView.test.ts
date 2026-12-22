@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PERSON, airSight, createFirstPersonView, createGlance, firstPersonFov, levelShare, wantedLookDown } from '../src/player/firstPersonView'
+import { FIRST_PERSON, airSight, createFirstPersonView, createGlance, firstPersonFov, jumpSightLift, levelShare, wantedLookDown } from '../src/player/firstPersonView'
 
 const riding = { speed: 8, airTime: null, grab: false }
 
 describe('first-person view', () => {
+  it('brings a high tabletop into view without following side features or pulling up at takeoff', () => {
+    const lift = (d: number, board = true) => jumpSightLift(0, 16, -15, d, 11, board)
+    expect(lift(23)).toBeCloseTo(0.2)
+    expect(lift(23, false)).toBeCloseTo(0.16)
+    expect(lift(35)).toBeLessThan(lift(23))
+    expect(lift(6)).toBeGreaterThan(0)
+    expect(lift(6)).toBeLessThan(lift(23))
+    expect(lift(3)).toBe(0)
+    expect(lift(40)).toBe(0)
+    expect(jumpSightLift(20, 16, -15, 23, 11, true)).toBe(0)
+    expect(jumpSightLift(0, 16, 15, 23, 11, true)).toBe(0)
+    expect(jumpSightLift(0, 3, -15, 23, 11, true)).toBe(0)
+  })
   it('spots along travel in all four quadrants and limits steep late landing pitch', () => {
     for (const vx of [-5, 5]) for (const vz of [-12, 12]) {
       const view = airSight(vx, -30, vz, 0.1, 9.81)!
@@ -91,6 +104,26 @@ describe('first-person view', () => {
     expect(levelShare(0.3, -0.99, riding)).toBe(0)
     // A plain air (spins included) is levelled like the snow.
     expect(levelShare(0.3, -0.4, { ...riding, airTime: 0.6, flip: 0 })).toBe(FIRST_PERSON.level)
+  })
+
+  it.each([30, 60, 120])('reduces pitch movement on an identical repeating bump line at %i Hz', (fps) => {
+    const view = createFirstPersonView()
+    const dt = 1 / fps
+    let slow = -0.3, previous = slow, oldPrevious = slow
+    let travel = 0, oldTravel = 0
+    for (let i = 0; i < fps * 4; i++) {
+      const pitch = -0.3 + 0.17 * Math.sin(i * dt * Math.PI * 8)
+      slow += (pitch - slow) * (1 - Math.exp(-FIRST_PERSON.pitchFollow * dt))
+      const old = slow + FIRST_PERSON.bumpPitch * (pitch - slow)
+      const next = pitch - view.steadyPitch(pitch, riding, dt)
+      travel += Math.abs(next - previous)
+      oldTravel += Math.abs(old - oldPrevious)
+      previous = next
+      oldPrevious = old
+    }
+    expect(travel).toBeLessThan(oldTravel * 0.8)
+    expect(travel).toBeGreaterThan(oldTravel * 0.35)
+    expect(view.steadyPitch(0.5, riding, dt, true)).toBe(0)
   })
 
   it('takes most of a bump out of the pitch but follows a change of slope', () => {

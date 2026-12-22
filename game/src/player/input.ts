@@ -1,5 +1,6 @@
 import type { GrabKind, SkiInput } from '../sim'
 import { effectiveAirScheme, usesTrickStick, type AirScheme } from '../app/airScheme'
+import { edgeResponse, verticalIntent } from './padFeel'
 import { createGamepadInput, DEFAULT_GAMEPAD_OPTIONS, type GamepadOptions, type MenuCommand } from './gamepad'
 import { createHoldTap } from './holdTap'
 import { rampKeySteer, type KeyChange } from './keySteer'
@@ -153,6 +154,7 @@ export function createControls(root: HTMLElement): Controls {
   const twoStick = createTwoStick()
   let where: 'snow' | 'air' | 'rail' = 'snow'
   let padJumpWas = false
+  let verticalHeld = 0
   let padJumpLetGo = -Infinity
   let jumpCancelled = false
   const gamepad = createGamepadInput()
@@ -232,6 +234,7 @@ export function createControls(root: HTMLElement): Controls {
     padJumpLetGo = -Infinity
     jumpCancelled = true
     gamepad.rearm()
+    verticalHeld = 0
     keyMarker.cancel()
     touchMarker.cancel()
     touchMarkerDown = false
@@ -440,6 +443,7 @@ export function createControls(root: HTMLElement): Controls {
       inMenu = menu
       const now = performance.now()
       const { commands, used, changed } = gamepad.poll(now, inMenu, actions, options)
+      if (changed || inMenu) verticalHeld = 0
       if (changed && padJumpWas) jumpCancelled = true
       if (used) usingPad = true
       else if (!gamepad.connected && !padLocked()) usingPad = false
@@ -477,7 +481,9 @@ export function createControls(root: HTMLElement): Controls {
       // only a push within about 55° of vertical tucks or brakes, so a phone or pad
       // turn no longer catches the brake and skids out (keys already worked this way).
       const rawX = stick.pointer !== null ? stick.x : pad.x
-      const vertical = !legs && Math.abs(stickY) * STICK_RANGE_PX > STICK_VERTICAL_PX && Math.abs(stickY) >= STICK_VERTICAL_SHARE * Math.abs(rawX)
+      const ridingPad = !legs && stick.pointer === null && where === 'snow' && !inMenu
+      const vertical = legs ? 0 : verticalIntent(rawX, stickY, ridingPad ? verticalHeld : 0, STICK_VERTICAL_PX / STICK_RANGE_PX, STICK_VERTICAL_SHARE)
+      verticalHeld = ridingPad ? vertical : 0
       const up = has('ArrowUp') || has('KeyW') || (vertical && stickY < 0) || (legs !== null && legs.choose > 0)
       const padBrake = pad.brake
       const down = has('ArrowDown') || has('KeyS') || (vertical && stickY > 0) || padBrake > 0.3 || (legs !== null && legs.choose < 0)
@@ -558,7 +564,7 @@ export function createControls(root: HTMLElement): Controls {
         }
       }
       return {
-        steer: keyMean !== 0 ? keyMean : stickX,
+        steer: keyMean !== 0 ? keyMean : ridingPad && !jump && !padLocked() ? analog(edgeResponse(pad.x)) : stickX,
         railSteer: keyMean !== 0 ? Math.sign(keyMean) : rawX,
         directionalSteering: keyMean !== 0,
         brake: down ? Math.max(padBrake > 0.3 ? padBrake : 0, brakeKey || (vertical && stickY > 0) ? 1 : 0) : 0,
@@ -576,6 +582,7 @@ export function createControls(root: HTMLElement): Controls {
       }
     },
     setWhere(next) {
+      if (next !== where) verticalHeld = 0
       where = next
       if (next === 'snow' && !gamepad.connected && !padLocked()) usingPad = false
     },

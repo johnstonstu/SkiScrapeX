@@ -12,6 +12,7 @@ export function createPerfProbe(enabled: boolean) {
   let last = start
   const frames: Record<string, number[]> = { sim: [], update: [], render: [], frame: [] }
   let t0 = 0
+  let samples = 0
   const report = {
     phases,
     frames: {} as Record<string, number>,
@@ -48,11 +49,17 @@ export function createPerfProbe(enabled: boolean) {
     },
     end(renderer: THREE.WebGLRenderer, frameMs: number) {
       if (!enabled) return
-      frames.frame.push(frameMs)
+      if (frameMs > 0 && Number.isFinite(frameMs)) frames.frame.push(frameMs)
+      // Measure actual frame intervals, including stalls. Keep the HUD's
+      // moving average separate and avoid sorting four histories every frame.
+      const summarize = samples++ % 30 === 0
       for (const [name, list] of Object.entries(frames)) {
         if (list.length > 240) list.shift()
+        if (!summarize || !list.length) continue
         const sorted = [...list].sort((a, b) => a - b)
-        report.frames[`${name}Median`] = Number((sorted[Math.floor(sorted.length / 2)] ?? 0).toFixed(2))
+        report.frames[`${name}Median`] = Number(sorted[Math.floor(sorted.length / 2)].toFixed(2))
+        report.frames[`${name}P95`] = Number(sorted[Math.ceil(sorted.length * 0.95) - 1].toFixed(2))
+        report.frames[`${name}Max`] = Number(sorted[sorted.length - 1].toFixed(2))
       }
       report.renderer = {
         calls: renderer.info.render.calls,

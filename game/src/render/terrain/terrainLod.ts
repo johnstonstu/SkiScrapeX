@@ -47,6 +47,8 @@ export interface TerrainLod {
   strides(x: number, z: number, out: Uint8Array): Uint8Array
   /** Write the index list for the given strides; returns the count written. */
   fill(strides: Uint8Array, into: Uint32Array): number
+  /** Persistent buffer only. Reports contiguous spans that must reach the GPU. */
+  stream(strides: Uint8Array, into: Uint32Array, dirty: (start: number, count: number) => void): number
 }
 
 export function createTerrainLod(grid: LodGrid, options: LodOptions = DEFAULT_LOD): TerrainLod {
@@ -124,6 +126,42 @@ export function createTerrainLod(grid: LodGrid, options: LodOptions = DEFAULT_LO
   let maxIndices = 0
   for (const tile of tiles) maxIndices += tile.w * tile.h * 6 + 2 * (tile.w + tile.h) * 12
 
+  // A stride change can alter either neighbour's skirt and shift later tiles.
+  // Reuse a tile only if both the cached list and its packed offset still match.
+  let buffer: Uint32Array | undefined
+  const previous: Uint32Array[] = []
+  const offsets = new Uint32Array(tiles.length)
+  function pack(strides: Uint8Array, into: Uint32Array, dirty?: (start: number, count: number) => void) {
+    const reuse = dirty && buffer === into
+    let n = 0, start = -1
+    const strideAt = (t: number) => fitStride(tiles[t], strides[t] || 1)
+    for (let t = 0; t < tiles.length; t++) {
+      const mine = strideAt(t)
+      const col = t % tilesAcross
+      const edges =
+        (t >= tilesAcross && strideAt(t - tilesAcross) !== mine ? 1 : 0) |
+        (t + tilesAcross < tiles.length && strideAt(t + tilesAcross) !== mine ? 2 : 0) |
+        (col > 0 && strideAt(t - 1) !== mine ? 4 : 0) |
+        (col < tilesAcross - 1 && strideAt(t + 1) !== mine ? 8 : 0)
+      const list = tileIndices(t, strides[t] || 1, edges)
+      if (!reuse || previous[t] !== list || offsets[t] !== n) {
+        if (start < 0) start = n
+        into.set(list, n)
+        if (dirty) {
+          previous[t] = list
+          offsets[t] = n
+        }
+      } else if (start >= 0) {
+        dirty(start, n - start)
+        start = -1
+      }
+      n += list.length
+    }
+    if (start >= 0) dirty?.(start, n - start)
+    buffer = dirty ? into : undefined
+    return n
+  }
+
   return {
     tiles,
     skirtVertexCount: skirtSource.length,
@@ -137,30 +175,14 @@ export function createTerrainLod(grid: LodGrid, options: LodOptions = DEFAULT_LO
         const minZ = tile.r0 * step
         const dx = Math.max(minX - x, 0, x - (minX + tile.w * step))
         const dz = Math.max(minZ - z, 0, z - (minZ + tile.h * step))
-        const d = Math.hypot(dx, dz)
+        const d2 = dx * dx + dz * dz
         let stride = 1
-        for (const band of options.bands) if (d > band) stride *= 2
+        for (const band of options.bands) if (d2 > band * band) stride *= 2
         out[t] = stride
       }
       return out
     },
-    fill(strides, into) {
-      let n = 0
-      const strideAt = (t: number) => fitStride(tiles[t], strides[t] || 1)
-      for (let t = 0; t < tiles.length; t++) {
-        const mine = strideAt(t)
-        const col = t % tilesAcross
-        const differs = (n: number, exists: boolean) => exists && strideAt(n) !== mine
-        const edges =
-          (differs(t - tilesAcross, t >= tilesAcross) ? 1 : 0) |
-          (differs(t + tilesAcross, t + tilesAcross < tiles.length) ? 2 : 0) |
-          (differs(t - 1, col > 0) ? 4 : 0) |
-          (differs(t + 1, col < tilesAcross - 1) ? 8 : 0)
-        const list = tileIndices(t, strides[t] || 1, edges)
-        into.set(list, n)
-        n += list.length
-      }
-      return n
-    },
+    fill: pack,
+    stream: pack,
   }
 }
