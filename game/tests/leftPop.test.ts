@@ -59,8 +59,22 @@ it('allows one early throw after popping, never one late or off an unpopped jump
   const early = ride((_, t) => ({ x: t > 0.09 && t < 0.25 ? 0.65 : 0 }))
   expect(early.setAt).toBeCloseTo(0.09, 2)
   expect(early.trick.spinDeg).toBe(360)
-  expect(ride((_, t) => ({ x: t > 0.21 ? 1 : 0 })).trick.spinDeg).toBe(0)
+  expect(ride((_, t) => ({ x: t > 0.33 ? 1 : 0 })).trick.spinDeg).toBe(0)
   expect(ride((_, t) => ({ jump: false, x: t >= 0 ? 1 : 0 })).trick.spinDeg).toBe(0)
+})
+
+it.each([-1, 1])('accepts a late sideways flick in direction %i only after a pop', dir => {
+  const run = ride((_, t) => ({ x: t >= 0.26 && t < 0.36 ? dir : 0 }))
+  expect(run.trick.spinDeg).toBe(360)
+  expect(run.rates.some(rate => rate * dir > 0)).toBe(true)
+  expect(['perfect', 'clean']).toContain(run.trick.grade)
+  const diagonal = ride((_, t) => t >= 0.24 ? { x: dir, y: 0.7 } : {})
+  expect(diagonal.trick).toMatchObject({ spinDeg: 0, flips: 0 })
+})
+
+it('keeps a spin through lighter same-side pressure', () => {
+  const run = ride((d, t) => ({ x: d >= 2 ? 0 : t < 0.14 ? 1 : 0.22 }))
+  expect(run.trick.spinDeg).toBe(540)
 })
 
 it.each([30, 60, 120])('at %i Hz an early lateral push can be followed by a grab without restarting rotation', (hz) => {

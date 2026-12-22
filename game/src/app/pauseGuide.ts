@@ -84,7 +84,7 @@ export function createPauseGuide(menu: HTMLElement, bindings: () => KeyBindings 
     const layout = gear ? 'classic' : effectiveAirScheme(scheme(), mode === 'pad')
     const adapt = (row: ControlRow): ControlRow => {
       if (layout === 'classic') return row
-      if (layout === 'left' && row.name === 'Spins and flips') return { ...row, detail: 'Hold A / ×, push on the ramp, then release A / × near the lip. Sideways spins, up or down flips, and a diagonal corks. Hold the direction to keep rotating while airtime allows. Center to finish. You can still start within 200 ms of takeoff.' }
+      if (layout === 'left' && row.name === 'Spins and flips') return { ...row, detail: 'Hold A / ×, push on the ramp, then release near the lip. Sideways spins, up or down flips, and a diagonal corks. After a pop, start a spin within 320 ms of takeoff. Hold for more turns. Center to finish.' }
       if (layout === 'left' && row.name === 'Air posture') return { ...row, binding: pad('Left stick'), detail: 'After you release the throw, left and right tweak the pose. Up tucks for a slightly faster rotation, down extends for a slightly slower rotation, and center gives your normal rate. Up and down pick the grab while you hold a trigger.' }
       const trick = usesTrickStick(layout)
       if (row.name === 'Spins and flips') return { ...row, binding: trick ? pad('Right stick') : row.binding, detail: `${trick ? 'Aim the right stick' : 'Crouch and hold a direction'} at the lip. Left or right spins, up or down flips, and a diagonal corks. How far you push sets the rotation speed for the jump.` }

@@ -146,7 +146,7 @@ export function createChallengeFlow(game: GameState, deps: ChallengeFlowDeps) {
       coach.tip('gear', 'Yard sale', 'Ski over your scattered gear to pick it up.')
     }
     else if (kind === 'powder' && game.skier.sink > 0.12)
-      coach.tip('powder', 'Deep snow', 'Keep speed through wide, round turns. Powder skis float better.')
+      coach.tip('powder', 'Deep snow', 'Keep speed with wide, round turns.')
     else if (kind === 'forest') coach.tip('trees', 'Tree skiing', 'Look through the gaps. Brake before a tight turn.')
     else if (kind === 'ice') coach.tip('ice', 'Wind crust', 'The wind has scoured this snow hard. Edges hold less, so keep turns gentle until you are back on soft snow.')
     else if (kind === 'rock') coach.tip('rock', 'Thin cover', 'Rocks are poking through. It is slow and grabby; pick a line back onto the snow.')

@@ -2,6 +2,7 @@ import { FREESTYLE, holdSpinThrow, type AirState } from './freestyle'
 import type { SkiInput, SkiState } from './skier'
 
 export const POP_WINDOW = 0.2
+const SPIN_WINDOW = 0.32
 export const GRAB_DELAY = 0.14
 const PREPARE = 0.42
 const MEMORY = 0.22
@@ -173,8 +174,11 @@ export function stepPopWindow(air: AirState, input: SkiInput) {
   const stick = input.popStick
   if (!stick || input.noPop) window.closed = true
   if (!window.closed && stick) {
-    const end = input.grab || air.time >= POP_WINDOW
-    const push = end ? undefined : aim(window, stick)
+    // Extra time for a sideways flick after a real pop. Don't extend jump
+    // release, or reinterpret a late flip, cork or grab as a spin.
+    const late = air.time >= POP_WINDOW
+    const end = input.grab || air.time >= SPIN_WINDOW || (late && !air.popUp)
+    const push = end || (late && Math.abs(stick.y) >= PUSH) ? undefined : aim(window, stick)
     if (!window.pending && push) {
       window.pending = push
       window.started = air.time
@@ -189,7 +193,7 @@ export function stepPopWindow(air: AirState, input: SkiInput) {
   }
   const x = stick?.x ?? 0
   if (window.holding && window.throw) {
-    const side = x * Math.sign(window.throw.x) >= 0.28
+    const side = x * Math.sign(window.throw.x) >= (air.lipCork ? 0.28 : 0.18)
     const vertical = (stick?.y ?? 0) * Math.sign(window.throw.y) >= 0.33
     window.holding = !input.noPop && (air.lipCork ? side && vertical : window.initialHalves ? side : vertical)
   }

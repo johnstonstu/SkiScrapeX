@@ -103,6 +103,7 @@ describe('terrain park feedback', () => {
     hud.update(atLip, [table], true, [], { ...cue, feature: table, distance: 2 }, 3500)
     expect(panel.dataset.phase).toBe('lip')
     expect(nodes.get('.park-cue-context')?.textContent).toBe('At the lip')
+    expect(nodes.get('.park-cue-range')?.textContent).toBe('Lip ~72 · 58–79 km/h')
 
     const flight = { ...atLip, grounded: false, air: {} } as SkiState
     hud.update(flight, [table], true, [], null, 3650)

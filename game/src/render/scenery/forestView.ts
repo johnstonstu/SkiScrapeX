@@ -73,11 +73,15 @@ export function patchSightFade(material: THREE.Material, crownShade: boolean) {
             vec3 line = uSightTo - cameraPosition;
             float span = dot(line.xz, line.xz);
             if (span > 1.0 && span < 400.0) {
-              float t = clamp(dot(delta, line.xz) / span, 0.0, 1.0);
+              float along = dot(delta, line.xz) / span;
+              float t = clamp(along, 0.0, 1.0);
               float height = cameraPosition.y + t * line.y - instanceMatrix[3].y;
               if (height > -0.5 && height < instanceMatrix[1].y + 0.5) {
                 float separation = length(delta - t * line.xz);
-                vTreeKeep = max(smoothstep(2.1, 3.2, separation), smoothstep(0.92, 1.0, t));
+                // Let the whole crown return across the rider plane instead
+                // of snapping solid at the feet while the centre is cut out.
+                float ahead = (along - 1.0) * sqrt(span);
+                vTreeKeep = max(smoothstep(2.1, 3.2, separation), smoothstep(-0.45, 1.25, ahead));
               }
             }
           }
@@ -119,23 +123,26 @@ export function patchSightFade(material: THREE.Material, crownShade: boolean) {
     shader.fragmentShader = 'varying float vTreeKeep;\n' + fragment.replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
-        vec3 sight = uSightTo - uSightFrom;
-        float along = dot(vWorld - uSightFrom, sight) / max(dot(sight, sight), 1e-4);
-        float off = length(vWorld - (uSightFrom + sight * clamp(along, 0.0, 1.0)));
-        // 1 where the fragment is clear of the sight line (or past the skier).
-        float clear = max(smoothstep(1.6, 3.6, off), step(0.96, along));
-        // Shorten the speckled transition and leave a clear channel over the rider.
-        float keep = mix(smoothstep(4.5, 7.5, vCamDist), 1.0, clear);
-        // A fast chase shot can trail more than 7.5 m. Protect the rider's
-        // silhouette at that distance too, without cutting into the backdrop.
-        // Protect the helmet and feet right up to the rider. Let the
-        // canopy return just beyond them, without erasing trees ahead.
-        float core = max(smoothstep(1.12, 1.85, off), smoothstep(0.995, 1.04, along));
-        if (dot(sight, sight) < 1.0) core = 1.0;
-        keep = min(keep, max(core, smoothstep(12.0, 18.0, vCamDist)));
-        keep = min(vTreeKeep, smoothstep(0.2, 0.8, keep)) * smoothstep(1.0, 1.55, vCamDist);
-        float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (keep < 1.0 && dither > keep) discard;`,
+        // Beyond the last fade distance the entire fragment is opaque.
+        if (vCamDist < 18.0 || vTreeKeep < 1.0) {
+          vec3 sight = uSightTo - uSightFrom;
+          float along = dot(vWorld - uSightFrom, sight) / max(dot(sight, sight), 1e-4);
+          float off = length(vWorld - (uSightFrom + sight * clamp(along, 0.0, 1.0)));
+          // 1 where the fragment is clear of the sight line (or past the skier).
+          float clear = max(smoothstep(1.6, 3.6, off), step(0.96, along));
+          // Shorten the speckled transition and leave a clear channel over the rider.
+          float keep = mix(smoothstep(4.5, 7.5, vCamDist), 1.0, clear);
+          // A fast chase shot can trail more than 7.5 m. Protect the rider's
+          // silhouette at that distance too, without cutting into the backdrop.
+          // Protect the helmet and feet right up to the rider. Let the
+          // canopy return just beyond them, without erasing trees ahead.
+          float core = max(smoothstep(1.12, 1.85, off), smoothstep(0.995, 1.04, along));
+          if (dot(sight, sight) < 1.0) core = 1.0;
+          keep = min(keep, max(core, smoothstep(12.0, 18.0, vCamDist)));
+          keep = min(vTreeKeep, smoothstep(0.2, 0.8, keep)) * smoothstep(1.0, 1.55, vCamDist);
+          float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if (keep < 1.0 && dither > keep) discard;
+        }`,
     )
   }
   material.customProgramCacheKey = () => `forest-fade${crownShade ? '-crown' : ''}`

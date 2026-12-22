@@ -2,6 +2,17 @@
 
 Local review of the winter pass on `codex/apex-sparkle`, based on 0.9.86 at `a0fe1c1`. This tracks desktop work still worth doing. The older [workplan](workplan.md) and [roadmap](roadmap.md) include historical checkboxes. This review covers the checkout and local playtests.
 
+## December 22 visibility, landing and spin pass
+
+- Compare [Classic](http://127.0.0.1:4205/?practice=kickerXL&air=a) and [layout E](http://127.0.0.1:4205/?practice=kickerXL&air=e) on the XL gap. Port 4205 serves the separate test build. Production on 4196 ignores layout links. To restart practice from source, use `npm run dev -- --host 127.0.0.1 --port 4205 --strictPort` in `game/`.
+- Classic reaches full spin with a 200 ms wind-up. On E, try popping straight and flicking sideways a quarter second later. Compare a flick, a light sustained hold and a return to centre. The simulated controller landed a perfect 360 on both layouts, with E accepting the flick 258 ms after takeoff. See [spin tuning](freestyle-progress.md#december-22-spin-tuning).
+- All five spots passed at Low and High with no page errors. The village was heaviest at 665,635 triangles on Low and 1,434,983 on High. Forest detail streams in, so use these as spot checks.
+- RTX 3070, High, 1280 × 720, music enabled. Claim Jumper, two forest passes and the 313 m Stock's Traverse peaked at 16.8 ms. Quickdraw Skip peaked at 50, 66.7 and 50.1 ms near the first input. Music off peaked at 50 and 33.4 ms. The original 476e458 build with music peaked at 66.7 and 33.4 ms. All runs had 16.7 ms median and 16.8 ms p99. The stall predates this pass, but its frequency needs a longer sample.
+- On Prospector, compare current speed with the predicted speed beside “Lip” and its target range. The landing ring is open for a projected misalignment. A solid ring with a dot means the rider is lined up. The marker settles before contact and respects reduced motion.
+- Check the edge of the jacket at the tight tree in Any Which Way. The compact tip clears the line. A dark edge still briefly crosses the jacket near 11.03 s in the matched 30 Hz recording.
+- The 17-route comparison against origin/main `0f1319d` had no browser errors or stuck riders on the branch. An unmatched Claim Jumper recording started 54 m ahead and hit a building at 21.13 s after three successful landings. Check the village runout by hand. All three flagged routes passed with matched starts at 15 Hz. Five aligned 30 Hz routes passed, including six perfect landings each on skis and board in the trick drills. Main recorded an aborted hillshade request.
+- The independent tester cleared human playtesting. All eight camera and replay combinations passed, along with 30 HUD cases and four emulated phone sizes. Check Quickdraw Skip on hardware. The software smoke snapshot still showed the chair after four seconds, while the scripted arrival completed. Physical controller and sustained phone testing remain open.
+
 ## Six checks for the local build
 
 Open the [playtest page](http://127.0.0.1:4196/playtest.html) on the preview computer. To restart the preview, run `npm run build` and then `npm run preview -- --host 127.0.0.1 --port 4196 --strictPort` from `game/`. The shortcuts use the same settings and progress as the game on this origin. Use a separate browser profile for a fresh start.

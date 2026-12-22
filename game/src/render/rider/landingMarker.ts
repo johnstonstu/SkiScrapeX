@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { LandingPrediction } from '../../sim'
 
 /**
@@ -8,10 +9,13 @@ import type { LandingPrediction } from '../../sim'
  */
 export function createLandingMarker() {
   const material = new THREE.MeshBasicMaterial({ color: 0x5be07a, transparent: true, opacity: 0, depthWrite: false })
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 40).rotateX(-Math.PI / 2), material)
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20).rotateX(-Math.PI / 2), material)
-  const object = new THREE.Group()
-  object.add(ring, dot)
+  // One draw. A warning leaves a quarter of the ring open and drops the
+  // centre dot so alignment is readable without distinguishing red/green.
+  const ring = new THREE.RingGeometry(0.9, 1.25, 40)
+  const warningCount = ring.index!.count * 3 / 4
+  const geometry = mergeGeometries([ring, new THREE.CircleGeometry(0.22, 20)]).rotateX(-Math.PI / 2)
+  const object = new THREE.Mesh(geometry, material)
+  const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   object.renderOrder = 2
   object.visible = false
   const up = new THREE.Vector3(0, 1, 0)
@@ -30,9 +34,11 @@ export function createLandingMarker() {
       if (!prediction) return
       object.position.set(prediction.x, prediction.y + 0.06, prediction.z)
       object.quaternion.setFromUnitVectors(up, normal.set(prediction.normal.x, prediction.normal.y, prediction.normal.z))
-      material.color.lerp(prediction.lined ? green : amber, 1 - Math.exp(-12 * dt))
-      const pulse = 1 + 0.08 * Math.sin(performance.now() / 120)
-      ring.scale.setScalar(pulse)
+      geometry.setDrawRange(0, prediction.lined ? geometry.index!.count : warningCount)
+      material.color.lerp(prediction.lined ? green : amber, fade < 0.15 ? 1 : 1 - Math.exp(-12 * dt))
+      // Settle before contact. The last fraction of a second stays still.
+      const amplitude = reduced?.matches ? 0 : 0.08 * THREE.MathUtils.smoothstep(prediction.time, 0.3, 0.7)
+      object.scale.setScalar(1 + amplitude * Math.sin(airTime / 0.12))
     },
   }
 }

@@ -33,10 +33,16 @@ export function createParkHud(panel: HTMLElement) {
   const range = panel.querySelector<HTMLElement>('.park-cue-range')!
   const gauge = panel.querySelector<HTMLElement>('.park-cue-gauge')!
   /** The gauge spans 0 to the window's top plus its width; the band is the landing window. */
+  let previousSpeed = -1, previousLow = -1, previousHigh = -1
   const placeGauge = (kmh: number, low: number, high: number) => {
     const max = high + (high - low)
-    gauge.style.setProperty('--band-start', `${((low / max) * 100).toFixed(1)}%`)
-    gauge.style.setProperty('--band-width', `${(((high - low) / max) * 100).toFixed(1)}%`)
+    if (low !== previousLow || high !== previousHigh) {
+      gauge.style.setProperty('--band-start', `${((low / max) * 100).toFixed(1)}%`)
+      gauge.style.setProperty('--band-width', `${(((high - low) / max) * 100).toFixed(1)}%`)
+      previousLow = low
+      previousHigh = high
+    } else if (kmh === previousSpeed) return
+    previousSpeed = kmh
     gauge.style.setProperty('--cursor', `${(clamp(kmh / max, 0, 1) * 100).toFixed(1)}%`)
   }
   const setText = (node: HTMLElement, value: string) => {
@@ -88,6 +94,7 @@ export function createParkHud(panel: HTMLElement) {
         const cue = railCue(rail.balance)
         const stance = rail.press === 'nose' ? 'Nose press' : rail.press === 'tail' ? 'Tail press' : rail.style === '5050' ? '50/50' : 'Slide'
         show('balance', 'rail', cue.tone, 'Balance', rail.rail.kind === 'box' ? 'On the box' : 'On the rail', cue.label, stance)
+        previousSpeed = -1
         gauge.style.setProperty('--cursor', `${cue.position.toFixed(1)}%`)
         linkedAir = true
         lineUntil = now + LINE_HOLD_MS
@@ -108,7 +115,7 @@ export function createParkHud(panel: HTMLElement) {
         const atLip = cue.distance <= Math.max(2, travel * 0.22)
         approachingJump = cue.feature
         show(atLip ? 'lip' : 'approach', 'jump', tone, atLip ? 'At the lip' : `${Math.ceil(cue.distance)} m to lip`, cue.feature.spec.label,
-          parkSpeedCue(lip, low, high), `${low}–${high} km/h target`)
+          parkSpeedCue(lip, low, high), `Lip ~${lip} · ${low}–${high} km/h`)
         placeGauge(lip, low, high)
       } else if (aim) {
         show('approach', 'jump', 'ready', `${Math.ceil(aim.distance)} m to lip`, aim.label, 'Line up', '')

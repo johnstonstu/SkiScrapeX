@@ -58,6 +58,13 @@ describe('rotation with momentum (regular controls)', () => {
     expect(offStop(r.air.spin)).toBeLessThan(1e-3)
   })
 
+  it.each([-1, 1])('accepts a 200 ms Classic spin in direction %i without amplifying brushes or exceeding the cap', dir => {
+    expect(throwSpin(dir * 0.035)).toBe(0)
+    expect(Math.abs(throwSpin(dir * 0.1))).toBeLessThan(FREESTYLE.throwMax)
+    expect(throwSpin(dir * 0.2)).toBe(dir * FREESTYLE.throwMax)
+    expect(throwSpin(dir * 0.5)).toBe(dir * FREESTYLE.throwMax)
+  })
+
   it('a full wind-up throws a spin that rides on to a 360 by itself, a light one to a 180', () => {
     const full = fly(1.6, () => ({}), (air) => { air.spinRate = throwSpin(FREESTYLE.windupFull) })
     expect(Math.round(full.air.spin / HALF)).toBe(2)

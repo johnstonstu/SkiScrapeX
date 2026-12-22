@@ -451,6 +451,10 @@ body:has(#title-screen:not([hidden])) :is(#hud, #buttons, #map-panel, #help, #to
   body:not(.touch):not(.hud-min):has(#coach.tip:not([hidden])) #map-panel { transform-origin: right bottom; transform: scale(0.66); }
   body:not(.touch):not(.hud-min) #coach.tip { top: var(--safe-t); width: 40vw; padding: 0.5rem 0.65rem; }
   body:not(.touch) #coach.tip h3 { font-size: 0.9rem; }
+  body:not(.touch):not(.hud-min):not(:has(#ride:not([hidden]))) #coach.tip {
+    width: 36vw;
+    padding-block: 0.35rem;
+  }
   body:not(.touch) #coach.tip p { font-size: 0.8rem; line-height: 1.3; }
 }
 

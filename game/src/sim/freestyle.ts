@@ -48,12 +48,13 @@ export const FREESTYLE = {
   /** Rotation is round this long before the predicted touchdown: the rider spots the landing, seconds. */
   spotTime: 0.1,
   /**
-   * Wind-up: a direction held in the crouch for `windupFull` seconds is a full one; less than
-   * `windupMinShare` of that throws nothing. It throws a spin of `throwMin` to `throwMax` rad/s at
+   * Wind-up: spins reach full strength sooner than flips, with the same minimum
+   * deliberate hold for both. It throws a spin of `throwMin` to `throwMax` rad/s at
    * the lip. Within `windupLipTime` seconds of a lip the crouched stick sets the spin and the skis
    * keep only `windupSteer` of it, so a wind-up no longer turns you off the jump.
    */
   windupFull: 0.25,
+  spinWindupFull: 0.2,
   windupMinShare: 0.15,
   throwMin: 4,
   throwMax: 6.4,
@@ -677,9 +678,9 @@ export function newAir(windup: number): AirState {
  * kicker of any size. Less than a light one throws nothing.
  */
 export function throwSpin(held: number): number {
-  const share = Math.min(1, Math.abs(held) / FREESTYLE.windupFull)
-  if (share < FREESTYLE.windupMinShare) return 0
-  const t = (share - FREESTYLE.windupMinShare) / (1 - FREESTYLE.windupMinShare)
+  const minimum = FREESTYLE.windupFull * FREESTYLE.windupMinShare
+  if (Math.abs(held) < minimum) return 0
+  const t = Math.min(1, (Math.abs(held) - minimum) / (FREESTYLE.spinWindupFull - minimum))
   return Math.sign(held) * (FREESTYLE.throwMin + (FREESTYLE.throwMax - FREESTYLE.throwMin) * t)
 }
 

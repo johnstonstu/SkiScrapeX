@@ -59,6 +59,12 @@ The first 65 ms of a new sideways movement from center near a loaded lip now lea
 
 Browser controller check with a gradual sweep over 4.4 m landed a clean 360 Mute at 0.000° and 0.000 m from the straight line. The opposite tweak test landed a perfect 360 and the flat rail ran 10.26 m. Automated tests cover both trick-stick and left-stick controls on all six pins. Physical pad feel remains open.
 
+## December 22 spin tuning
+
+Classic reaches the existing maximum spin rate after 200 ms of sideways wind-up, down from 250 ms. The minimum deliberate hold remains 37.5 ms. Try a quick tap and a longer press on the same jump, then repeat in the opposite direction.
+
+For layout E, pop straight and flick sideways about a quarter second after takeoff. The new spin window closes at 320 ms. Release, flip and cork timing still use 200 ms. A spin can continue at 0.18 same-side stick pressure after the initial push. Centering still ends the hold and an opposite push only tweaks the pose. Repeat with a grab first to check that the grab blocks a new spin.
+
 ## December 13 follow-up, layout E
 
 The [Amped manual, pp. 4–5](https://www.gamesdatabase.org/Media/SYSTEM/Microsoft_Xbox/Manual/formated/Amped-_Freestyle_Snowboarding_-_Microsoft_Game_Studios.pdf#page=4) puts preparation on the left stick with jump on A. The [SSX Tricky PS2 booklet, pp. 7–8](https://manualzz.com/doc/22380004/ea-sports-ssx-tricky-video-game-user-manual) sequences crouch, directional input and release, with separate shoulder grabs and preparation to land. [GameSpot's Shaun White Snowboarding hands-on](https://www.gamespot.com/articles/shaun-white-snowboarding-updated-hands-on/1100-6200159/) also stresses approach angle and a left-stick/jump pairing. These are control references. The timing and limits below are local tuning choices.
@@ -66,13 +72,13 @@ The [Amped manual, pp. 4–5](https://www.gamesdatabase.org/Media/SYSTEM/Microso
 | Phase | Left stick | Other inputs |
 | --- | --- | --- |
 | Approach | Normal steering, tuck and brake. A held turn or tuck stays part of the approach. | Hold A/× to load. |
-| Pop | Fresh sideways movement spins, vertical flips, diagonal corks. A push at release survives a queued pop. | Release A/× near the lip. If still unset, the first push in the next 200 ms can set the throw. |
+| Pop | Fresh sideways movement spins, vertical flips, diagonal corks. A push at release survives a queued pop. | Release A/× near the lip. An unset throw allows 200 ms after takeoff, extended to 320 ms for sideways spins after a pop. |
 | Flight | Left and right tweak the pose. Up and down make a small speed adjustment. | LT/RT choose hands. With a trigger held, up/down select the grab. A grab closes an empty throw window. |
 | Touchdown | The pose eases out ahead of contact. The existing landing grader uses the actual orientation. | Let go of the grab before contact. |
 
 `src/sim/leftPop.ts` separates approach from trick input. Steering gain does not multiply the throw. The sim, pace assist and visible stance share the same interpretation. E trims speed once at takeoff with help on. A late release adds lift without a second speed trim. Rail entries retain the dedicated rail rules. No new rotation points or landing score rules. The lab records the accepted direction and time relative to takeoff. Run the browser check below with `$env:LAB_LAYOUT = 'e'` for the left-stick version.
 
-After controller feedback, E reads the setup from 420 ms before the lip and remembers a flick for 220 ms. A light push can finish moving outward for up to 55 ms. A fresh sideways push starts at 0.33 after dead zone, and 0.55 selects the firm band. A flick still aims for one or two half turns. After 230 ms of uninterrupted pressure, E can carry the original spin or cork in half turns and flips in whole turns. Each extension needs airtime for acceleration, braking and spotting the landing. Centering or changing direction ends the hold permanently for this jump. Further pushes only tweak the pose. Grabs still start at 140 ms. The 200 ms deadline only applies to an unset throw or late release. If a throw is missing, check the recorded direction and timing before changing spin rates. If a turn becomes a trick, compare the stick position before the crouch with its position at release.
+After controller feedback, E reads the setup from 420 ms before the lip and remembers a flick for 220 ms. A light push can finish moving outward for up to 55 ms. A fresh sideways push starts at 0.33 after dead zone, and 0.55 selects the firm band. A flick still aims for one or two half turns. After 230 ms of uninterrupted pressure, E can carry the original spin or cork in half turns and flips in whole turns. Each extension needs airtime for acceleration, braking and spotting the landing. Centering or changing direction ends the hold permanently for this jump. Further pushes only tweak the pose. Grabs still start at 140 ms. The 200 ms deadline applies to late release, flips and corks. A sideways spin after a pop has 320 ms. If a throw is missing, check the recorded direction and timing before changing spin rates. If a turn becomes a trick, compare the stick position before the crouch with its position at release.
 
 ## Earlier December 13 controller pass
 
