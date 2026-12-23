@@ -9,7 +9,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { besideLine, type EventCourse } from '../../world/events'
 import { pointAlong } from '../../world/resort'
 import { createGatesView } from './goalsView'
-import { carParts } from './villageView'
+import { CAR_BODIES } from '../models/parkedCar'
+import { createCarPark, type ParkedCar } from './carPark'
 
 type HeightAt = (x: number, z: number) => number
 
@@ -212,28 +213,17 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
   }
 
   // Parked cars in a row beside the run-out (Shoot the Chute's crowd watched from the upper lot).
-  if (def.finish.cars) {
-    const car = carParts(4.5, 1.85, 1.5, 0.5)
-    keep(car.painted)
-    keep(car.plain)
-    const painted = new THREE.InstancedMesh(car.painted, lambert(0xffffff, { vertexColors: true }), def.finish.cars)
-    const plain = new THREE.InstancedMesh(car.plain, lambert(0xffffff, { vertexColors: true }), def.finish.cars)
-    const matrix = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    for (let i = 0; i < def.finish.cars; i++) {
-      const row = i % 2
-      const spot = besideLine(line, length - 40 + Math.floor(i / 2) * 5.5, (row ? 1 : -1) * (24 + random() * 2))
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), spot.yaw + (row ? Math.PI / 2 : -Math.PI / 2) + (random() - 0.5) * 0.2)
-      matrix.compose(new THREE.Vector3(spot.x, heightAt(spot.x, spot.z), spot.z), q, new THREE.Vector3(1, 1, 1))
-      painted.setMatrixAt(i, matrix)
-      plain.setMatrixAt(i, matrix)
-      painted.setColorAt(i, colour.setHex(CAR_COLOURS[Math.floor(random() * CAR_COLOURS.length)]))
-      plain.setColorAt(i, colour.setHex(0xffffff))
-    }
-    for (const mesh of [painted, plain]) {
-      mesh.castShadow = true
-      group.add(mesh)
-    }
+  const cars: ParkedCar[] = []
+  for (let i = 0; i < (def.finish.cars ?? 0); i++) {
+    const row = i % 2
+    const spot = besideLine(line, length - 40 + Math.floor(i / 2) * 5.5, (row ? 1 : -1) * (24 + random() * 2))
+    const heading = spot.yaw + (row ? Math.PI / 2 : -Math.PI / 2) + (random() - 0.5) * 0.2
+    cars.push({ x: spot.x, y: heightAt(spot.x, spot.z), z: spot.z, heading, colour: CAR_COLOURS[Math.floor(random() * CAR_COLOURS.length)], body: Math.floor(random() * CAR_BODIES.length) })
+  }
+  const carPark = cars.length ? createCarPark(cars, true) : null
+  if (carPark) {
+    group.add(carPark.object)
+    disposables.push(carPark)
   }
 
   // The timing hut beside the finish line.
@@ -292,6 +282,7 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
     update(camera: THREE.Vector3, skier: { x: number; z: number } | null, dt: number) {
       time += dt
       gatesView?.update(camera, dt)
+      carPark?.sort(camera.x, camera.z)
       pose(skier)
     },
     /** Add a mesh the view owns: its geometry is disposed with the view (its material is shared, so kept). */
