@@ -168,7 +168,7 @@ describe.skipIf(!hasData)('follow camera on park jumps', () => {
   const world = hasData ? loadApexWorld() : null!
 
   // The parks as the game builds them: Claim Jumper off Rookie's Trail with its Mega and Big tables, Prospector's dogleg.
-  const sites = hasData ? apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt) : []
+  const sites = hasData ? apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt, world.resort.lifts) : []
 
   function ride(name: string, rig: Rig, lane = 0) {
     const site = sites.find((p) => p.name === name)!

@@ -52,7 +52,7 @@ describe('Park mode highlights', () => {
 describe('Park mode finish', () => {
   const world = loadApexWorld()
   const heightAt = world.grid.heightAt
-  const sites = apexParkSites(world.resort.parks, world.resort.runs, heightAt)
+  const sites = apexParkSites(world.resort.parks, world.resort.runs, heightAt, world.resort.lifts)
 
   it('ends a park run a little past the last feature on Claim Jumper and Prospector', () => {
     for (const name of ['Claim Jumper', 'Prospector']) {

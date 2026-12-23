@@ -36,7 +36,7 @@ export interface CutResult {
  */
 export function rideCut(cut: number, model: 'skis' | 'snowboard', opts: { pace?: number; trace?: boolean; offset?: number; tuck?: boolean } = {}): CutResult {
   const world = loadApexWorld()
-  const claim = apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt).find((s) => s.name === 'Claim Jumper')!
+  const claim = apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt, world.resort.lifts).find((s) => s.name === 'Claim Jumper')!
   const placed = placeFeatures(claim, claim.layout, world.grid.heightAt)
   const overlay = buildParkOverlay(placed, world.grid.sampleTerrain, world.grid.heightAt)
   const mega = overlay.features.find((f) => f.spec.label === 'Mega table') as PlacedFeature
@@ -117,7 +117,7 @@ export function rideCut(cut: number, model: 'skis' | 'snowboard', opts: { pace?:
 
 it.skipIf(!hasData)('cut landings on the Mega: where and why they crash', () => {
   const world = loadApexWorld()
-  const claim = apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt).find((s) => s.name === 'Claim Jumper')!
+  const claim = apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt, world.resort.lifts).find((s) => s.name === 'Claim Jumper')!
   const overlay = buildParkOverlay(placeFeatures(claim, claim.layout, world.grid.heightAt), world.grid.sampleTerrain, world.grid.heightAt)
   const mega = overlay.features.find((f) => f.spec.label === 'Mega table')!
   out(`Mega: width ${mega.spec.width} m, knuckle ${mega.knuckle?.toFixed(1)} m, toe ${mega.toe?.toFixed(1)} m down its axis, window ${(mega.window![0] * 3.6).toFixed(0)}-${(mega.window![1] * 3.6).toFixed(0)} km/h, room ${mega.sideRoom?.map((v) => v.toFixed(1)).join('/') ?? '-'}`)

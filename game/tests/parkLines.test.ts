@@ -6,7 +6,7 @@ import { apexParkSites, LAYOUTS, DROP_IN_SPEED, FEATURES, LANE_GAP, dropInSpawn,
 import { snapLipSpeed } from '../src/app/parkPace'
 import { FIXED_DT, SURFACES, createSkiState, createSteadySlope, stepSkier, type SkiEnv, type SkiInput } from '../src/sim'
 import { createParkPace } from '../src/app/parkPace'
-import { polylineLength } from '../src/world/resort'
+import { pointAlong, polylineLength } from '../src/world/resort'
 
 /**
  * Stu (2026-11-27): drop in straight above every park with speed, one line
@@ -115,7 +115,7 @@ const hasData = existsSync(`${DATA}features.json`) && existsSync(`${DATA}heights
 
 describe.skipIf(!hasData)('Apex park lines', () => {
   const world = hasData ? loadApexWorld() : null!
-  const sites = hasData ? apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt) : []
+  const sites = hasData ? apexParkSites(world.resort.parks, world.resort.runs, world.grid.heightAt, world.resort.lifts) : []
 
   it('drops every park in at the top of a straight axis, facing straight down it and rolling', () => {
     expect(sites.map((s) => s.name).sort()).toEqual(['Aerial Site', 'Boarder Cross', 'Claim Jumper', 'Little Nuggets', 'Okanagan Park', 'Prospector'])
@@ -159,6 +159,25 @@ describe.skipIf(!hasData)('Apex park lines', () => {
       expect(ride.rails, name).toBeGreaterThan(60)
     }
   }, 60000)
+
+  it('keeps every surface lift track clear of park features, whatever layout is picked', () => {
+    const lifts = world.resort.lifts.filter((lift) => lift.type !== 'chair_lift')
+    expect(lifts.map((lift) => lift.name).sort()).toEqual(['Magic Carpet', 'T-Bar'])
+    const ground = (x: number, z: number) => world.grid.sampleTerrain(x, z)
+    for (const site of sites) for (const layout of LAYOUTS) {
+      const park = buildParkOverlay(placeFeatures(site, layout.id, world.grid.heightAt), ground, world.grid.heightAt)
+      for (const lift of lifts) for (let s = 0; s <= polylineLength(lift.line); s += 2) {
+        const [x, z] = pointAlong(lift.line, s)
+        for (const side of [-2, 0, 2]) {
+          const raised = (park.sampleTerrain(x, z + side)?.height ?? 0) - (ground(x, z + side)?.height ?? 0)
+          expect(Math.abs(raised), `${lift.name} at ${s} m, ${site.name} as ${layout.label}`).toBeLessThan(0.05)
+        }
+      }
+    }
+    // The park's own layout is all there, not thinned out to make the room.
+    const okanagan = sites.find((site) => site.name === 'Okanagan Park')!
+    expect(placeFeatures(okanagan, okanagan.layout, world.grid.heightAt)).toHaveLength(18)
+  })
 
   it('keeps the features of every park clear of the other parks (Prospector beside Claim Jumper)', () => {
     const all = sites.flatMap((site) => placeFeatures(site, site.layout, world.grid.heightAt).map((f) => ({ f, site: site.name })))

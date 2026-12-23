@@ -48,7 +48,7 @@ describe('buildings keep out of the park lanes', () => {
 describe.skipIf(!hasData)('Apex parks', () => {
   it('no mapped building stands in any park lane, and the two that did only moved aside', () => {
     const { grid, resort } = loadApexWorld()
-    const sites = apexParkSites(resort.parks, resort.runs, grid.heightAt)
+    const sites = apexParkSites(resort.parks, resort.runs, grid.heightAt, resort.lifts)
     const cleared = buildingsClearOfParks(resort.buildings, sites)
     const moved = cleared.filter((building, i) => building !== resort.buildings[i])
     // The cabin in Claim Jumper's right lane and the freestyle shack in the Aerial Site's left lane.

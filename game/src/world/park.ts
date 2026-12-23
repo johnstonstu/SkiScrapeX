@@ -313,6 +313,8 @@ export interface ParkSite {
   entrySpeed?: number
   /** Metres either side of the axis kept clear of buildings; `PARK_BUILDING_CLEARANCE` when unset. */
   clearance?: number
+  /** Surface lifts whose tracks run beside the park: no feature is placed on one (`placeFeatures`). */
+  tracks?: Point2[][]
 }
 
 export const DEFAULT_LAYOUT: Record<string, string> = {
@@ -563,6 +565,53 @@ export function prospectorDogleg(
   }
 }
 
+/** Lifts that pull riders along the snow, so their line has to be kept open. */
+const SURFACE_LIFT = /t-?bar|platter|drag|carpet|rope_tow/i
+/** Least open snow between a park feature's edge and a surface lift's track, metres. */
+export const TRACK_CLEARANCE = 8
+
+/** A park moved beside a lift starts this much further up it, metres, so its run-out ends short of the Gunbarrel Saloon. */
+const TRACK_UPHILL = 28
+
+/**
+ * A park whose lanes would cover a surface lift's track, moved to run alongside the lift instead, every
+ * feature of its own layout `TRACK_CLEARANCE` metres clear (Stu, 2026-12-22: the T-Bar pulled riders up
+ * through Okanagan Park's right lane of jumps). A park already clear keeps its axis.
+ */
+export function parkClearOfTracks(site: ParkSite, tracks: Point2[][], heightAt: (x: number, z: number) => number): ParkSite {
+  const axis = site.featureLine
+  if (!axis || !tracks.length) return site
+  const kept: ParkSite = { ...site, tracks }
+  const [ax, az] = axis[0]
+  const [bx, bz] = axis[axis.length - 1]
+  const length = Math.hypot(bx - ax, bz - az)
+  const placed = placeFeatures(site, site.layout, heightAt)
+  const covers = (track: Point2[]) =>
+    placed.some((f) => {
+      const reach = featureWidth(f.spec) / 2 + TRACK_CLEARANCE
+      for (let u = 0; u <= f.footprint; u += 2) if (distanceToLine(track, f.x + f.dirX * u, f.z + f.dirZ * u) < reach) return true
+      return false
+    })
+  const track = tracks.find(covers)
+  if (!track) return kept
+  // Lift lines run uphill: turn this one round, the way the park is ridden.
+  const [tx, tz] = track[track.length - 1]
+  const [ex, ez] = track[0]
+  const run = Math.hypot(ex - tx, ez - tz)
+  const dx = (ex - tx) / run
+  const dz = (ez - tz) / run
+  // The park goes to the side of the lift its axis is on, the lanes on that side of it reaching as far as they need.
+  const side = Math.sign(-((ax + bx) / 2 - tx) * dz + ((az + bz) / 2 - tz) * dx) || 1
+  const reach = Math.max(
+    ...placed.map((f) => -side * (-(f.x - ax) * ((bz - az) / length) + (f.z - az) * ((bx - ax) / length)) + featureWidth(f.spec) / 2),
+  )
+  const v = side * (reach + TRACK_CLEARANCE)
+  const top = Math.max(0, (ax - tx) * dx + (az - tz) * dz - TRACK_UPHILL)
+  const at = (u: number): Point2 => [tx + dx * u - dz * v, tz + dz * u + dx * v]
+  const moved: Point2[] = [at(top), at(top + length)]
+  return fallsAllTheWay(moved[0], moved[1], heightAt) ? { ...kept, featureLine: moved } : kept
+}
+
 /**
  * Every Apex park: the mapped ones, Claim Jumper from Rookie's Trail, and
  * Prospector doglegging in on its left (or, without Rookie's Trail, beside it).
@@ -571,8 +620,10 @@ export function apexParkSites(
   parks: { name: string | null; line: Point2[]; osmId: string }[],
   runs: { name: string; kind: string; parts: Point2[][] }[],
   heightAt: (x: number, z: number) => number,
+  lifts: readonly { type: string; line: Point2[] }[] = [],
 ): ParkSite[] {
-  const sites = parkSitesFromLines(parks, heightAt)
+  const tracks = lifts.filter((lift) => SURFACE_LIFT.test(lift.type)).map((lift) => lift.line)
+  const sites = parkSitesFromLines(parks, heightAt).map((site) => parkClearOfTracks(site, tracks, heightAt))
   const ridge = runs.find((run) => run.name === ROOKIES_TRAIL && run.kind === 'line')?.parts[0]
   const index = sites.findIndex((site) => site.name === 'Claim Jumper')
   if (ridge && index >= 0) sites[index] = claimJumperFromRidge(sites[index], ridge, heightAt)
@@ -817,12 +868,20 @@ export function dropInSpawn(site: ParkSite): { x: number; z: number; heading: nu
 export function placeFeatures(site: ParkSite, layoutId: string, heightAt?: (x: number, z: number) => number): PlacedFeature[] {
   const layout = LAYOUTS.find((l) => l.id === layoutId) ?? LAYOUTS[0]
   const line = site.featureLine ?? site.line
-  return placeLineup(
+  const placed = placeLineup(
     line,
     layout.features,
     undefined,
     heightAt ? { heightAt, entrySpeed: site.entrySpeed ?? DROP_IN_SPEED, runIn: layout.runIn, gap: layout.gap, fit: layout.fit, stagger: layout.stagger } : undefined,
   )
+  if (!site.tracks?.length) return placed
+  // A wider layout picked for a park beside a lift leaves out what would stand on the lift's track.
+  const onTrack = (f: PlacedFeature) => {
+    const reach = featureWidth(f.spec) / 2 + TRACK_CLEARANCE / 2
+    for (let u = 0; u <= f.footprint; u += 2) if (site.tracks!.some((track) => distanceToLine(track, f.x + f.dirX * u, f.z + f.dirZ * u) < reach)) return true
+    return false
+  }
+  return placed.filter((f) => !onTrack(f))
 }
 
 /** The demo park's lineup: a long progression from rollers to XL jumps, with a jib between most kickers. */

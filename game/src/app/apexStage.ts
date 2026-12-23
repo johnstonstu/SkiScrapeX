@@ -85,7 +85,7 @@ export function buildApexStage(
   const { grid, resort, canopy } = world
   const { quality } = options
   // Claim Jumper drops in off Rookie's Trail; Prospector doglegs in on its skier's left (Stu, 2026-12-02).
-  const parkSites = apexParkSites(resort.parks, resort.runs, grid.heightAt)
+  const parkSites = apexParkSites(resort.parks, resort.runs, grid.heightAt, resort.lifts)
   // The trail map and the run's own snow follow Prospector's new line.
   const prospector = parkSites.find((site) => site.name === 'Prospector' && site.dropIn)
   const prospectorRun = resort.runs.find((run) => run.name === 'Prospector' && run.kind === 'line')
