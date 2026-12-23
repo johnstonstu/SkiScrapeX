@@ -17,6 +17,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { applyTextureBudget } from '../textureBudget'
 import { createGarmentMaterial, createRiderWeather, type GarmentSurface, type RiderWeather } from './garmentMaterial'
+import { coverNose } from './noseCover'
 import { buildPackStraps } from './packStraps'
 import { applyPrint, type GarmentPrint } from './garmentPrints'
 
@@ -208,6 +209,11 @@ export function loadRiderAsset(url = `${import.meta.env.BASE_URL}models/rider.gl
           normalScale: material.normalScale.clone(),
           lens: slot === 'lens',
           morphNames: Object.entries(mesh.morphTargetDictionary ?? {}).sort((a, b) => a[1] - b[1]).map(([key]) => key),
+        }
+        const head = source.boneNames.indexOf('head')
+        if (garment === 'head_face' && head >= 0) {
+          const headY = new THREE.Vector3().setFromMatrixPosition(mesh.skeleton.boneInverses[head].clone().invert()).y
+          source.geometry = coverNose(mesh.geometry, headY, head)
         }
         if (!material.map && !material.normalMap) attachLazyMaps(source, material.userData, base)
         list.push(source)

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { applyTextureBudget } from '../textureBudget'
-import { createStaticBatch } from './mergeStatic'
+import { TRAIL_FACE, distantTrailSign, trailSign } from '../models/trailSign'
+import { modelMaterial } from '../models/modelKit'
 import type { Peak, Run } from '../../world/resort'
 import { isUnnamedRun, pointAlong } from '../../world/resort'
 import { gladeEntry } from '../../world/glades'
@@ -65,6 +66,9 @@ export function trailSignSpots(runs: readonly Run[]): Map<string, { x: number; z
   return spots
 }
 
+/** Boards within this of the camera are the detailed model, metres, and how many can be at once. */
+const SIGN_NEAR = { within: 55, most: 16 } as const
+
 export function createSignView(
   runs: Run[],
   peaks: Peak[],
@@ -73,26 +77,16 @@ export function createSignView(
 ) {
   const group = new THREE.Group()
   group.name = 'signs'
-  const postGeometry = new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6)
-  postGeometry.translate(0, 1.3, 0)
-  const postMaterial = new THREE.MeshLambertMaterial({ color: 0x6b5138 })
-  const disposables: { dispose(): void }[] = [postGeometry, postMaterial]
+  const disposables: { dispose(): void }[] = []
   const labels: THREE.Sprite[] = []
   const trailLabels = new Set<THREE.Sprite>()
   const seen = new Set<string>()
-  const timber = new THREE.MeshLambertMaterial({ color: 0x5d4330 })
-  const boardBack = new THREE.MeshLambertMaterial({ color: 0x7a5a3e })
-  const boardParts = {
-    timber,
-    boardBack,
-    post: new THREE.BoxGeometry(0.12, 2.7, 0.12).translate(0, 1.35, 0),
-    cap: new THREE.BoxGeometry(2.5, 0.1, 0.32).translate(0, 2.72, 0),
-    panel: new THREE.PlaneGeometry(2.2, 0.55),
-  }
-  disposables.push(timber, boardBack, boardParts.post, boardParts.cap, boardParts.panel)
-  // Posts, caps and board backs of every sign merge into two meshes; only the
-  // painted faces (one texture each) stay separate, and hide when far away.
-  const batch = createStaticBatch()
+  // Timber and snow of every board are two instanced meshes, a detailed one for the
+  // few near the camera and a light one for the rest; only the painted faces (one
+  // texture each) stay separate, and hide when far away.
+  const panel = new THREE.PlaneGeometry(TRAIL_FACE.width, TRAIL_FACE.height)
+  disposables.push(panel)
+  const boards: THREE.Matrix4[] = []
   const faces: THREE.Mesh[] = []
 
   const spots = trailSignSpots(runs)
@@ -105,7 +99,7 @@ export function createSignView(
     const ground = heightAt(x, z)
     if (!Number.isFinite(ground)) continue
     // A timber trail-head board facing skiers coming down from above.
-    const face = trailBoard(run.name, SYMBOL[run.difficulty ?? ''] ?? null, boardParts, disposables, batch, new THREE.Vector3(x, ground - 0.15, z), Math.atan2(-(x1 - x0), -(z1 - z0)))
+    const face = trailBoard(run.name, SYMBOL[run.difficulty ?? ''] ?? null, panel, disposables, boards, new THREE.Vector3(x, ground - 0.15, z), Math.atan2(-(x1 - x0), -(z1 - z0)))
     group.add(face)
     faces.push(face)
     const sprite = label(run.name, SYMBOL[run.difficulty ?? ''] ?? null, disposables)
@@ -121,7 +115,7 @@ export function createSignView(
     if (!entry) continue
     seen.add(run.name)
     const { x, z, ground, yaw } = entry
-    const face = trailBoard(run.name, SYMBOL[run.difficulty ?? ''] ?? null, boardParts, disposables, batch, new THREE.Vector3(x, ground - 0.15, z), yaw)
+    const face = trailBoard(run.name, SYMBOL[run.difficulty ?? ''] ?? null, panel, disposables, boards, new THREE.Vector3(x, ground - 0.15, z), yaw)
     group.add(face)
     faces.push(face)
     const sprite = label(run.name, SYMBOL[run.difficulty ?? ''] ?? null, disposables)
@@ -139,9 +133,9 @@ export function createSignView(
       const face = trailBoard(
         place.name,
         null,
-        boardParts,
+        panel,
         disposables,
-        batch,
+        boards,
         new THREE.Vector3(place.x, ground - 0.15, place.z),
         0,
       )
@@ -149,9 +143,39 @@ export function createSignView(
       faces.push(face)
     }
   }
-  for (const mesh of batch.build()) {
-    disposables.push(mesh.geometry)
+  const paint = modelMaterial({ roughness: 0.86, polish: 0.2 })
+  const near = new THREE.InstancedMesh(trailSign(), paint, Math.min(boards.length, SIGN_NEAR.most))
+  const far = new THREE.InstancedMesh(distantTrailSign(), paint, boards.length)
+  boards.forEach((matrix, i) => far.setMatrixAt(i, matrix))
+  near.count = 0
+  near.frustumCulled = false
+  near.name = 'trail-signs'
+  far.name = 'trail-signs-far'
+  // Bounds of every board: which of them this mesh draws changes as the camera moves.
+  if (boards.length) far.computeBoundingSphere()
+  for (const mesh of [near, far]) {
+    mesh.castShadow = true
     group.add(mesh)
+    disposables.push(mesh.geometry, mesh)
+  }
+  disposables.push(paint)
+  const sortedAt = new THREE.Vector3(Infinity, 0, 0)
+  /** Hand the boards near the camera to the detailed mesh, once every few metres of travel. */
+  const sortBoards = (camera: THREE.Vector3) => {
+    if (sortedAt.distanceToSquared(camera) < 9) return
+    sortedAt.copy(camera)
+    let n = 0
+    let f = 0
+    for (const matrix of boards) {
+      const e = matrix.elements
+      const close = (e[12] - camera.x) ** 2 + (e[13] - camera.y) ** 2 + (e[14] - camera.z) ** 2 < SIGN_NEAR.within ** 2 && n < near.instanceMatrix.count
+      if (close) near.setMatrixAt(n++, matrix)
+      else far.setMatrixAt(f++, matrix)
+    }
+    near.count = n
+    near.visible = n > 0
+    far.count = f
+    near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true
   }
   // Peak names read from afar; standing on the summit they hang overhead behind the HUD.
   const peakLabels: THREE.Sprite[] = []
@@ -177,6 +201,7 @@ export function createSignView(
     object: group,
     /** Hide trail signs far from the camera so they do not clutter the view. */
     update(camera: THREE.Vector3) {
+      sortBoards(camera)
       for (const sprite of labels) {
         const d = sprite.position.distanceToSquared(camera)
         // Trail heads: the board is readable up close, so the floating label only helps from afar.
@@ -197,38 +222,30 @@ export function createSignView(
 }
 
 /**
- * Two timber posts, a cap rail and a painted board with the run's symbol and
- * name, standing at `at` facing `yaw`. The timber and the board back go into
- * the shared batch; the painted face (its own texture) is returned.
+ * A trail-head board standing at `at` facing `yaw`: its timber goes in `boards`
+ * (models/trailSign.ts), and the painted face with the run's symbol and name,
+ * which has its own texture, is returned.
  */
 function trailBoard(
   text: string,
   symbol: { shape: string; color: string } | null,
-  parts: { timber: THREE.Material; boardBack: THREE.Material; post: THREE.BufferGeometry; cap: THREE.BufferGeometry; panel: THREE.BufferGeometry },
+  panel: THREE.BufferGeometry,
   disposables: { dispose(): void }[],
-  batch: ReturnType<typeof createStaticBatch>,
+  boards: THREE.Matrix4[],
   at: THREE.Vector3,
   yaw: number,
 ): THREE.Mesh {
-  const local = new THREE.Object3D()
-  for (const x of [-1.05, 1.05]) {
-    local.position.set(x, 0, 0)
-    batch.add(parts.post, parts.timber, batch.matrix(at, yaw, local))
-  }
-  batch.add(parts.cap, parts.timber, batch.matrix(at, yaw))
-  local.position.set(0, 2.25, 0.06)
-  local.rotation.y = Math.PI
-  batch.add(parts.panel, parts.boardBack, batch.matrix(at, yaw, local))
-  const texture = new THREE.CanvasTexture(signCanvas(text, symbol))
+  const matrix = new THREE.Matrix4().makeRotationY(yaw).setPosition(at)
+  boards.push(matrix)
+  const texture = new THREE.CanvasTexture(signCanvas(text, symbol, true))
   texture.colorSpace = THREE.SRGBColorSpace
   applyTextureBudget(texture)
+  // Boards are mostly read at a slant, from up the run.
+  texture.anisotropy = Math.max(texture.anisotropy, 4)
   const face = new THREE.MeshLambertMaterial({ map: texture })
   disposables.push(texture, face)
-  const front = new THREE.Mesh(parts.panel, face)
-  local.position.set(0, 2.25, 0.07)
-  local.rotation.y = 0
-  front.applyMatrix4(batch.matrix(at, yaw, local))
-  front.castShadow = true
+  const front = new THREE.Mesh(panel, face)
+  front.applyMatrix4(matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, TRAIL_FACE.y, TRAIL_FACE.z)))
   return front
 }
 
@@ -247,20 +264,27 @@ export function label(
   return sprite
 }
 
-/** The painted sign face: a cream board with a dark border, the difficulty symbol and the name. */
-function signCanvas(text: string, symbol: { shape: string; color: string } | null): HTMLCanvasElement {
+/**
+ * The painted sign face: cream with the difficulty symbol and the name. A floating
+ * label has a dark border; a `board` has planks and grain under the paint, a
+ * routed line inside its timber frame, and the name as large as it fits.
+ */
+function signCanvas(text: string, symbol: { shape: string; color: string } | null, board = false): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 128
   const g = canvas.getContext('2d')!
-  g.fillStyle = '#f4efe2'
-  g.strokeStyle = '#3b2e26'
-  g.lineWidth = 8
-  g.beginPath()
-  g.roundRect(4, 4, 504, 120, 14)
-  g.fill()
-  g.stroke()
-  let left = 28
+  if (board) paintPlanks(g)
+  else {
+    g.fillStyle = '#f4efe2'
+    g.strokeStyle = '#3b2e26'
+    g.lineWidth = 8
+    g.beginPath()
+    g.roundRect(4, 4, 504, 120, 14)
+    g.fill()
+    g.stroke()
+  }
+  let left = board ? 26 : 28
   if (symbol) {
     g.fillStyle = symbol.color
     const cy = 64
@@ -287,14 +311,37 @@ function signCanvas(text: string, symbol: { shape: string; color: string } | nul
     left += 78
   }
   g.fillStyle = '#1f2a33'
-  let size = 54
-  g.font = `700 ${size}px system-ui, sans-serif`
-  while (g.measureText(text).width > 512 - left - 24 && size > 26) {
+  let size = board ? 80 : 54
+  const weight = board ? 800 : 700
+  g.font = `${weight} ${size}px system-ui, sans-serif`
+  while (g.measureText(text).width > 512 - left - (board ? 20 : 24) && size > 26) {
     size -= 2
-    g.font = `700 ${size}px system-ui, sans-serif`
+    g.font = `${weight} ${size}px system-ui, sans-serif`
   }
   g.textBaseline = 'middle'
   g.fillText(text, left, 66)
   return canvas
 }
 
+/** Cream paint over three planks: faint joints and grain, then a routed line round the edge. */
+function paintPlanks(g: CanvasRenderingContext2D) {
+  g.fillStyle = '#f4efe2'
+  g.fillRect(0, 0, 512, 128)
+  g.lineWidth = 1.5
+  g.strokeStyle = 'rgba(120, 92, 60, 0.13)'
+  for (let i = 0; i < 15; i++) {
+    const y = 5 + i * 8.6
+    const sway = 3 * Math.sin(i * 2.4)
+    g.beginPath()
+    g.moveTo(0, y)
+    g.bezierCurveTo(170, y + sway, 340, y - sway, 512, y + sway * 0.5)
+    g.stroke()
+  }
+  g.fillStyle = 'rgba(90, 66, 42, 0.28)'
+  for (const y of [42, 85]) g.fillRect(0, y, 512, 1.5)
+  g.strokeStyle = '#5a4430'
+  g.lineWidth = 4
+  g.beginPath()
+  g.roundRect(9, 9, 494, 110, 8)
+  g.stroke()
+}
