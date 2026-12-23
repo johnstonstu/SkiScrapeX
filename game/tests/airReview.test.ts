@@ -241,7 +241,8 @@ describe('flip wound up in the crouch (regular controls)', () => {
       })
       const r = ride(spec, intendedKmh(spec), 'arcade', late)
       expect(r.crashed, spec.label).toBe(false)
-      expect(Math.abs(Math.abs(r.flip) - 360), spec.label).toBeLessThan(40)
+      // Held on through the big one's longer air it goes round twice, as it does popped on time.
+      expect(Math.abs(Math.abs(r.flip) - (r.air > 2 ? 720 : 360)), spec.label).toBeLessThan(40)
     }
   })
 })
@@ -272,5 +273,56 @@ describe('sim feel landing assist takes the easiest stop', () => {
     }
     expect(minRate).toBeGreaterThanOrEqual(0)
     expect(Math.abs(deg(air.spin) - 540)).toBeLessThan(5)
+  })
+})
+
+// ---- the default controls, through the real takeoff ----------------------------------------------
+describe('spins on the default controls, lip to landing', () => {
+  /** Right held from `on` to `off` seconds after the lip (before it, negative), with a crouch and a pop. */
+  const press = (on: number, off: number, axis: 'steer' | 'pitch' = 'steer'): ((c: Cue) => Intent) => (c) => {
+    const t = c.air > 0 ? c.air : -c.tLip
+    const way = axis === 'steer' ? 1 : -1
+    return { jump: crouch(c), [axis]: t >= on && t < off ? way : 0 }
+  }
+  const fly = (spec: FeatureSpec, on: number, off: number, axis: 'steer' | 'pitch' = 'steer', extra = 0) => {
+    const r = ride(spec, intendedKmh(spec) + extra, 'arcade', press(on, off, axis))
+    expect(r.crashed).toBe(false)
+    expect(['clean', 'perfect']).toContain(r.grade)
+    return r
+  }
+
+  it('a wind-up held on spins past a 360 where the air allows it', () => {
+    expect(fly(FEATURES.kickerXL, -0.3, 9, 'steer', 6).spin).toBeGreaterThan(530)
+    expect(fly(PRO_KICKER, -0.3, 9).spin).toBeGreaterThan(530)
+    expect(fly(BIG_KICKER, -0.3, 9).spin).toBeGreaterThan(890)
+    // Let go at the lip, it floats round one turn instead of adding more.
+    expect(Math.abs(fly(BIG_KICKER, -0.3, 0).spin - 360)).toBeLessThan(10)
+  })
+
+  it('a tap stays a 180, on every size', () => {
+    for (const spec of [FEATURES.kickerS, FEATURES.kickerM, FEATURES.kickerL, FEATURES.kickerXL]) {
+      expect(Math.abs(fly(spec, -0.1, 0).spin - 180)).toBeLessThan(10)
+    }
+  })
+
+  it('a direction pressed on the lip or just after it still spins; a later one does not', () => {
+    for (const spec of [FEATURES.kickerS, FEATURES.kickerM, FEATURES.kickerL, FEATURES.kickerXL]) {
+      for (const on of [-0.02, 0, 0.02, 0.05, 0.1]) expect(fly(spec, on, on + 0.15).spin, `${spec.label} ${on}`).toBeGreaterThan(170)
+      expect(Math.abs(fly(spec, 0.35, 0.9).spin)).toBeLessThan(5)
+    }
+  })
+
+  it('back pressed just after the lip still flips where one fits; a later one does not', () => {
+    expect(fly(FEATURES.kickerXL, 0.05, 0.5, 'pitch').flip).toBeLessThan(-345)
+    expect(fly(PRO_KICKER, 0.1, 0.5, 'pitch').flip).toBeLessThan(-345)
+    expect(Math.abs(fly(FEATURES.kickerXL, 0.35, 0.9, 'pitch').flip)).toBeLessThan(5)
+  })
+
+  it('back held off the biggest jump is a double at most, however long it was wound up', () => {
+    for (const wind of [-0.1, -0.2, -0.3]) expect(Math.abs(fly(FEATURES.kickerMega, wind, 9, 'pitch', 6).flip + 720), `${wind}`).toBeLessThan(15)
+  })
+
+  it('a full wind-up off the small jump gets round to the 360 at any sensible speed', () => {
+    for (const extra of [-3, 0, 3, 6]) expect(fly(FEATURES.kickerS, -0.3, 9, 'steer', extra).spin).toBeGreaterThan(350)
   })
 })

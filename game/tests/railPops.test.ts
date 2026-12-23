@@ -38,6 +38,8 @@ interface Plan {
   airSteer?: boolean
   /** Trick input first pressed in the air after the pop. */
   lateDir?: number
+  /** ...this many seconds after it (default controls). */
+  lateAt?: number
   channel?: 'body' | 'trick'
   steerScale?: number
 }
@@ -117,6 +119,9 @@ function ride(plan: Plan): Ride {
       }
     } else if (plan.lateDir && input.trick && s.air?.rail?.kind === 'pop') {
       input.trick.x = plan.lateDir
+    } else if (plan.lateDir && plan.channel === undefined && s.air?.rail?.kind === 'pop') {
+      input.feel = 'arcade'
+      if (s.air.time >= (plan.lateAt ?? 0.05)) input.steer = plan.lateDir
     } else if (plan.airSteer && catches.length && !s.grounded) {
       const off = wrap(Math.atan2(-s.vx, s.vz) - s.heading)
       input.steer = Math.abs(off) > 0.15 ? Math.sign(off) : 0
@@ -216,6 +221,16 @@ describe('popping on a rail', () => {
     expect(r.catches.map((c) => c.offset)).toEqual([0, 0])
     expect(r.popYaw).toBeLessThan(2)
     expect(r.trick?.name).toBe('50-50 Rail')
+  })
+
+  it('default controls: a direction pressed just after popping off the end still spins out, a later one does not', () => {
+    for (const lateDir of [-1, 1]) {
+      const off = (lateAt: number) => ride({ id: 'rail', lateDir, lateAt, pops: [{ at: -0.5, dir: 0, wind: 0.08 }] })
+      const soon = off(0.06)
+      expect(soon.crashed).toBe(false)
+      expect(soon.trick?.name).toBe('50-50 Rail, 180 Out')
+      expect(off(0.25).trick?.name).toBe('50-50 Rail')
+    }
   })
 
   it('keeps its heading and plain ride score when a strong balance input carries through a hop', () => {

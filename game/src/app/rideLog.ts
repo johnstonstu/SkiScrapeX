@@ -89,6 +89,7 @@ export function approachCopy(state: SkiState): SkiState {
   copy.popQueued = undefined
   copy.crouchSince = undefined
   copy.pitchSince = undefined
+  copy.steerSince = undefined
   copy.spinHeld = 0
   copy.spinIdle = 0
   copy.spinDir = 0

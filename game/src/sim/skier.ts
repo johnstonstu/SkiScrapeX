@@ -236,6 +236,8 @@ export interface SkiState {
   /** When the crouch started, and since when pitch has been held on the snow (the tuck or the brake on the regular controls): held from before the crouch, it does not flip. */
   crouchSince?: number
   pitchSince?: number
+  /** When the steering was last centred before a direction was pushed (default controls: one pushed right on the lip is still a spin). */
+  steerSince?: number
   /** Hold through (`SkiInput.airScheme`): on this step, and the trick stick as it stands in a lip's last half second (crouched, or a stick of its own). */
   airHold?: boolean
   popSetup?: PopSetup
@@ -510,6 +512,8 @@ export function stepSkier(
   if (jump) state.crouchSince ??= state.time
   if (Math.abs(pitchIn) > FREESTYLE.pressThreshold) state.pitchSince ??= state.time
   else state.pitchSince = undefined
+  if (Math.abs(steer) > 0.2) state.steerSince ??= state.time
+  else state.steerSince = undefined
   // Crouch while held; remember the spin direction as pre-wind.
   if (jump) {
     state.popCharge = Math.min(1, state.popCharge + dt / FREESTYLE.chargeTime)
@@ -639,7 +643,8 @@ export function stepSkier(
     const held = Math.abs(pitchIn) > FREESTYLE.pressThreshold
     // Hold through: back or forward at a lip, crouched, is the flip, however long it has been held.
     if (hold) state.flipLock = own ? false : held && !state.lipTrick
-    else if (!popped) state.flipLock = held
+    // Crouched into the lip with a flip wound up, the pop may still come a beat late.
+    else if (!popped) state.flipLock = held && !state.air?.flipWound
     else if (!state.legs) state.flipLock = held && (state.pitchSince ?? Infinity) <= (state.crouchSince ?? -Infinity) + 0.05
     state.popQueued = undefined
   }
@@ -1180,6 +1185,18 @@ function beginAir(state: SkiState, feel: Feel = FEEL.sim, popped = false): void 
       else state.air.flipWound = flip
     }
   }
+  // A direction pushed in the crouch too late to wind up still counts just after the lip.
+  if (feel.carry && !state.legs && !state.airHold) {
+    const fresh = (since?: number) => since === undefined || state.time - since < 0.1
+    const wound = Math.abs(state.windupHeld ?? 0)
+    state.air.stick = {
+      x: Boolean(state.windupHeld) || fresh(state.steerSince),
+      y: Boolean(state.flipWind) || fresh(state.pitchSince),
+      held: true,
+      at: 0,
+      wind: wound < FREESTYLE.lightWind ? 'light' : wound >= FREESTYLE.spinWindupFull * 0.9 ? 'full' : undefined,
+    }
+  }
   state.popCharge = 0
   state.windup = 0
   state.windupHeld = 0
@@ -1199,6 +1216,7 @@ function stepAir(
   const air = state.air ?? (state.air = newAir(0))
   const feelNow = FEEL[input.feel ?? 'sim']
   const hold = feelNow.carry && !state.legs && input.airScheme === 'hold'
+  const classic = feelNow.carry && !state.legs && !hold
   // Hold through with a trick stick: that stick alone spins and flips.
   const pitchIn = clamp((hold && input.trick ? input.trick.y : input.pitch) ?? 0, -1, 1)
   const spinIn = hold && input.trick ? clamp(input.trick.x, -1, 1) : steer
@@ -1230,9 +1248,18 @@ function stepAir(
   // Re-predict the landing a few times a second for the snap assist.
   if (air.time - air.predictedFrom > 0.05 || air.time === 0) {
     if (railAir) repredictRailAir(state, air, railAir, sampleTerrain, env.rails ?? [])
-    // The first estimate fixes the throw. Include the longest park gaps in that estimate.
-    else air.timeToLand = predictLanding(state, { x: state.vx, y: state.vy, z: state.vz }, sampleTerrain, feelNow.carry && air.time === 0 ? 5 : 3)
+    // Far enough ahead for the longest park gaps, which fly for over three seconds.
+    else air.timeToLand = predictLanding(state, { x: state.vx, y: state.vy, z: state.vz }, sampleTerrain, feelNow.carry ? 5 : 3)
     air.predictedFrom = air.time
+  }
+  // No spin wound up for a rail pop: a fresh push just after it still picks the short one.
+  if (classic && railAir && railAir.kind !== 'off' && railAir.dir === 0 && air.time <= FREESTYLE.railLate) {
+    const pushed = Math.abs(steer) >= FREESTYLE.railWindupSteer ? Math.sign(steer) : 0
+    if (pushed === 0) railAir.lateArmed = true
+    else if (railAir.lateArmed) {
+      railAir.dir = pushed
+      air.quick = railSpinTarget(railAir.rel, pushed, false, railAir.catches, railAir.spinOn, railAir.catches ? Math.max(0, railAir.last - air.time) : air.timeToLand, air.spin)
+    }
   }
   // Hop 180, a beat late: the direction pressed just after the pop still counts.
   if (air.quickArmed && !air.quick && air.time <= FREESTYLE.hop180Late && Math.abs(steer) > 0.3 && air.timeToLand <= FREESTYLE.hop180MaxAir) {
@@ -1252,7 +1279,7 @@ function stepAir(
   const setting = air.leftPop && air.time < GRAB_DELAY
   const dSpin = stepRotation(
     air,
-    { steer: railAir ? 0 : spinIn, pitch: state.flipLock ? 0 : pitchIn, grab: !setting && Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: feelNow, hold, posture: input.tuck ? 1 : -clamp(input.brake, 0, 1) },
+    { steer: railAir ? 0 : spinIn, pitch: state.flipLock ? 0 : pitchIn, grab: !setting && Boolean(input.grab), grabKind: input.grabKind, momentum: Boolean(state.legs) && LEGS.spinMomentum, feel: feelNow, hold, classic, posture: input.tuck ? 1 : -clamp(input.brake, 0, 1) },
     dt,
     env.assist ?? true,
   )
