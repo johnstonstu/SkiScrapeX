@@ -79,8 +79,12 @@ export const FREESTYLE = {
   heldFlipTop: 6.6,
   /** The landing estimate settles over this long, seconds: until then the number of turns can still change. */
   throwSettle: 0.12,
-  floatRate: 3.2,
-  floatEase: 5,
+  /** Slowest a spin and a flip float round, rad/s, and how fast they ease to that, rad/s². */
+  floatRate: 1.2,
+  floatFlip: 2.4,
+  floatEase: 11,
+  /** The rider opens out over the last of a rotation, seconds, instead of stopping dead and hanging. */
+  openTime: 0.5,
   /**
    * A flip wound up on the regular controls: forward or back pushed in the crouch (after the crouch
    * began) for `windupFull` seconds throws a flip of `flipThrowMin` to `flipThrowMax` rad/s with the
@@ -820,6 +824,25 @@ function coast(rate: number, distance: number, brake: number, dt: number) {
   return Math.sign(rate) * Math.min(Math.abs(rate), limit, Math.abs(distance) / dt)
 }
 
+/** Whether a held rotation has time for another `unit` past `remaining` radians. */
+function roomForMore(remaining: number, unit: number, speed: number, top: number, accel: number, brake: number, left: number): boolean {
+  const ramp = (top - speed) / accel
+  return remaining + unit <= top * (left - top / (2 * brake)) - 0.5 * accel * ramp * ramp
+}
+
+/**
+ * The default controls: once the turns are settled, spread them over the air that is left and open out into the
+ * landing, so nothing stops dead and hangs (Stu, 2026-12-22: big spins, no stopping in the air).
+ */
+function floatRound(speed: number, distance: number, left: number, floor: number, dt: number): number {
+  if (distance <= 0 || speed <= 0) return speed
+  const open = Math.min(FREESTYLE.openTime, left * 0.5)
+  const cruise = Math.max(floor, distance / Math.max(left - open / 2, 0.05))
+  if (left > open) return speed > cruise ? Math.max(cruise, speed - FREESTYLE.floatEase * dt) : speed
+  // Slow evenly to rest on the stop, as long as that is round in time.
+  return (2 * distance) / speed <= left + dt ? Math.max(0.3, speed - ((speed * speed) / (2 * distance)) * dt) : speed
+}
+
 // Keep the launch axis. Add one landable step before braking, accounting for
 // the time to accelerate and open out. Never restart a rotation that stopped.
 function carryHeld(air: AirState, flip: boolean, rate: number, left: number, dt: number) {
@@ -837,12 +860,13 @@ function carryHeld(air: AirState, flip: boolean, rate: number, left: number, dt:
   const accel = flip ? 24 : 7
   if (goal === undefined) return dir * Math.min(top, speed + accel * dt)
   const remaining = (goal - angle) * dir
-  const ramp = (top - speed) / accel
-  const reach = top * (left - top / (2 * brake)) - 0.5 * accel * ramp * ramp
-  if (remaining + unit > reach || remaining <= 0) return rate
   const next = goal + dir * unit
   // The default controls stop at a double.
-  if (flip && !pop && Math.abs(next) > 4 * Math.PI + 0.1) return rate
+  const capped = flip && !pop && Math.abs(next) > 4 * Math.PI + 0.1
+  if (remaining <= 0) return rate
+  if (capped || !roomForMore(remaining, unit, speed, top, accel, brake, left)) {
+    return pop || air.stick?.squeeze ? rate : dir * floatRound(speed, remaining, left, flip ? FREESTYLE.floatFlip : FREESTYLE.floatRate, dt)
+  }
   if (remaining <= speed * 0.23 + speed * speed / (2 * brake)) {
     if (flip) air.flipGoal = next
     else air.spinGoal = next
@@ -942,11 +966,8 @@ function fitSpin(air: AirState, rate: number, left: number, dt: number): number 
     distance -= Math.PI
   }
   if (time(distance, speed) > left) return dir * Math.min(top, speed + (stick.squeeze ? FREESTYLE.squeezeAccel : FREESTYLE.spinAccel) * dt)
-  if (!stick.held) {
-    const float = Math.max(FREESTYLE.floatRate, 1.3 * distance / Math.max(left, 0.1))
-    if (speed > float) return dir * Math.max(float, speed - FREESTYLE.floatEase * dt)
-  }
-  return rate
+  if (stick.held || stick.squeeze || since <= FREESTYLE.throwSettle) return rate
+  return dir * floatRound(speed, distance, left, FREESTYLE.floatRate, dt)
 }
 
 function committedSpin(air: AirState, pose: number, dt: number, assist: boolean, left: number) {
@@ -980,7 +1001,11 @@ function committedFlip(air: AirState, left: number, dt: number) {
     air.flipThrow = undefined
   }
   if (air.flipGoal !== undefined) {
-    const rate = carryHeld(air, true, air.flipRate, left, dt)
+    let rate = carryHeld(air, true, air.flipRate, left, dt)
+    if (air.stick && !air.stick.held && Number.isFinite(left)) {
+      const dir = Math.sign(rate)
+      rate = dir * floatRound(Math.abs(rate), dir * (air.flipGoal - air.flip), left, FREESTYLE.floatFlip, dt)
+    }
     air.flipRate = openOut(air, rate, air.flipGoal - air.flip, FREESTYLE.holdFlipSettle, left, dt)
   }
 }

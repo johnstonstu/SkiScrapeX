@@ -1284,7 +1284,10 @@ function stepAir(
     env.assist ?? true,
   )
   state.heading = wrapAngle(state.heading + dSpin)
-  const dragArea = state.tuck || air.grab ? PHYSICS.dragAreaTuck : PHYSICS.dragAreaUpright
+  // Default controls: only a straight tuck slips through the air. Tucking for a flip or a grab used to carry a
+  // rider several metres past the sweet spot on the biggest jumps, so the best tricks landed sketchy.
+  const tricking = classic && (Boolean(air.grab) || Math.abs(air.flip) > 0.3 || Math.abs(air.spin) > 0.3)
+  const dragArea = !tricking && (state.tuck || air.grab) ? PHYSICS.dragAreaTuck : PHYSICS.dragAreaUpright
   const speed = Math.hypot(state.vx, state.vy, state.vz)
   if (speed > 0) {
     const accel = (0.5 * PHYSICS.airDensity * dragArea * speed * speed) / PHYSICS.mass
