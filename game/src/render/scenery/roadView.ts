@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { modelMaterial } from '../models/modelKit'
+import { streetLamp } from '../models/streetLamp'
 import type { Point2 } from '../../world/resort'
 
 const HALF_WIDTH = 3.6
@@ -109,12 +111,9 @@ export function createRoadView(
   bankMesh.receiveShadow = true
   bankMesh.castShadow = true
 
-  // Lamp posts: dark pole, warm lantern.
-  const poleGeometry = new THREE.CylinderGeometry(0.07, 0.09, 4.2, 6)
-  poleGeometry.translate(0, 2.1, 0)
-  const headGeometry = new THREE.BoxGeometry(0.34, 0.42, 0.34)
-  headGeometry.translate(0, 4.35, 0)
-  const poleMaterial = new THREE.MeshLambertMaterial({ color: 0x2a2d31 })
+  // Lamp posts with a warm lantern (models/streetLamp.ts).
+  const { post: poleGeometry, glow: headGeometry } = streetLamp()
+  const poleMaterial = modelMaterial({ roughness: 0.7, polish: 0.3 })
   const headMaterial = new THREE.MeshLambertMaterial({ color: 0xffe2a8, emissive: 0xffc46b, emissiveIntensity: 0.6 })
   const poles = new THREE.InstancedMesh(poleGeometry, poleMaterial, Math.max(1, lamps.length))
   const heads = new THREE.InstancedMesh(headGeometry, headMaterial, Math.max(1, lamps.length))
