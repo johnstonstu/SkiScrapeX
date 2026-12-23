@@ -21,7 +21,7 @@ const hasData = existsSync(`${DATA}features.json`) && existsSync(`${DATA}heights
 /** Gaps where a line meets the network, metres. */
 const JOIN = 30
 /** Unnamed LiDAR cuts in side valleys that nothing maps a way into yet (docs/run-names.md). */
-const LOOSE_TOPS = new Set(['Unnamed cut L3', 'Unnamed cut L7', 'Unnamed cut L13'])
+const LOOSE_TOPS = new Set(['Unnamed cut L3', 'Unnamed cut L7'])
 /** Village roads that end at a car park, not a lift. */
 const LOOSE_ENDS = new Set(['Strayhorse Trail'])
 

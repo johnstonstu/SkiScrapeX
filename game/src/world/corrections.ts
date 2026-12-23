@@ -156,8 +156,9 @@ export const RUN_STYLE: Record<string, { groomed?: boolean; moguls?: boolean; mo
   // A narrow cut (23 m open in the LiDAR); the blue-run default of 40 m cut into its trees.
   'Dawdler 1': { halfWidth: 11.5 },
   // The bowl connector from the Stock's top (L16): a 5 to 10 m lane in the LiDAR, kept a little
-  // wider so it skis as a cat-track, not a squeeze.
-  'Unnamed cut L16': { halfWidth: 6 },
+  // wider so it skis as a cat-track, not a squeeze. Packed like Grandmother's: in untracked powder
+  // its 5 to 7 degrees left a rider crawling for 12 s (mountain survey, 2026-12-23).
+  'Unnamed cut L16': { halfWidth: 6, groomed: true, packed: true },
   // GPS lap check (2026-12-01): two narrow groomers the blue-run default (40 m) cut wide into the
   // forest. The LiDAR clearing is 17 to 30 m (Sweet Louise, narrowest on its lower part) and 18 to
   // 20 m (Wildly Easy), and the laps hold the middle of it. Kept a little over the clearing so the
@@ -215,6 +216,8 @@ export const RUN_LINE_FIXES: Record<string, { head?: Point2[]; keepOldHead?: boo
   },
   // Off the ridge and Chute: OSM starts these 40 to 75 m short of the run above (open snow between).
   'Unnamed cut L11': { head: [[1518, 1437], [1555, 1455]], tail: [[1798, 1320], [1815, 1341]] },
+  // L13's trace starts 75 m short of Golden Eagle, across open snow falling about 8° (LiDAR, no canopy).
+  'Unnamed cut L13': { head: [[1569, 1626], [1600, 1606], [1635, 1590]] },
   // The old aerial site lane starts at the T-Bar unload. Stu (2026-11-28): off the T-Bar the mogul course
   // (Kristi's) is in the middle, the old aerial site with rollers on its skier's left, the groomed run
   // (Adrian's Alley) on its right, then trees, then Old Mill. The LiDAR trace started 150 m down; the
