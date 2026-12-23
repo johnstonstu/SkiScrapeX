@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Lift } from '../../world/resort'
 import { quickdrawSign } from './liftSign'
+import { modelMaterial } from '../models/modelKit'
+import { distantChair, distantTower, quickdrawChair, quickdrawGrounds, quickdrawHousing, quickdrawTower } from '../models/quickdraw'
 import { mergedAsset, partsNamed, placeAsset, type AssetSet } from './sceneryAssets'
 import { cladWith, WOOD_TILES } from './woodTiles'
 
@@ -27,6 +29,9 @@ const TRIPLE_SEATS = [-0.55, 0, 0.55]
 const RIDER_MARGIN = 7
 /** Beyond this from the camera a seated rider is a speck: not drawn. */
 const RIDER_DRAW_DISTANCE = 700
+/** Quickdraw chairs and towers within these of the camera (metres) are the detailed models. */
+const CHAIR_NEAR = 60
+const TOWER_NEAR = 95
 const RIDER_JACKETS = [0xd8452e, 0x2f6fb5, 0xe8b530, 0x3a9a5c, 0x8a4fb0, 0xe57b2a, 0x2aa7b8, 0xd94f8a, 0x2c3440, 0xc9ccd1]
 
 /** A chair on its way up with people on it. */
@@ -129,6 +134,10 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     circuit: RidePath
     uphill: RidePath
     chairs: THREE.InstancedMesh
+    /** Quickdraw: the detailed chair for those near the camera; `chairs` then draws the rest. */
+    nearChairs?: THREE.InstancedMesh
+    /** Chairs on the rope. */
+    count: number
     /** T-bar crossbars; `chairs` then holds the stems, scaled to reach the snow. */
     bars?: THREE.InstancedMesh
     distance: number
@@ -138,6 +147,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     laps: number
   }[] = []
   const transform = new THREE.Object3D()
+  const viewer = new THREE.Vector3(Infinity, 0, 0)
   const housings: THREE.Object3D[] = []
   const rides = new Map<string, RidePath>()
   const beltMaterial = new THREE.MeshLambertMaterial({ color: 0x2b2f33 })
@@ -148,6 +158,66 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
   disposables.push(beltMaterial, carpetRail, carpetClear, tbarYellow, mazeOrange)
   const surfaceTower = tbarPortal()
   disposables.push(surfaceTower)
+
+  // Quickdraw is modelled in code (models/quickdraw.ts), all of it in one painted material.
+  const quickdrawPaint = modelMaterial({ roughness: 0.82, polish: 0.24 })
+  disposables.push(quickdrawPaint)
+  const towerSets: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; at: THREE.Matrix4[] }[] = []
+  const towersSortedAt = new THREE.Vector3(Infinity, 0, 0)
+  const placeTowers = (spots: { x: number; y: number; z: number; yaw: number }[]) => {
+    if (!spots.length) return
+    const near = new THREE.InstancedMesh(quickdrawTower(), quickdrawPaint, spots.length)
+    const far = new THREE.InstancedMesh(distantTower(), quickdrawPaint, spots.length)
+    const at = spots.map((spot) => {
+      transform.position.set(spot.x, spot.y, spot.z)
+      transform.rotation.set(0, spot.yaw, 0)
+      transform.scale.set(1, 1, 1)
+      transform.updateMatrix()
+      return transform.matrix.clone()
+    })
+    at.forEach((matrix, i) => far.setMatrixAt(i, matrix))
+    near.count = 0
+    for (const mesh of [near, far]) {
+      mesh.name = 'quickdraw-towers'
+      mesh.castShadow = true
+      mesh.frustumCulled = false
+      disposables.push(mesh.geometry, mesh)
+      group.add(mesh)
+    }
+    towerSets.push({ near, far, at })
+  }
+  /** Give the detailed tower to those near the camera, once every few metres of travel. */
+  const sortTowers = () => {
+    if (viewer.distanceToSquared(towersSortedAt) < 16) return
+    towersSortedAt.copy(viewer)
+    for (const { near, far, at } of towerSets) {
+      let n = 0
+      let f = 0
+      for (const matrix of at) {
+        const close = (matrix.elements[12] - viewer.x) ** 2 + (matrix.elements[14] - viewer.z) ** 2 < TOWER_NEAR ** 2
+        if (close) near.setMatrixAt(n++, matrix)
+        else far.setMatrixAt(f++, matrix)
+      }
+      near.count = n
+      far.count = f
+      near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true
+    }
+  }
+  const quickdrawStation = (end: 'top' | 'bottom') => {
+    const station = new THREE.Group()
+    const housing = new THREE.Mesh(quickdrawHousing(end), quickdrawPaint)
+    housing.name = `hood_qd_${end}`
+    const { grounds, walls } = quickdrawGrounds(end)
+    // The top hut's walls are clad in cedar below; the bottom one keeps its white siding.
+    const siding = end === 'top' ? new THREE.MeshStandardMaterial({ color: '#9aa3a8', roughness: 0.8, name: 'hut_grey' }) : quickdrawPaint
+    if (siding !== quickdrawPaint) disposables.push(siding)
+    const hut = new THREE.Mesh(walls, siding)
+    hut.name = end === 'top' ? 'hut' : 'hut_bottom'
+    station.add(housing, new THREE.Mesh(grounds, quickdrawPaint), hut)
+    disposables.push(housing.geometry, grounds, walls)
+    for (const part of station.children) part.castShadow = true
+    return station
+  }
 
   for (const lift of lifts) {
     const aerial = AERIAL.has(lift.type)
@@ -174,7 +244,8 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
 
     const stocksLift = aerial && (lift.seats === 3 || /stock/i.test(lift.name))
     const kind = !aerial ? 'tb' : stocksLift ? 'st' : 'qd'
-    for (const [x, z] of lift.towers) {
+    if (kind === 'qd') placeTowers(lift.towers.map(([x, z]) => ({ x, z, y: ground(x, z), yaw })))
+    for (const [x, z] of kind === 'qd' ? [] : lift.towers) {
       const modelled = models && placeAsset(models, `${kind}_tower`)
       if (modelled) {
         modelled.position.set(x, ground(x, z), z)
@@ -198,7 +269,9 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     }
     for (const [x, z] of [lift.bottom, lift.top]) {
       const atTop = x === lift.top[0] && z === lift.top[1]
-      const modelled = models && placeAsset(models, `${kind}_terminal_${atTop ? 'top' : 'bottom'}`)
+      const modelled = kind === 'qd'
+        ? quickdrawStation(atTop ? 'top' : 'bottom')
+        : models && placeAsset(models, `${kind}_terminal_${atTop ? 'top' : 'bottom'}`)
       if (modelled) {
         // Housing parts hide when the camera is inside them (boarding and unloading).
         const hood = partsNamed(modelled, 'hood_')
@@ -214,9 +287,8 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       // Each terminal's detach section faces down the line toward the other end.
       station.rotation.y = yaw + (aerial && atTop ? Math.PI : 0)
       // Quickdraw top: the operator hut stands on the other side of the unload from where
-      // lifts.glb has it (Stu, 2026-11-28: "the lift shack is on the wrong side"). The
-      // terminal is mirrored until the model is rebuilt with the hut moved
-      // (tools/blender/build_lifts.py, qd_terminal top); it has no lettering to reverse.
+      // the model has it (Stu, 2026-11-28: "the lift shack is on the wrong side"), so the
+      // terminal is mirrored; it has no lettering to reverse.
       if (modelled && atTop && kind === 'qd') station.scale.x = -1
       // The four-rider "Quickdraw Quad" panel on that terminal's nose, facing the chairs
       // coming up. It hides with the housing when the camera is inside.
@@ -307,18 +379,28 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       const bars = new THREE.InstancedMesh(bar, tbarYellow, count)
       chairs.frustumCulled = bars.frustumCulled = false
       group.add(chairs, bars)
-      ropes.push({ liftId: lift.id, circuit, uphill, chairs, bars, distance: 0, laps: 0 })
+      ropes.push({ liftId: lift.id, circuit, uphill, chairs, bars, count, distance: 0, laps: 0 })
       continue
     }
-    const model = models && mergedAsset(models, triple ? 'st_chair' : 'qd_chair')
-    const geometry = model?.geometry ?? chair()
-    if (!model) geometry.scale(triple ? 0.75 : 1, 1, 1)
+    const quickdraw = kind === 'qd' && !triple
+    const model = quickdraw ? null : models && mergedAsset(models, triple ? 'st_chair' : 'qd_chair')
+    const geometry = quickdraw ? distantChair() : model?.geometry ?? chair()
+    if (!model && !quickdraw) geometry.scale(triple ? 0.75 : 1, 1, 1)
     disposables.push(geometry)
-    const chairs = new THREE.InstancedMesh(geometry, model?.materials ?? [galv, pad], triple ? 138 : 79)
-    chairs.castShadow = true
-    chairs.frustumCulled = false
-    group.add(chairs)
-    ropes.push({ liftId: lift.id, circuit, uphill, chairs, distance: 0, seats: triple ? TRIPLE_SEATS : QUAD_SEATS, laps: 0 })
+    const count = triple ? 138 : 79
+    const chairs = new THREE.InstancedMesh(geometry, quickdraw ? quickdrawPaint : model?.materials ?? [galv, pad], count)
+    const nearChairs = quickdraw ? new THREE.InstancedMesh(quickdrawChair(), quickdrawPaint, 24) : undefined
+    for (const mesh of nearChairs ? [chairs, nearChairs] : [chairs]) {
+      mesh.name = mesh === chairs ? 'chairs' : 'chairs-near'
+      mesh.castShadow = true
+      mesh.frustumCulled = false
+      group.add(mesh)
+    }
+    if (nearChairs) {
+      nearChairs.count = 0
+      disposables.push(nearChairs.geometry)
+    }
+    ropes.push({ liftId: lift.id, circuit, uphill, chairs, nearChairs, count, distance: 0, seats: triple ? TRIPLE_SEATS : QUAD_SEATS, laps: 0 })
   }
 
   // People on some of the chairs going up: one instanced body and one pair of arms each, in two draw calls.
@@ -341,7 +423,6 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
   /** Chair id to when its riders started cheering and for how long (seconds on `clock`). */
   const cheering = new Map<number, { from: number; until: number }>()
   let clock = 0
-  const viewer = new THREE.Vector3(Infinity, 0, 0)
   const chairMatrix = new THREE.Matrix4()
   const seat = new THREE.Object3D()
   const chairId = (rope: number, chair: number, lap: number) => rope * 1e6 + (lap % 1000) * 1000 + chair
@@ -364,6 +445,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     /** Hide a terminal's housing and hood while the camera is inside or right under it (boarding, unloading). */
     clearView(camera: THREE.Vector3) {
       viewer.copy(camera)
+      sortTowers()
       for (const station of housings) {
         const h = station.userData.housing as { parts: THREE.Mesh[]; halfWidth: number; from: number; to: number; top: number }
         station.worldToLocal(local.copy(camera))
@@ -378,7 +460,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     alignChair(liftId: string, s: number) {
       const rope = ropes.find((r) => r.liftId === liftId)
       if (!rope) return
-      const spacing = rope.circuit.total / rope.chairs.count
+      const spacing = rope.circuit.total / rope.count
       const offset = (((s - rope.distance) % spacing) + spacing) % spacing
       rope.distance = (rope.distance + offset) % rope.circuit.total
       rope.uphill.spacing = spacing
@@ -392,7 +474,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       let riders = 0
       for (const [key, cheer] of cheering) if (clock > cheer.until) cheering.delete(key)
       for (const [index, rope] of ropes.entries()) {
-        const spacing = rope.circuit.total / rope.chairs.count
+        const spacing = rope.circuit.total / rope.count
         rope.uphill.spacing = spacing
         rope.distance += dt * rope.uphill.speed * (rope.liftId === fastLift ? 6 : 1)
         if (rope.distance >= rope.circuit.total) {
@@ -400,7 +482,9 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
           rope.laps++
         }
         rope.uphill.boardingDistance = rope.distance % spacing
-        for (let i = 0; i < rope.chairs.count; i++) {
+        let nearCount = 0
+        let farCount = 0
+        for (let i = 0; i < rope.count; i++) {
           const s = (rope.distance + i * spacing) % rope.circuit.total
           const yaw = sampleRide(rope.circuit, s, point)
           transform.position.copy(point)
@@ -419,7 +503,9 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
             continue
           }
           transform.updateMatrix()
-          rope.chairs.setMatrixAt(i, transform.matrix)
+          if (rope.nearChairs && nearCount < rope.nearChairs.instanceMatrix.count && point.distanceToSquared(viewer) < CHAIR_NEAR ** 2) {
+            rope.nearChairs.setMatrixAt(nearCount++, transform.matrix)
+          } else rope.chairs.setMatrixAt(farCount++, transform.matrix)
           if (!riderBodies || !riderArms || !rope.seats) continue
           const taken = seatsTaken(index, i, s, spacing, rope.liftId === ownLift ? ownS : null)
           if (!taken || point.distanceToSquared(viewer) > RIDER_DRAW_DISTANCE ** 2) continue
@@ -452,6 +538,11 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
           }
         }
         rope.chairs.instanceMatrix.needsUpdate = true
+        if (!rope.bars) rope.chairs.count = farCount
+        if (rope.nearChairs) {
+          rope.nearChairs.count = nearCount
+          rope.nearChairs.instanceMatrix.needsUpdate = true
+        }
         if (rope.bars) rope.bars.instanceMatrix.needsUpdate = true
       }
       for (const mesh of [riderBodies, riderArms]) {
@@ -466,8 +557,8 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       const found: (ChairRiders & { d: number })[] = []
       for (const [index, rope] of ropes.entries()) {
         if (!rope.seats) continue
-        const spacing = rope.circuit.total / rope.chairs.count
-        for (let i = 0; i < rope.chairs.count; i++) {
+        const spacing = rope.circuit.total / rope.count
+        for (let i = 0; i < rope.count; i++) {
           const s = (rope.distance + i * spacing) % rope.circuit.total
           const taken = seatsTaken(index, i, s, spacing, rope.liftId === ownLift ? ownS : null)
           if (!taken) continue
@@ -485,8 +576,8 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     chairSeat(id: number, out: THREE.Vector3): boolean {
       const rope = ropes[Math.floor(id / 1e6)]
       const chair = id % 1000
-      if (!rope?.seats || chair >= rope.chairs.count) return false
-      const spacing = rope.circuit.total / rope.chairs.count
+      if (!rope?.seats || chair >= rope.count) return false
+      const spacing = rope.circuit.total / rope.count
       if (chairId(Math.floor(id / 1e6), chair, lapOf(rope, chair, spacing)) !== id) return false
       const s = (rope.distance + chair * spacing) % rope.circuit.total
       if (s > rope.uphill.total) return false
@@ -503,6 +594,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       for (const rope of ropes) {
         rope.chairs.dispose()
         rope.bars?.dispose()
+        rope.nearChairs?.dispose()
       }
       riderBodies?.dispose()
       riderArms?.dispose()

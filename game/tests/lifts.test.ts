@@ -78,7 +78,7 @@ it.each([3, 4])('keeps the rider on the same %i-seat chair during fast-forward',
   const view = createLiftView([lift], (_x, z) => z * 0.2)
   view.update(21)
   const ride = view.ride(lift.id)!
-  const chairs = view.object.children.find(child => child instanceof InstancedMesh) as InstancedMesh
+  const chairs = view.object.children.find(child => child.name === 'chairs') as InstancedMesh
   let distance = ride.boardingDistance
   const grip = new Vector3()
   const matrix = new Matrix4()
@@ -99,6 +99,26 @@ it.each([3, 4])('keeps the rider on the same %i-seat chair during fast-forward',
     expect(occupied).toBeGreaterThanOrEqual(0)
     chairs.getMatrixAt(occupied, matrix)
     expect(position.setFromMatrixPosition(matrix).distanceTo(grip)).toBeLessThan(0.001)
+  }
+  view.dispose()
+})
+
+it('draws every Quickdraw chair and tower once, the detailed ones near the camera', () => {
+  const lift: Lift = {
+    seats: 4, id: 'qd', name: 'Quickdraw', type: 'chair_lift',
+    bottom: [0, 0], top: [0, 900], towers: [[0, 100], [0, 400], [0, 800]], line: [[0, 0], [0, 900]],
+  }
+  const view = createLiftView([lift], () => 0)
+  const total = (name: string) => view.object.children.filter(child => child.name === name).map(child => (child as InstancedMesh).count)
+  const near = () => (view.object.children.find(child => child.name === 'chairs-near') as InstancedMesh).count
+  view.update(0)
+  expect([total('chairs')[0], near()]).toEqual([79, 0])
+  for (const z of [100, 420]) {
+    view.clearView(new Vector3(0, 5, z))
+    view.update(0)
+    expect(near()).toBeGreaterThan(2)
+    expect(total('chairs')[0] + near()).toBe(79)
+    expect(total('quickdraw-towers')).toEqual([1, 2])
   }
   view.dispose()
 })
