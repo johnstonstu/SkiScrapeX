@@ -5,11 +5,13 @@ import { buildMoguls } from '../src/world/moguls'
 import { createSurfaceSampler } from '../src/world/snow'
 import type { Point2 } from '../src/world/resort'
 import { FIXED_DT, createSkiState, stepSkier, type SkiEnv } from '../src/sim'
+import { SKI_MODELS } from '../src/ui/riderPanel'
 
 /**
  * Ride every named line run with a steering bot (no poling, rolling in at
  * 8 m/s) and print how each went: where it stops, crashes, leaves the snow or
  * crawls. A survey for finding the weakest stretches, not a pass/fail test.
+ * SURVEY_BOARD=1 rides a snowboard; SURVEY_RUNS=a,b limits it to some runs.
  */
 const DATA = 'public/data/'
 const hasData = existsSync(`${DATA}features.json`)
@@ -18,7 +20,8 @@ it.skipIf(!hasData)('mountain survey', () => {
   const world = loadApexWorld()
   const { grid, resort, surface, canopy } = world
   const { sampleTerrain, onMogul } = buildMoguls(grid, resort.runs, surface)
-  const env: SkiEnv = { sampleSurface: createSurfaceSampler(grid, surface, canopy, { onMogul }) }
+  const board = Boolean(process.env.SURVEY_BOARD)
+  const env: SkiEnv = { sampleSurface: createSurfaceSampler(grid, surface, canopy, { onMogul }), ...(board ? { ski: SKI_MODELS.snowboard } : {}) }
   const dense = (line: Point2[]) =>
     line.flatMap((p, i) => {
       if (i === 0) return [p]

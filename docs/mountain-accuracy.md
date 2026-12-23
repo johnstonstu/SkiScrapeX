@@ -165,3 +165,23 @@ The same laps, checked for ground shape and tree lines rather than speed (`game/
 - Nor-Am and Timber Tour invitations (fis-ski.com, freestylebc.ski): the mogul events are "on Kristi's Run", athletes "access the venue from the t-bar" and "must ride the t-bar to the top". Youth moguls run on a separate "Lil' Kristi's". Castanet: "two jumps built into the course", rebuilt from scratch each season. None of the pages gives the course length, width or pitch.
 - Global News (2021): the freestyle landing air bag is 14 m by 27 m on a 26 to 28 degree slope. Its position is not given.
 - "Apex NORAM, BC's HIDDEN GEM!" (Daniel Tanner, YouTube, 2023 training days): the course starts beside rimed trees at the top of the cut, with blue safety fence and red control gates down one side and soft, deep, evenly spaced bumps. Only a few frames were read.
+
+## Overnight mountain pass (2026-12-23)
+
+A bot rode every named run (`npm run tune -- tuning/mountainSurvey.test.ts`, add `SURVEY_BOARD=1` for a snowboard) from its top at 8 m/s with no poling. 82 of 95 runs rode clean on skis and 83 on a snowboard. What it flagged and what changed:
+
+| Run | Found | Change |
+|---|---|---|
+| Unnamed cut L13 | The canopy trace ended climbing 19 m back up the edge of its clearing: a dead end the bot never got out of | The tail drops into The Great Wall 30 m south (open snow, `runOverlay.ts`), and a head joins it from Golden Eagle across 75 m of open snow falling about 8° (`RUN_LINE_FIXES`). It is no longer a loose top |
+| Unnamed cut L16 (bowl connector from the Stock's top) | 5 to 7° of untracked powder: a 12 s crawl | Groomed and packed like Grandmother's (`RUN_STYLE`): 26 s became 13 s |
+| Unnamed cut L11 | Its head from Tongue is flat powder (it climbs 1.3 m): a 10 s stall | A second way in from Grouse Gulch's head, down 14 m of open snow onto the trace (`entry` in `runOverlay.ts`) |
+| Prospector (trace L2) | The run line climbs 19 m between 1790,610 and 1832,690 | Not changed: the Prospector park has its own dogleg line, and parks belong to the freestyle work |
+| Golden Eagle, Gromit, Upper Hang 'em High | Slow starts on flat ridge tops (6 to 10 s) | Not changed: they are ridden in from the summit with speed, and the traverse boost stays as it is |
+| Hanks, Mini-Colorado, Gunbarrel, Peashooter, K2, West Bank | Airs of 0.6 to 1.0 s at 70 to 85 km/h | Not changed: steep rollovers on mogul runs and the West Bank drop |
+
+From the 2026-12-09 eyesore list, checked in a GPU browser rather than headless stills:
+
+- **Lift lanes:** the paint was an unlit, saturated blue slab, and a pole-and-banner gate stood over each lane. The paint is now a pale, lit blue that shades with the snow, and the gate is gone, as the booster gates went. The arrows, dashed edges and the warning board 100 m up the trail stay.
+- **Cream snow:** powder was tinted cream (`#f5f1e8`) and its loose-snow brightening was warm, so every ungroomed run in sun had a yellow cast against the blue-white groomers. Powder is now neutral white.
+- **Grey square flecks:** the grit near outcrops and the needle debris under trees were whole hashed cells, so they read as square tiles. They are now soft round flecks at random spots in their cells, and the debris is fainter.
+- Not reproduced with a GPU, left as they are: the summit peak label (a floating map label seen from over 150 m, not a board), the Tooth/Tusk boards (lettered on the downhill face), Kristi's blue fence, the Essendale dot (a gold nugget), the Village Traverse and Kristi's seams.
