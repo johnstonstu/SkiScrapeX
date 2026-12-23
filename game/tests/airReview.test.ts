@@ -345,6 +345,8 @@ describe('spins on the default controls, lip to landing', () => {
   })
 
   it('a full wind-up off the small jump gets round to the 360 at any sensible speed', () => {
-    for (const extra of [-3, 0, 3, 6]) expect(fly(FEATURES.kickerS, -0.3, 9, 'steer', extra).spin).toBeGreaterThan(350)
+    for (let extra = -3; extra <= 6; extra += 0.5) {
+      for (const wind of [-0.3, -0.25]) expect(fly(FEATURES.kickerS, wind, 9, 'steer', extra).spin, `${extra} ${wind}`).toBeGreaterThan(350)
+    }
   })
 })

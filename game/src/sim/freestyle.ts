@@ -962,13 +962,20 @@ function fitSpin(air: AirState, rate: number, left: number, dt: number): number 
       short / FREESTYLE.squeezeTop + (FREESTYLE.squeezeTop - speed) ** 2 / (2 * FREESTYLE.squeezeAccel * FREESTYLE.squeezeTop) < left + FREESTYLE.spotTime
     if (stick.squeeze) air.spinGoal = dir * 2 * Math.PI
   }
-  const brake = spinBrake(air)
+  let brake = spinBrake(air)
   let distance = dir * (air.spinGoal! - (air.spin - (air.spinTrim ?? 0)))
   if (distance <= 0) return rate
-  const top = stick.squeeze ? FREESTYLE.squeezeTop : FREESTYLE.spinRateMax
+  let top: number = stick.squeeze ? FREESTYLE.squeezeTop : FREESTYLE.spinRateMax
   const time = (d: number, v: number) => d / v + v / (2 * brake)
   // A half turn that no longer fits is dropped while there is still room to stop short of it.
-  const late = stick.squeeze ? distance / top > left + FREESTYLE.spotTime + 0.02 : time(distance, top) > left + FREESTYLE.spotTime / 2
+  let late = stick.squeeze ? distance / top > left + FREESTYLE.spotTime + 0.02 : time(distance, top) > left + FREESTYLE.spotTime / 2
+  // A 360 that only just misses is squeezed round, not given up at the 180 with half the air left.
+  if (late && !stick.squeeze && stick.wind !== 'light' && Math.abs(air.spinGoal!) < 7 && distance / FREESTYLE.squeezeTop < left + FREESTYLE.spotTime - 0.02) {
+    stick.squeeze = true
+    brake = FREESTYLE.squeezeBrake
+    top = FREESTYLE.squeezeTop
+    late = false
+  }
   if (late && distance - Math.PI > speed * speed / (2 * brake)) {
     air.spinGoal! -= dir * Math.PI
     distance -= Math.PI
