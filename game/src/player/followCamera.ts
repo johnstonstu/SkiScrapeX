@@ -52,7 +52,9 @@ export const FOLLOW = {
   /** Extra metres up on the run-in to a jump, and up and back at full air: high enough to look onto the landing over the deck. */
   approachLift: 1.4,
   airLift: 2.8,
-  airBack: 0,
+  airBack: -1.6,
+  /** Share of the trail taken out at full air: the camera closes in on a big air instead of leaving the rider a speck on the biggest jumps. */
+  airLead: 0.7,
   /** Metres of air (over the ground, or down to the landing) that count as full air. */
   airFull: 3.5,
   /** Share of the way the view moves from ahead of the rider to the landing at full air. */
@@ -293,7 +295,7 @@ export function createFollowCamera() {
       const settle = snap ? 1 : toward(FOLLOW.leadSettle, dt)
       // Not with a park feature ahead or in the air: there the camera keeps its trail, drawn back to take in
       // the feature, the lip and the landing (the park framing is as it was before the lead).
-      const share = state.crashed > 0 ? 0 : 1 - Math.max(feature, air)
+      const share = state.crashed > 0 ? 0 : (1 - Math.max(feature, air)) + (real ? FOLLOW.airLead * air : 0)
       leadX = mix(leadX, state.vx * share, settle)
       leadZ = mix(leadZ, state.vz * share, settle)
       const wantX = state.x + Math.sin(heading) * back + (leadX * FOLLOW.lead) / rate

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FEEL, FIXED_DT, FREESTYLE, createSkiState, createSteadySlope, stepSkier, type SkiEnv, type SkiInput } from '../src/sim'
-import { newAir, stepRotation, throwFlip, type AirState } from '../src/sim/freestyle'
+import { gradeLanding, newAir, stepRotation, throwFlip, type AirState } from '../src/sim/freestyle'
 import { buildParkOverlay, FEATURES, PRO_KICKER, BIG_KICKER, footprintOf, type FeatureSpec, type PlacedFeature } from '../src/world/park'
 import { snapLipSpeed } from '../src/app/parkPace'
 import { popTop } from '../src/world/park'
@@ -124,7 +124,7 @@ function ride(spec: FeatureSpec, kmh: number, feel: 'arcade' | 'sim', script: (c
   s.y = park.sampleTerrain(200, 350)!.height
   s.vz = kmh / 3.6
   const reader = createTwoStick()
-  let airAt = -1, landedAt = -1, flightPopUp = 0, flip = 0, spin = 0, crashed = false
+  let airAt = -1, landedAt = -1, turnedAt = -1, flightPopUp = 0, flip = 0, spin = 0, crashed = false
   let prevJump = false, flickT0 = -1
   for (let frame = 0, t = 0; t < 14; frame++) {
     t = frame * FRAME
@@ -166,14 +166,17 @@ function ride(spec: FeatureSpec, kmh: number, feel: 'arcade' | 'sim', script: (c
           snapLipSpeed(s, placed.window, 1, popTop(placed, popUp))
         }
       }
-      if (s.air && landedAt < 0) { flip = deg(s.air.flip); spin = deg(s.air.spin) }
+      if (s.air && landedAt < 0) {
+        flip = deg(s.air.flip); spin = deg(s.air.spin)
+        if (Math.abs(s.air.spinRate) + Math.abs(s.air.flipRate) > 0.3) turnedAt = s.time
+      }
       if (airAt >= 0 && landedAt < 0 && s.grounded && !s.air) landedAt = s.time
       if (landedAt >= 0 && s.crashed > 0) crashed = true
     }
     if (landedAt >= 0 && s.time - landedAt > 1.5) break
   }
   const grade = landedAt < 0 ? 'no landing' : crashed ? 'crash' : s.trick?.grade ?? 'none'
-  return { air: landedAt - airAt, flip, spin, grade, name: s.trick?.name ?? '-', crashed }
+  return { air: landedAt - airAt, /** Seconds in the air after the last of the rotation. */ hang: landedAt - turnedAt, flip, spin, grade, name: s.trick?.name ?? '-', crashed }
 }
 
 function intendedKmh(spec: FeatureSpec): number {
@@ -297,6 +300,25 @@ describe('spins on the default controls, lip to landing', () => {
     expect(fly(BIG_KICKER, -0.3, 9).spin).toBeGreaterThan(890)
     // Let go at the lip, it floats round one turn instead of adding more.
     expect(Math.abs(fly(BIG_KICKER, -0.3, 0).spin - 360)).toBeLessThan(10)
+  })
+
+  it('spins and flips keep turning until just before the landing, whatever the size of the jump', () => {
+    // Stu (2026-12-22): big spins, no stopping in the air. A 360 off the biggest jump used to hang still for over a second.
+    for (const spec of [FEATURES.kickerM, FEATURES.kickerL, FEATURES.kickerXL, PRO_KICKER, BIG_KICKER]) {
+      for (const off of [0, 9]) for (const axis of ['steer', 'pitch'] as const) {
+        const r = fly(spec, -0.3, off, axis)
+        if (Math.abs(axis === 'steer' ? r.spin : r.flip) > 300) expect(r.hang, `${spec.label} ${axis} ${off}`).toBeLessThan(0.3)
+      }
+    }
+  })
+
+  it('a well timed trick on the biggest jump can land perfect', () => {
+    // As the Mega comes down at mid speed: a 1.75 m equivalent drop after three seconds.
+    const down = { x: 0, y: -Math.sqrt(2 * 9.81 * 1.75), z: 18 }
+    const grade = (time: number, feel = FEEL.arcade) => gradeLanding(down, { x: 0, y: 1, z: 0 }, 0, { ...newAir(0), time }, false, feel).grade
+    expect(grade(3)).toBe('perfect')
+    expect(grade(1.2)).toBe('clean')
+    expect(grade(3, FEEL.sim)).toBe('clean')
   })
 
   it('a tap stays a 180, on every size', () => {

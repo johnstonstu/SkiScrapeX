@@ -132,6 +132,8 @@ export const FREESTYLE = {
   assistAccel: 60,
   /** Equivalent fall height limits, metres: perfect, clean, sketchy. */
   efhPerfect: 1.0,
+  /** The regular controls allow this much more on a three second air (none at two): even the best landing on the biggest jumps comes down harder than `efhPerfect`. */
+  efhPerfectLong: 0.5,
   efhClean: 2.4,
   efhSketchy: 5.5,
   /**
@@ -830,12 +832,18 @@ function roomForMore(remaining: number, unit: number, speed: number, top: number
   return remaining + unit <= top * (left - top / (2 * brake)) - 0.5 * accel * ramp * ramp
 }
 
+/** The landing estimate leaves out drag, so a long air ends a little sooner than it says. */
+function realLeft(left: number): number {
+  return left - Math.max(0, left - 1.5) * 0.16
+}
+
 /**
  * The default controls: once the turns are settled, spread them over the air that is left and open out into the
  * landing, so nothing stops dead and hangs (Stu, 2026-12-22: big spins, no stopping in the air).
  */
 function floatRound(speed: number, distance: number, left: number, floor: number, dt: number): number {
   if (distance <= 0 || speed <= 0) return speed
+  left = realLeft(left)
   const open = Math.min(FREESTYLE.openTime, left * 0.5)
   const cruise = Math.max(floor, distance / Math.max(left - open / 2, 0.05))
   if (left > open) return speed > cruise ? Math.max(cruise, speed - FREESTYLE.floatEase * dt) : speed
@@ -1002,9 +1010,13 @@ function committedFlip(air: AirState, left: number, dt: number) {
   }
   if (air.flipGoal !== undefined) {
     let rate = carryHeld(air, true, air.flipRate, left, dt)
-    if (air.stick && !air.stick.held && Number.isFinite(left)) {
+    if (air.stick && Number.isFinite(left)) {
       const dir = Math.sign(rate)
-      rate = dir * floatRound(Math.abs(rate), dir * (air.flipGoal - air.flip), left, FREESTYLE.floatFlip, dt)
+      const speed = Math.abs(rate)
+      const distance = dir * (air.flipGoal - air.flip)
+      // Behind time: pull in and turn faster, rather than land short of upright.
+      if (distance > 0 && distance / speed + speed / (2 * FREESTYLE.holdFlipSettle) > realLeft(left)) rate = dir * Math.min(FREESTYLE.heldFlipTop, speed + FREESTYLE.flipAccel * dt)
+      else if (!air.stick.held) rate = dir * floatRound(speed, distance, left, FREESTYLE.floatFlip, dt)
     }
     air.flipRate = openOut(air, rate, air.flipGoal - air.flip, FREESTYLE.holdFlipSettle, left, dt)
   }
@@ -1259,8 +1271,10 @@ export function gradeLanding(
   const efhCleanLimit = FREESTYLE.efhClean * slack * (upright ? 1.2 : 1)
   const efhSketchyLimit = FREESTYLE.efhSketchy * slack * (upright ? FREESTYLE.efhUprightBonus : 1)
 
+  const efhPerfectLimit = (FREESTYLE.efhPerfect + (feel.carry ? FREESTYLE.efhPerfectLong * clamp(air.time - 2, 0, 1) : 0)) * slack
+
   let grade: LandingGrade
-  if ((spinErrDeg < 10 * slack || slow) && flipErrDeg < 12 * slack && efh < FREESTYLE.efhPerfect * slack && !grabHeld) grade = 'perfect'
+  if ((spinErrDeg < 10 * slack || slow) && flipErrDeg < 12 * slack && efh < efhPerfectLimit && !grabHeld) grade = 'perfect'
   else if ((spinErrDeg < 20 * slack || slow) && flipErrDeg < 25 * slack && efh < efhCleanLimit) grade = 'clean'
   else if ((spinErrDeg < 55 * slack || slow) && flipErrDeg < 60 * slack && efh < efhSketchyLimit && !(grabHeld && flipErrDeg > 35 * slack)) grade = 'sketchy'
   // Stomp: skis look landable but the drop is huge — scrub hard, do not wipe out.
