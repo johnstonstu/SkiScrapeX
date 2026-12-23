@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Village } from '../../world/village'
 import type { GuestLane } from '../../world/villageGuests'
 import { createGuestView } from './guestView'
+import { createCarPark } from './carPark'
 import { createFootprints } from './footprints'
 import { mergeStatic } from '../mergeStatic'
 import { billyGoatHut } from './summitHut'
@@ -48,36 +49,11 @@ export function createVillageView(
   }
 
   // ---- Cars (skipped on Low / lite to cut village draws at load) ----
-  if (showProps) {
-    const paint = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.5 }))
-    const trim = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }))
-    const bodies = [carParts(4.5, 1.8, 1.45, 0.62), carParts(4.7, 1.9, 1.75, 0.78), carParts(5.4, 2, 1.85, 0.55, true)]
-    const placement = new THREE.Object3D()
-    const tint = new THREE.Color()
-    // Medium keeps about half the cars to cut instance count and load.
-    const cars = full ? village.cars : village.cars.filter((_, i) => i % 2 === 0)
-    bodies.forEach((parts, body) => {
-      const ofBody = cars.filter((c) => c.body === body)
-      if (!ofBody.length) return
-      const shell = new THREE.InstancedMesh(keep(parts.painted), paint, ofBody.length)
-      const rest = new THREE.InstancedMesh(keep(parts.plain), trim, ofBody.length)
-      ofBody.forEach((car, i) => {
-        placement.position.set(car.x, heightAt(car.x, car.z), car.z)
-        placement.rotation.set(0, car.heading, 0)
-        placement.updateMatrix()
-        shell.setMatrixAt(i, placement.matrix)
-        rest.setMatrixAt(i, placement.matrix)
-        shell.setColorAt(i, tint.setHex(car.colour))
-        noteProp(car.x, car.z)
-      })
-      for (const mesh of [shell, rest]) {
-        mesh.castShadow = castPropShadows
-        mesh.receiveShadow = true
-        mesh.computeBoundingSphere()
-        props.add(mesh)
-      }
-    })
-  }
+  // Medium keeps about half the cars to cut instance count and load.
+  const cars = showProps ? village.cars.filter((_, i) => full || i % 2 === 0) : []
+  const carPark = cars.length ? keep(createCarPark(cars.map((car) => ({ ...car, y: heightAt(car.x, car.z) })), castPropShadows)) : null
+  for (const car of cars) noteProp(car.x, car.z)
+  if (carPark) props.add(carPark.object)
 
   // ---- Decks and patios ----
   const deckParts: THREE.BufferGeometry[] = []
@@ -189,6 +165,7 @@ export function createVillageView(
       const dz = camera.z - centreZ
       props.visible = dx * dx + dz * dz < CULL * CULL
       if (props.visible && patioTime) patioTime.value = now
+      if (props.visible) carPark?.sort(camera.x, camera.z)
     },
     dispose() {
       for (const d of disposables) d.dispose()
@@ -202,36 +179,5 @@ function colourise(geometry: THREE.BufferGeometry, colour: THREE.Color) {
   for (let i = 0; i < n; i++) colour.toArray(colours, i * 3)
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
   return geometry
-}
-
-/** Car facing +Z: painted lower body and pillars, and an unpainted set (glass, tyres, lights, snow on the roof). */
-export function carParts(length: number, width: number, height: number, cabin: number, pickup = false) {
-  const painted: THREE.BufferGeometry[] = []
-  const plain: THREE.BufferGeometry[] = []
-  const white = new THREE.Color(1, 1, 1)
-  const add = (list: THREE.BufferGeometry[], g: THREE.BufferGeometry, c: THREE.Color = white) => list.push(colourise(g, c))
-  const ride = 0.32
-  const bodyH = height * 0.48
-  add(painted, new THREE.BoxGeometry(width, bodyH, length).translate(0, ride + bodyH / 2, 0))
-  const cabinLength = pickup ? length * 0.4 : length * cabin
-  const cabinZ = pickup ? length * 0.12 : -length * 0.05
-  const cabinH = height - ride - bodyH
-  // Glass all round, a painted roof on top.
-  add(plain, new THREE.BoxGeometry(width * 0.9, cabinH * 0.9, cabinLength).translate(0, ride + bodyH + cabinH * 0.45, cabinZ), new THREE.Color('#1d2833'))
-  add(painted, new THREE.BoxGeometry(width * 0.92, 0.08, cabinLength * 1.02).translate(0, ride + bodyH + cabinH * 0.92, cabinZ))
-  // Snow on the roof and hood.
-  add(plain, new THREE.BoxGeometry(width * 0.86, 0.16, cabinLength * 0.95).translate(0, ride + bodyH + cabinH + 0.04, cabinZ), new THREE.Color('#eef3f7'))
-  add(plain, new THREE.BoxGeometry(width * 0.85, 0.08, length * 0.22).translate(0, ride + bodyH + 0.02, length * 0.36), new THREE.Color('#e3eaf0'))
-  if (pickup) add(plain, new THREE.BoxGeometry(width * 0.85, 0.22, length * 0.36).translate(0, ride + bodyH + 0.02, -length * 0.3), new THREE.Color('#e3eaf0'))
-  // Tyres and lights.
-  const tyre = new THREE.Color('#15181c')
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      add(plain, new THREE.CylinderGeometry(0.34, 0.34, 0.26, 10).rotateZ(Math.PI / 2).translate(sx * (width / 2 - 0.1), 0.34, sz * length * 0.32), tyre)
-    }
-    add(plain, new THREE.BoxGeometry(0.3, 0.12, 0.05).translate(sx * (width / 2 - 0.25), ride + bodyH * 0.7, length / 2 + 0.01), new THREE.Color('#f4f1d8'))
-    add(plain, new THREE.BoxGeometry(0.3, 0.12, 0.05).translate(sx * (width / 2 - 0.25), ride + bodyH * 0.7, -length / 2 - 0.01), new THREE.Color('#9b1c1c'))
-  }
-  return { painted: mergeGeometries(painted)!, plain: mergeGeometries(plain)! }
 }
 

@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { modelMaterial } from '../models/modelKit'
+import { snowmobileGeometry } from '../models/snowmobile'
 import { applyTextureBudget } from '../textureBudget'
 import { HUT_DECK, HUT_SLED, type Hut } from '../../world/village'
 
@@ -31,7 +33,7 @@ export function billyGoatHut(hut: Pick<Hut, 'width' | 'depth'>, disposables: { d
   const front = d / 2
   for (let y = 0.15; y < h; y += 0.3) {
     for (const [sx, sz, len, rot] of [[0, front, w + 0.4, 0], [0, -front, w + 0.4, 0], [w / 2, 0, d + 0.4, Math.PI / 2], [-w / 2, 0, d + 0.4, Math.PI / 2]] as const) {
-      const log = add(new THREE.CylinderGeometry(0.15, 0.15, len, 7), logs, sx, y, sz)
+      const log = add(new THREE.CylinderGeometry(0.172, 0.172, len, 10), logs, sx, y, sz)
       log.rotation.set(0, rot, Math.PI / 2)
     }
   }
@@ -52,7 +54,16 @@ export function billyGoatHut(hut: Pick<Hut, 'width' | 'depth'>, disposables: { d
   const doorX = -w * 0.22
   add(new THREE.BoxGeometry(0.95, 2.0, 0.1), dark, doorX, 1.45, front + 0.16)
   for (const side of [-1, 1]) {
-    for (const along of [-0.22, 0.22]) add(new THREE.BoxGeometry(0.08, 0.7, 1.0), glass, side * (w / 2 + 0.16), 1.55, along * d)
+    for (const along of [-0.22, 0.22]) {
+      const wall = side * (w / 2 + 0.17)
+      add(new THREE.BoxGeometry(0.08, 0.7, 1.0), glass, wall, 1.55, along * d)
+      // Timber frame and a glazing bar, standing proud of the logs.
+      for (const e of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.14, 0.09, 1.18), plank, wall, 1.55 + e * 0.39, along * d)
+        add(new THREE.BoxGeometry(0.14, 0.78, 0.09), plank, wall, 1.55, along * d + e * 0.545)
+      }
+      add(new THREE.BoxGeometry(0.11, 0.7, 0.05), plank, wall, 1.55, along * d)
+    }
   }
   add(new THREE.BoxGeometry(1.0, 0.7, 0.08), glass, -w * 0.25, 1.55, -front - 0.16)
   const patrol = add(new THREE.PlaneGeometry(1.5, 1.0), board(patrolCanvas(), keep), w * 0.24, 1.75, front + 0.2)
@@ -102,42 +113,7 @@ export function billyGoatHut(hut: Pick<Hut, 'width' | 'depth'>, disposables: { d
 /** A patrol snowmobile, nose along +Z, about 3.2 m long, standing on y = 0. */
 export function snowmobile(keep: <T extends { dispose(): void }>(x: T) => T): THREE.Group {
   const sled = new THREE.Group()
-  const red = keep(new THREE.MeshStandardMaterial({ color: '#c3262d', roughness: 0.45, metalness: 0.1 }))
-  const white = keep(new THREE.MeshStandardMaterial({ color: '#eceff1', roughness: 0.5 }))
-  const black = keep(new THREE.MeshStandardMaterial({ color: '#1c1e21', roughness: 0.8 }))
-  const shield = keep(new THREE.MeshStandardMaterial({ color: '#30404c', roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.7 }))
-  const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
-    const mesh = new THREE.Mesh(geometry, material)
-    mesh.position.set(x, y, z)
-    sled.add(mesh)
-    return mesh
-  }
-  // Skis with turned-up tips and their struts.
-  for (const sx of [-0.48, 0.48]) {
-    part(new THREE.BoxGeometry(0.16, 0.05, 1.15), black, sx, 0.03, 0.95)
-    part(new THREE.BoxGeometry(0.16, 0.05, 0.3), black, sx, 0.12, 1.6).rotation.x = -0.6
-    part(new THREE.BoxGeometry(0.06, 0.4, 0.08), black, sx, 0.24, 0.95)
-  }
-  // Track tunnel and the track under it.
-  part(new THREE.BoxGeometry(0.62, 0.32, 1.9), black, 0, 0.22, -0.55)
-  // Hood: a side profile extruded across the sled, low at the nose, up to the bars.
-  const profile = new THREE.Shape([
-    new THREE.Vector2(0, 0), new THREE.Vector2(1.4, 0), new THREE.Vector2(1.45, 0.18),
-    new THREE.Vector2(0.9, 0.48), new THREE.Vector2(0.15, 0.62), new THREE.Vector2(0, 0.55),
-  ])
-  const hood = part(new THREE.ExtrudeGeometry(profile, { depth: 1.0, bevelEnabled: false }).translate(0, 0, -0.5), red, 0, 0.32, 0.35)
-  hood.rotation.y = -Math.PI / 2
-  // White stripe along each side of the hood.
-  for (const sx of [-0.505, 0.505]) part(new THREE.BoxGeometry(0.01, 0.08, 1.1), white, sx, 0.55, 1.0)
-  // Seat, rear rack and bars.
-  part(new THREE.BoxGeometry(0.5, 0.2, 1.15), black, 0, 0.5, -0.6)
-  part(new THREE.BoxGeometry(0.6, 0.06, 0.4), red, 0, 0.42, -1.35)
-  part(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6), black, 0, 1.08, 0.3).rotation.z = Math.PI / 2
-  part(new THREE.BoxGeometry(0.08, 0.3, 0.08), black, 0, 0.95, 0.32)
-  const screen = part(new THREE.PlaneGeometry(0.62, 0.34), shield, 0, 1.12, 0.5)
-  screen.rotation.x = -0.55
-  // A skin of snow on the seat: it has been parked a while.
-  part(new THREE.BoxGeometry(0.46, 0.04, 1.0), keep(new THREE.MeshStandardMaterial({ color: '#eef3f7', roughness: 0.95 })), 0, 0.62, -0.62)
+  sled.add(new THREE.Mesh(snowmobileGeometry(), keep(modelMaterial({ roughness: 0.82, polish: 0.24 }))))
   sled.name = 'patrol-snowmobile'
   return sled
 }
@@ -186,7 +162,10 @@ function nameCanvas(text: string): HTMLCanvasElement {
   g.fillStyle = '#f1e4c8'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
+  // As large as the board allows, with a margin at each end.
   g.font = '800 60px Georgia, serif'
+  const size = Math.min(60, Math.floor((60 * 452) / g.measureText(text).width))
+  g.font = `800 ${size}px Georgia, serif`
   g.fillText(text, 256, 58)
   return canvas
 }

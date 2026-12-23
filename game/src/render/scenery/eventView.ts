@@ -9,7 +9,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { besideLine, type EventCourse } from '../../world/events'
 import { pointAlong } from '../../world/resort'
 import { createGatesView } from './goalsView'
-import { carParts } from './villageView'
+import { riderMaterial } from '../models/chairRider'
+import { spectator, spectatorArms, SPECTATOR_SHOULDER } from '../models/spectator'
+import { CAR_BODIES } from '../models/parkedCar'
+import { createCarPark, type ParkedCar } from './carPark'
 
 type HeightAt = (x: number, z: number) => number
 
@@ -22,6 +25,31 @@ const CAR_COLOURS = [0xf2f5f8, 0x1b1f24, 0x8a929b, 0xa31d1d, 0x2b4f86, 0x3f5a3a,
 function seeded(seed: number) {
   let state = seed
   return () => ((state = (state * 16807) % 2147483647) / 2147483647)
+}
+
+/** Metres of fence one netting tile covers. */
+const NET_TILE = 1.2
+
+/** Orange safety netting: a diamond mesh between two solid bands, see-through in between. */
+function netting(): THREE.DataTexture {
+  const size = 128
+  const data = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const strand = Math.min(...[x + y, x - y + size].map((d) => Math.abs((d % 16) - 8)))
+    const solid = y < 7 || y > size - 9 || strand < 1.6
+    const i = (y * size + x) * 4
+    data[i] = data[i + 1] = data[i + 2] = solid ? 255 : 230
+    data[i + 3] = solid ? 255 : 0
+  }
+  const texture = new THREE.DataTexture(data, size, size)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.magFilter = THREE.LinearFilter
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.generateMipmaps = true
+  texture.anisotropy = 8
+  texture.needsUpdate = true
+  return texture
 }
 
 /** A painted board: bold text on a coloured ground with a border. */
@@ -161,15 +189,22 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
   // Finish: the arch, orange fencing down both sides of the last stretch and the run-out.
   const finishS = length - 10
   arch(finishS, 26, def.finish.banner, '#d8262c', '#ffffff', 4.5)
-  const fence = keep(new THREE.MeshLambertMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }))
+  const net = keep(netting())
+  const fence = keep(new THREE.MeshLambertMaterial({ color: 0xff7a1a, map: net, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide }))
+  const posts: THREE.Vector3[] = []
   for (const side of [-15, 15]) {
     const positions: number[] = []
+    const uvs: number[] = []
     const indices: number[] = []
     let n = 0
     for (let s = finishS - 90; s <= length + 25; s += 3) {
       const p = besideLine(line, s, side)
       const y = heightAt(p.x, p.z)
-      positions.push(p.x, y, p.z, p.x, y + 1.2, p.z)
+      // The net sags a little between posts, one every other step.
+      const top = y + (n % 2 ? 1.13 : 1.2)
+      positions.push(p.x, y + 0.04, p.z, p.x, top, p.z)
+      uvs.push(n * 3 / NET_TILE, 0, n * 3 / NET_TILE, 1)
+      if (n % 2 === 0) posts.push(new THREE.Vector3(p.x, y, p.z))
       if (n) indices.push((n - 1) * 2, n * 2, (n - 1) * 2 + 1, (n - 1) * 2 + 1, n * 2, n * 2 + 1)
       n++
     }
@@ -177,8 +212,14 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geometry.setIndex(indices)
     geometry.computeVertexNormals()
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
     group.add(new THREE.Mesh(geometry, fence))
   }
+  const stake = keep(new THREE.CylinderGeometry(0.025, 0.03, 1.75, 6).translate(0, 0.475, 0))
+  const stakes = keep(new THREE.InstancedMesh(stake, lambert(0xc8322b), posts.length))
+  posts.forEach((at, i) => stakes.setMatrixAt(i, new THREE.Matrix4().setPosition(at)))
+  stakes.castShadow = true
+  group.add(stakes)
 
   // The crowd: behind the fences near the finish, a few at the start and the radar.
   const crowdSpots: { x: number; z: number; face: number }[] = []
@@ -191,49 +232,37 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
   for (let i = 0; i < 10; i++) behind(random() * 25, random() < 0.5 ? -7 : 7, 4)
   if (course.trap) for (let i = 0; i < 12; i++) behind(course.trap[0] + random() * 40, -13, 4)
   const people = crowdSpots.length
-  const body = keep(mergeGeometries([new THREE.CylinderGeometry(0.24, 0.2, 0.75, 8).translate(0, 1.05, 0), new THREE.CylinderGeometry(0.09, 0.09, 0.55, 6).translate(0.3, 1.15, 0).rotateZ(0)])!)
-  const legs = keep(mergeGeometries([new THREE.CylinderGeometry(0.1, 0.09, 0.68, 6).translate(-0.1, 0.34, 0), new THREE.CylinderGeometry(0.1, 0.09, 0.68, 6).translate(0.1, 0.34, 0)])!)
-  const head = keep(mergeGeometries([new THREE.SphereGeometry(0.14, 10, 8).translate(0, 1.58, 0), new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.62, 0)])!)
-  const jackets = new THREE.InstancedMesh(body, lambert(0xffffff), people)
-  const pants = new THREE.InstancedMesh(legs, lambert(0x23272c), people)
-  const heads = new THREE.InstancedMesh(head, lambert(0xffffff), people)
-  const skin = [0xe8c2a0, 0xc99b78, 0x8d5f3f, 0xf1d3b8]
-  const base: { x: number; y: number; z: number; face: number; phase: number; keen: number }[] = []
+  const figure = keep(spectator())
+  const reach = keep(spectatorArms())
+  const paint = keep(riderMaterial())
+  const bodies = new THREE.InstancedMesh(figure, paint, people)
+  const arms = new THREE.InstancedMesh(reach, paint, people)
+  const base: { x: number; y: number; z: number; face: number; phase: number; keen: number; tall: number }[] = []
   const colour = new THREE.Color()
   crowdSpots.forEach((spot, i) => {
-    jackets.setColorAt(i, colour.setHex(JACKETS[Math.floor(random() * JACKETS.length)]))
-    heads.setColorAt(i, colour.setHex(skin[Math.floor(random() * skin.length)]))
-    base.push({ x: spot.x, y: heightAt(spot.x, spot.z) - 0.05, z: spot.z, face: spot.face, phase: random() * Math.PI * 2, keen: 0.5 + random() })
+    colour.setHex(JACKETS[Math.floor(random() * JACKETS.length)])
+    bodies.setColorAt(i, colour)
+    arms.setColorAt(i, colour)
+    base.push({ x: spot.x, y: heightAt(spot.x, spot.z) - 0.05, z: spot.z, face: spot.face, phase: random() * Math.PI * 2, keen: 0.5 + random(), tall: 0.9 + random() * 0.16 })
   })
-  for (const mesh of [jackets, pants, heads]) {
+  for (const mesh of [bodies, arms]) {
     mesh.castShadow = true
     mesh.frustumCulled = false
     group.add(mesh)
   }
 
   // Parked cars in a row beside the run-out (Shoot the Chute's crowd watched from the upper lot).
-  if (def.finish.cars) {
-    const car = carParts(4.5, 1.85, 1.5, 0.5)
-    keep(car.painted)
-    keep(car.plain)
-    const painted = new THREE.InstancedMesh(car.painted, lambert(0xffffff, { vertexColors: true }), def.finish.cars)
-    const plain = new THREE.InstancedMesh(car.plain, lambert(0xffffff, { vertexColors: true }), def.finish.cars)
-    const matrix = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    for (let i = 0; i < def.finish.cars; i++) {
-      const row = i % 2
-      const spot = besideLine(line, length - 40 + Math.floor(i / 2) * 5.5, (row ? 1 : -1) * (24 + random() * 2))
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), spot.yaw + (row ? Math.PI / 2 : -Math.PI / 2) + (random() - 0.5) * 0.2)
-      matrix.compose(new THREE.Vector3(spot.x, heightAt(spot.x, spot.z), spot.z), q, new THREE.Vector3(1, 1, 1))
-      painted.setMatrixAt(i, matrix)
-      plain.setMatrixAt(i, matrix)
-      painted.setColorAt(i, colour.setHex(CAR_COLOURS[Math.floor(random() * CAR_COLOURS.length)]))
-      plain.setColorAt(i, colour.setHex(0xffffff))
-    }
-    for (const mesh of [painted, plain]) {
-      mesh.castShadow = true
-      group.add(mesh)
-    }
+  const cars: ParkedCar[] = []
+  for (let i = 0; i < (def.finish.cars ?? 0); i++) {
+    const row = i % 2
+    const spot = besideLine(line, length - 40 + Math.floor(i / 2) * 5.5, (row ? 1 : -1) * (24 + random() * 2))
+    const heading = spot.yaw + (row ? Math.PI / 2 : -Math.PI / 2) + (random() - 0.5) * 0.2
+    cars.push({ x: spot.x, y: heightAt(spot.x, spot.z), z: spot.z, heading, colour: CAR_COLOURS[Math.floor(random() * CAR_COLOURS.length)], body: Math.floor(random() * CAR_BODIES.length) })
+  }
+  const carPark = cars.length ? createCarPark(cars, true) : null
+  if (carPark) {
+    group.add(carPark.object)
+    disposables.push(carPark)
   }
 
   // The timing hut beside the finish line.
@@ -256,14 +285,18 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
   const ghostSkis = keep(new THREE.BoxGeometry(0.5, 0.05, 1.8).translate(0, 0.03, 0))
   const ghost = new THREE.Group()
   ghost.name = 'ghost'
-  for (const geometry of [body, legs, head, ghostSkis]) ghost.add(new THREE.Mesh(geometry, ghostMaterial))
+  for (const geometry of [figure, reach, ghostSkis]) ghost.add(new THREE.Mesh(geometry, ghostMaterial))
+  ghost.children[1].position.y = SPECTATOR_SHOULDER
+  ghost.children[1].rotation.x = -0.6
   ghost.visible = false
   group.add(ghost)
 
   const matrix = new THREE.Matrix4()
   const position = new THREE.Vector3()
   const quaternion = new THREE.Quaternion()
-  const scale = new THREE.Vector3(1, 1, 1)
+  const scale = new THREE.Vector3()
+  const lift = new THREE.Quaternion()
+  const across = new THREE.Vector3(1, 0, 0)
   const up = new THREE.Vector3(0, 1, 0)
   let time = 0
   /** Pose every spectator: a sway, plus jumping and waving when the skier is close. */
@@ -273,12 +306,16 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
       const hop = near * b.keen * Math.max(0, Math.sin(time * 9 + b.phase)) * 0.25
       quaternion.setFromAxisAngle(up, b.face + Math.sin(time * 0.7 + b.phase) * 0.15)
       position.set(b.x, b.y + hop, b.z)
-      matrix.compose(position, quaternion, scale)
-      jackets.setMatrixAt(i, matrix)
-      pants.setMatrixAt(i, matrix)
-      heads.setMatrixAt(i, matrix)
+      matrix.compose(position, quaternion, scale.setScalar(b.tall))
+      bodies.setMatrixAt(i, matrix)
+      // Hands by their sides, or up and waving as the skier comes past.
+      const raised = THREE.MathUtils.smoothstep(near * b.keen, 0.1, 0.45)
+      const turn = -0.12 - 0.06 * Math.sin(time * 1.3 + b.phase) - raised * (2.6 + 0.3 * Math.sin(time * 11 + b.phase))
+      position.y += SPECTATOR_SHOULDER * b.tall
+      matrix.compose(position, quaternion.multiply(lift.setFromAxisAngle(across, turn)), scale)
+      arms.setMatrixAt(i, matrix)
     })
-    for (const mesh of [jackets, pants, heads]) mesh.instanceMatrix.needsUpdate = true
+    for (const mesh of [bodies, arms]) mesh.instanceMatrix.needsUpdate = true
   }
   pose(null)
 
@@ -292,6 +329,7 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
     update(camera: THREE.Vector3, skier: { x: number; z: number } | null, dt: number) {
       time += dt
       gatesView?.update(camera, dt)
+      carPark?.sort(camera.x, camera.z)
       pose(skier)
     },
     /** Add a mesh the view owns: its geometry is disposed with the view (its material is shared, so kept). */
@@ -317,7 +355,7 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
     dispose() {
       gatesView?.dispose()
       for (const item of disposables) item.dispose()
-      for (const mesh of [jackets, pants, heads]) mesh.dispose()
+      for (const mesh of [bodies, arms]) mesh.dispose()
     },
   }
 }

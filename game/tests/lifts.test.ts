@@ -1,7 +1,20 @@
 import { expect, it } from 'vitest'
-import { InstancedMesh, Matrix4, Mesh, Vector3 } from 'three'
+import { Color, InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from 'three'
 import { createLiftView, sampleRide } from '../src/render/scenery/liftView'
 import type { Lift } from '../src/world/resort'
+
+/** Vertices painted `colour`: the lift models carry their paint in the geometry. */
+const painted = (object: Object3D, colour: string) => {
+  const want = new Color(colour)
+  let count = 0
+  object.traverse((child) => {
+    const paint = child instanceof Mesh ? child.geometry.getAttribute('color') : undefined
+    for (let i = 0; paint && i < paint.count; i++) {
+      if (Math.abs(paint.getX(i) - want.r) + Math.abs(paint.getY(i) - want.g) + Math.abs(paint.getZ(i) - want.b) < 0.01) count++
+    }
+  })
+  return count
+}
 
 it('builds a blue T-bar drive, yellow return, and portal towers', () => {
   const lift: Lift = {
@@ -14,16 +27,9 @@ it('builds a blue T-bar drive, yellow return, and portal towers', () => {
     line: [[10, 20], [110, 220]],
   }
   const view = createLiftView([lift], (_x, z) => z * 0.2)
-  let blue = 0
-  let yellow = 0
-  view.object.traverse((child) => {
-    if (!(child instanceof Mesh)) return
-    const hex = (child.material as { color?: { getHex(): number } }).color?.getHex()
-    if (hex === 0x1f4f86) blue++
-    if (hex === 0xc4a035) yellow++
-  })
-  expect(blue).toBeGreaterThan(0)
-  expect(yellow).toBeGreaterThan(0)
+  expect(painted(view.object, '#1f4fa0')).toBeGreaterThan(100)
+  expect(painted(view.object, '#e6b821')).toBeGreaterThan(100)
+  expect(view.object.children.filter((child) => child.name === 'tbar-towers').map((child) => (child as InstancedMesh).count)).toEqual([0, 2])
   expect(view.ride(lift.id)?.onSnow).toBe(true)
   view.dispose()
 })
@@ -62,11 +68,7 @@ it('builds open green Stock\'s terminals instead of a Uni hood', () => {
   const view = createLiftView([lift], (_x, z) => z * 0.2)
   const ride = view.ride(lift.id)!
   expect(ride.speed).toBeCloseTo(2.28, 2)
-  let greens = 0
-  view.object.traverse((child) => {
-    if (child instanceof Mesh && (child.material as { color?: { getHex(): number } }).color?.getHex() === 0x3f6b3a) greens++
-  })
-  expect(greens).toBeGreaterThan(0)
+  expect(painted(view.object, '#3f6e3c')).toBeGreaterThan(100)
   view.dispose()
 })
 
@@ -78,7 +80,7 @@ it.each([3, 4])('keeps the rider on the same %i-seat chair during fast-forward',
   const view = createLiftView([lift], (_x, z) => z * 0.2)
   view.update(21)
   const ride = view.ride(lift.id)!
-  const chairs = view.object.children.find(child => child instanceof InstancedMesh) as InstancedMesh
+  const chairs = view.object.children.find(child => child.name === 'chairs') as InstancedMesh
   let distance = ride.boardingDistance
   const grip = new Vector3()
   const matrix = new Matrix4()
@@ -99,6 +101,26 @@ it.each([3, 4])('keeps the rider on the same %i-seat chair during fast-forward',
     expect(occupied).toBeGreaterThanOrEqual(0)
     chairs.getMatrixAt(occupied, matrix)
     expect(position.setFromMatrixPosition(matrix).distanceTo(grip)).toBeLessThan(0.001)
+  }
+  view.dispose()
+})
+
+it('draws every Quickdraw chair and tower once, the detailed ones near the camera', () => {
+  const lift: Lift = {
+    seats: 4, id: 'qd', name: 'Quickdraw', type: 'chair_lift',
+    bottom: [0, 0], top: [0, 900], towers: [[0, 100], [0, 400], [0, 800]], line: [[0, 0], [0, 900]],
+  }
+  const view = createLiftView([lift], () => 0)
+  const total = (name: string) => view.object.children.filter(child => child.name === name).map(child => (child as InstancedMesh).count)
+  const near = () => (view.object.children.find(child => child.name === 'chairs-near') as InstancedMesh).count
+  view.update(0)
+  expect([total('chairs')[0], near()]).toEqual([79, 0])
+  for (const z of [100, 420]) {
+    view.clearView(new Vector3(0, 5, z))
+    view.update(0)
+    expect(near()).toBeGreaterThan(2)
+    expect(total('chairs')[0] + near()).toBe(79)
+    expect(total('quickdraw-towers')).toEqual([1, 2])
   }
   view.dispose()
 })

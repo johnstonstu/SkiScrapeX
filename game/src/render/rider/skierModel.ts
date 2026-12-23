@@ -12,6 +12,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { applyTextureBudget } from '../textureBudget'
+import { skiBinding, skiGeometry } from '../models/ski'
 import { makeBoardBoot, makeSkiBoot } from './riderBoot'
 import { jacketGeometry, fabricWeave } from './riderCloth'
 import { ClothPhysics } from './clothPhysics'
@@ -330,49 +331,9 @@ export function buildRider() {
   const blades: THREE.Group[] = []
   const makeSki = (side: number) => {
     const ski = new THREE.Group()
-    const sections = [
-      [-0.87, 0.032, 0.065], [-0.82, 0.057, 0.035], [-0.66, 0.059, 0.010],
-      [-0.32, 0.052, 0.011], [0.04, 0.046, 0.016], [0.37, 0.052, 0.010],
-      [0.66, 0.064, 0.010], [0.80, 0.067, 0.028], [0.90, 0.056, 0.074], [0.96, 0.025, 0.108],
-    ]
-    const vertices: number[] = []
-    const indices: number[] = []
-    const uvs: number[] = []
-    for (const [z, halfWidth, y] of sections) {
-      vertices.push(-halfWidth, y, z, halfWidth, y, z, -halfWidth, y - 0.018, z, halfWidth, y - 0.018, z)
-      const v = (z + 0.87) / 1.83
-      uvs.push(0, v, 1, v, 0, v, 1, v)
-    }
-    const geometry = new THREE.BufferGeometry()
-    for (let i = 0; i < sections.length - 1; i++) {
-      const a = i * 4, b = a + 4
-      indices.push(a, b, b + 1, a, b + 1, a + 1)
-    }
-    // Draw the two end caps together, keeping their winding and UVs.
-    indices.push(...indices.splice(0, 6))
-    geometry.addGroup(0, indices.length - 12, 0)
-    geometry.addGroup(indices.length - 12, 12, 1)
-    const edges = indices.length
-    for (let i = 0; i < sections.length - 1; i++) {
-      const a = i * 4, b = a + 4
-      indices.push(a, a + 2, b, b, a + 2, b + 2, a + 1, b + 1, a + 3, a + 3, b + 1, b + 3, a + 2, a + 3, b + 3, a + 2, b + 3, b + 2)
-    }
-    const end = vertices.length / 3 - 4
-    indices.push(0, 1, 3, 0, 3, 2, end, end + 3, end + 1, end, end + 2, end + 3)
-    geometry.addGroup(edges, indices.length - edges, 2)
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-    geometry.setIndex(indices)
-    geometry.computeVertexNormals()
     const blade = new THREE.Group()
-    blade.add(new THREE.Mesh(geometry, [mat.skiTop, mat.skiBase, mat.skiEdge]))
-    const binding = rounded(0.078, 0.042, 0.29, 0.01, mat.trim)
-    binding.position.set(0, 0.032, 0.014)
-    const heel = rounded(0.086, 0.065, 0.062, 0.016, mat.skiBase)
-    heel.position.set(0, 0.051, -0.151)
-    const toe = rounded(0.09, 0.051, 0.058, 0.014, mat.skiBase)
-    toe.position.set(0, 0.049, 0.181)
-    ski.add(blade, binding, heel, toe, makeSkiBoot(mat, side))
+    blade.add(new THREE.Mesh(skiGeometry(), [mat.skiTop, mat.skiBase, mat.skiEdge]))
+    ski.add(blade, skiBinding(mat), makeSkiBoot(mat, side))
     blades.push(blade)
     return ski
   }

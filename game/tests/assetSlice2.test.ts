@@ -6,7 +6,6 @@ import { DEFAULT_OUTFIT } from '../src/ui/riderPanel'
 import { createLiftView } from '../src/render/scenery/liftView'
 import { WOOD_TILES } from '../src/render/scenery/woodTiles'
 import { mergeStatic } from '../src/render/mergeStatic'
-import type { AssetSet } from '../src/render/scenery/sceneryAssets'
 import type { Lift } from '../src/world/resort'
 
 /**
@@ -59,40 +58,19 @@ describe('Sunset on skis', () => {
 })
 
 describe('silver cedar operator hut', () => {
-  const terminal = (name: string, withHut: boolean) => {
-    const root = new THREE.Group()
-    root.name = name
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 13), new THREE.MeshStandardMaterial())
-    hood.name = `hood_${name}`
-    root.add(hood)
-    if (withHut) {
-      const material = new THREE.MeshStandardMaterial({ color: 0x9aa3a8 })
-      material.name = 'hut_grey'
-      const hut = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.8, 3.4).translate(-7, 1.4, 2), material)
-      hut.name = 'hut'
-      root.add(hut)
-    }
-    return root
-  }
-  const models: AssetSet = new Map([
-    ['qd_terminal_top', terminal('qd_terminal_top', true)],
-    ['qd_terminal_bottom', terminal('qd_terminal_bottom', false)],
-    ['st_terminal_top', terminal('st_terminal_top', true)],
-  ])
   const chair = (id: string, name: string, seats: number, bottom: [number, number], top: [number, number]): Lift => ({
     id, name, type: 'chair_lift', seats, bottom, top, towers: [], line: [bottom, top],
   })
 
   it('clads the Quickdraw top hut only, with level boards at 0.76 m per tile', () => {
-    const view = createLiftView([chair('qd', 'Quickdraw', 4, [0, 0], [300, -400]), chair('st', "Stock's", 3, [-500, 0], [-500, -300])], () => 100, models)
+    const view = createLiftView([chair('qd', 'Quickdraw', 4, [0, 0], [300, -400]), chair('st', "Stock's", 3, [-500, 0], [-500, -300])], () => 100)
     const huts: THREE.Mesh[] = []
     view.object.traverse((o) => {
       if (o.name === 'hut') huts.push(o as THREE.Mesh)
     })
-    expect(huts).toHaveLength(2)
+    expect(huts).toHaveLength(1)
     const clad = huts.filter((h) => (h.material as THREE.Material).name === 'hut_grey_clad')
     expect(clad).toHaveLength(1)
-    expect((huts.find((h) => h !== clad[0])!.material as THREE.Material).name).toBe('hut_grey')
     // On a wall (horizontal normal), v follows height: one tile per 0.76 m up the wall.
     const geometry = clad[0].geometry
     const uv = geometry.getAttribute('uv'), p = geometry.getAttribute('position'), n = geometry.getAttribute('normal')

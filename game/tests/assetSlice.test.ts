@@ -4,7 +4,6 @@ import * as THREE from 'three'
 import { createLiftView } from '../src/render/scenery/liftView'
 import { QUICKDRAW_SIGN, QUICKDRAW_SIGN_AT } from '../src/render/scenery/liftSign'
 import { SKI_GRAPHICS } from '../src/render/rider/skierModel'
-import type { AssetSet } from '../src/render/scenery/sceneryAssets'
 import type { Lift } from '../src/world/resort'
 
 /**
@@ -66,19 +65,6 @@ describe('Quickdraw Quad panel', () => {
     expect(QUICKDRAW_SIGN_AT.z - QUICKDRAW_SIGN.depth / 2).toBeGreaterThan(10.05)
   })
 
-  const terminal = (name: string) => {
-    const root = new THREE.Group()
-    root.name = name
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 13), new THREE.MeshStandardMaterial())
-    hood.name = `hood_${name}`
-    hood.position.set(0, 6, 3.5)
-    root.add(hood)
-    return root
-  }
-  const models: AssetSet = new Map([
-    ['qd_terminal_top', terminal('qd_terminal_top')],
-    ['qd_terminal_bottom', terminal('qd_terminal_bottom')],
-  ])
   const chair = (id: string, name: string, seats: number, bottom: [number, number], top: [number, number]): Lift => ({
     id, name, type: 'chair_lift', seats, bottom, top, towers: [], line: [bottom, top],
   })
@@ -87,7 +73,7 @@ describe('Quickdraw Quad panel', () => {
   const stocks = chair('st', "Stock's", 3, [-500, 0], [-500, -300])
 
   it('goes on the Quickdraw top terminal only, facing the chairs, unmirrored', () => {
-    const view = createLiftView([quickdraw, otherQuad, stocks], () => 100, models)
+    const view = createLiftView([quickdraw, otherQuad, stocks], () => 100)
     view.object.updateMatrixWorld(true)
     const signs: THREE.Mesh[] = []
     view.object.traverse((o) => {
@@ -112,7 +98,7 @@ describe('Quickdraw Quad panel', () => {
   })
 
   it('hides with the housing when the camera is inside the terminal', () => {
-    const view = createLiftView([quickdraw], () => 100, models)
+    const view = createLiftView([quickdraw], () => 100)
     view.object.updateMatrixWorld(true)
     let sign: THREE.Object3D | undefined
     view.object.traverse((o) => {

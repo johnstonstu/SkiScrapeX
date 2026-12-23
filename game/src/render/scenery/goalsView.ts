@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { nuggetGeometry } from '../models/nugget'
 import type { Gate, Nugget } from '../../world/challenges'
 import { GATE_HALF_WIDTH } from '../../world/challenges'
 
@@ -187,16 +188,9 @@ export function createGatesView(gates: Gate[], heightAt: HeightAt, colours: numb
 export function createNuggetsView(nuggets: Nugget[], heightAt: HeightAt, found: Set<string>) {
   const group = new THREE.Group()
   group.name = 'nuggets'
-  const geometry = new THREE.IcosahedronGeometry(0.4, 1)
-  // Knock the vertices about so it reads as a lump, not a gem.
-  const position = geometry.attributes.position
-  for (let i = 0; i < position.count; i++) {
-    const k = 0.8 + 0.35 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1)
-    position.setXYZ(i, position.getX(i) * k * 1.2, position.getY(i) * k * 0.8, position.getZ(i) * k)
-  }
-  geometry.computeVertexNormals()
+  const geometry = nuggetGeometry()
   // Low metalness: there is no environment map, so a true metal renders dark.
-  const material = new THREE.MeshStandardMaterial({ color: 0xffc83a, metalness: 0.35, roughness: 0.3, emissive: 0xa86f00, emissiveIntensity: 0.7, flatShading: true })
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.3, emissive: 0xa86f00, emissiveIntensity: 0.7, flatShading: true })
   // A glint above each nugget, so it catches the eye between trees.
   const glintTexture = (() => {
     const canvas = document.createElement('canvas')

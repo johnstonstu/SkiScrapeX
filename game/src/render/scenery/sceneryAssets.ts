@@ -1,6 +1,6 @@
 /**
  * Hand-modelled scenery from public/models/scenery/*.glb (built by
- * tools/blender/build_lifts.py and friends). Each GLB holds named assets: an
+ * tools/blender/build_buildings.py). Each GLB holds named assets: an
  * empty per asset with its meshes (one per material) as children.
  *
  * Loaded before the stage is built so views can use the models directly; if a
@@ -9,11 +9,11 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { finishInn } from '../models/innDetail'
 
 export type AssetSet = Map<string, THREE.Object3D>
 
 export interface SceneryAssets {
-  lifts: AssetSet | null
   buildings: AssetSet | null
 }
 
@@ -66,6 +66,8 @@ async function loadSet(file: string): Promise<AssetSet | null> {
       material.metalness = 0
       material.roughness = 0.45
     })
+    const inn = set.get('apex_inn')
+    if (inn) finishInn(inn)
     return set
   } catch (error) {
     console.error(`Scenery model ${url} failed to load; keeping the code-built versions.`, error)
@@ -75,8 +77,7 @@ async function loadSet(file: string): Promise<AssetSet | null> {
 
 /** Every scenery GLB, fetched in parallel. Never rejects: missing sets are null. */
 export async function loadSceneryAssets(): Promise<SceneryAssets> {
-  const [lifts, buildings] = await Promise.all([loadSet('lifts.glb'), loadSet('buildings.glb')])
-  return { lifts, buildings }
+  return { buildings: await loadSet('buildings.glb') }
 }
 
 /** A placed copy of an asset; meshes keep their own materials (shared with other copies). */
