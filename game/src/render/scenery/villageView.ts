@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { CAR_BODIES, distantCar, parkedCar } from '../models/parkedCar'
+import { modelMaterial } from '../models/modelKit'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Village } from '../../world/village'
 import type { GuestLane } from '../../world/villageGuests'
@@ -10,6 +12,9 @@ import { dressPatio, patioMotion, patioSigns, type PatioSign } from './patio'
 
 type HeightAt = (x: number, z: number) => number
 export type VillageDetail = 'full' | 'mid' | 'lite'
+
+/** Cars within this of the camera are the detailed model, metres. */
+const CAR_NEAR = 45
 
 /**
  * Parked cars (instanced: painted shell plus unpainted glass, tyres and a
@@ -48,35 +53,69 @@ export function createVillageView(
   }
 
   // ---- Cars (skipped on Low / lite to cut village draws at load) ----
+  // Two shapes for each body: a detailed one for the few cars close by, a light one
+  // (fewer triangles than the plain boxes it replaces) for the rest of the car park.
+  const carLots: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; at: { x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[] }[] = []
   if (showProps) {
-    const paint = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.5 }))
-    const trim = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }))
-    const bodies = [carParts(4.5, 1.8, 1.45, 0.62), carParts(4.7, 1.9, 1.75, 0.78), carParts(5.4, 2, 1.85, 0.55, true)]
+    const paint = keep(modelMaterial({ roughness: 0.82, polish: 0.24 }))
     const placement = new THREE.Object3D()
-    const tint = new THREE.Color()
     // Medium keeps about half the cars to cut instance count and load.
     const cars = full ? village.cars : village.cars.filter((_, i) => i % 2 === 0)
-    bodies.forEach((parts, body) => {
-      const ofBody = cars.filter((c) => c.body === body)
-      if (!ofBody.length) return
-      const shell = new THREE.InstancedMesh(keep(parts.painted), paint, ofBody.length)
-      const rest = new THREE.InstancedMesh(keep(parts.plain), trim, ofBody.length)
-      ofBody.forEach((car, i) => {
+    CAR_BODIES.forEach((body, index) => {
+      const at = cars.filter((c) => c.body === index).map((car) => {
         placement.position.set(car.x, heightAt(car.x, car.z), car.z)
         placement.rotation.set(0, car.heading, 0)
         placement.updateMatrix()
-        shell.setMatrixAt(i, placement.matrix)
-        rest.setMatrixAt(i, placement.matrix)
-        shell.setColorAt(i, tint.setHex(car.colour))
         noteProp(car.x, car.z)
+        return { x: car.x, z: car.z, matrix: placement.matrix.clone(), colour: new THREE.Color(car.colour) }
       })
-      for (const mesh of [shell, rest]) {
+      if (!at.length) return
+      const near = new THREE.InstancedMesh(keep(parkedCar(body)), paint, Math.min(at.length, 48))
+      const far = new THREE.InstancedMesh(keep(distantCar(body)), paint, at.length)
+      at.forEach((car, i) => {
+        far.setMatrixAt(i, car.matrix)
+        far.setColorAt(i, car.colour)
+      })
+      near.setMatrixAt(0, at[0].matrix)
+      near.setColorAt(0, at[0].colour)
+      near.count = 0
+      near.frustumCulled = false
+      near.name = 'parked-cars'
+      far.name = 'parked-cars-far'
+      for (const mesh of [near, far]) {
         mesh.castShadow = castPropShadows
         mesh.receiveShadow = true
-        mesh.computeBoundingSphere()
         props.add(mesh)
+        keep(mesh)
       }
+      // Bounds of the whole car park: which cars are in it changes as the camera moves.
+      far.computeBoundingSphere()
+      carLots.push({ near, far, at })
     })
+  }
+  const sortedAt = new THREE.Vector2(Infinity, Infinity)
+  /** Hand the cars near the camera to the detailed mesh, once every few metres of travel. */
+  const sortCars = (x: number, z: number) => {
+    if (sortedAt.distanceToSquared(new THREE.Vector2(x, z)) < 9) return
+    sortedAt.set(x, z)
+    for (const { near, far, at } of carLots) {
+      let n = 0
+      let f = 0
+      for (const car of at) {
+        const close = (car.x - x) ** 2 + (car.z - z) ** 2 < CAR_NEAR ** 2 && n < near.instanceMatrix.count
+        const mesh = close ? near : far
+        const i = close ? n++ : f++
+        mesh.setMatrixAt(i, car.matrix)
+        mesh.setColorAt(i, car.colour)
+      }
+      near.count = n
+      far.count = f
+      near.visible = n > 0
+      for (const mesh of [near, far]) {
+        mesh.instanceMatrix.needsUpdate = true
+        mesh.instanceColor!.needsUpdate = true
+      }
+    }
   }
 
   // ---- Decks and patios ----
@@ -189,6 +228,7 @@ export function createVillageView(
       const dz = camera.z - centreZ
       props.visible = dx * dx + dz * dz < CULL * CULL
       if (props.visible && patioTime) patioTime.value = now
+      if (props.visible && carLots.length) sortCars(camera.x, camera.z)
     },
     dispose() {
       for (const d of disposables) d.dispose()
