@@ -2,14 +2,18 @@ import * as THREE from 'three'
 import type { SkipLane } from '../../world/skipLanes'
 
 const LIFT = 0.3
-/** The gate over the lane's start: pole height and banner depth, metres. */
-const GATE_HEIGHT = 4.6
-const BANNER = 1.3
 /** The warning board up the trail: post height and board size, metres. */
 const SIGN_POST = 2.6
 const SIGN_W = 2.6
 const SIGN_H = 1.5
 const BLUE = 0x1aa3ff
+/**
+ * The lane's paint: a pale, lit blue so it shades with the snow around it
+ * instead of glowing as a flat slab (eyesore list, 2026-12-09: "a flat,
+ * saturated blue slab").
+ */
+const PAINT = 0x6fb2e8
+const PAINT_OPACITY = 0.32
 
 /** A canvas texture with a line or two of bold text on blue. */
 function textTexture(lines: string[], width: number, height: number): THREE.CanvasTexture {
@@ -45,10 +49,12 @@ function textTexture(lines: string[], width: number, height: number): THREE.Canv
 }
 
 /**
- * Lift lanes on the traverses (world/skipLanes.ts): a blue strip painted down
- * one side of the trail with white edges and up arrows, a blue banner over its
- * start ("Lift lane · Quickdraw") and a board up the trail that warns it is
- * coming. Distinct from the orange boosters in the middle of the track.
+ * Lift lanes on the traverses (world/skipLanes.ts): a pale blue strip painted
+ * down one side of the trail with white edges and up arrows, and a board up the
+ * trail that warns it is coming. Distinct from the orange boosters in the middle
+ * of the track. The pole-and-banner gate that stood over the lane's start went
+ * the way of the booster gates (Stu, 2026-12-09: "they kind of just are an
+ * eyesore"); the arrows and the board say where the lane is.
  */
 export function createLiftLaneView(lanes: readonly SkipLane[], heightAt: (x: number, z: number) => number) {
   const group = new THREE.Group()
@@ -64,8 +70,6 @@ export function createLiftLaneView(lanes: readonly SkipLane[], heightAt: (x: num
     for (const [x, z] of corners) into.positions.push(x, y(x, z) + lift, z)
     into.indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
   }
-  const poles: THREE.Vector3[] = []
-  const gates: { at: THREE.Vector3; yaw: number; width: number }[] = []
   const signs: { at: THREE.Vector3; yaw: number; base: THREE.Vector3 }[] = []
 
   for (const lane of lanes) {
@@ -85,15 +89,6 @@ export function createLiftLaneView(lanes: readonly SkipLane[], heightAt: (x: num
       quad(marks, [along(p, 0, -0.45), along(p, 3.2, -0.45), along(p, 3.2, 0.45), along(p, 0, 0.45)], 0.02)
       quad(marks, [along(p, 3.0, -1.9), along(p, 5.2, 0), along(p, 5.2, 0), along(p, 3.0, 1.9)], 0.02)
     }
-    const first = pts[0]
-    let top = -Infinity
-    for (const side of [-1, 1]) {
-      const [px, pz] = across(first, side * (hw + 0.4))
-      const ground = y(px, pz) - LIFT
-      top = Math.max(top, ground)
-      poles.push(new THREE.Vector3(px, ground, pz))
-    }
-    gates.push({ at: new THREE.Vector3(first.x, top + GATE_HEIGHT - BANNER / 2, first.z), yaw: Math.atan2(first.dirX, first.dirZ), width: hw * 2 + 0.8 })
     const ground = y(lane.sign.x, lane.sign.z) - LIFT
     signs.push({ at: new THREE.Vector3(lane.sign.x, ground + SIGN_POST, lane.sign.z), yaw: Math.atan2(lane.sign.dirX, lane.sign.dirZ), base: new THREE.Vector3(lane.sign.x, ground, lane.sign.z) })
   }
@@ -110,33 +105,31 @@ export function createLiftLaneView(lanes: readonly SkipLane[], heightAt: (x: num
     disposables.push(geometry, material)
     group.add(mesh)
   }
+  // Lit, so the paint takes the slope's light and shadow like the snow under it.
   const decal = (color: number, opacity: number, offset: number) =>
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset })
-  const paint = decal(BLUE, 0.55, -2)
+    new THREE.MeshLambertMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset })
+  const paint = decal(PAINT, PAINT_OPACITY, -2)
   surface(strip, paint, 'lift-lane-strip', 2)
-  surface(marks, decal(0xffffff, 0.9, -3), 'lift-lane-marks', 3)
+  surface(marks, decal(0xffffff, 0.85, -3), 'lift-lane-marks', 3)
+  for (const mesh of group.children) (mesh as THREE.Mesh).geometry.computeVertexNormals()
 
   if (lanes.length) {
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const up = new THREE.Vector3(0, 1, 0)
     const white = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.6 })
-    const pole = new THREE.CylinderGeometry(0.1, 0.1, GATE_HEIGHT, 6)
-    pole.translate(0, GATE_HEIGHT / 2, 0)
-    const gatePoles = new THREE.InstancedMesh(pole, white, poles.length + signs.length)
-    gatePoles.name = 'lift-lane-poles'
-    poles.forEach((p, i) => gatePoles.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)))
-    // Sign posts are the same pole, shorter.
-    signs.forEach((s, i) => gatePoles.setMatrixAt(poles.length + i, m.compose(s.base, q.identity(), new THREE.Vector3(1, SIGN_POST / GATE_HEIGHT, 1))))
-    gatePoles.instanceMatrix.needsUpdate = true
-    group.add(gatePoles)
+    const pole = new THREE.CylinderGeometry(0.1, 0.1, SIGN_POST, 6)
+    pole.translate(0, SIGN_POST / 2, 0)
+    const posts = new THREE.InstancedMesh(pole, white, signs.length)
+    posts.name = 'lift-lane-posts'
+    signs.forEach((s, i) => posts.setMatrixAt(i, m.makeTranslation(s.base.x, s.base.y, s.base.z)))
+    posts.instanceMatrix.needsUpdate = true
+    group.add(posts)
     disposables.push(pole, white)
 
-    // Banners and boards: one textured box each, the text on both faces.
-    const bannerTex = textTexture(['LIFT LANE · QUICKDRAW'], 1024, 128)
+    // Boards: one textured box each, the text on both faces.
     const signTex = textTexture(['LIFT LANE', 'Quickdraw · 100 m'], 512, 288)
     const edge = new THREE.MeshStandardMaterial({ color: BLUE, roughness: 0.6 })
-    const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.7, emissive: 0x0b3a66, emissiveIntensity: 0.25 })
     const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.7, emissive: 0x0b3a66, emissiveIntensity: 0.2 })
     const box = new THREE.BoxGeometry(1, 1, 0.08)
     // BoxGeometry orders the four rim faces before the two printed faces.
@@ -144,23 +137,19 @@ export function createLiftLaneView(lanes: readonly SkipLane[], heightAt: (x: num
     box.clearGroups()
     box.addGroup(0, 24, 0)
     box.addGroup(24, 12, 1)
-    const banners = new THREE.InstancedMesh(box, [edge, bannerMat], gates.length)
-    banners.name = 'lift-lane-banners'
-    gates.forEach((g, i) => banners.setMatrixAt(i, m.compose(g.at, q.setFromAxisAngle(up, g.yaw), new THREE.Vector3(g.width, BANNER, 1))))
-    banners.instanceMatrix.needsUpdate = true
     const boards = new THREE.InstancedMesh(box, [edge, signMat], signs.length)
     boards.name = 'lift-lane-signs'
     signs.forEach((s, i) => boards.setMatrixAt(i, m.compose(s.at, q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(SIGN_W, SIGN_H, 1))))
     boards.instanceMatrix.needsUpdate = true
-    group.add(banners, boards)
-    disposables.push(box, bannerTex, signTex, edge, bannerMat, signMat)
+    group.add(boards)
+    disposables.push(box, signTex, edge, signMat)
   }
 
   return {
     object: group,
     /** Pulse the paint. `time` in seconds. */
     update(time: number) {
-      paint.opacity = 0.45 + 0.15 * Math.sin(time * 3)
+      paint.opacity = PAINT_OPACITY + 0.06 * Math.sin(time * 3)
     },
     dispose() {
       for (const d of disposables) d.dispose()

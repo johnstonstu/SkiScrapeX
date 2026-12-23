@@ -215,6 +215,8 @@ export const RUN_LINE_FIXES: Record<string, { head?: Point2[]; keepOldHead?: boo
   },
   // Off the ridge and Chute: OSM starts these 40 to 75 m short of the run above (open snow between).
   'Unnamed cut L11': { head: [[1518, 1437], [1555, 1455]], tail: [[1798, 1320], [1815, 1341]] },
+  // L13's trace starts 75 m short of Golden Eagle, across open snow falling about 8° (LiDAR, no canopy).
+  'Unnamed cut L13': { head: [[1569, 1626], [1600, 1606], [1635, 1590]] },
   // The old aerial site lane starts at the T-Bar unload. Stu (2026-11-28): off the T-Bar the mogul course
   // (Kristi's) is in the middle, the old aerial site with rollers on its skier's left, the groomed run
   // (Adrian's Alley) on its right, then trees, then Old Mill. The LiDAR trace started 150 m down; the

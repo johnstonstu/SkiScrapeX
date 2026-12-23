@@ -271,6 +271,18 @@ float hash12(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
+// A round fleck in one cell out of every 1 / (1 - keep): a soft disc of
+// radius (cell units) at a random spot in the cell. Square cells drawn
+// whole read as a grey tile pattern on the snow (eyesore list, 2026-12-09).
+float speck(vec2 p, float keep, float radius) {
+  vec2 cell = floor(p);
+  float seed = hash12(cell);
+  vec2 centre = 0.2 + 0.6 * vec2(hash12(cell + 5.3), hash12(cell + 11.9));
+  float d = distance(fract(p), centre);
+  float soft = max(fwidth(p.x), 0.02);
+  return step(keep, seed) * (1.0 - smoothstep(radius - soft, radius + soft, d * mix(0.8, 1.25, fract(seed * 17.0))));
+}
+
 float valueNoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -396,7 +408,7 @@ void main() {
   vec3 iceCol = uIceColor * mix(0.95, 1.02, grain) * mix(0.97, 1.02, field);
   iceCol = mix(iceCol, uIceColor * vec3(0.86, 0.93, 1.0), glaze * 0.7);
   // Small stones and grit show through the crust around the outcrops.
-  float grit = step(0.93, hash12(floor(vWorld.xz * 2.5))) * scourRockZone * (1.0 - smoothstep(12.0, 40.0, length(cameraPosition - vWorld)));
+  float grit = speck(vWorld.xz * 2.5, 0.93, 0.16) * scourRockZone * (1.0 - smoothstep(12.0, 40.0, length(cameraPosition - vWorld)));
   iceCol = mix(iceCol, uRockDark * 1.2, grit * 0.6);
   float strata = valueNoise(vec2(vWorld.y * 0.42, vWorld.x * 0.04 + vWorld.z * 0.015));
   float cracks = smoothstep(0.55, 0.82, valueNoise(vWorld.xz * 0.11 + vWorld.y * 0.18));
@@ -444,11 +456,11 @@ void main() {
   // Apex supplies visual depth in green. An apron or standalone slope has no depth field.
   float loose = mix(0.5, smoothstep(0.14, 0.86, snowpack.g), step(0.01, snowpack.g));
   albedo *= mix(vec3(1.0), vec3(0.8, 0.85, 0.9), canopyShade);
-  albedo *= mix(vec3(1.0), mix(vec3(0.94, 0.967, 0.985), vec3(1.035, 1.023, 1.012), loose), powder * snowMask);
+  albedo *= mix(vec3(1.0), mix(vec3(0.94, 0.967, 0.985), vec3(1.026, 1.026, 1.024), loose), powder * snowMask);
   // Needles and twigs dropped on the snow under the trees, close up only.
 #ifdef SNOW_DETAIL
-  float debris = step(0.94, hash12(floor(vWorld.xz * 9.0))) * smoothstep(0.35, 0.8, canopyShade) * near * (1.0 - tree);
-  albedo = mix(albedo, vec3(0.36, 0.31, 0.26), debris * 0.55);
+  float debris = speck(vWorld.xz * 9.0, 0.94, 0.22) * smoothstep(0.35, 0.8, canopyShade) * near * (1.0 - tree);
+  albedo = mix(albedo, vec3(0.36, 0.31, 0.26), debris * 0.4);
 #endif
 
   vec2 perp = vec2(-groom.y, groom.x);
@@ -731,7 +743,9 @@ export class SnowMaterial extends ShaderMaterial {
     const trackDummy = dummyTexture();
     const uniforms: SnowUniforms = {
       uSnowColor: { value: new Color('#e7eef3') },
-      uPowderColor: { value: new Color('#f5f1e8') },
+      // Fresh powder is the whitest snow on the hill. It was cream (#f5f1e8), which with the
+      // warm sun read as a yellow cast on every ungroomed run (eyesore list, 2026-12-09).
+      uPowderColor: { value: new Color('#f1f4f6') },
       uIceColor: { value: new Color('#d9e3ea') },
       uRockColor: { value: new Color('#77756f') },
       uRockDark: { value: new Color('#3a3936') },
