@@ -1,7 +1,20 @@
 import { expect, it } from 'vitest'
-import { InstancedMesh, Matrix4, Mesh, Vector3 } from 'three'
+import { Color, InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from 'three'
 import { createLiftView, sampleRide } from '../src/render/scenery/liftView'
 import type { Lift } from '../src/world/resort'
+
+/** Vertices painted `colour`: the lift models carry their paint in the geometry. */
+const painted = (object: Object3D, colour: string) => {
+  const want = new Color(colour)
+  let count = 0
+  object.traverse((child) => {
+    const paint = child instanceof Mesh ? child.geometry.getAttribute('color') : undefined
+    for (let i = 0; paint && i < paint.count; i++) {
+      if (Math.abs(paint.getX(i) - want.r) + Math.abs(paint.getY(i) - want.g) + Math.abs(paint.getZ(i) - want.b) < 0.01) count++
+    }
+  })
+  return count
+}
 
 it('builds a blue T-bar drive, yellow return, and portal towers', () => {
   const lift: Lift = {
@@ -14,16 +27,9 @@ it('builds a blue T-bar drive, yellow return, and portal towers', () => {
     line: [[10, 20], [110, 220]],
   }
   const view = createLiftView([lift], (_x, z) => z * 0.2)
-  let blue = 0
-  let yellow = 0
-  view.object.traverse((child) => {
-    if (!(child instanceof Mesh)) return
-    const hex = (child.material as { color?: { getHex(): number } }).color?.getHex()
-    if (hex === 0x1f4f86) blue++
-    if (hex === 0xc4a035) yellow++
-  })
-  expect(blue).toBeGreaterThan(0)
-  expect(yellow).toBeGreaterThan(0)
+  expect(painted(view.object, '#1f4fa0')).toBeGreaterThan(100)
+  expect(painted(view.object, '#e6b821')).toBeGreaterThan(100)
+  expect(view.object.children.filter((child) => child.name === 'tbar-towers').map((child) => (child as InstancedMesh).count)).toEqual([0, 2])
   expect(view.ride(lift.id)?.onSnow).toBe(true)
   view.dispose()
 })
@@ -62,11 +68,7 @@ it('builds open green Stock\'s terminals instead of a Uni hood', () => {
   const view = createLiftView([lift], (_x, z) => z * 0.2)
   const ride = view.ride(lift.id)!
   expect(ride.speed).toBeCloseTo(2.28, 2)
-  let greens = 0
-  view.object.traverse((child) => {
-    if (child instanceof Mesh && (child.material as { color?: { getHex(): number } }).color?.getHex() === 0x3f6b3a) greens++
-  })
-  expect(greens).toBeGreaterThan(0)
+  expect(painted(view.object, '#3f6e3c')).toBeGreaterThan(100)
   view.dispose()
 })
 

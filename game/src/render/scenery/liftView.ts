@@ -1,11 +1,12 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Lift } from '../../world/resort'
 import { quickdrawSign } from './liftSign'
 import { distantRider, riderMaterial, seatedArms, seatedRider, SHOULDER_HEIGHT } from '../models/chairRider'
 import { modelMaterial } from '../models/modelKit'
 import { distantChair, distantTower, quickdrawChair, quickdrawGrounds, quickdrawHousing, quickdrawTower } from '../models/quickdraw'
-import { mergedAsset, partsNamed, placeAsset, type AssetSet } from './sceneryAssets'
+import { distantStocksChair, distantStocksTower, stocksChair, stocksTerminal, stocksTower } from '../models/stocks'
+import { distantHanger, distantTbarTower, tbarHanger, tbarTerminal, tbarTower } from '../models/tbar'
+import { partsNamed } from './sceneryAssets'
 import { cladWith, WOOD_TILES } from './woodTiles'
 
 const TOWER_HEIGHT = 11
@@ -32,7 +33,7 @@ const RIDER_MARGIN = 7
 const RIDER_DRAW_DISTANCE = 700
 /** Within this of the camera a rider is the detailed model; people cheering always are, so their arms can move. */
 const RIDER_NEAR = 55
-/** Quickdraw chairs and towers within these of the camera (metres) are the detailed models. */
+/** Chairs, T-bar hangers and towers within these of the camera (metres) are the detailed models. */
 const CHAIR_NEAR = 60
 const TOWER_NEAR = 95
 const RIDER_JACKETS = [0xd8452e, 0x2f6fb5, 0xe8b530, 0x3a9a5c, 0x8a4fb0, 0xe57b2a, 0x2aa7b8, 0xd94f8a, 0x2c3440, 0xc9ccd1]
@@ -108,41 +109,26 @@ export function sampleRide(path: RidePath, s: number, out: THREE.Vector3): numbe
 }
 
 /**
- * Towers, haul rope, terminals and moving chairs for each lift. With `models`
- * (lifts.glb, from tools/blender/build_lifts.py) the chairs, towers and
- * terminals are the modelled ones; without, the code-built parts below.
+ * Towers, haul rope, terminals and moving chairs for each lift. The
+ * chairs, towers and terminals are modelled in code (render/models).
  */
-export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) => number, models: AssetSet | null = null) {
+export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) => number) {
   const group = new THREE.Group()
   group.name = 'lifts'
   const steel = new THREE.MeshLambertMaterial({ color: 0x5b6168 })
-  const paint = new THREE.MeshLambertMaterial({ color: 0x1f4f86 })
-  const roof = new THREE.MeshLambertMaterial({ color: 0x6b3b2d })
   const ropeMaterial = new THREE.LineBasicMaterial({ color: 0x2a2a2a })
-  // Chairlift hardware after Quickdraw (Doppelmayr-CTEC detachable quad, 1994): galvanized
-  // tubular towers and chairs, Uni terminals under a light hood. Stock's (GMD Müller triple)
-  // uses open green-frame terminals instead. T-bar uses portal towers + split terminals.
-  const galv = new THREE.MeshStandardMaterial({ color: 0xb0b6bc, metalness: 0.55, roughness: 0.42 })
-  const pad = new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.8 })
-  const hood = new THREE.MeshStandardMaterial({ color: 0xe4e8ec, roughness: 0.5, metalness: 0.1 })
-  const stocksGreen = new THREE.MeshLambertMaterial({ color: 0x3f6b3a })
-  const stocksCabin = new THREE.MeshLambertMaterial({ color: 0x6e7a68 })
-  const aerialTower = chairTower()
-
-  const disposables: { dispose(): void }[] = [
-    steel, paint, roof, ropeMaterial, galv, pad, hood, stocksGreen, stocksCabin, aerialTower,
-  ]
+  const disposables: { dispose(): void }[] = [steel, ropeMaterial]
   const ropes: {
     liftId: string
     circuit: RidePath
     uphill: RidePath
     chairs: THREE.InstancedMesh
-    /** Quickdraw: the detailed chair for those near the camera; `chairs` then draws the rest. */
+    /** The detailed chair for those near the camera; `chairs` then draws the rest. */
     nearChairs?: THREE.InstancedMesh
     /** Chairs on the rope. */
     count: number
-    /** T-bar crossbars; `chairs` then holds the stems, scaled to reach the snow. */
-    bars?: THREE.InstancedMesh
+    /** T-bar spring boxes and crossbars, near and far; `chairs` then holds the stems, scaled to reach the snow. */
+    hangers?: { box: THREE.InstancedMesh; tee: THREE.InstancedMesh; farBox: THREE.InstancedMesh; farTee: THREE.InstancedMesh }
     distance: number
     /** Chairlifts: where people sit across the bench. */
     seats?: readonly number[]
@@ -156,21 +142,18 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
   const beltMaterial = new THREE.MeshLambertMaterial({ color: 0x2b2f33 })
   const carpetRail = new THREE.MeshLambertMaterial({ color: 0x8a9098 })
   const carpetClear = new THREE.MeshLambertMaterial({ color: 0xc8d8e8, transparent: true, opacity: 0.35, depthWrite: false })
-  const tbarYellow = new THREE.MeshLambertMaterial({ color: 0xc4a035 })
-  const mazeOrange = new THREE.MeshLambertMaterial({ color: 0xe85a1a })
-  disposables.push(beltMaterial, carpetRail, carpetClear, tbarYellow, mazeOrange)
-  const surfaceTower = tbarPortal()
-  disposables.push(surfaceTower)
+  disposables.push(beltMaterial, carpetRail, carpetClear)
 
-  // Quickdraw is modelled in code (models/quickdraw.ts), all of it in one painted material.
-  const quickdrawPaint = modelMaterial({ roughness: 0.82, polish: 0.24 })
-  disposables.push(quickdrawPaint)
+  // The lifts are modelled in code (models/quickdraw.ts, stocks.ts, tbar.ts), all in one painted material.
+  const liftPaint = modelMaterial({ roughness: 0.82, polish: 0.24 })
+  disposables.push(liftPaint)
   const towerSets: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; at: THREE.Matrix4[] }[] = []
   const towersSortedAt = new THREE.Vector3(Infinity, 0, 0)
-  const placeTowers = (spots: { x: number; y: number; z: number; yaw: number }[]) => {
+  const TOWERS = { qd: [quickdrawTower, distantTower], st: [stocksTower, distantStocksTower], tb: [tbarTower, distantTbarTower] } as const
+  const placeTowers = (kind: keyof typeof TOWERS, spots: { x: number; y: number; z: number; yaw: number }[]) => {
     if (!spots.length) return
-    const near = new THREE.InstancedMesh(quickdrawTower(), quickdrawPaint, spots.length)
-    const far = new THREE.InstancedMesh(distantTower(), quickdrawPaint, spots.length)
+    const near = new THREE.InstancedMesh(TOWERS[kind][0](), liftPaint, spots.length)
+    const far = new THREE.InstancedMesh(TOWERS[kind][1](), liftPaint, spots.length)
     const at = spots.map((spot) => {
       transform.position.set(spot.x, spot.y, spot.z)
       transform.rotation.set(0, spot.yaw, 0)
@@ -181,7 +164,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     at.forEach((matrix, i) => far.setMatrixAt(i, matrix))
     near.count = 0
     for (const mesh of [near, far]) {
-      mesh.name = 'quickdraw-towers'
+      mesh.name = kind === 'qd' ? 'quickdraw-towers' : kind === 'st' ? 'stocks-towers' : 'tbar-towers'
       mesh.castShadow = true
       mesh.frustumCulled = false
       disposables.push(mesh.geometry, mesh)
@@ -208,18 +191,31 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
   }
   const quickdrawStation = (end: 'top' | 'bottom') => {
     const station = new THREE.Group()
-    const housing = new THREE.Mesh(quickdrawHousing(end), quickdrawPaint)
+    const housing = new THREE.Mesh(quickdrawHousing(end), liftPaint)
     housing.name = `hood_qd_${end}`
     const { grounds, walls } = quickdrawGrounds(end)
     // The top hut's walls are clad in cedar below; the bottom one keeps its white siding.
-    const siding = end === 'top' ? new THREE.MeshStandardMaterial({ color: '#9aa3a8', roughness: 0.8, name: 'hut_grey' }) : quickdrawPaint
-    if (siding !== quickdrawPaint) disposables.push(siding)
+    const siding = end === 'top' ? new THREE.MeshStandardMaterial({ color: '#9aa3a8', roughness: 0.8, name: 'hut_grey' }) : liftPaint
+    if (siding !== liftPaint) disposables.push(siding)
     const hut = new THREE.Mesh(walls, siding)
     hut.name = end === 'top' ? 'hut' : 'hut_bottom'
-    station.add(housing, new THREE.Mesh(grounds, quickdrawPaint), hut)
+    station.add(housing, new THREE.Mesh(grounds, liftPaint), hut)
     disposables.push(housing.geometry, grounds, walls)
-    for (const part of station.children) part.castShadow = true
+    // Each station stays its own mesh when the lifts are merged, so the ones out of view are not drawn.
+    for (const part of station.children) {
+      part.castShadow = true
+      part.userData.apart = part !== hut || end === 'bottom'
+    }
     return station
+  }
+  /** Stock's and the T-bar: nothing hides, so each station is one mesh. */
+  const openStation = (geometry: THREE.BufferGeometry) => {
+    const station = new THREE.Group()
+    const mesh = new THREE.Mesh(geometry, liftPaint)
+    mesh.castShadow = true
+    mesh.userData.apart = true
+    disposables.push(geometry)
+    return station.add(mesh)
   }
 
   for (const lift of lifts) {
@@ -247,55 +243,25 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
 
     const stocksLift = aerial && (lift.seats === 3 || /stock/i.test(lift.name))
     const kind = !aerial ? 'tb' : stocksLift ? 'st' : 'qd'
-    if (kind === 'qd') placeTowers(lift.towers.map(([x, z]) => ({ x, z, y: ground(x, z), yaw })))
-    for (const [x, z] of kind === 'qd' ? [] : lift.towers) {
-      const modelled = models && placeAsset(models, `${kind}_tower`)
-      if (modelled) {
-        modelled.position.set(x, ground(x, z), z)
-        modelled.rotation.y = yaw
-        group.add(modelled)
-        continue
-      }
-      if (aerial) {
-        const tower = new THREE.Mesh(aerialTower, galv)
-        tower.position.set(x, ground(x, z), z)
-        tower.rotation.y = yaw
-        tower.castShadow = true
-        group.add(tower)
-        continue
-      }
-      const tower = new THREE.Mesh(surfaceTower, steel)
-      tower.position.set(x, ground(x, z), z)
-      tower.rotation.y = yaw
-      tower.castShadow = true
-      group.add(tower)
-    }
+    placeTowers(kind, lift.towers.map(([x, z]) => ({ x, z, y: ground(x, z), yaw })))
     for (const [x, z] of [lift.bottom, lift.top]) {
       const atTop = x === lift.top[0] && z === lift.top[1]
-      const modelled = kind === 'qd'
-        ? quickdrawStation(atTop ? 'top' : 'bottom')
-        : models && placeAsset(models, `${kind}_terminal_${atTop ? 'top' : 'bottom'}`)
-      if (modelled) {
-        // Housing parts hide when the camera is inside them (boarding and unloading).
-        const hood = partsNamed(modelled, 'hood_')
-        for (const mesh of hood) mesh.userData.hood = true
-        if (hood.length) modelled.userData.housing = { parts: hood, halfWidth: 5.9, from: -6, to: 17, top: STATION_HEIGHT + 5.5 }
-      }
-      const station = modelled ?? (!aerial
-        ? surfaceTerminal({ steel, paint, roof, yellow: tbarYellow }, disposables, atTop ? 'top' : 'bottom')
-        : stocksLift
-          ? stocksTerminal({ green: stocksGreen, cabin: stocksCabin, steel, roof }, disposables, atTop ? 'top' : 'bottom')
-          : terminal({ galv, hood, paint, roof }, disposables))
+      const end = atTop ? 'top' : 'bottom'
+      const station = kind === 'qd' ? quickdrawStation(end) : openStation(kind === 'st' ? stocksTerminal(end) : tbarTerminal(end))
+      // Housing parts hide when the camera is inside them (boarding and unloading).
+      const hood = partsNamed(station, 'hood_')
+      for (const mesh of hood) mesh.userData.hood = true
+      if (hood.length) station.userData.housing = { parts: hood, halfWidth: 5.9, from: -6, to: 17, top: STATION_HEIGHT + 5.5 }
       station.position.set(x, ground(x, z), z)
       // Each terminal's detach section faces down the line toward the other end.
       station.rotation.y = yaw + (aerial && atTop ? Math.PI : 0)
       // Quickdraw top: the operator hut stands on the other side of the unload from where
       // the model has it (Stu, 2026-11-28: "the lift shack is on the wrong side"), so the
       // terminal is mirrored; it has no lettering to reverse.
-      if (modelled && atTop && kind === 'qd') station.scale.x = -1
+      if (atTop && kind === 'qd') station.scale.x = -1
       // The four-rider "Quickdraw Quad" panel on that terminal's nose, facing the chairs
       // coming up. It hides with the housing when the camera is inside.
-      if (modelled && atTop && kind === 'qd' && /quick\s*draw/i.test(lift.name)) {
+      if (atTop && kind === 'qd' && /quick\s*draw/i.test(lift.name)) {
         const sign = quickdrawSign(station.scale.x < 0)
         station.add(sign.object)
         disposables.push(sign)
@@ -310,11 +276,6 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       group.add(station)
       if (station.userData.housing) housings.push(station)
     }
-    // Tiny orange load corral at Quickdraw bottom only (review #27 slice).
-    if (aerial && !models && /quick\s*draw/i.test(lift.name)) {
-      group.add(liftMazeHint(lift.bottom, dir, side, ground, mazeOrange, disposables))
-    }
-
     // Up rope on one side, down rope on the other, joined at the bull wheels.
     const legs: THREE.Vector3[][] = []
     for (const sign of [1, -1]) {
@@ -376,33 +337,36 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       const count = Math.max(2, Math.round(circuit.total / HANGER_SPACING))
       const stem = new THREE.CylinderGeometry(0.03, 0.03, 1, 5)
       stem.translate(0, -0.5, 0)
-      const bar = new THREE.BoxGeometry(0.9, 0.07, 0.07)
-      disposables.push(stem, bar)
+      disposables.push(stem)
       const chairs = new THREE.InstancedMesh(stem, steel, count)
-      const bars = new THREE.InstancedMesh(bar, tbarYellow, count)
-      chairs.frustumCulled = bars.frustumCulled = false
-      group.add(chairs, bars)
-      ropes.push({ liftId: lift.id, circuit, uphill, chairs, bars, count, distance: 0, laps: 0 })
+      const near = tbarHanger()
+      const far = distantHanger()
+      const crew = (geometry: THREE.BufferGeometry, capacity: number, name: string) => {
+        const mesh = new THREE.InstancedMesh(geometry, liftPaint, capacity)
+        mesh.name = name
+        mesh.count = 0
+        mesh.frustumCulled = false
+        disposables.push(geometry, mesh)
+        group.add(mesh)
+        return mesh
+      }
+      const hangers = { box: crew(near.box, 24, 'hangers-near'), tee: crew(near.tee, 24, 'hangers-near'), farBox: crew(far.box, count, 'hangers'), farTee: crew(far.tee, count, 'hangers') }
+      chairs.frustumCulled = false
+      group.add(chairs)
+      ropes.push({ liftId: lift.id, circuit, uphill, chairs, hangers, count, distance: 0, laps: 0 })
       continue
     }
-    const quickdraw = kind === 'qd' && !triple
-    const model = quickdraw ? null : models && mergedAsset(models, triple ? 'st_chair' : 'qd_chair')
-    const geometry = quickdraw ? distantChair() : model?.geometry ?? chair()
-    if (!model && !quickdraw) geometry.scale(triple ? 0.75 : 1, 1, 1)
-    disposables.push(geometry)
     const count = triple ? 138 : 79
-    const chairs = new THREE.InstancedMesh(geometry, quickdraw ? quickdrawPaint : model?.materials ?? [galv, pad], count)
-    const nearChairs = quickdraw ? new THREE.InstancedMesh(quickdrawChair(), quickdrawPaint, 24) : undefined
-    for (const mesh of nearChairs ? [chairs, nearChairs] : [chairs]) {
+    const chairs = new THREE.InstancedMesh(triple ? distantStocksChair() : distantChair(), liftPaint, count)
+    const nearChairs = new THREE.InstancedMesh(triple ? stocksChair() : quickdrawChair(), liftPaint, 24)
+    for (const mesh of [chairs, nearChairs]) {
       mesh.name = mesh === chairs ? 'chairs' : 'chairs-near'
       mesh.castShadow = true
       mesh.frustumCulled = false
       group.add(mesh)
     }
-    if (nearChairs) {
-      nearChairs.count = 0
-      disposables.push(nearChairs.geometry)
-    }
+    nearChairs.count = 0
+    disposables.push(chairs.geometry, nearChairs.geometry)
     ropes.push({ liftId: lift.id, circuit, uphill, chairs, nearChairs, count, distance: 0, seats: triple ? TRIPLE_SEATS : QUAD_SEATS, laps: 0 })
   }
 
@@ -496,7 +460,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
           const yaw = sampleRide(rope.circuit, s, point)
           transform.position.copy(point)
           transform.rotation.set(0, yaw, 0)
-          if (rope.bars) {
+          if (rope.hangers) {
             // Pulling on the way up (stem reaches the rider's seat), wound in on the way down.
             const snow = heightAt(point.x, point.z)
             const reach = s < rope.uphill.total && Number.isFinite(snow) ? point.y - snow - BAR_HEIGHT : 1.2
@@ -506,7 +470,12 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
             transform.position.y -= Math.max(0.5, reach)
             transform.scale.set(1, 1, 1)
             transform.updateMatrix()
-            rope.bars.setMatrixAt(i, transform.matrix)
+            const close = nearCount < rope.hangers.box.instanceMatrix.count && point.distanceToSquared(viewer) < CHAIR_NEAR ** 2
+            const at = close ? nearCount++ : farCount++
+            ;(close ? rope.hangers.tee : rope.hangers.farTee).setMatrixAt(at, transform.matrix)
+            transform.position.copy(point)
+            transform.updateMatrix()
+            ;(close ? rope.hangers.box : rope.hangers.farBox).setMatrixAt(at, transform.matrix)
             continue
           }
           transform.updateMatrix()
@@ -552,12 +521,17 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
           }
         }
         rope.chairs.instanceMatrix.needsUpdate = true
-        if (!rope.bars) rope.chairs.count = farCount
+        if (!rope.hangers) rope.chairs.count = farCount
         if (rope.nearChairs) {
           rope.nearChairs.count = nearCount
           rope.nearChairs.instanceMatrix.needsUpdate = true
         }
-        if (rope.bars) rope.bars.instanceMatrix.needsUpdate = true
+        if (rope.hangers) {
+          const { box, tee, farBox, farTee } = rope.hangers
+          box.count = tee.count = nearCount
+          farBox.count = farTee.count = farCount
+          for (const mesh of [box, tee, farBox, farTee]) mesh.instanceMatrix.needsUpdate = true
+        }
       }
       for (const mesh of [riderBodies, riderArms, riderFigures]) {
         if (!mesh) continue
@@ -607,7 +581,6 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       for (const item of disposables) item.dispose()
       for (const rope of ropes) {
         rope.chairs.dispose()
-        rope.bars?.dispose()
         rope.nearChairs?.dispose()
       }
       riderBodies?.dispose()
@@ -658,275 +631,6 @@ export function reachGround(station: THREE.Object3D, ground: (x: number, z: numb
     }
   })
   return copies
-}
-
-/** Merge boxes and tubes into one geometry (all indexed, same attributes). */
-function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!
-  for (const g of parts) g.dispose()
-  return merged
-}
-
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, rx = 0) => {
-  const g = new THREE.BoxGeometry(w, h, d)
-  if (rx) g.rotateX(rx)
-  g.translate(x, y, z)
-  return g
-}
-
-const tube = (r: number, from: THREE.Vector3, to: THREE.Vector3, sides = 6) => {
-  const length = from.distanceTo(to)
-  const g = new THREE.CylinderGeometry(r, r, length, sides)
-  g.translate(0, length / 2, 0)
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize())
-  g.applyQuaternion(q)
-  g.translate(from.x, from.y, from.z)
-  return g
-}
-
-/**
- * Galvanized quad chair (CTEC style) hanging below the grip at the origin:
- * a hanger that bends back over the seat, four seat and back pads, and a
- * lowered safety bar with a footrest. Group 0 is the frame, group 1 the pads.
- */
-function chair(): THREE.BufferGeometry {
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
-  const frame = merge([
-    box(0.16, 0.22, 0.3, 0, -0.08, 0),
-    tube(0.045, v(0, -0.15, 0), v(0, -1.45, 0.05)),
-    tube(0.045, v(0, -1.45, 0.05), v(0, -1.8, -0.32)),
-    tube(0.035, v(-1.12, -1.8, -0.32), v(1.12, -1.8, -0.32)),
-    tube(0.035, v(-1.12, -2.36, 0.25), v(1.12, -2.36, 0.25)),
-    tube(0.035, v(-1.12, -2.36, -0.3), v(1.12, -2.36, -0.3)),
-    ...[-1.12, 1.12].flatMap((x) => [tube(0.035, v(x, -1.8, -0.32), v(x, -2.36, -0.3)), tube(0.035, v(x, -2.36, -0.3), v(x, -2.36, 0.25))]),
-    // Safety bar pivots at the hanger, comes forward over the lap, drops to the footrest.
-    tube(0.03, v(0, -1.5, 0.05), v(0, -1.72, 0.62)),
-    tube(0.03, v(-1.05, -1.72, 0.62), v(1.05, -1.72, 0.62)),
-    ...[-0.6, 0.6].map((x) => tube(0.025, v(x, -1.72, 0.62), v(x, -2.72, 0.66))),
-    tube(0.03, v(-0.95, -2.72, 0.66), v(0.95, -2.72, 0.66)),
-  ])
-  const pads = merge(
-    [-0.83, -0.28, 0.28, 0.83].flatMap((x) => [
-      box(0.5, 0.08, 0.5, x, -2.3, -0.02),
-      box(0.5, 0.42, 0.07, x, -2.07, -0.27, -0.18),
-    ]),
-  )
-  const geometry = mergeGeometries([frame, pads], true)!
-  frame.dispose()
-  pads.dispose()
-  return geometry
-}
-
-/**
- * Chairlift line tower: a tapered tube, a crossarm, a sheave train under
- * each rope (rope runs along local Z at TOWER_HEIGHT, HALF_GAUGE either
- * side), a ladder up the downhill face and a railed walkway on the arm.
- */
-function chairTower(): THREE.BufferGeometry {
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
-  const top = TOWER_HEIGHT
-  const parts: THREE.BufferGeometry[] = []
-  const column = new THREE.CylinderGeometry(0.3, 0.46, top + 0.4, 10)
-  column.translate(0, (top + 0.4) / 2 - 0.9, 0)
-  parts.push(column)
-  parts.push(box(HALF_GAUGE * 2 + 1.4, 0.45, 0.55, 0, top - 0.75, 0))
-  parts.push(box(0.7, 0.7, 0.7, 0, top - 0.75, 0))
-  for (const sx of [-1, 1]) {
-    const x = sx * HALF_GAUGE
-    parts.push(box(0.14, 0.3, 0.3, x, top - 0.45, 0))
-    parts.push(box(0.12, 0.16, 3, x, top - 0.3, 0))
-    for (let k = 0; k < 4; k++) {
-      const wheel = new THREE.CylinderGeometry(0.17, 0.17, 0.1, 10)
-      wheel.rotateZ(Math.PI / 2)
-      wheel.translate(x, top - 0.13, -1.1 + k * 0.73)
-      parts.push(wheel)
-    }
-  }
-  // Walkway grate on the downhill side of the arm, with a handrail.
-  parts.push(box(HALF_GAUGE * 2 + 1.2, 0.05, 0.6, 0, top - 1.0, -0.6))
-  parts.push(tube(0.025, v(-HALF_GAUGE - 0.6, top - 0.05, -0.88), v(HALF_GAUGE + 0.6, top - 0.05, -0.88), 4))
-  for (const x of [-HALF_GAUGE - 0.6, 0, HALF_GAUGE + 0.6]) parts.push(tube(0.025, v(x, top - 1.0, -0.88), v(x, top - 0.05, -0.88), 4))
-  // Ladder.
-  for (const x of [-0.2, 0.2]) parts.push(tube(0.025, v(x, 1.5, -0.52), v(x, top - 1.0, -0.4), 4))
-  for (let y = 1.8; y < top - 1.1; y += 0.4) parts.push(box(0.4, 0.03, 0.03, 0, y, -0.52 + ((y - 1.5) / (top - 2.5)) * 0.12))
-  return merge(parts)
-}
-
-/**
- * Detachable (Uni) terminal: the bull wheel and detach section in a long
- * housing under a rounded hood, carried on a column at the bull wheel and
- * two legs at the line end, open underneath so riders (and the camera
- * behind them) pass through. Local +Z points down the line. An operator
- * hut stands beside the loading area.
- */
-function terminal(
-  m: { galv: THREE.Material; hood: THREE.Material; paint: THREE.Material; roof: THREE.Material },
-  disposables: { dispose(): void }[],
-): THREE.Group {
-  const group = new THREE.Group()
-  const width = HALF_GAUGE * 2 + 1.6
-  const length = 13
-  const from = -3
-  const base = STATION_HEIGHT + 0.5
-  const frame = merge([
-    box(1, base, 1.8, 0, base / 2, -0.5),
-    ...[-1, 1].map((sx) => box(0.4, base, 0.4, sx * (width / 2 - 0.3), base / 2, from + length - 1.2)),
-    box(width, 0.9, length, 0, base + 0.45, from + length / 2),
-  ])
-  const shell = new THREE.CylinderGeometry(width / 2 + 0.15, width / 2 + 0.15, length + 0.4, 20, 1, false, Math.PI / 2, Math.PI)
-  shell.rotateX(Math.PI / 2)
-  shell.scale(1, 0.58, 1)
-  shell.translate(0, base + 0.9, from + length / 2)
-  const skirt = box(width + 0.3, 0.35, length + 0.4, 0, base + 0.75, from + length / 2)
-  const hut = box(3.2, 2.6, 3.2, width / 2 + 3, 1.3, 6)
-  const hutRoof = new THREE.ConeGeometry(2.7, 1.2, 4)
-  hutRoof.rotateY(Math.PI / 4)
-  hutRoof.translate(width / 2 + 3, 3.2, 6)
-  const windows = box(3.24, 0.9, 2.4, width / 2 + 3, 1.7, 6)
-  disposables.push(frame, shell, skirt, hut, hutRoof, windows)
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1d2630, roughness: 0.2, metalness: 0.3 })
-  disposables.push(dark)
-  const meshes = [
-    new THREE.Mesh(frame, m.galv),
-    new THREE.Mesh(shell, m.hood),
-    new THREE.Mesh(skirt, m.paint),
-    new THREE.Mesh(hut, m.paint),
-    new THREE.Mesh(windows, dark),
-    new THREE.Mesh(hutRoof, m.roof),
-  ]
-  for (const mesh of meshes) mesh.castShadow = true
-  // The housing and hood stay separate meshes (see mergeStatic's keep) so they can hide around the camera.
-  for (const mesh of meshes.slice(0, 3)) mesh.userData.hood = true
-  group.userData.housing = { parts: meshes.slice(0, 3), halfWidth: width / 2 + 2.5, from: from - 3, to: from + length + 7, top: base + 5 }
-  group.add(...meshes)
-  return group
-}
-
-/**
- * Stock's Chair (GMD Müller fixed-grip triple): open green steel at the bottom
- * return, grey-green A-frame drive cabin at the top. Rope height matches Uni
- * terminals so the shared stop / ride path stays valid.
- */
-function stocksTerminal(
-  m: { green: THREE.Material; cabin: THREE.Material; steel: THREE.Material; roof: THREE.Material },
-  disposables: { dispose(): void }[],
-  end: 'bottom' | 'top',
-): THREE.Group {
-  const group = new THREE.Group()
-  const width = HALF_GAUGE * 2 + 1.2
-  const base = STATION_HEIGHT
-  if (end === 'bottom') {
-    // Open return: four legs, crossbeams, bullwheel, small attendant hut.
-    const legs = [-1, 1].flatMap((sx) =>
-      [-1, 1].map((sz) => box(0.28, base, 0.28, sx * (width / 2 - 0.2), base / 2, sz * 2.4)),
-    )
-    const beams = [
-      box(width, 0.22, 0.22, 0, base - 0.2, -2.4),
-      box(width, 0.22, 0.22, 0, base - 0.2, 2.4),
-      box(0.22, 0.22, 5.0, -width / 2 + 0.2, base - 0.2, 0),
-      box(0.22, 0.22, 5.0, width / 2 - 0.2, base - 0.2, 0),
-      box(width * 0.7, 0.35, 0.35, 0, base + 0.15, 0),
-    ]
-    const wheel = new THREE.TorusGeometry(HALF_GAUGE, 0.14, 6, 24)
-    wheel.rotateX(Math.PI / 2)
-    wheel.translate(0, base, 0)
-    const hut = box(2.8, 2.2, 2.8, width / 2 + 3.2, 1.1, 1.5)
-    const hutRoof = box(3.2, 0.25, 3.2, width / 2 + 3.2, 2.35, 1.5)
-    const frame = merge([...legs, ...beams])
-    disposables.push(frame, wheel, hut, hutRoof)
-    const meshes = [
-      new THREE.Mesh(frame, m.green),
-      new THREE.Mesh(wheel, m.steel),
-      new THREE.Mesh(hut, m.cabin),
-      new THREE.Mesh(hutRoof, m.roof),
-    ]
-    for (const mesh of meshes) mesh.castShadow = true
-    group.add(...meshes)
-    return group
-  }
-  // Top drive: grey-green A-frame cabin with a window strip; open under the rope.
-  const cabin = box(5.2, 3.2, 4.4, 0, base + 0.2, -0.4)
-  const roofA = box(5.8, 0.28, 2.6, 0, base + 2.2, -1.3, -0.45)
-  const roofB = box(5.8, 0.28, 2.6, 0, base + 2.2, 0.5, 0.45)
-  const posts = [-1, 1].flatMap((sx) => [
-    box(0.35, base, 0.35, sx * 2.0, base / 2, -1.6),
-    box(0.35, base, 0.35, sx * 2.0, base / 2, 1.2),
-  ])
-  const windows = box(5.3, 1.0, 3.6, 0, base + 0.6, -0.4)
-  const frame = merge([...posts, cabin, roofA, roofB])
-  disposables.push(frame, windows)
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1d2630, roughness: 0.25, metalness: 0.25 })
-  disposables.push(dark)
-  const meshes = [new THREE.Mesh(frame, m.cabin), new THREE.Mesh(windows, dark)]
-  for (const mesh of meshes) mesh.castShadow = true
-  group.add(...meshes)
-  return group
-}
-
-/**
- * T-bar portal tower: two legs, a crossbeam at rope height, and a short
- * sheave shelf — lighter than chair towers, same SURFACE_TOWER_HEIGHT.
- */
-function tbarPortal(): THREE.BufferGeometry {
-  const top = SURFACE_TOWER_HEIGHT
-  const span = HALF_GAUGE * 2 + 0.8
-  return merge([
-    box(0.18, top + 0.3, 0.18, -span / 2, (top + 0.3) / 2 - 0.15, 0),
-    box(0.18, top + 0.3, 0.18, span / 2, (top + 0.3) / 2 - 0.15, 0),
-    box(span + 0.4, 0.22, 0.28, 0, top - 0.2, 0),
-    box(span + 0.2, 0.12, 0.5, 0, top - 0.05, 0),
-  ])
-}
-
-/**
- * T-bar terminals: blue drive house at the bottom, yellow return wheel +
- * lookout at the top. Rope height stays at STATION_HEIGHT.
- */
-function surfaceTerminal(
-  m: { steel: THREE.Material; paint: THREE.Material; roof: THREE.Material; yellow: THREE.Material },
-  disposables: { dispose(): void }[],
-  end: 'bottom' | 'top',
-): THREE.Group {
-  const group = new THREE.Group()
-  const wheel = new THREE.TorusGeometry(HALF_GAUGE, 0.14, 6, 24)
-  wheel.rotateX(Math.PI / 2)
-  wheel.translate(0, STATION_HEIGHT, 0)
-  if (end === 'bottom') {
-    const column = box(0.7, STATION_HEIGHT, 0.7, 0, STATION_HEIGHT / 2, 0)
-    const hut = box(4, 3, 3.5, HALF_GAUGE + 4.8, 1.5, 0.5)
-    const hutRoof = box(4.5, 0.3, 4, HALF_GAUGE + 4.8, 3.15, 0.5)
-    const windows = box(4.08, 1.0, 2.6, HALF_GAUGE + 4.8, 1.9, 0.5)
-    disposables.push(column, wheel, hut, hutRoof, windows)
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1d2630, roughness: 0.3, metalness: 0.2 })
-    disposables.push(dark)
-    const meshes = [
-      new THREE.Mesh(column, m.steel),
-      new THREE.Mesh(wheel, m.steel),
-      new THREE.Mesh(hut, m.paint),
-      new THREE.Mesh(windows, dark),
-      new THREE.Mesh(hutRoof, m.roof),
-    ]
-    for (const mesh of meshes) mesh.castShadow = true
-    group.add(...meshes)
-    return group
-  }
-  const frame = merge([
-    box(0.35, STATION_HEIGHT, 0.35, -HALF_GAUGE - 0.4, STATION_HEIGHT / 2, 0),
-    box(0.35, STATION_HEIGHT, 0.35, HALF_GAUGE + 0.4, STATION_HEIGHT / 2, 0),
-    box(HALF_GAUGE * 2 + 1.2, 0.25, 0.25, 0, STATION_HEIGHT - 0.15, 0),
-  ])
-  const lookout = box(2.4, 2.1, 2.2, HALF_GAUGE + 3.8, 1.05, -0.4)
-  const lookoutRoof = box(2.8, 0.22, 2.6, HALF_GAUGE + 3.8, 2.2, -0.4)
-  disposables.push(frame, wheel, lookout, lookoutRoof)
-  const meshes = [
-    new THREE.Mesh(frame, m.steel),
-    new THREE.Mesh(wheel, m.yellow),
-    new THREE.Mesh(lookout, m.yellow),
-    new THREE.Mesh(lookoutRoof, m.roof),
-  ]
-  for (const mesh of meshes) mesh.castShadow = true
-  group.add(...meshes)
-  return group
 }
 
 /** Magic carpet: belt deck, side rails, end ramps, and a light clear cover. */
@@ -998,56 +702,6 @@ function addMagicCarpet(
     ramp.castShadow = true
     group.add(ramp)
   }
-}
-
-/** Short orange U-corral in front of Quickdraw bottom. */
-function liftMazeHint(
-  bottom: [number, number],
-  dir: THREE.Vector2,
-  side: THREE.Vector2,
-  ground: (x: number, z: number) => number,
-  orange: THREE.Material,
-  disposables: { dispose(): void }[],
-): THREE.Group {
-  const group = new THREE.Group()
-  const y0 = ground(bottom[0], bottom[1])
-  const postGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.2, 5)
-  postGeo.translate(0, 0.6, 0)
-  disposables.push(postGeo)
-  const posts: [number, number][] = []
-  for (const across of [-4, 4]) {
-    for (let ahead = 4; ahead <= 12; ahead += 4) {
-      posts.push([bottom[0] + dir.x * ahead + side.x * across, bottom[1] + dir.y * ahead + side.y * across])
-    }
-  }
-  for (const across of [-4, 0, 4]) {
-    posts.push([bottom[0] + dir.x * 12 + side.x * across, bottom[1] + dir.y * 12 + side.y * across])
-  }
-  for (const [x, z] of posts) {
-    const post = new THREE.Mesh(postGeo, orange)
-    post.position.set(x, ground(x, z) || y0, z)
-    post.castShadow = true
-    group.add(post)
-  }
-  const railGeo = new THREE.BoxGeometry(8.2, 0.06, 0.06)
-  disposables.push(railGeo)
-  for (const height of [0.45, 0.95]) {
-    for (const across of [-4, 4]) {
-      const rail = new THREE.Mesh(railGeo, orange)
-      const x = bottom[0] + dir.x * 8 + side.x * across
-      const z = bottom[1] + dir.y * 8 + side.y * across
-      rail.position.set(x, (ground(x, z) || y0) + height, z)
-      rail.rotation.y = Math.atan2(dir.x, dir.y)
-      group.add(rail)
-    }
-    const cross = new THREE.Mesh(railGeo, orange)
-    const x = bottom[0] + dir.x * 12
-    const z = bottom[1] + dir.y * 12
-    cross.position.set(x, (ground(x, z) || y0) + height, z)
-    cross.rotation.y = Math.atan2(side.x, side.y)
-    group.add(cross)
-  }
-  return group
 }
 
 function ridePath(points: THREE.Vector3[], aerial: boolean, speed = 1): RidePath {

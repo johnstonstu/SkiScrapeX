@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { ModelKit, roundRect, type P3 } from './modelKit'
+import { DARK, fence, GALV, GAUGE, HUT, hut, metal, ORANGE, ROPE, RUBBER, sheaves, SNOW, STATION, STEEL, WHITE } from './liftParts'
+import { ModelKit, type P3 } from './modelKit'
 
 /**
  * Quickdraw as it stands on the hill: a 1994 Doppelmayr-CTEC detachable quad
@@ -8,19 +9,6 @@ import { ModelKit, roundRect, type P3 } from './modelKit'
  * the ground with the rope along Z at ROPE; terminals stand under the bull
  * wheel with +Z down the line. Keep these in step with liftView.ts.
  */
-const ROPE = 11
-const STATION = 4.5
-const GAUGE = 2.6
-
-const GALV = '#aeb5bb'
-const STEEL = '#5a6067'
-const DARK = '#24282d'
-const RUBBER = '#17191c'
-const WHITE = '#e9edf0'
-const SNOW = '#eef4f9'
-const HUT = '#e2e5e2'
-const ORANGE = '#e98f2a'
-const metal = { gloss: 0.45 }
 
 /** Open galvanized quad: curved hanger, slatted bench and low back, bar with footrests. */
 export function quickdrawChair(): THREE.BufferGeometry {
@@ -86,28 +74,6 @@ export function distantChair(): THREE.BufferGeometry {
     bar([x - 0.42, -2.75, 0.66], [x + 0.42, -2.75, 0.66], 0.03)
   }
   return k.build()
-}
-
-/** Wheels under the rope in pairs on rocking beams, each with its rubber liner. */
-function sheaves(k: ModelKit, x: number, out: number, wheels: number) {
-  const r = 0.2, step = 0.47
-  const y = ROPE - r
-  const length = step * wheels
-  for (let i = 0; i < wheels; i++) {
-    const z = -length / 2 + step * (i + 0.5)
-    k.bar(RUBBER, [x - 0.045, y, z], [x + 0.045, y, z], r, r, 16)
-    k.bar(GALV, [x - 0.055, y, z], [x + 0.055, y, z], r * 0.74, r * 0.74, 14, metal)
-    k.bar(DARK, [x - 0.075, y, z], [x + 0.075, y, z], 0.045, 0.045, 8, metal)
-  }
-  for (let p = 0; p < wheels / 2; p++) {
-    const z = -length / 2 + step * (p * 2 + 1)
-    for (const s of [-1, 1]) k.box(STEEL, [0.022, 0.12, step + 0.2], [x + s * 0.085, y - 0.02, z], 0, metal)
-    k.box(STEEL, [0.1, 0.18, 0.16], [x, y - 0.17, z], 0.02, metal)
-  }
-  // Main beam, its hanger, and the rope catcher outside.
-  k.box(STEEL, [0.11, 0.17, length * 0.74], [x, y - 0.33, 0], 0.02, metal)
-  k.box(GALV, [0.2, 0.34, 0.24], [x, y - 0.5, 0], 0.03, metal)
-  for (const z of [-length * 0.42, length * 0.42]) k.pipe(GALV, [[x, y - 0.3, z * 0.8], [x + out * 0.22, y - 0.24, z], [x + out * 0.26, y + 0.12, z]], 0.022, 6, 6, metal)
 }
 
 /** Round grey tube tower: orange pad, T crossarm with a railed walkway, wheels, ladder, number. */
@@ -299,84 +265,6 @@ export function quickdrawHousing(end: 'bottom' | 'top'): THREE.BufferGeometry {
     k.bar('#565c62', [1.1, top + 1.98, 5.2], [1.1, top + 2.1, 5.2], 0.24, 0.05, 10, metal)
   }
   return k.build((p, n) => (p.y < BASE + 0.05 && p.y > 3.4 ? 0.62 : 1) * (n.y < -0.6 ? 0.72 : 1))
-}
-
-/** An operator hut: boarded walls (returned apart, so they can be clad), framed windows, door, roof under snow. */
-function hut(k: ModelKit, walls: ModelKit, at: [number, number], size: [number, number, number], o: { roof: 'flat' | 'gable'; door: 1 | -1; wall: string; seams: boolean }) {
-  const [x, z] = at, [w, h, d] = size
-  walls.box(o.wall, [w, h + 0.4, d], [x, h / 2 - 0.2, z])
-  if (o.seams) {
-    // Vertical metal siding.
-    for (let i = 0; i <= 12; i++) for (const s of [-1, 1]) k.box('#cfd3d0', [0.03, h, 0.025], [x - w / 2 + (i * w) / 12, h / 2, z + s * (d / 2 + 0.008)])
-    for (let i = 0; i <= 10; i++) for (const s of [-1, 1]) k.box('#cfd3d0', [0.025, h, 0.03], [x + s * (w / 2 + 0.008), h / 2, z - d / 2 + (i * d) / 10])
-  }
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box('#f3f4f2', [0.12, h + 0.4, 0.12], [x + sx * (w / 2), h / 2 - 0.2, z + sz * (d / 2)], 0.015)
-  const window = (cx: number, cz: number, across: number, tall: number, side: boolean, panes: number) => {
-    const y = h * 0.62
-    const s = side ? Math.sign(cx - x) : Math.sign(cz - z)
-    const piece = (colour: string, along: number, high: number, deep: number, da: number, dy: number, proud: number, gloss = 0) =>
-      k.box(colour, side ? [deep, high, along] : [along, high, deep], side ? [cx + s * proud, y + dy, cz + da] : [cx + da, y + dy, cz + s * proud], 0, { gloss })
-    piece('#141c24', across, tall, 0.04, 0, 0, 0.02, 0.6)
-    for (const e of [-1, 1]) {
-      piece('#f3f4f2', 0.08, tall + 0.16, 0.08, (e * (across + 0.08)) / 2, 0, 0.03)
-      piece('#f3f4f2', across + 0.16, 0.08, e < 0 ? 0.15 : 0.08, 0, (e * (tall + 0.08)) / 2, 0.03)
-    }
-    for (let i = 1; i < panes; i++) piece('#f3f4f2', 0.045, tall, 0.06, -across / 2 + (across * i) / panes, 0, 0.03)
-    piece(SNOW, across + 0.1, 0.05, 0.12, 0, -tall / 2 - 0.02, 0.05)
-  }
-  for (const s of [-1, 1]) window(x + (s * w) / 2, z, d * 0.62, h * 0.33, true, 2)
-  window(x, z - (o.door * d) / 2, w * 0.66, h * 0.33, false, 3)
-  // Door with a window in it, a step, a lamp over it.
-  const face = z + (o.door * d) / 2
-  const dx = x + o.door * w * 0.2
-  k.box('#f3f4f2', [1.06, 2.12, 0.06], [dx, 1.04, face + o.door * 0.02])
-  k.box('#7a2b22', [0.88, 2.0, 0.06], [dx, 1.0, face + o.door * 0.045], 0.012)
-  k.box('#141c24', [0.5, 0.62, 0.02], [dx, 1.5, face + o.door * 0.082], 0, { gloss: 0.6 })
-  k.box('#c9ced3', [0.04, 0.05, 0.08], [dx - 0.34, 1.0, face + o.door * 0.1], 0, metal)
-  k.box('#6b5a48', [1.2, 0.16, 0.7], [dx, 0.02, face + o.door * 0.4], 0.02)
-  k.box('#ffd58a', [0.16, 0.16, 0.12], [dx, 2.28, face + o.door * 0.08], 0.03)
-  window(x - o.door * w * 0.25, face, w * 0.34, h * 0.33, false, 1)
-  if (o.roof === 'flat') {
-    k.box('#7f878f', [w + 0.5, 0.2, d + 0.5], [x, h + 0.1, z], 0.03, metal)
-    const cap = (out: number, y: number) => roundRect(w / 2 + out, z - d / 2 - out, z + d / 2 + out, y, 0.4, 4, x)
-    k.loft(SNOW, [cap(0.2, h + 0.18), cap(0.25, h + 0.3), cap(0.14, h + 0.46), cap(-0.5, h + 0.54)], { caps: 'end', crease: 1.4 })
-  } else {
-    const rise = w * 0.34, over = 0.36, long = d / 2 + 0.36
-    walls.face(o.wall, [[x - w / 2, h, z + d / 2], [x + w / 2, h, z + d / 2], [x, h + rise, z + d / 2]])
-    walls.face(o.wall, [[x + w / 2, h, z - d / 2], [x - w / 2, h, z - d / 2], [x, h + rise, z - d / 2]])
-    const drop = (rise * over) / (w / 2)
-    for (const s of [-1, 1]) {
-      const slab = (lift: number, thick: number, colour: string, out: number, sag: number, soft: boolean) => {
-        const rings: P3[][] = []
-        for (let i = 0; i <= 6; i++) {
-          const t = i / 6
-          const px = THREE.MathUtils.lerp(0, w / 2 + over + out, t), py = h + rise - (px * rise) / (w / 2)
-          const th = thick * (soft ? 0.75 + 0.45 * Math.sin(t * Math.PI * 0.8) : 1) * (soft && i === 6 ? 0.45 : 1)
-          const zz = long + out + (soft ? 0.03 * Math.sin(i * 2.4) : 0)
-          rings.push([[x + s * px, py + lift, z + zz], [x + s * px, py + lift, z - zz], [x + s * px, py + lift + th, z - zz + sag], [x + s * px, py + lift + th, z + zz - sag]])
-        }
-        k.loft(colour, rings, { caps: true, crease: soft ? 1.1 : 0.3, flip: s > 0 })
-      }
-      slab(0.02, 0.12, '#3b4046', 0, 0, false)
-      slab(0.13, 0.26, SNOW, 0.05, 0.08, true)
-      // Rafter ends under the eave.
-      for (let i = 0; i < 6; i++) k.box('#6f5a45', [0.4, 0.1, 0.07], [x + s * (w / 2 + 0.14), h - drop * 0.4 - 0.02, z - d / 2 + 0.1 + (i * (d - 0.2)) / 5], 0, { turn: [0, 0, -s * Math.atan2(rise, w / 2)] })
-    }
-    k.bar('#4a4f55', [x + w * 0.26, h + rise * 0.4, z - d * 0.22], [x + w * 0.26, h + rise + 0.75, z - d * 0.22], 0.08, 0.08, 9, metal)
-    k.bar('#3b4046', [x + w * 0.26, h + rise + 0.8, z - d * 0.22], [x + w * 0.26, h + rise + 0.9, z - d * 0.22], 0.16, 0.03, 9, metal)
-  }
-}
-
-/** Red poles with two ropes hanging between them. */
-function fence(k: ModelKit, points: [number, number][], height = 1.05) {
-  for (const [x, z] of points) {
-    k.bar('#c8322b', [x, -0.6, z], [x, height + 0.16, z], 0.03, 0.026, 7)
-    k.bar('#f5f5f1', [x, height + 0.02, z], [x, height + 0.1, z], 0.033, 0.033, 7)
-  }
-  for (let i = 1; i < points.length; i++) {
-    const [x0, z0] = points[i - 1], [x1, z1] = points[i]
-    for (const y of [height * 0.5, height - 0.05]) k.pipe('#f0661c', [[x0, y, z0], [(x0 + x1) / 2, y - 0.09, (z0 + z1) / 2], [x1, y, z1]], 0.013, 4, 6)
-  }
 }
 
 /** Everything round the terminal that stays put when the housing hides: ladder, huts, signs, ropes. */
