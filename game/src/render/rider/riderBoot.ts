@@ -54,28 +54,64 @@ function details(material: THREE.Material, parts: THREE.BufferGeometry[]) {
   return new THREE.Mesh(geometry, material)
 }
 
+/** A buckle strap lying round the front of the shell. */
+function buckleStrap(y: number, toe: number, halfWidth: number, halfHeight: number, rise: number) {
+  const positions: number[] = [], indices: number[] = []
+  const steps = 10
+  for (let i = 0; i <= steps; i++) {
+    const angle = (i / steps - 0.5) * 2.7
+    const wrap = 1 - Math.cos(angle)
+    const x = Math.sin(angle) * halfWidth, z = toe - wrap * halfWidth * 1.15, h = y - wrap * rise
+    const slope = halfHeight * 0.55
+    positions.push(x, h - halfHeight, z + slope, x, h + halfHeight, z - slope)
+    if (i) indices.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/**
+ * Four-buckle alpine boot: lugged sole, lower shell, a cuff hinged over it at the
+ * ankle, a dark tongue up the front, and buckles that close on the outside.
+ */
 export function makeSkiBoot(mat: BootMaterials, side: number): THREE.Group {
   const boot = new THREE.Group()
   boot.name = 'ski-boot'
   const sole = new THREE.Mesh(bootShell([
-    [0.052, 0.045, -0.131, 0.166], [0.06, 0.057, -0.138, 0.177], [0.078, 0.055, -0.134, 0.174],
+    [0.052, 0.045, -0.131, 0.166], [0.057, 0.055, -0.138, 0.178], [0.072, 0.056, -0.139, 0.179], [0.078, 0.053, -0.134, 0.174],
   ]), mat.trim)
   const shell = new THREE.Mesh(bootShell([
-    [0.07, 0.051, -0.127, 0.17], [0.092, 0.057, -0.133, 0.174],
-    [0.125, 0.056, -0.131, 0.159], [0.156, 0.048, -0.118, 0.119],
-    [0.19, 0.046, -0.104, 0.081], [0.222, 0.052, -0.103, 0.061],
-    [0.275, 0.058, -0.094, 0.08], [0.32, 0.051, -0.065, 0.083],
+    [0.072, 0.05, -0.126, 0.166], [0.08, 0.055, -0.131, 0.172], [0.1, 0.0565, -0.132, 0.171],
+    [0.122, 0.0555, -0.13, 0.158], [0.142, 0.052, -0.124, 0.137], [0.164, 0.0475, -0.115, 0.108],
+    [0.19, 0.0465, -0.106, 0.082], [0.222, 0.05, -0.1, 0.067], [0.26, 0.052, -0.09, 0.07],
   ]), mat.boot)
+  // The cuff stands proud of the shell and steps out over it at the bottom edge.
   const cuff = new THREE.Mesh(bootShell([
-    [0.272, 0.057, -0.097, 0.081], [0.302, 0.058, -0.081, 0.089], [0.325, 0.053, -0.066, 0.08],
-  ]), mat.bootAccent)
-  const buckles = details(mat.buckle, [
-    detail(0.071, 0.008, 0.022, 0.004, 0, 0.139, 0.135, 0.4),
-    detail(0.073, 0.008, 0.022, 0.004, 0, 0.175, 0.093, 0.62),
-    detail(0.015, 0.018, 0.036, 0.006, side * 0.042, 0.132, 0.133, 0.4),
-    detail(0.015, 0.018, 0.037, 0.006, side * 0.043, 0.162, 0.089, 0.62),
+    [0.188, 0.0475, -0.107, 0.074], [0.191, 0.0535, -0.113, 0.083], [0.2, 0.0545, -0.114, 0.084],
+    [0.235, 0.0575, -0.109, 0.08], [0.275, 0.0605, -0.1, 0.087], [0.305, 0.0605, -0.085, 0.093], [0.318, 0.0555, -0.076, 0.089],
+  ]), mat.boot)
+  const dark = details(mat.bootAccent, [
+    // Tongue, showing between the shell halves and above the cuff.
+    detail(0.044, 0.01, 0.07, 0.004, 0, 0.154, 0.117, 0.66),
+    detail(0.058, 0.15, 0.02, 0.008, 0, 0.262, 0.082, 0.12),
+    // Spoiler up the back, hinge caps at the ankle.
+    detail(0.05, 0.085, 0.014, 0.006, 0, 0.268, -0.0985, 0.3),
+    ...[-1, 1].map((s) => new THREE.CylinderGeometry(0.013, 0.013, 0.012, 12).rotateZ(Math.PI / 2).translate(s * 0.053, 0.196, -0.03)),
+  ].map((part) => (part.index ? part.toNonIndexed() : part)))
+  const straps = details(mat.buckle, [
+    buckleStrap(0.131, 0.158, 0.0585, 0.0055, 0.004),
+    buckleStrap(0.163, 0.119, 0.0515, 0.0055, 0.006),
+    buckleStrap(0.226, 0.09, 0.0595, 0.006, 0.002),
+    buckleStrap(0.268, 0.096, 0.063, 0.006, 0.002),
   ])
-  boot.add(sole, shell, cuff, buckles)
+  // Levers on the outside of each strap.
+  const levers = details(mat.buckle, [
+    [0.05, 0.129, 0.122, -0.1], [0.046, 0.158, 0.09, -0.15], [0.0565, 0.225, 0.045, 0], [0.0595, 0.267, 0.05, 0],
+  ].map(([x, y, z, pitch]) => detail(0.012, 0.017, 0.04, 0.005, side * x, y, z, pitch)))
+  boot.add(sole, shell, cuff, dark, straps, levers)
   return boot
 }
 
