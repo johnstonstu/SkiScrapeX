@@ -168,7 +168,8 @@ export function createForestView(forest: Forest, detail: ForestDetail, zone: Car
   const leanFrom = () => (detail.leanStandIns ? 0 : (detail.leanFrom ?? Infinity))
   // Past `mid`, a single cone (4 triangles instead of 12) is plenty.
   const lowest = distantTree(1)
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true })
+  // Boughs are single sheets of needles, seen from above and from underneath.
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
   // Trees dissolve (screen-door dither) only where they would hide the skier:
   // within a few metres of the camera-to-skier sight line, between the two.
   // Trees beside the camera stay solid, so orbit and aerial views keep their
