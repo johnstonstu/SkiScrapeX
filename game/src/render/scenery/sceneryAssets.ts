@@ -9,6 +9,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { finishInn } from '../models/innDetail'
 
 export type AssetSet = Map<string, THREE.Object3D>
 
@@ -65,6 +66,8 @@ async function loadSet(file: string): Promise<AssetSet | null> {
       material.metalness = 0
       material.roughness = 0.45
     })
+    const inn = set.get('apex_inn')
+    if (inn) finishInn(inn)
     return set
   } catch (error) {
     console.error(`Scenery model ${url} failed to load; keeping the code-built versions.`, error)
