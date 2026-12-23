@@ -168,7 +168,7 @@ The same laps, checked for ground shape and tree lines rather than speed (`game/
 
 ## Overnight mountain pass (2026-12-23)
 
-A bot rode every named run (`npm run tune -- tuning/mountainSurvey.test.ts`, add `SURVEY_BOARD=1` for a snowboard) from its top at 8 m/s with no poling. 82 of 95 runs rode clean on skis and 83 on a snowboard. What it flagged and what changed:
+A bot rode every named run (`npx vitest run --config tuning/vitest.config.ts tuning/mountainSurvey.test.ts --reporter verbose` in `game/`, with `SURVEY_BOARD=1` for a snowboard) from its top at 8 m/s with no poling. 82 of 95 runs rode clean on skis and 83 on a snowboard. What it flagged and what changed:
 
 | Run | Found | Change |
 |---|---|---|
