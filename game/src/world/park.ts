@@ -515,7 +515,8 @@ export function claimJumperFromRidge(site: ParkSite, ridge: Point2[], heightAt: 
   const end = axis[axis.length - 1]
   if (!fallsAllTheWay(top, end, heightAt)) return site
   // The wide big line reaches about 27 m out each side.
-  return { ...site, featureLine: [top, end], clearance: 30 }
+  // The right lane's jumps stand 35 m out: at 30 a shack slid aside landed on the second Pro gap's run-out (2026-12-23).
+  return { ...site, featureLine: [top, end], clearance: 53 }
 }
 
 /**
@@ -814,6 +815,18 @@ function inParkZone(points: { x: number; z: number }[], axis: Point2[], clearanc
     if (u > -PARK_ZONE_ABOVE && u < length + PARK_ZONE_BELOW && Math.abs(v) < clearance) inside = true
   }
   return inside ? { min, max } : null
+}
+
+/** Trees keep out of a feature's lane from this far above it to this far past it, and this far outside its edges, metres. */
+export const LANE_TREES = { above: 30, below: 30, beside: 2 } as const
+
+/** True where a tree may stand: not in the run-in, on the takeoff or on the landing of any placed park feature. */
+export function clearOfFeatures(features: readonly Pick<PlacedFeature, 'x' | 'z' | 'dirX' | 'dirZ' | 'footprint' | 'halfWidth'>[], x: number, z: number): boolean {
+  return !features.some((f) => {
+    const u = (x - f.x) * f.dirX + (z - f.z) * f.dirZ
+    const v = (z - f.z) * f.dirX - (x - f.x) * f.dirZ
+    return u > -LANE_TREES.above && u < f.footprint + LANE_TREES.below && Math.abs(v) < f.halfWidth + LANE_TREES.beside
+  })
 }
 
 /**

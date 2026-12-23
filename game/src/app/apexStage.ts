@@ -27,7 +27,7 @@ import { buildVillage, hutRing, hutSled } from '../world/village'
 import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
 import { chooseExit, runsLeaving } from './liftExit'
-import { apexParkSites, buildingsClearOfParks, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
+import { apexParkSites, buildingsClearOfParks, clearOfFeatures, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
 import { nearestOnPolyline, pointAlong, pointInRing, type Lift, type Run } from '../world/resort'
 import { toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
@@ -131,7 +131,9 @@ export function buildApexStage(
     originElevation: world.manifest.originElevation,
   })
   // Clean run-ins and landings around the rock drops, and no trunks through a cornice or pillow.
-  for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => clearOfTrees(t.x, t.z))
+  // And none in a park feature's lane: one stood on the takeoff of Claim Jumper's second Pro gap (2026-12-23).
+  const lanesNow = parkSites.flatMap((site) => placeFeatures(site, site.layout, grid.heightAt))
+  for (const chunk of forest.chunks) chunk.trees = chunk.trees.filter((t) => clearOfTrees(t.x, t.z) && clearOfFeatures(lanesNow, t.x, t.z))
   forest.count = forest.chunks.reduce((n, c) => n + c.trees.length, 0)
   const trunks = indexTrunks(forest)
   options.phase?.('apex: forest')

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { apexParkSites, PARK_BUILDING_CLEARANCE, buildingsClearOfParks } from '../src/world/park'
+import { apexParkSites, clearOfFeatures, PARK_BUILDING_CLEARANCE, buildingsClearOfParks, placeFeatures } from '../src/world/park'
 import type { Point2 } from '../src/world/resort'
 import { loadApexWorld } from './apexWorld'
 
@@ -56,8 +56,8 @@ describe.skipIf(!hasData)('Apex parks', () => {
     for (const building of moved) {
       const before = resort.buildings.find((b) => b.id === building.id)!
       const shift = Math.hypot(building.points[0].x - before.points[0].x, building.points[0].z - before.points[0].z)
-      // (The cabin in Claim Jumper's lanes slides about 32 m: the park is wider since 2026-12-02.)
-      expect(shift).toBeLessThan(40)
+      // (Claim Jumper is 53 m wide each side since 2026-12-23, so its right lane is clear too.)
+      expect(shift).toBeLessThan(60)
     }
     for (const site of sites) {
       const axis = site.featureLine ?? site.line
@@ -69,5 +69,23 @@ describe.skipIf(!hasData)('Apex parks', () => {
         }
       }
     }
+  })
+
+  it('no building stands on a Claim Jumper run-in, jump or landing, in any lane', () => {
+    const { grid, resort } = loadApexWorld()
+    const sites = apexParkSites(resort.parks, resort.runs, grid.heightAt, resort.lifts)
+    const claim = sites.find((site) => site.name === 'Claim Jumper')!
+    const features = placeFeatures(claim, claim.layout, grid.heightAt)
+    expect(features.length).toBeGreaterThan(8)
+    for (const building of buildingsClearOfParks(resort.buildings, sites))
+      for (const p of building.points) expect(clearOfFeatures(features, p.x, p.z), building.id).toBe(true)
+  })
+})
+
+describe('trees keep out of the park lanes', () => {
+  it('none in the run-in, on the jump or on the landing; beside it they stay', () => {
+    const jump = { x: 0, z: 0, dirX: 0, dirZ: 1, footprint: 70, halfWidth: 10 }
+    for (const [x, z] of [[0, -20], [8, 5], [-11, 60], [0, 95]]) expect(clearOfFeatures([jump], x, z)).toBe(false)
+    for (const [x, z] of [[13, 10], [-13, 60], [0, -35], [0, 105]]) expect(clearOfFeatures([jump], x, z)).toBe(true)
   })
 })
