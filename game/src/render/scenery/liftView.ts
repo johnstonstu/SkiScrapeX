@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Lift } from '../../world/resort'
 import { quickdrawSign } from './liftSign'
+import { distantRider, riderMaterial, seatedArms, seatedRider, SHOULDER_HEIGHT } from '../models/chairRider'
 import { modelMaterial } from '../models/modelKit'
 import { distantChair, distantTower, quickdrawChair, quickdrawGrounds, quickdrawHousing, quickdrawTower } from '../models/quickdraw'
 import { mergedAsset, partsNamed, placeAsset, type AssetSet } from './sceneryAssets'
@@ -29,6 +30,8 @@ const TRIPLE_SEATS = [-0.55, 0, 0.55]
 const RIDER_MARGIN = 7
 /** Beyond this from the camera a seated rider is a speck: not drawn. */
 const RIDER_DRAW_DISTANCE = 700
+/** Within this of the camera a rider is the detailed model; people cheering always are, so their arms can move. */
+const RIDER_NEAR = 55
 /** Quickdraw chairs and towers within these of the camera (metres) are the detailed models. */
 const CHAIR_NEAR = 60
 const TOWER_NEAR = 95
@@ -403,14 +406,12 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     ropes.push({ liftId: lift.id, circuit, uphill, chairs, nearChairs, count, distance: 0, seats: triple ? TRIPLE_SEATS : QUAD_SEATS, laps: 0 })
   }
 
-  // People on some of the chairs going up: one instanced body and one pair of arms each, in two draw calls.
-  const riderCapacity = ropes.reduce((sum, rope) => sum + (rope.seats ? rope.chairs.count * 2 : 0), 0)
-  const riderMaterial = new THREE.MeshLambertMaterial({ vertexColors: true })
-  const riderBodies = riderCapacity ? new THREE.InstancedMesh(seatedBody(), riderMaterial, riderCapacity) : null
-  const riderArms = riderCapacity ? new THREE.InstancedMesh(seatedArms(), riderMaterial, riderCapacity) : null
-  disposables.push(riderMaterial)
-  for (const mesh of [riderBodies, riderArms]) {
-    if (!mesh) continue
+  // People on some of the chairs going up. Close ones are a detailed body and a pair of arms
+  // that can wave; the rest are one light figure each. Three draw calls in all.
+  const riderCapacity = ropes.reduce((sum, rope) => sum + (rope.seats ? rope.count * 2 : 0), 0)
+  const riderPaint = riderMaterial()
+  const crowd = (geometry: THREE.BufferGeometry) => {
+    const mesh = new THREE.InstancedMesh(geometry, riderPaint, riderCapacity)
     mesh.name = 'chair-riders'
     mesh.frustumCulled = false
     // Allocate the colours before the first draw, then start with nobody.
@@ -418,7 +419,12 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
     mesh.count = 0
     disposables.push(mesh.geometry)
     group.add(mesh)
+    return mesh
   }
+  const riderBodies = riderCapacity ? crowd(seatedRider()) : null
+  const riderArms = riderCapacity ? crowd(seatedArms()) : null
+  const riderFigures = riderCapacity ? crowd(distantRider()) : null
+  disposables.push(riderPaint)
   const jackets = RIDER_JACKETS.map((hex) => new THREE.Color(hex))
   /** Chair id to when its riders started cheering and for how long (seconds on `clock`). */
   const cheering = new Map<number, { from: number; until: number }>()
@@ -472,6 +478,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       ownLift = riding?.liftId ?? null
       ownS = riding?.s ?? 0
       let riders = 0
+      let figures = 0
       for (const [key, cheer] of cheering) if (clock > cheer.until) cheering.delete(key)
       for (const [index, rope] of ropes.entries()) {
         const spacing = rope.circuit.total / rope.count
@@ -506,13 +513,15 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
           if (rope.nearChairs && nearCount < rope.nearChairs.instanceMatrix.count && point.distanceToSquared(viewer) < CHAIR_NEAR ** 2) {
             rope.nearChairs.setMatrixAt(nearCount++, transform.matrix)
           } else rope.chairs.setMatrixAt(farCount++, transform.matrix)
-          if (!riderBodies || !riderArms || !rope.seats) continue
+          if (!riderBodies || !riderArms || !riderFigures || !rope.seats) continue
           const taken = seatsTaken(index, i, s, spacing, rope.liftId === ownLift ? ownS : null)
-          if (!taken || point.distanceToSquared(viewer) > RIDER_DRAW_DISTANCE ** 2) continue
+          const away = point.distanceToSquared(viewer)
+          if (!taken || away > RIDER_DRAW_DISTANCE ** 2) continue
           const lap = lapOf(rope, i, spacing)
           const cheer = cheering.get(chairId(index, i, lap))
           chairMatrix.copy(transform.matrix)
-          for (let k = 0; k < rope.seats.length && riders < riderCapacity; k++) {
+          const close = Boolean(cheer) || away < RIDER_NEAR ** 2
+          for (let k = 0; k < rope.seats.length && riders + figures < riderCapacity; k++) {
             if (!(taken & (1 << k))) continue
             const who = chance(i * 7 + k, index, lap)
             // Friends on one chair wear different jackets.
@@ -523,13 +532,18 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
             seat.scale.setScalar(0.94 + who * 0.12)
             seat.updateMatrix()
             seat.matrix.premultiply(chairMatrix)
+            if (!close) {
+              riderFigures.setMatrixAt(figures, seat.matrix)
+              riderFigures.setColorAt(figures++, jacket)
+              continue
+            }
             riderBodies.setMatrixAt(riders, seat.matrix)
             riderBodies.setColorAt(riders, jacket)
-            // Arms rest toward the bar, or go up and wave while cheering (each rider a beat apart).
+            // Hands rest on the knees, or go up and wave while cheering (each rider a beat apart).
             const since = cheer ? clock - cheer.from - who * 0.25 : -1
             const up = cheer && since > 0 ? Math.min(1, since / 0.18, Math.max(0, cheer.until - clock) / 0.3) : 0
             seat.position.set(rope.seats[k], -SEAT_DROP + 0.04 + SHOULDER_HEIGHT * seat.scale.y, -0.1)
-            seat.rotation.set(-0.95 - up * (1.75 + Math.sin(since * 13 + who * 6) * 0.22), (who - 0.5) * 0.3, 0)
+            seat.rotation.set(-0.76 - up * (1.94 + Math.sin(since * 13 + who * 6) * 0.22), (who - 0.5) * 0.3, 0)
             seat.updateMatrix()
             seat.matrix.premultiply(chairMatrix)
             riderArms.setMatrixAt(riders, seat.matrix)
@@ -545,9 +559,9 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
         }
         if (rope.bars) rope.bars.instanceMatrix.needsUpdate = true
       }
-      for (const mesh of [riderBodies, riderArms]) {
+      for (const mesh of [riderBodies, riderArms, riderFigures]) {
         if (!mesh) continue
-        mesh.count = riders
+        mesh.count = mesh === riderFigures ? figures : riders
         mesh.instanceMatrix.needsUpdate = true
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       }
@@ -598,6 +612,7 @@ export function createLiftView(lifts: Lift[], heightAt: (x: number, z: number) =
       }
       riderBodies?.dispose()
       riderArms?.dispose()
+      riderFigures?.dispose()
     },
   }
 }
@@ -700,56 +715,6 @@ function chair(): THREE.BufferGeometry {
   frame.dispose()
   pads.dispose()
   return geometry
-}
-
-/** Height of a seated rider's shoulders above the bench. */
-const SHOULDER_HEIGHT = 0.52
-
-/** Paint a geometry one colour; instances then tint it with their jacket colour. */
-function tinted(geometry: THREE.BufferGeometry, shade: number): THREE.BufferGeometry {
-  const flat = geometry.index ? geometry.toNonIndexed() : geometry
-  if (flat !== geometry) geometry.dispose()
-  flat.deleteAttribute('uv')
-  const colors = new Float32Array(flat.attributes.position.count * 3).fill(shade)
-  flat.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  return flat
-}
-
-/**
- * Someone sitting on a chair, seen from the snow 10 m or more below: jacket,
- * helmet, legs out over the footrest and skis. Origin on the bench under
- * them, facing +Z. The jacket takes the instance colour; trousers, helmet and
- * skis are dark shades of it.
- */
-function seatedBody(): THREE.BufferGeometry {
-  const head = new THREE.IcosahedronGeometry(0.125, 1)
-  head.translate(0, 0.76, -0.02)
-  const parts = [
-    tinted(box(0.4, 0.5, 0.24, 0, 0.33, -0.06, -0.06), 1),
-    tinted(head, 0.22),
-    // Goggles.
-    tinted(box(0.19, 0.07, 0.04, 0, 0.78, 0.1), 0.9),
-  ]
-  for (const x of [-0.11, 0.11]) {
-    parts.push(tinted(box(0.15, 0.15, 0.46, x, 0.08, 0.2), 0.28))
-    parts.push(tinted(box(0.13, 0.44, 0.14, x, -0.17, 0.44, 0.12), 0.28))
-    parts.push(tinted(box(0.09, 0.025, 1.55, x, -0.42, 0.62, -0.1), 0.5))
-  }
-  const merged = mergeGeometries(parts)!
-  for (const part of parts) part.dispose()
-  return merged
-}
-
-/** Both arms, hanging from the shoulders at the origin: turned about X to reach the bar or wave overhead. */
-function seatedArms(): THREE.BufferGeometry {
-  const parts = [-0.25, 0.25].flatMap((x) => [
-    tinted(box(0.11, 0.5, 0.11, x, -0.25, 0), 1),
-    // Mittens.
-    tinted(box(0.12, 0.13, 0.12, x, -0.55, 0), 0.2),
-  ])
-  const merged = mergeGeometries(parts)!
-  for (const part of parts) part.dispose()
-  return merged
 }
 
 /**
