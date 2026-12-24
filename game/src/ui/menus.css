@@ -86,6 +86,9 @@
 .title-buttons button.primary { background: none; color: var(--text); }
 .title-buttons button.primary .mi-label { font-weight: 500; }
 .title-buttons button.primary::before { transform: scaleY(1); }
+/* One marker at a time: the default's bar steps aside while another item is pointed at or focused. */
+.title-buttons:has(button:not(.primary):is(:hover, :focus-visible):not(:disabled)) button.primary:not(:focus-visible)::before,
+.pad-navigation .title-buttons:has(button:not(.primary):focus) button.primary::before { transform: scaleY(0); }
 .title-buttons button.link .mi-label { font-size: 1rem; }
 .title-buttons button:disabled { opacity: 0.35; }
 
@@ -142,6 +145,8 @@
 .pause-actions > button kbd { opacity: 0.7; }
 #pause-menu #btn-resume { color: var(--text); font-weight: 500; font-size: 1.45rem; }
 #pause-menu #btn-resume::before { transform: scaleY(1); }
+.pause-actions:has(> button:not(#btn-resume):is(:hover, :focus-visible)) > #btn-resume:not(:focus-visible)::before,
+.pad-navigation .pause-actions:has(> button:not(#btn-resume):focus) > #btn-resume::before { transform: scaleY(0); }
 #pause-menu #btn-resume kbd { opacity: 1; border-color: var(--accent); color: var(--accent); }
 .pause-toggles { display: grid; gap: 0.25rem; margin: 0.8rem 0; padding: 0.8rem 0; border-block: 1px solid var(--line); }
 .pause-toggles button {

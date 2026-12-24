@@ -146,7 +146,7 @@
   cursor: pointer;
   transition: background var(--fast) var(--ease);
 }
-#btn-menu:hover { background: rgba(8, 18, 28, 0.65); }
+#btn-menu:hover { background: var(--hud-pill); }
 .pause-glyph { display: inline-flex; gap: 3px; }
 .pause-glyph::before, .pause-glyph::after { content: ""; width: 3px; height: 11px; border-radius: 1px; background: currentColor; }
 .touch #btn-menu kbd { display: none; }
@@ -170,7 +170,7 @@
   overflow: hidden;
   border-radius: var(--radius);
   border: 1px solid var(--line-strong);
-  background: rgba(8, 18, 28, 0.62);
+  background: var(--hud-pill);
   box-shadow: 0 10px 30px rgba(2, 8, 14, 0.35);
 }
 #minimap { display: block; cursor: crosshair; }
@@ -293,7 +293,7 @@ body:has(#ride:not([hidden])) #credits { display: none; }
 #ride {
   position: fixed; z-index: 4; left: 50%; bottom: calc(var(--safe-b) + 1.2rem); transform: translateX(-50%);
   display: flex; align-items: center; gap: 1rem; padding: 0.4rem 0.4rem 0.4rem 1.1rem;
-  background: rgba(8, 18, 28, 0.62); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap;
+  background: var(--hud-pill); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap;
   font-size: 0.86rem; font-weight: 500; animation: rise-in var(--slow) var(--ease);
 }
 #ride button {
@@ -310,7 +310,7 @@ body:has(#ride:not([hidden])) #credits { display: none; }
 #run-card {
   position: fixed; z-index: 3; left: 50%; bottom: calc(var(--safe-b) + 4.6rem); transform: translateX(-50%);
   min-width: 17rem; padding: 0.75rem 1.2rem 0.8rem; text-align: center; white-space: nowrap;
-  background: rgba(8, 18, 28, 0.62); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--hud-pill); border: 1px solid var(--line); border-radius: var(--radius);
   animation: rise-in var(--slow) var(--ease);
 }
 #run-card strong { font-weight: 650; }
@@ -336,7 +336,7 @@ body:has(#ride:not([hidden])) #credits { display: none; }
 #trick.out { opacity: 0; transition: opacity 0.4s var(--ease); }
 @keyframes trick-in { 0% { opacity: 0; transform: translate(-50%, 14px) scale(0.92); } 60% { transform: translate(-50%, -2px) scale(1.02); } 100% { opacity: 1; transform: translateX(-50%); } }
 #trick strong { font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 400; letter-spacing: -0.02em; line-height: 1.05; }
-#trick .trick-detail { white-space: nowrap; padding: 0.15rem 0.6rem; border-radius: 999px; background: rgba(8, 18, 28, 0.6); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text); text-shadow: none; }
+#trick .trick-detail { white-space: nowrap; padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--hud-pill); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text); text-shadow: none; }
 #trick .trick-points { display: inline-flex; align-items: center; gap: 0.45rem; margin-top: 0.2rem; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 #trick .trick-combo { padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 0.8rem; font-weight: 750; text-shadow: none; }
 #trick.perfect .trick-detail { color: var(--good); }
@@ -349,7 +349,7 @@ body:has(#ride:not([hidden])) #credits { display: none; }
 #coach {
   position: fixed; z-index: 4; left: 50%; top: calc(var(--safe-t) + 4.8rem); transform: translateX(-50%);
   width: min(25rem, calc(100vw - 1.5rem)); padding: 0.85rem 1rem 0.9rem;
-  background: rgba(8, 18, 28, 0.72); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--hud-card); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: 0 10px 30px rgba(2, 8, 14, 0.3);
   pointer-events: none; animation: fade-in var(--slow) var(--ease);
   transition: border-color 0.2s, background 0.2s;
@@ -381,7 +381,7 @@ body:has(#ride:not([hidden])) #credits { display: none; }
   width: min(16.5rem, calc(100vw - var(--safe-l) - var(--safe-r)));
   pointer-events: none;
   padding: 0.48rem 0.65rem 0.55rem;
-  background: rgba(8, 18, 28, 0.84); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--hud-card); border: 1px solid var(--line); border-radius: var(--radius-sm);
   transition: border-color 150ms var(--ease);
 }
 #hint[data-tone="caution"] { --cue-tone: var(--warn); }
@@ -429,14 +429,14 @@ body.park-focus #hint.park-cue { border-color: var(--cue-tone); }
 @keyframes race-pop { from { transform: translate(-50%, -50%) scale(1.5); opacity: 0; } 25% { opacity: 1; } to { transform: translate(-50%, -50%) scale(1); } }
 #course-cue {
   position: fixed; z-index: 3; top: 21%; left: 50%; transform: translateX(-50%); padding: 0.45rem 1rem; border-radius: 999px;
-  background: rgba(8, 18, 28, 0.62); border: 1px solid var(--line); color: var(--text);
+  background: var(--hud-pill); border: 1px solid var(--line); color: var(--text);
   font: 650 0.95rem/1 var(--font); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; pointer-events: none;
 }
 #course-cue.urgent { color: var(--bad); border-color: var(--bad); }
 #beat-strip { position: fixed; z-index: 2; bottom: calc(var(--safe-b) + 4rem); left: 50%; transform: translateX(-50%); width: 15rem; height: 4.6rem; pointer-events: none; }
 #beat-strip .beat-cues { position: absolute; left: 0; top: 0.4rem; display: flex; gap: 0.6rem; align-items: center; }
 #beat-strip .cue { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: rgba(8, 18, 28, 0.5); border: 1px solid var(--line); color: var(--muted); font-size: 1.1rem; opacity: 0.6; }
-#beat-strip .cue.now { opacity: 1; background: rgba(8, 18, 28, 0.75); color: var(--accent); font-size: 1.35rem; }
+#beat-strip .cue.now { opacity: 1; background: var(--hud-card); color: var(--accent); font-size: 1.35rem; }
 #beat-strip .beat-ring { position: absolute; left: 1.3rem; top: 1.7rem; width: 2.6rem; height: 2.6rem; border: 2px solid rgba(255, 255, 255, 0.85); border-radius: 50%; transform: translate(-50%, -50%); }
 #beat-strip .beat-ring.hot { border-color: var(--good); box-shadow: 0 0 14px var(--good); }
 #beat-strip .beat-meta { position: absolute; left: 0; bottom: 0; font-size: 0.7rem; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
@@ -528,7 +528,7 @@ body.hud-enter :is(#hud, #buttons, #map-panel, #speedo, #touch) { animation: hud
 #marker-note {
   position: fixed; z-index: 4; left: 50%; top: calc(var(--safe-t) + 4.6rem); transform: translateX(-50%);
   display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 1rem 0.45rem 0.6rem;
-  background: rgba(8, 18, 28, 0.66); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap;
+  background: var(--hud-pill); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap;
   pointer-events: none;
 }
 #marker-note[hidden] { display: none; }
@@ -548,7 +548,7 @@ body.hud-enter :is(#hud, #buttons, #map-panel, #speedo, #touch) { animation: hud
   background: conic-gradient(#ffdc3a calc(var(--hold, 0) * 1turn), rgba(8, 18, 28, 0.45) 0);
   opacity: 0; transition: opacity 120ms, transform 120ms; pointer-events: none;
 }
-#marker-hold::before { content: ''; position: absolute; inset: 0.3rem; border-radius: 50%; background: rgba(8, 18, 28, 0.8); }
+#marker-hold::before { content: ''; position: absolute; inset: 0.3rem; border-radius: 50%; background: var(--hud-card); }
 #marker-hold .marker-glyph { position: relative; color: #ffdc3a; font-size: 1.15rem; }
 #marker-hold.on { opacity: 1; transform: translateX(-50%) scale(1); }
 #marker-wash { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(circle, rgba(255, 244, 200, 0.0), rgba(255, 236, 170, 0.55)); opacity: 0; }
@@ -568,7 +568,7 @@ body:has(#coach:not([hidden])) #marker-note, body:has(#coach:not([hidden])) #mar
 #lift-lane[hidden] { display: none; }
 #lift-lane .lane-glyph {
   display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%;
-  background: #1aa3ff; color: #fff; font-size: 1rem; font-weight: 800;
+  background: var(--lift-bright); color: #fff; font-size: 1rem; font-weight: 800;
 }
 #lift-lane .lane-text { display: grid; line-height: 1.15; }
 #lift-lane strong { font-size: 0.9rem; font-weight: 650; }

@@ -2,29 +2,15 @@ import type { ParkSite } from '../world/park'
 import type { Point2, Resort, Run } from '../world/resort'
 import { pointInRing, polylineLength } from '../world/resort'
 
-export const RUN_COLOURS: Record<string, string> = {
-  novice: '#3fbf5a',
-  easy: '#3fbf5a',
-  intermediate: '#2f7fe0',
-  advanced: '#1a1a1a',
-  expert: '#1a1a1a',
-  freeride: '#e0782f',
-}
-
 /**
- * Trail sign shape per difficulty, so the map does not lean on colour alone
- * (green and blue, or green and orange, are hard to tell apart for many
+ * Run colours and sign shapes per difficulty: the one set the boards on the
+ * hill use too (ui/signKit.ts). Shapes, so the map does not lean on colour
+ * alone (green and blue, or green and orange, are hard to tell apart for many
  * colour-blind players): circle, square, diamond, double diamond.
  */
-export type TrailShape = 'circle' | 'square' | 'diamond' | 'double'
-export const RUN_SHAPES: Record<string, TrailShape> = {
-  novice: 'circle',
-  easy: 'circle',
-  intermediate: 'square',
-  advanced: 'diamond',
-  expert: 'double',
-  freeride: 'double',
-}
+import { RUN_COLOURS, RUN_SHAPES, type RunShape } from './signKit'
+export { RUN_COLOURS, RUN_SHAPES }
+export type TrailShape = RunShape
 
 /** Freeride lines are dotted: the same orange as the parks otherwise, and a colour-blind green. */
 export function runDash(difficulty: string | null): number[] {

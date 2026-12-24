@@ -147,7 +147,7 @@
   position: absolute; left: 0; bottom: 0.4rem;
   display: block; width: max-content; max-width: min(15rem, calc(100vw - 1rem));
   padding: 0.4rem 0.7rem 0.45rem 1.55rem; border-radius: 14px 14px 14px 3px;
-  background: rgba(8, 18, 28, 0.72); border: 1px solid var(--line-strong);
+  background: var(--hud-card); border: 1px solid var(--line-strong);
   font-size: 0.86rem; font-weight: 700; line-height: 1.25;
 }
 .sing-bubble > span::after {

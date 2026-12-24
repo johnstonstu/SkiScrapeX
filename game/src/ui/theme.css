@@ -20,6 +20,9 @@
   --glass-hover: rgba(255, 255, 255, 0.08);
   --glass-press: rgba(255, 255, 255, 0.14);
   --scrim: rgba(5, 13, 21, 0.55);
+  /* In-game HUD grounds: one for cards (score, park cue, coach), one for pills and chips. */
+  --hud-card: rgba(8, 18, 28, 0.84);
+  --hud-pill: rgba(8, 18, 28, 0.64);
   --blur: blur(18px) saturate(1.25);
 
   --accent: #ff7a45;
@@ -29,6 +32,13 @@
   --warn: #ffd27a;
   --bad: #ff8b7b;
   --gold: #ffd36b;
+
+  /* Trail difficulty and lift blue: the same as the signs on the hill (ui/signKit.ts). */
+  --run-green: #2fa652;
+  --run-blue: #2a73d6;
+  --run-black: #14181c;
+  --lift: #1b2a6b;
+  --lift-bright: #1aa3ff;
 
   --radius: 14px;
   --radius-sm: 9px;
@@ -181,10 +191,10 @@ input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.15); }
 
 /* Trail difficulty symbols. */
 .symbol { display: inline-block; width: 0.8rem; height: 0.8rem; flex: none; background: #8aa0b2; }
-.novice .symbol, .easy .symbol, .symbol.easy, .symbol.novice { background: #2fb457; border-radius: 50%; }
-.intermediate .symbol, .symbol.intermediate { background: #2f86f0; border-radius: 2px; }
-.advanced .symbol, .symbol.advanced { background: #05080b; transform: rotate(45deg) scale(0.82); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
-.expert .symbol, .freeride .symbol, .symbol.expert, .symbol.freeride { background: #05080b; transform: rotate(45deg) scale(0.82); box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px #05080b, 0 0 0 4px rgba(255, 255, 255, 0.7); }
+.novice .symbol, .easy .symbol, .symbol.easy, .symbol.novice { background: var(--run-green); border-radius: 50%; }
+.intermediate .symbol, .symbol.intermediate { background: var(--run-blue); border-radius: 2px; }
+.advanced .symbol, .symbol.advanced { background: var(--run-black); transform: rotate(45deg) scale(0.82); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+.expert .symbol, .freeride .symbol, .symbol.expert, .symbol.freeride { background: var(--run-black); transform: rotate(45deg) scale(0.82); box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px var(--run-black), 0 0 0 4px rgba(255, 255, 255, 0.7); }
 .park-symbol { background: var(--accent) !important; border-radius: 3px; transform: none !important; box-shadow: none !important; }
 
 /* Medals. */

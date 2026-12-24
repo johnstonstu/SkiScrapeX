@@ -12,7 +12,7 @@ body #trick.score, body.park-line #trick {
   left: auto; right: var(--safe-r); top: calc(var(--safe-t) + 4.75rem); transform: none;
   grid-template-columns: minmax(0, 1fr) auto; justify-items: start; align-items: baseline;
   gap: 0.18rem 0.48rem; width: min(12rem, 31vw); max-width: none; padding: 0.45rem 0.55rem;
-  text-align: left; text-shadow: none; background: rgba(8, 18, 28, 0.85);
+  text-align: left; text-shadow: none; background: var(--hud-card);
   border: 1px solid var(--line); border-radius: var(--radius-sm);
 }
 body #trick.score.on, body.park-line #trick.on { animation: score-in 0.16s var(--ease); }
@@ -63,7 +63,7 @@ body #trick.score.line-only { animation: none; }
     bottom: max(6px, env(safe-area-inset-bottom));
     gap: 0.6rem;
     padding: 0.2rem 0.25rem 0.2rem 0.75rem;
-    background: rgba(8, 18, 28, 0.8);
+    background: var(--hud-card);
   }
   body:not(.touch) #ride button { padding: 0.4rem 0.75rem; }
   body:not(.touch):not(.hud-min):not(.park-line):not(.paused) #map-panel {

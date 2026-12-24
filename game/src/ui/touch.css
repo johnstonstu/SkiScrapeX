@@ -104,5 +104,5 @@ body.hud-min.touch:has(#touch.left-hand) #help { left: auto; right: var(--safe-r
   border: 1.5px solid rgba(255, 255, 255, 0.6); color: #fff; font-weight: 700; background: rgba(11, 111, 184, 0.78);
 }
 #touch.lane:not(.riding) .lift-lane { display: flex; }
-#touch .lift-lane.on { background: #1aa3ff; border-color: #fff; }
+#touch .lift-lane.on { background: var(--lift-bright); border-color: #fff; }
 #touch.left-hand .lift-lane { right: auto; left: calc(var(--edge-x) + var(--jump) * 0.1); }
