@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { timberFace } from './signFaces'
 
 export interface PatioSign { name: string; width: number; frame: THREE.Matrix4 }
 
@@ -138,16 +139,8 @@ export function patioMotion(parts: THREE.BufferGeometry[], material: THREE.MeshS
 /** A single atlas for the names on the timber pergolas, using local resort data. */
 export function patioSigns(signs: PatioSign[]) {
   if (!signs.length || typeof document === 'undefined') return null
-  const canvas = document.createElement('canvas')
-  canvas.width = 768
-  canvas.height = 96 * signs.length
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#fff1cb'
-  ctx.font = 'bold 58px Georgia, serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  const panels = signs.map(({ name, width, frame }, i) => {
-    ctx.fillText(name.toUpperCase(), 384, 96 * i + 50, 712)
+  const canvas = timberFace(signs.map((sign) => sign.name), 768, 96, false)
+  const panels = signs.map(({ width, frame }, i) => {
     const panel = new THREE.PlaneGeometry(width, 0.58).applyMatrix4(frame)
     const uv = panel.getAttribute('uv')
     for (let j = 0; j < uv.count; j++) uv.setY(j, 1 - (i + 1 - uv.getY(j)) / signs.length)

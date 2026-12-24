@@ -326,6 +326,24 @@ export const DEFAULT_LAYOUT: Record<string, string> = {
   'Boarder Cross': 'rollers',
 }
 
+/**
+ * The line under a park's name on its entry board: what is in it, in the
+ * order a rider meets it ("Rollers · Jumps · Rails · Boxes"). The board used
+ * to show the layout's name, which for a park's own lineup is the park's name
+ * again ("Aerial Site / Aerial Site").
+ */
+export function parkSignDetail(features: readonly Pick<PlacedFeature, 'spec'>[]): string {
+  const words: Record<FeatureKind, string> = {
+    kicker: 'Jumps', stepDown: 'Jumps', roller: 'Rollers', box: 'Boxes', rail: 'Rails', downRail: 'Rails', flatDownRail: 'Rails', halfpipe: 'Halfpipe',
+  }
+  const seen: string[] = []
+  for (const { spec } of features) {
+    const word = words[spec.kind]
+    if (word && !seen.includes(word)) seen.push(word)
+  }
+  return seen.join(' · ') || 'Terrain park'
+}
+
 /** Official names for OSM park ways that lack a name tag (or use a generic one). */
 export const PARK_WAY_NAMES: Record<string, string> = {
   'way/374339369': 'Okanagan Park',

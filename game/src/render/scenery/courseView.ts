@@ -16,6 +16,8 @@ import * as THREE from 'three'
 import { bendBoards, edgeFlags, openSpans, type FlagFits } from '../../world/courseMarks'
 import type { Gate } from '../../world/challenges'
 import { pointAlong, polylineLength, type Point2 } from '../../world/resort'
+import { finishFace } from './signFaces'
+import { signPaint } from './signPaint'
 
 type HeightAt = (x: number, z: number) => number
 
@@ -72,25 +74,7 @@ function chevronTexture(): THREE.CanvasTexture {
 }
 
 function bannerTexture(text: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 160
-  const g = canvas.getContext('2d')!
-  g.fillStyle = '#d8262c'
-  g.fillRect(0, 0, 1024, 160)
-  // A chequered strip along the bottom.
-  for (let i = 0; i < 64; i++) {
-    for (let row = 0; row < 2; row++) {
-      g.fillStyle = (i + row) % 2 ? '#1b1f24' : '#ffffff'
-      g.fillRect(i * 16, 128 + row * 16, 16, 16)
-    }
-  }
-  g.fillStyle = '#ffffff'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.font = '900 96px system-ui, sans-serif'
-  g.fillText(text, 512, 66)
-  const texture = new THREE.CanvasTexture(canvas)
+  const texture = new THREE.CanvasTexture(finishFace(text))
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = 4
   return texture
@@ -251,7 +235,7 @@ export function createCourseView(spec: CourseViewSpec, heightAt: HeightAt) {
     const base = Math.max(...ends.map((e) => heightAt(e.x, e.z)))
     const banner = new THREE.Mesh(
       keep(new THREE.PlaneGeometry(span, span * 0.16)),
-      keep(new THREE.MeshLambertMaterial({ map: keep(bannerTexture(spec.finish)), side: THREE.DoubleSide })),
+      keep(signPaint(keep(bannerTexture(spec.finish)), { doubleSide: true })),
     )
     banner.position.set(ex, base + 4.2, ez)
     // Face up the hill, toward the racer coming down.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SkiScrapex · Sign kit</title>
+    <link rel="stylesheet" href="/src/ui/theme.css" />
+    <style>
+      html { overflow: auto; height: auto; } body { overflow: visible; height: auto; } html, body { background: #0d1822; -webkit-user-select: text; user-select: text; }
+      main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; display: grid; gap: 1.6rem; }
+      h1 { font-weight: 300; font-size: 2.2rem; margin: 0; }
+      h2 { font-weight: 600; font-size: 1rem; margin: 0 0 0.25rem; }
+      p { margin: 0; color: var(--muted); max-width: 46rem; }
+      section { display: grid; gap: 0.6rem; }
+      .row { display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: flex-end; }
+      figure { margin: 0; display: grid; gap: 0.3rem; }
+      figure canvas { display: block; height: auto; border-radius: 3px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+      figcaption { color: var(--faint); font-size: 0.75rem; }
+      .swatches { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+      .swatch { display: grid; gap: 0.2rem; width: 6.5rem; font-size: 0.72rem; color: var(--muted); }
+      .swatch i { display: block; height: 2.2rem; border-radius: 6px; border: 1px solid var(--line); }
+    </style>
+  </head>
+  <body>
+    <main id="lab">
+      <header>
+        <h1>Sign kit</h1>
+        <p>Every painted sign on the mountain, from the one kit in <code>src/ui/signKit.ts</code>: one typeface (the menus' own), one keyline panel, one colour per job. Names as the trail map writes them, notices in capitals.</p>
+      </header>
+    </main>
+    <script type="module" src="/src/tools/signLab.ts"></script>
+  </body>
+</html>

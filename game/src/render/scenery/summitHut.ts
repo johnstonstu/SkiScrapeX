@@ -3,6 +3,8 @@ import { modelMaterial } from '../models/modelKit'
 import { snowmobileGeometry } from '../models/snowmobile'
 import { applyTextureBudget } from '../textureBudget'
 import { HUT_DECK, HUT_SLED, type Hut } from '../../world/village'
+import { patrolFace, timberFace } from './signFaces'
+import { signPaint } from './signPaint'
 
 /**
  * The Billy Goat Hut on the Quickdraw summit: a small log cabin built to its
@@ -66,10 +68,10 @@ export function billyGoatHut(hut: Pick<Hut, 'width' | 'depth'>, disposables: { d
     }
   }
   add(new THREE.BoxGeometry(1.0, 0.7, 0.08), glass, -w * 0.25, 1.55, -front - 0.16)
-  const patrol = add(new THREE.PlaneGeometry(1.5, 1.0), board(patrolCanvas(), keep), w * 0.24, 1.75, front + 0.2)
+  const patrol = add(new THREE.PlaneGeometry(1.5, 1.0), board(patrolFace(), keep), w * 0.24, 1.75, front + 0.2)
   patrol.name = 'patrol-sign'
   // Name under the gable, above the door line.
-  const name = add(new THREE.PlaneGeometry(2.6, 0.55), board(nameCanvas('BILLY GOAT HUT'), keep), 0, h + 0.5, front + 0.47)
+  const name = add(new THREE.PlaneGeometry(2.6, 0.55), board(timberFace(['Billy Goat Hut']), keep), 0, h + 0.5, front + 0.47)
   name.name = 'hut-name'
 
   // The deck: plank floor level with the door sill, a skin of snow, railing with a gap for the steps.
@@ -122,50 +124,6 @@ function board(canvas: HTMLCanvasElement, keep: <T extends { dispose(): void }>(
   const texture = keep(new THREE.CanvasTexture(canvas))
   texture.colorSpace = THREE.SRGBColorSpace
   applyTextureBudget(texture)
-  return keep(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.8 }))
+  return keep(signPaint(texture))
 }
 
-/** White board, red cross, "SKI PATROL" over it and "FIRST AID" under it. */
-function patrolCanvas(): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = 384
-  canvas.height = 256
-  const g = canvas.getContext('2d')!
-  g.fillStyle = '#f6f5f0'
-  g.fillRect(0, 0, 384, 256)
-  g.strokeStyle = '#b81d22'
-  g.lineWidth = 10
-  g.strokeRect(5, 5, 374, 246)
-  g.fillStyle = '#c81e1e'
-  g.fillRect(164, 78, 56, 100)
-  g.fillRect(142, 100, 100, 56)
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.font = '800 46px system-ui, sans-serif'
-  g.fillText('SKI PATROL', 192, 44)
-  g.font = '800 40px system-ui, sans-serif'
-  g.fillText('FIRST AID', 192, 214)
-  return canvas
-}
-
-/** Routed timber name board: pale letters on dark wood. */
-function nameCanvas(text: string): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 108
-  const g = canvas.getContext('2d')!
-  g.fillStyle = '#4a3322'
-  g.fillRect(0, 0, 512, 108)
-  g.strokeStyle = '#2c1d12'
-  g.lineWidth = 8
-  g.strokeRect(4, 4, 504, 100)
-  g.fillStyle = '#f1e4c8'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  // As large as the board allows, with a margin at each end.
-  g.font = '800 60px Georgia, serif'
-  const size = Math.min(60, Math.floor((60 * 452) / g.measureText(text).width))
-  g.font = `800 ${size}px Georgia, serif`
-  g.fillText(text, 256, 58)
-  return canvas
-}

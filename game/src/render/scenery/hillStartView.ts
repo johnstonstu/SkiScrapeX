@@ -6,32 +6,22 @@
  */
 import * as THREE from 'three'
 import { HILL_START, type HillStart } from '../../app/hillStarts'
+import { SIGN_COLOURS } from '../../ui/signKit'
+import { bannerFace } from './signFaces'
+import { signPaint } from './signPaint'
 
 type HeightAt = (x: number, z: number) => number
 
 const LOOK: Record<HillStart['kind'], { text: string; colour: string }> = {
-  time: { text: 'TIMED RUN · START', colour: '#1f5fbf' },
-  park: { text: 'PARK ATTACK · START', colour: '#e0661c' },
+  time: { text: 'TIMED RUN · START', colour: SIGN_COLOURS.timed },
+  park: { text: 'PARK ATTACK · START', colour: SIGN_COLOURS.attack },
 }
 /** Banner bottom above the snow, metres, and its height. */
 const CLEAR = 2.7
 const TALL = 0.95
 
 function bannerTexture(text: string, colour: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 96
-  const g = canvas.getContext('2d')!
-  g.fillStyle = colour
-  g.fillRect(0, 0, 1024, 96)
-  g.fillStyle = '#ffffff'
-  g.fillRect(0, 0, 1024, 6)
-  g.fillRect(0, 90, 1024, 6)
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.font = '900 60px system-ui, sans-serif'
-  g.fillText(text, 512, 50)
-  const texture = new THREE.CanvasTexture(canvas)
+  const texture = new THREE.CanvasTexture(bannerFace(text, colour, 1024, Math.round((1024 * TALL) / (HILL_START.halfWidth * 2))))
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = 4
   return texture
@@ -59,7 +49,7 @@ export function createHillStartView(starts: readonly HillStart[], heightAt: Heig
     const { text, colour } = LOOK[kind]
     const banners = new THREE.InstancedMesh(
       keep(new THREE.PlaneGeometry(span, TALL)),
-      keep(new THREE.MeshLambertMaterial({ map: keep(bannerTexture(text, colour)), side: THREE.DoubleSide })),
+      keep(signPaint(keep(bannerTexture(text, colour)), { doubleSide: true })),
       mine.length,
     )
     mine.forEach((start, i) => {

@@ -5,15 +5,9 @@ import { modelMaterial } from '../models/modelKit'
 import type { Peak, Run } from '../../world/resort'
 import { isUnnamedRun, pointAlong } from '../../world/resort'
 import { gladeEntry } from '../../world/glades'
-
-export const SYMBOL: Record<string, { shape: 'circle' | 'square' | 'diamond' | 'double'; color: string }> = {
-  novice: { shape: 'circle', color: '#2e9e4a' },
-  easy: { shape: 'circle', color: '#2e9e4a' },
-  intermediate: { shape: 'square', color: '#2266c4' },
-  advanced: { shape: 'diamond', color: '#111' },
-  expert: { shape: 'double', color: '#111' },
-  freeride: { shape: 'double', color: '#111' },
-}
+import { boardSymbol } from '../../ui/signKit'
+import { wayfindingFace } from './signFaces'
+import { signPaint } from './signPaint'
 
 /** Trail-head signs (name and difficulty) at the top of each named run, plus peak labels. */
 export interface PlaceLabel {
@@ -99,10 +93,10 @@ export function createSignView(
     const ground = heightAt(x, z)
     if (!Number.isFinite(ground)) continue
     // A timber trail-head board facing skiers coming down from above.
-    const face = trailBoard(run.name, SYMBOL[run.difficulty ?? ''] ?? null, panel, disposables, boards, new THREE.Vector3(x, ground - 0.15, z), Math.atan2(-(x1 - x0), -(z1 - z0)))
+    const face = trailBoard(run.name, boardSymbol(run.difficulty), panel, disposables, boards, new THREE.Vector3(x, ground - 0.15, z), Math.atan2(-(x1 - x0), -(z1 - z0)))
     group.add(face)
     faces.push(face)
-    const sprite = label(run.name, SYMBOL[run.difficulty ?? ''] ?? null, disposables)
+    const sprite = label(run.name, boardSymbol(run.difficulty), disposables)
     sprite.position.set(x, ground + 3.0, z)
     group.add(sprite)
     labels.push(sprite)
@@ -115,10 +109,10 @@ export function createSignView(
     if (!entry) continue
     seen.add(run.name)
     const { x, z, ground, yaw } = entry
-    const face = trailBoard(run.name, SYMBOL[run.difficulty ?? ''] ?? null, panel, disposables, boards, new THREE.Vector3(x, ground - 0.15, z), yaw)
+    const face = trailBoard(run.name, boardSymbol(run.difficulty), panel, disposables, boards, new THREE.Vector3(x, ground - 0.15, z), yaw)
     group.add(face)
     faces.push(face)
-    const sprite = label(run.name, SYMBOL[run.difficulty ?? ''] ?? null, disposables)
+    const sprite = label(run.name, boardSymbol(run.difficulty), disposables)
     sprite.position.set(x, ground + 3.0, z)
     group.add(sprite)
     labels.push(sprite)
@@ -204,8 +198,8 @@ export function createSignView(
       sortBoards(camera)
       for (const sprite of labels) {
         const d = sprite.position.distanceToSquared(camera)
-        // Trail heads: the board is readable up close, so the floating label only helps from afar.
-        sprite.visible = d < 260 * 260 && d > (trailLabels.has(sprite) ? 60 * 60 : 7 * 7)
+        // The board (or the building's own name) reads up close, so the floating label only helps from afar.
+        sprite.visible = d < 260 * 260 && d > (trailLabels.has(sprite) ? 60 * 60 : 30 * 30)
       }
       for (const sprite of peakLabels) {
         const dx = sprite.position.x - camera.x
@@ -237,12 +231,12 @@ function trailBoard(
 ): THREE.Mesh {
   const matrix = new THREE.Matrix4().makeRotationY(yaw).setPosition(at)
   boards.push(matrix)
-  const texture = new THREE.CanvasTexture(signCanvas(text, symbol, true))
+  const texture = new THREE.CanvasTexture(wayfindingFace(text, symbol, true))
   texture.colorSpace = THREE.SRGBColorSpace
   applyTextureBudget(texture)
   // Boards are mostly read at a slant, from up the run.
   texture.anisotropy = Math.max(texture.anisotropy, 4)
-  const face = new THREE.MeshLambertMaterial({ map: texture })
+  const face = signPaint(texture)
   disposables.push(texture, face)
   const front = new THREE.Mesh(panel, face)
   front.applyMatrix4(matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, TRAIL_FACE.y, TRAIL_FACE.z)))
@@ -254,7 +248,7 @@ export function label(
   symbol: { shape: string; color: string } | null,
   disposables: { dispose(): void }[],
 ): THREE.Sprite {
-  const texture = new THREE.CanvasTexture(signCanvas(text, symbol))
+  const texture = new THREE.CanvasTexture(wayfindingFace(text, symbol))
   texture.colorSpace = THREE.SRGBColorSpace
   applyTextureBudget(texture)
   const material = new THREE.SpriteMaterial({ map: texture, fog: true })
@@ -262,86 +256,4 @@ export function label(
   const sprite = new THREE.Sprite(material)
   sprite.scale.set(4, 1, 1)
   return sprite
-}
-
-/**
- * The painted sign face: cream with the difficulty symbol and the name. A floating
- * label has a dark border; a `board` has planks and grain under the paint, a
- * routed line inside its timber frame, and the name as large as it fits.
- */
-function signCanvas(text: string, symbol: { shape: string; color: string } | null, board = false): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 128
-  const g = canvas.getContext('2d')!
-  if (board) paintPlanks(g)
-  else {
-    g.fillStyle = '#f4efe2'
-    g.strokeStyle = '#3b2e26'
-    g.lineWidth = 8
-    g.beginPath()
-    g.roundRect(4, 4, 504, 120, 14)
-    g.fill()
-    g.stroke()
-  }
-  let left = board ? 26 : 28
-  if (symbol) {
-    g.fillStyle = symbol.color
-    const cy = 64
-    if (symbol.shape === 'circle') {
-      g.beginPath()
-      g.arc(left + 30, cy, 30, 0, Math.PI * 2)
-      g.fill()
-    } else if (symbol.shape === 'square') {
-      g.fillRect(left, cy - 30, 60, 60)
-    } else {
-      const diamonds = symbol.shape === 'double' ? 2 : 1
-      for (let i = 0; i < diamonds; i++) {
-        const cx = left + 30 + i * 42
-        g.beginPath()
-        g.moveTo(cx, cy - 34)
-        g.lineTo(cx + 26, cy)
-        g.lineTo(cx, cy + 34)
-        g.lineTo(cx - 26, cy)
-        g.closePath()
-        g.fill()
-      }
-      left += (diamonds - 1) * 42
-    }
-    left += 78
-  }
-  g.fillStyle = '#1f2a33'
-  let size = board ? 80 : 54
-  const weight = board ? 800 : 700
-  g.font = `${weight} ${size}px system-ui, sans-serif`
-  while (g.measureText(text).width > 512 - left - (board ? 20 : 24) && size > 26) {
-    size -= 2
-    g.font = `${weight} ${size}px system-ui, sans-serif`
-  }
-  g.textBaseline = 'middle'
-  g.fillText(text, left, 66)
-  return canvas
-}
-
-/** Cream paint over three planks: faint joints and grain, then a routed line round the edge. */
-function paintPlanks(g: CanvasRenderingContext2D) {
-  g.fillStyle = '#f4efe2'
-  g.fillRect(0, 0, 512, 128)
-  g.lineWidth = 1.5
-  g.strokeStyle = 'rgba(120, 92, 60, 0.13)'
-  for (let i = 0; i < 15; i++) {
-    const y = 5 + i * 8.6
-    const sway = 3 * Math.sin(i * 2.4)
-    g.beginPath()
-    g.moveTo(0, y)
-    g.bezierCurveTo(170, y + sway, 340, y - sway, 512, y + sway * 0.5)
-    g.stroke()
-  }
-  g.fillStyle = 'rgba(90, 66, 42, 0.28)'
-  for (const y of [42, 85]) g.fillRect(0, y, 512, 1.5)
-  g.strokeStyle = '#5a4430'
-  g.lineWidth = 4
-  g.beginPath()
-  g.roundRect(9, 9, 494, 110, 8)
-  g.stroke()
 }

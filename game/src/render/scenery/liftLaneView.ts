@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import type { SkipLane } from '../../world/skipLanes'
+import { SIGN_COLOURS } from '../../ui/signKit'
+import { noticeFace } from './signFaces'
 
 const LIFT = 0.3
 /** The warning board up the trail: post height and board size, metres. */
 const SIGN_POST = 2.6
 const SIGN_W = 2.6
 const SIGN_H = 1.5
-const BLUE = 0x1aa3ff
 /**
  * The lane's paint: a pale, lit blue so it shades with the snow around it
  * instead of glowing as a flat slab (eyesore list, 2026-12-09: "a flat,
@@ -15,34 +16,9 @@ const BLUE = 0x1aa3ff
 const PAINT = 0x6fb2e8
 const PAINT_OPACITY = 0.32
 
-/** A canvas texture with a line or two of bold text on blue. */
+/** The lift-lane notice: lift navy, white keyline and type. */
 function textTexture(lines: string[], width: number, height: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const g = canvas.getContext('2d')!
-  g.fillStyle = '#0b6fb8'
-  g.fillRect(0, 0, width, height)
-  g.strokeStyle = '#ffffff'
-  g.lineWidth = Math.round(height * 0.05)
-  g.strokeRect(g.lineWidth, g.lineWidth, width - g.lineWidth * 2, height - g.lineWidth * 2)
-  g.fillStyle = '#ffffff'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  const size = (height * 0.62) / lines.length
-  lines.forEach((line, i) => {
-    let px = Math.round(i === 0 ? size : size * 0.8)
-    g.font = `800 ${px}px Helvetica, Arial, sans-serif`
-    // Shrink a line that would run past the border.
-    const room = width * 0.88
-    const wide = g.measureText(line).width
-    if (wide > room) {
-      px = Math.floor((px * room) / wide)
-      g.font = `800 ${px}px Helvetica, Arial, sans-serif`
-    }
-    g.fillText(line, width / 2, (height * (i + 0.5)) / lines.length)
-  })
-  const texture = new THREE.CanvasTexture(canvas)
+  const texture = new THREE.CanvasTexture(noticeFace(lines, SIGN_COLOURS.lift, SIGN_COLOURS.liftInk, width, height))
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = 4
   return texture
@@ -129,8 +105,8 @@ export function createLiftLaneView(lanes: readonly SkipLane[], heightAt: (x: num
 
     // Boards: one textured box each, the text on both faces.
     const signTex = textTexture(['LIFT LANE', 'Quickdraw · 100 m'], 512, 288)
-    const edge = new THREE.MeshStandardMaterial({ color: BLUE, roughness: 0.6 })
-    const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.7, emissive: 0x0b3a66, emissiveIntensity: 0.2 })
+    const edge = new THREE.MeshStandardMaterial({ color: SIGN_COLOURS.lift, roughness: 0.6 })
+    const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.7, emissive: SIGN_COLOURS.lift, emissiveIntensity: 0.2 })
     const box = new THREE.BoxGeometry(1, 1, 0.08)
     // BoxGeometry orders the four rim faces before the two printed faces.
     // Each contiguous material can be submitted once across all instances.

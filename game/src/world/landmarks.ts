@@ -49,5 +49,5 @@ export function toothTuskSignpost(run: Run | undefined, grid: Pick<TerrainGrid, 
   const ux = -ground.normal.x / lean, uz = -ground.normal.z / lean
   const x = x0 + ux * 5, z = z0 + uz * 5
   if (!grid.sampleTerrain(x, z)) return null
-  return { x, z, yaw: Math.atan2(ux, uz), left: 'TOOTH', right: 'TUSK' }
+  return { x, z, yaw: Math.atan2(ux, uz), left: 'Tooth', right: 'Tusk' }
 }

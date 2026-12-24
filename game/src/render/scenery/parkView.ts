@@ -5,6 +5,9 @@ import { FINISH_BOARD, jumpShape, rowSignSpots, type ParkFinish, type ParkOverla
 import { SnowMaterial } from '../../fx'
 import type { Lighting } from '../lighting'
 import { createStaticBatch } from './mergeStatic'
+import { signFont } from '../../ui/signKit'
+import { finishFace, parkFace, parkRowFace } from './signFaces'
+import { signPaint } from './signPaint'
 
 /** Distance to the closest part of the bounding sphere, including the run-in.
  * Leave a band between switches so a moving chair cannot toggle the mesh. */
@@ -50,7 +53,7 @@ export function createParkView(
       texture.dispose()
       return null
     }
-    const paint = new THREE.MeshBasicMaterial({ map: texture })
+    const paint = signPaint(texture)
     const width = entrance ? 4.2 : 3.4
     const height = entrance ? 1 : 0.62
     const rise = entrance ? 2.15 : 1.35
@@ -184,7 +187,7 @@ export function createParkView(
   }
 
   for (const site of siteSigns) {
-    addSign(parkSignTexture(site.name, site.layout, '#ffdc69'), site.x, site.z, site.yaw, true)
+    addSign(parkSignTexture(site.name, site.layout), site.x, site.z, site.yaw, true)
   }
 
   return {
@@ -214,30 +217,11 @@ export function createParkView(
   }
 }
 
-function parkSignTexture(name: string, detail: string, tone: string) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 128
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#0e2c3c'
-  ctx.fillRect(0, 0, 512, 128)
-  ctx.fillStyle = tone
-  ctx.fillRect(0, 0, 13, 128)
-  ctx.strokeStyle = '#7da2ae'
-  ctx.strokeRect(19, 6, 487, 116)
-  ctx.fillStyle = '#eff9fb'
-  ctx.font = '750 40px system-ui'
-  ctx.fillText(name, 31, 55, 457)
-  ctx.fillStyle = tone
-  ctx.font = '650 24px system-ui'
-  ctx.fillText(detail, 32, 99, 455)
-  const texture = new THREE.CanvasTexture(canvas)
+function parkSignTexture(name: string, detail: string) {
+  const texture = new THREE.CanvasTexture(parkFace(name, detail))
   texture.colorSpace = THREE.SRGBColorSpace
   return texture
 }
-
-const JUMP_TONE = '#ffdc69'
-const SLIDE_TONE = '#96dfd7'
 
 /**
  * A row board: one column per lane, left to right as the rider sees them, a
@@ -245,46 +229,7 @@ const SLIDE_TONE = '#96dfd7'
  * main line's column is lit.
  */
 function rowSignTexture(spot: ParkSignSpot) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 188
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#0e2c3c'
-  ctx.fillRect(0, 0, 1024, 188)
-  ctx.strokeStyle = '#7da2ae'
-  ctx.lineWidth = 3
-  ctx.strokeRect(6, 6, 1012, 176)
-  const n = Math.max(1, spot.columns.length)
-  const w = 1012 / n
-  spot.columns.forEach((column, i) => {
-    const x0 = 6 + i * w
-    const tone = column.slide ? SLIDE_TONE : JUMP_TONE
-    if (column.lane === 0 && n > 1) {
-      ctx.fillStyle = '#163f54'
-      ctx.fillRect(x0 + 3, 9, w - 6, 170)
-    }
-    if (i > 0) {
-      ctx.fillStyle = '#7da2ae'
-      ctx.fillRect(x0 - 1, 24, 3, 140)
-    }
-    // Which way the lane is: left, straight on, right.
-    const ax = x0 + 34
-    const ay = 62
-    ctx.fillStyle = tone
-    ctx.beginPath()
-    if (column.lane === 1) (ctx.moveTo(ax - 14, ay), ctx.lineTo(ax + 12, ay - 15), ctx.lineTo(ax + 12, ay + 15))
-    else if (column.lane === 2) (ctx.moveTo(ax + 14, ay), ctx.lineTo(ax - 12, ay - 15), ctx.lineTo(ax - 12, ay + 15))
-    else (ctx.moveTo(ax, ay - 15), ctx.lineTo(ax - 15, ay + 13), ctx.lineTo(ax + 15, ay + 13))
-    ctx.closePath()
-    ctx.fill()
-    ctx.fillStyle = '#eff9fb'
-    ctx.font = `750 ${n > 2 ? 44 : 52}px system-ui`
-    ctx.fillText(column.name, x0 + 62, 78, w - 78)
-    ctx.fillStyle = tone
-    ctx.font = `650 ${n > 2 ? 32 : 36}px system-ui`
-    ctx.fillText(column.detail, x0 + 24, 146, w - 40)
-  })
-  const texture = new THREE.CanvasTexture(canvas)
+  const texture = new THREE.CanvasTexture(parkRowFace(spot.columns))
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = 4
   return texture
@@ -434,25 +379,7 @@ function finishGeometry(f: ParkFinish, overlay: ParkOverlay, baseHeight: (x: num
 }
 
 function finishSignTexture() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 128
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#d8262c'
-  ctx.fillRect(0, 0, 512, 128)
-  // A chequered strip along the bottom, as on the race finish banner.
-  for (let i = 0; i < 32; i++) {
-    for (let row = 0; row < 2; row++) {
-      ctx.fillStyle = (i + row) % 2 ? '#1b1f24' : '#ffffff'
-      ctx.fillRect(i * 16, 96 + row * 16, 16, 16)
-    }
-  }
-  ctx.fillStyle = '#ffffff'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = '900 76px system-ui, sans-serif'
-  ctx.fillText('FINISH', 256, 52)
-  const texture = new THREE.CanvasTexture(canvas)
+  const texture = new THREE.CanvasTexture(finishFace('FINISH', 512, 128))
   texture.colorSpace = THREE.SRGBColorSpace
   return texture
 }
@@ -518,7 +445,7 @@ function busSideTexture() {
   ctx.fillStyle = '#20262c'
   for (const y of [132, 176, 214]) ctx.fillRect(0, y, 1024, 7)
   ctx.fillStyle = '#20262c'
-  ctx.font = '700 40px system-ui'
+  ctx.font = signFont(40)
   ctx.fillText('SCHOOL BUS', 380, 166)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace

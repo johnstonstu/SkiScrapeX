@@ -213,7 +213,7 @@ describe.skipIf(!hasData)('run pass B: landmarks', () => {
     const run = world.resort.runs.find((r) => r.name === 'Tooth Tusk')!
     const sign = toothTuskSignpost(run, world.grid)!
     expect(sign).not.toBeNull()
-    expect([sign.left, sign.right]).toEqual(['TOOTH', 'TUSK'])
+    expect([sign.left, sign.right]).toEqual(['Tooth', 'Tusk'])
     const [x0, z0] = run.parts[0][0]
     expect(Math.hypot(sign.x - x0, sign.z - z0)).toBeLessThan(8)
     expect(world.grid.heightAt(sign.x, sign.z)).toBeGreaterThan(world.grid.heightAt(x0, z0))

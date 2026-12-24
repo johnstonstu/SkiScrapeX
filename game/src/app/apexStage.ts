@@ -27,7 +27,7 @@ import { buildVillage, hutRing, hutSled } from '../world/village'
 import { placeSummitBoard } from '../world/summitBoard'
 import { createSummitBoardView } from '../render/scenery/summitBoardView'
 import { chooseExit, runsLeaving } from './liftExit'
-import { apexParkSites, buildingsClearOfParks, clearOfFeatures, buildParkOverlay, entranceSignSpot, LAYOUTS, parkFinishSpot, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
+import { apexParkSites, buildingsClearOfParks, clearOfFeatures, buildParkOverlay, entranceSignSpot, parkFinishSpot, parkSignDetail, parkSignSides, placeFeatures, trimFinish, type ParkOverlay, type ParkSite } from '../world/park'
 import { nearestOnPolyline, pointAlong, pointInRing, type Lift, type Run } from '../world/resort'
 import { toothTuskSignpost } from '../world/landmarks'
 import { createLandmarkView } from '../render/scenery/landmarkView'
@@ -291,7 +291,7 @@ export function buildApexStage(
     const parkSigns = parkSites.map((site, i) => {
       // Beside the drop-in, outside the right edge of the lanes (never in a lane's run-in).
       const spot = entranceSignSpot(site.featureLine ?? site.line, perSite[i])
-      return { name: site.name, layout: LAYOUTS.find((l) => l.id === site.layout)?.label ?? site.layout, ...spot }
+      return { name: site.name, layout: parkSignDetail(perSite[i]), ...spot }
     })
     // Each park's finish line, stopped short of the trees at either end.
     const found = parkSites.flatMap((site, i) => {

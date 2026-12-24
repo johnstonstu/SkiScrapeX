@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { fencePosts, type FenceLine, type Signpost } from '../../world/landmarks'
 import type { CoursePad } from '../../world/mogulCourse'
+import { timberFace } from './signFaces'
 
 const FENCE_ORANGE = new THREE.Color(0xe8641e)
 /** The mogul course's fence and padded markers (NORAM footage): blue mesh, red-orange pads. */
@@ -205,28 +206,7 @@ function arrowFace(side: -1 | 1, row: 0 | 1): THREE.BufferGeometry {
 
 /** Two rows of routed lettering on weathered timber: top row `top`, bottom row `bottom`. */
 function signAtlas(top: string, bottom: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 256
-  const context = canvas.getContext('2d')!
-  for (const [row, word] of [[0, top], [1, bottom]] as const) {
-    const y = row * 128
-    context.fillStyle = '#8a6646'
-    context.fillRect(0, y, 512, 128)
-    // Grain.
-    context.strokeStyle = 'rgba(60, 40, 25, 0.25)'
-    for (let k = 0; k < 9; k++) {
-      context.beginPath()
-      context.moveTo(0, y + 10 + k * 13)
-      context.bezierCurveTo(170, y + 6 + k * 13, 340, y + 16 + k * 13, 512, y + 10 + k * 13)
-      context.stroke()
-    }
-    context.fillStyle = '#f4efe6'
-    context.font = 'bold 84px Georgia, serif'
-    context.textAlign = 'center'
-    context.textBaseline = 'middle'
-    context.fillText(word, 256, y + 66)
-  }
+  const canvas = timberFace([top, bottom], 512, 128)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = 4

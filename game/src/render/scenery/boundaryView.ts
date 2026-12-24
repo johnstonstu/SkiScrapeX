@@ -2,6 +2,9 @@ import * as THREE from 'three'
 import { applyTextureBudget } from '../textureBudget'
 import { createStaticBatch } from './mergeStatic'
 import { nearestOnPolyline, type Point2 } from '../../world/resort'
+import { SIGN_COLOURS } from '../../ui/signKit'
+import { noticeFace } from './signFaces'
+import { signPaint } from './signPaint'
 
 const POLE_SPACING = 5
 const POLE_HEIGHT = 1.5
@@ -90,7 +93,7 @@ export function createBoundaryView(ring: Point2[] | undefined, heightAt: (x: num
   // Signs: a board on its own post, readable from inside the boundary.
   const texture = signTexture()
   const board = new THREE.PlaneGeometry(0.9, 0.6)
-  const boardMaterial = new THREE.MeshLambertMaterial({ map: texture })
+  const boardMaterial = signPaint(texture)
   const backMaterial = new THREE.MeshLambertMaterial({ color: 0x2a2a2a })
   const post = new THREE.CylinderGeometry(0.04, 0.04, 2, 6)
   post.translate(0, 1, 0)
@@ -124,24 +127,7 @@ export function createBoundaryView(ring: Point2[] | undefined, heightAt: (x: num
 }
 
 function signTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 170
-  const c = canvas.getContext('2d')!
-  c.fillStyle = '#ffb000'
-  c.fillRect(0, 0, 256, 170)
-  c.strokeStyle = '#111'
-  c.lineWidth = 10
-  c.strokeRect(5, 5, 246, 160)
-  c.fillStyle = '#111'
-  c.textAlign = 'center'
-  c.font = 'bold 34px sans-serif'
-  c.fillText('AREA', 128, 52)
-  c.fillText('BOUNDARY', 128, 92)
-  c.font = 'bold 22px sans-serif'
-  c.fillText('CLOSED BEYOND', 128, 128)
-  c.font = '15px sans-serif'
-  c.fillText('Not patrolled · Avalanche risk', 128, 152)
+  const canvas = noticeFace(['AREA BOUNDARY', 'CLOSED BEYOND', 'Not patrolled · Avalanche risk'], SIGN_COLOURS.caution, SIGN_COLOURS.cautionInk, 384, 256)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   applyTextureBudget(texture)

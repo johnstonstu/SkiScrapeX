@@ -13,6 +13,9 @@ import { riderMaterial } from '../models/chairRider'
 import { spectator, spectatorArms, SPECTATOR_SHOULDER } from '../models/spectator'
 import { CAR_BODIES } from '../models/parkedCar'
 import { createCarPark, type ParkedCar } from './carPark'
+import { SIGN_COLOURS as SIGN } from '../../ui/signKit'
+import { finishFace, noticeFace } from './signFaces'
+import { signPaint } from './signPaint'
 
 type HeightAt = (x: number, z: number) => number
 
@@ -52,28 +55,16 @@ function netting(): THREE.DataTexture {
   return texture
 }
 
-/** A painted board: bold text on a coloured ground with a border. */
+/** A painted board: a notice on a coloured ground with the keyline (ui/signKit.ts). */
 function boardTexture(text: string, ground: string, ink: string, width = 1024, height = 160): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const g = canvas.getContext('2d')!
-  g.fillStyle = ground
-  g.fillRect(0, 0, width, height)
-  g.strokeStyle = ink
-  g.lineWidth = 10
-  g.strokeRect(5, 5, width - 10, height - 10)
-  g.fillStyle = ink
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  let size = height * 0.62
-  g.font = `900 ${size}px system-ui, sans-serif`
-  while (g.measureText(text).width > width * 0.9 && size > 12) g.font = `900 ${(size -= 4)}px system-ui, sans-serif`
-  g.fillText(text, width / 2, height / 2 + 4)
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
-  return texture
+  return texture(noticeFace([text], ground, ink, width, height))
+}
+
+function texture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 4
+  return map
 }
 
 export function createEventView(course: EventCourse, heightAt: HeightAt) {
@@ -102,11 +93,10 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
   const post = keep(new THREE.CylinderGeometry(0.12, 0.14, 1, 8).translate(0, 0.5, 0))
   const postMaterial = lambert(0x2a2d31)
   /** A banner on two posts, spanning `span` metres across the line at `s`, its face `height` m up. */
-  const arch = (s: number, span: number, text: string, ground: string, ink: string, height = 4) => {
+  const arch = (s: number, span: number, face: HTMLCanvasElement, height = 4) => {
     const centre = besideLine(line, s, 0)
-    const texture = keep(boardTexture(text, ground, ink))
-    const material = keep(new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide }))
-    const banner = new THREE.Mesh(keep(new THREE.PlaneGeometry(span, span * (160 / 1024) * 1.4)), material)
+    const material = keep(signPaint(keep(texture(face)), { doubleSide: true }))
+    const banner = new THREE.Mesh(keep(new THREE.PlaneGeometry(span, span * (face.height / face.width))), material)
     const ends = [-1, 1].map((k) => besideLine(line, s, (k * span) / 2))
     const base = Math.max(...ends.map((e) => heightAt(e.x, e.z)))
     banner.position.set(centre.x, base + height, centre.z)
@@ -124,7 +114,7 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
     const y = heightAt(spot.x, spot.z)
     add(post, postMaterial, spot.x, y - 0.2, spot.z).scale.y = 3.2
     const texture = keep(boardTexture(text, ground, ink, 512, 160))
-    const board = new THREE.Mesh(keep(new THREE.PlaneGeometry(3.2, 1)), keep(new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide })))
+    const board = new THREE.Mesh(keep(new THREE.PlaneGeometry(3.2, 1)), keep(signPaint(texture, { doubleSide: true })))
     board.position.set(spot.x, y + 3.2, spot.z)
     // Face up the hill so it reads on the way down.
     board.rotation.y = spot.yaw + Math.PI
@@ -142,14 +132,14 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
     const wandSpot = besideLine(line, 1.6, 0)
     const wand = add(keep(new THREE.BoxGeometry(2.4, 0.06, 0.06)), lambert(0xf0c419), wandSpot.x, heightAt(wandSpot.x, wandSpot.z) + 0.55, wandSpot.z, wandSpot.yaw)
     wand.castShadow = false
-    arch(2, 9, def.finish.banner.length > 14 ? 'START' : `${def.finish.banner} · START`, '#1b1f24', '#f0c419', 3.6)
+    arch(2, 9, noticeFace([def.finish.banner.length > 14 ? 'START' : `${def.finish.banner} · START`], SIGN.raceDark, SIGN.raceGold, 1024, 224), 3.6)
   }
 
   // Split and radar boards.
-  course.splits.forEach((s, i) => sign(s, 11, `SPLIT ${i + 1}`, '#1b1f24', '#ffffff'))
+  course.splits.forEach((s, i) => sign(s, 11, `SPLIT ${i + 1}`, SIGN.raceDark, SIGN.raceInk))
   if (course.trap) {
-    sign(course.trap[0], -11, 'RADAR', '#f0c419', '#1b1f24')
-    sign(course.trap[1], -11, 'END TRAP', '#f0c419', '#1b1f24')
+    sign(course.trap[0], -11, 'RADAR', SIGN.caution, SIGN.cautionInk)
+    sign(course.trap[1], -11, 'END TRAP', SIGN.caution, SIGN.cautionInk)
     // The radar gun on its tripod.
     const spot = besideLine(line, course.trap[0] + 6, -9)
     const y = heightAt(spot.x, spot.z)
@@ -188,7 +178,7 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
 
   // Finish: the arch, orange fencing down both sides of the last stretch and the run-out.
   const finishS = length - 10
-  arch(finishS, 26, def.finish.banner, '#d8262c', '#ffffff', 4.5)
+  arch(finishS, 26, finishFace(def.finish.banner, 1024, 224), 4.5)
   const net = keep(netting())
   const fence = keep(new THREE.MeshLambertMaterial({ color: 0xff7a1a, map: net, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide }))
   const posts: THREE.Vector3[] = []
@@ -277,7 +267,7 @@ export function createEventView(course: EventCourse, heightAt: HeightAt) {
     const roof = new THREE.Mesh(keep(new THREE.BoxGeometry(3.6, 0.25, 3)), lambert(0x8a2a22))
     roof.position.y = 2.7
     hut.add(roof)
-    sign(finishS + 4, 18, 'TIMING', '#1b1f24', '#ffffff')
+    sign(finishS + 4, 18, 'TIMING', SIGN.raceDark, SIGN.raceInk)
   }
 
   // The ghost of the best run: the crowd figure in see-through ice blue.
