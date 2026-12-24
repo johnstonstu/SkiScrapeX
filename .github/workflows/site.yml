@@ -1,4 +1,8 @@
-name: Test and deploy
+name: Test
+
+# Tests main after every push and after new Apex data. Nothing is published
+# from here: the game's own server fetches main and the data branch, builds
+# them and serves the result at https://johnstonstu.com/skiscrapex/.
 
 on:
   push:
@@ -10,14 +14,9 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-  actions: read
 
 concurrency:
   group: site
-  # Do not cancel: a half-finished deploy leaves duplicate github-pages artifacts
-  # and the next deploy-pages step fails with "Found 0" or "Found 2".
   cancel-in-progress: false
 
 jobs:
@@ -57,49 +56,3 @@ jobs:
           python3 -m unittest discover -s tests
       - name: Smoke check built features.json
         run: python3 tools/osm/check_features.py game/dist/data/features.json
-
-  deploy:
-    # Skipped until GitHub Pages is enabled. Set the repo variable PAGES_ENABLED=true to turn it on.
-    if: vars.PAGES_ENABLED == 'true'
-    needs: test
-    runs-on: ubuntu-24.04
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: game/package-lock.json
-      - name: Fetch generated data
-        run: |
-          mkdir -p game/public/data
-          if git fetch --depth 1 origin data; then
-            git --work-tree=game/public/data checkout FETCH_HEAD -- .
-            ls -la game/public/data
-          else
-            echo "::warning::No data branch yet. Run the Build Apex data workflow."
-          fi
-          if [ ! -f game/public/data/features.json ]; then
-            echo "::error title=Missing features.json::The data branch has no features.json. Run the Build Apex data workflow."
-          fi
-      - name: Build
-        working-directory: game
-        run: |
-          npm ci
-          npm run build
-      - name: Smoke check features.json
-        run: python3 tools/osm/check_features.py game/dist/data/features.json
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: game/dist
-      # Give the artifact API a moment; deploy-pages@v4 often races and reports 0 artifacts.
-      - name: Wait for pages artifact
-        run: sleep 20
-      - id: pages
-        uses: actions/deploy-pages@v4

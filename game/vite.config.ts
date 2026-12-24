@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
 export default defineConfig({
-  // Relative asset paths so the build works under a GitHub Pages subpath.
+  // Relative asset paths so the build works under a subpath such as /skiscrapex/.
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(version),

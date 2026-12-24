@@ -57,8 +57,8 @@ export function aboutHtml(): string {
       list([
         'No accounts, ads, cookies or analytics. The game does not track you.',
         'Your settings, rider, medals, best times and progress are saved in this browser only (local storage). They never leave your device. Clearing site data for this page removes them.',
-        'Everything the game loads (the mountain, models, music) comes from the same site as the game. The site is hosted on GitHub Pages; GitHub may keep standard server logs, see the ' +
-          link('https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement', 'GitHub privacy statement') +
+        'Everything the game loads (the mountain, models, music) comes from the same site as the game. The site runs on the developer\'s own server and reaches you through Cloudflare, which may keep standard server logs, see the ' +
+          link('https://www.cloudflare.com/privacypolicy/', 'Cloudflare privacy policy') +
           '.',
         'If a feature ever sends anything (feedback, scores), it will say so here and only send when you ask it to.',
       ]),

@@ -10,7 +10,7 @@ name: Tag release
 # "v0.9.35=d3d19ff v0.9.36=69ee94d". Tags that already exist are skipped.
 #
 # Tags pushed with GITHUB_TOKEN do not start other workflows, and the site and
-# data workflows only listen to main, so this never causes a second deploy.
+# data workflows only listen to main, so this never causes a second test run.
 
 on:
   push:

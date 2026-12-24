@@ -56,7 +56,7 @@ python3 tools/osm/check_features.py tools/osm/generated/features.json
 
 The download tries each public Overpass mirror twice, then requests `https://api.openstreetmap.org/api/0.6/map` for one bbox. That bbox comes from the terrain manifest (the outer edge of the grid, expanded by `--buffer-metres`) or, when there is no manifest, from the crop in `docs/terrain.md`. The map API allows at most 0.25 square degrees; this crop is far smaller. The request sends the tool's User-Agent. `--no-map-fallback` skips it. `--endpoint` may be repeated to replace the mirror list.
 
-`check_features.py` exits non-zero unless the file exists, credits OpenStreetMap under ODbL, has `counts.buildings > 0` and `counts.lifts == 4`. The data workflow and the Pages build both run it, so a site cannot ship without the resort features.
+`check_features.py` exits non-zero unless the file exists, credits OpenStreetMap under ODbL, has `counts.buildings > 0` and `counts.lifts == 4`. The data workflow, the Test workflow and the site's server all run it, so a build cannot go live without the resort features.
 
 `--manifest` reads `originEasting`, `originNorthing` and `originElevation` from a terrain manifest. If `terrain/generated/terrain.json` is already present, the tool uses it as the origin so the features stay aligned when the crop changes. `--documented-origin` keeps the crop origin above instead. Explicit `--origin-*` values replace whichever origin was selected.
 
