@@ -12,7 +12,7 @@ Practical notes for anyone (human or agent) picking up the code. Read them with 
   git fetch origin data && git --work-tree=game/public/data checkout FETCH_HEAD -- . && git reset -q
   ```
 
-- **Test and deploy** runs the tests on every push to `main`. It then deploys to GitHub Pages (https://johnstonstu.github.io/SkiScrapeX/). The deploy is gated on the repository variable `PAGES_ENABLED=true`, which is set, with Pages using GitHub Actions as its source.
+- **Test** runs the tests on every push to `main`. It does not publish. The live game at https://johnstonstu.com/skiscrapex/ is built by the site's own server, which checks `main` and the `data` branch every five minutes and switches to a new build only when it succeeds. The settings for that live in the private `johnstonstu.com` repo (`deploy/p700/projects/skiscrapex.env`). GitHub Pages is no longer deployed to.
 
 - **Pull request checks** tests and builds pull requests to `main` with Apex data and runs the OSM tests.
 

@@ -4,7 +4,7 @@ A browser skiing game set at Apex Mountain Resort near Penticton, BC, built from
 
 The aim is an Apex that locals recognise, and skiing that feels good on groomers, in powder and in the terrain park.
 
-**Play it:** https://johnstonstu.github.io/SkiScrapeX/ (desktop or phone, nothing to install).
+**Play it:** https://johnstonstu.com/skiscrapex/ (desktop or phone, nothing to install).
 
 Current version: **0.9.86** (see [CHANGELOG.md](CHANGELOG.md)). Plan to 1.0: [docs/roadmap.md](docs/roadmap.md).
 
