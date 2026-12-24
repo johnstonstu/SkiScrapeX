@@ -92,6 +92,14 @@ export function createMenuNavigation() {
     }
   })
 
+  // The mouse picks what Enter and the pad act on: pointing at a title or pause item focuses it,
+  // so the menu shows one marker, not one for the focus and another for the pointer.
+  window.addEventListener('pointerover', (event) => {
+    if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return
+    const item = event.target.closest<HTMLButtonElement>('.title-buttons button, .pause-actions > button')
+    if (item && !item.disabled && document.activeElement !== item) item.focus({ preventScroll: true })
+  })
+
   /** The control a menu opens on: its marked start, else its first control below the heading. */
   const start = (within: HTMLElement) => {
     const choices = focusable(within)
