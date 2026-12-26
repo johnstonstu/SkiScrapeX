@@ -2,6 +2,20 @@
 
 SkiScrapex uses [semantic versioning](https://semver.org/). Until 1.0 the minor number marks a milestone and the patch number a fix release; anything may change between minors. Each milestone is a merge to `main` with a `vX.Y.Z` tag. The version lives in `game/package.json` and shows in the pause menu.
 
+## 0.9.87 (2026-12-26): Auto graphics hold the screen's refresh rate
+
+Stu (2026-12-26), playing on a 14 inch M1 Max MacBook Pro, found the frame rate lower than wanted. Measured the same day in Chrome on that Mac, rider standing at the standard spots: Auto picks High there (Apple silicon) and draws the full 2x resolution, 3024 pixels wide. On its 120 Hz screen the start ran at 99 fps and the village at 80 to 90, with a third to a half of the frames taking two refreshes (17 ms instead of 8), which reads as stutter. Claim Jumper held 120. Shadows off made little difference (90 fps at the village) and Medium ran 107. The resolution was the cost: on High at a pixel ratio of 1.75 the village ran 103 fps with 17% of frames late, and at 1.5 a flat 120 with none.
+
+### Changed
+- **Auto graphics hold the screen's refresh rate while skiing by trimming the render resolution** (`app/renderScale.ts`). The refresh rate is read from the frames themselves. When more than a tenth of the frames in two seconds of play take longer than a refresh and a half, the pixel ratio drops 15%; after 20 clean seconds it tries one step back up, and waits twice as long after a try that brings the late frames back. It never goes under 0.6 of the level's pixel ratio or under one device pixel per CSS pixel, so a 1x monitor is left alone. A step down that does not cut the late frames is taken back and nothing is lowered for a minute: then the limit is not the pixels. On the M1 Max it settled at a pixel ratio of 1.45 within six seconds of play and held 120 fps with 0 to 1% of frames late (the same logic run in the live page against the live 0.9.86 build).
+- It starts once the slow-frame watch has finished (about 11 seconds of play), so that watch still judges the machine at the full resolution. Nothing is saved: every load starts at the level's full resolution. A level picked by hand in Settings, or by `?quality`, keeps a fixed resolution, so `scripts/perf-spots.mjs` and other benchmarks measure what they did before.
+- Performance info (I) already shows the pixel ratio in use.
+
+### Not in this pass
+- Falling snow is sized in device pixels, so flakes look a little larger while the resolution is trimmed.
+- A machine that cannot hold its refresh rate even at the floor keeps its uneven frames; a cap at half the refresh rate would be the next step for those.
+- Measured standing still on one Mac in Chrome. Riding at speed, Safari, phones and 144 Hz desktop monitors are still to try.
+
 ## 0.9.86 (2026-12-12): Park air feel and controls, lift lanes, the top of the hill, camera and riding feel
 
 Stu (2026-12-03): on the regular controls the park still felt "a little kind of computery", spinning most of all, and the air should sit somewhere between realistic and video game, with smoother changes between tricks and grabs. This pass is on the regular controls (the arcade feel) and the rider's animation, the same on skis and on a snowboard. Steer + body keeps its own stick, with a smoother landing assist.
