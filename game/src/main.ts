@@ -68,6 +68,7 @@ import { QUALITY, TEXT_SCALE, createSettingsPanel, filterSettingsSaves, lighterQ
 import { createPitchLock } from './app/pitchLock'
 import { PACE_STRENGTH, assistQuery, assistWords, createLinkOverrides, linkAssists } from './app/assists'
 import { lowerAutoCap, readAutoCap } from './app/autoCap'
+import { createRenderScale, minScaleFor } from './app/renderScale'
 import { createSession } from './app/session'
 import { createRaceDirector } from './app/raceDirector'
 import { createRunout } from './app/runout'
@@ -761,6 +762,7 @@ async function boot() {
     if (frameWatch.sample(rawMs, game.stageReady && !game.ride && !game.pause && ui.titleScreen.hidden && !overlaysOpen())) lightenForSlowFrames()
     tick(dt, smoothedMs)
     telemetry?.frame(rawMs, frameInput)
+    holdRefreshRate(rawMs)
   })
 }
 
@@ -1727,6 +1729,30 @@ function spawnOverride(start: RunCourse, runs: readonly Run[], runNameAt: (x: nu
 
 
 /**
+ * Auto graphics hold the screen's refresh rate while skiing by trimming the
+ * render resolution a step at a time (app/renderScale.ts): a fast machine on a
+ * 120 Hz screen otherwise mixes one- and two-refresh frames, which reads as
+ * stutter. It starts once the slow-frame watch has had its say, so that watch
+ * still judges the machine at the full resolution, and it leaves a level
+ * picked by hand or by `?quality` alone.
+ */
+let steadyBase = pixelRatio
+let steady = createRenderScale({ minScale: minScaleFor(steadyBase) })
+function steadyFrom(basePixelRatio: number) {
+  steadyBase = basePixelRatio
+  steady = createRenderScale({ minScale: minScaleFor(steadyBase) })
+}
+function holdRefreshRate(rawMs: number) {
+  if (settings.quality !== 'auto' || forcedQuality) return
+  const playing = frameWatch.finished && game.stageReady && !game.ride && !game.pause && ui.titleScreen.hidden && !overlaysOpen()
+  const scale = steady.sample(rawMs, playing)
+  if (scale === null) return
+  renderer.setPixelRatio(steadyBase * scale)
+  // Resizing cleared the canvas after this frame was drawn: draw it again so no blank frame shows.
+  renderer.render(scene, camera)
+}
+
+/**
  * Auto graphics found the game too slow to play: render fewer pixels and drop
  * shadows now, and start a level lighter next time.
  */
@@ -1734,6 +1760,8 @@ function lightenForSlowFrames() {
   if (settings.quality !== 'auto' || forcedQuality) return
   renderer.setPixelRatio(Math.max(0.6, renderer.getPixelRatio() * 0.7))
   resize()
+  // The refresh-rate hold starts again from the lighter resolution.
+  steadyFrom(renderer.getPixelRatio())
   if (renderer.shadowMap.enabled) {
     renderer.shadowMap.enabled = false
     recompileMaterials(scene)
