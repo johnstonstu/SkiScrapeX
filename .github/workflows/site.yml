@@ -94,7 +94,7 @@ jobs:
           npm run build
       - name: Smoke check features.json
         run: python3 tools/osm/check_features.py game/dist/data/features.json
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with:
           path: game/dist
